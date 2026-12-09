@@ -54,16 +54,22 @@ jobs:
         if: always()
         run: |
           set -e
-          total_tests=0; total_fail=0; total_err=0; suites=0
-          for f in $(find app/build/test-results core/build/test-results -name "*.xml" 2>/dev/null); do
-            suites=$((suites+1))
-            t=$(grep -oE 'tests="[0-9]+"' "$f" | head -1 | grep -oE '[0-9]+' || echo 0)
-            fl=$(grep -oE 'failures="[0-9]+"' "$f" | head -1 | grep -oE '[0-9]+' || echo 0)
-            er=$(grep -oE 'errors="[0-9]+"' "$f" | head -1 | grep -oE '[0-9]+' || echo 0)
+          total_tests=0; total_fail=0; total_err=0; files=0
+          while IFS= read -r f; do
+            files=$((files+1))
+            t=$(sed -n 's/.*\btests="\([0-9]*\)".*/\1/p' "$f" | head -1)
+            fl=$(sed -n 's/.*\bfailures="\([0-9]*\)".*/\1/p' "$f" | head -1)
+            er=$(sed -n 's/.*\berrors="\([0-9]*\)".*/\1/p' "$f" | head -1)
             total_tests=$((total_tests+${t:-0})); total_fail=$((total_fail+${fl:-0})); total_err=$((total_err+${er:-0}))
-          done
-          echo "::notice::Unit test evidence: $suites suites, $total_tests tests, $total_fail failures, $total_err errors"
-          echo "Suites: $suites | Tests: $total_tests | Failures: $total_fail | Errors: $total_err" >> "$GITHUB_STEP_SUMMARY"
+            if [ "${fl:-0}" -gt 0 ] || [ "${er:-0}" -gt 0 ]; then
+              echo "::error::FAILING SUITE: $f (tests=$t failures=$fl errors=$er)"
+              grep -oE '<(failure|error)[^>]*>' "$f" | head -5 | sed 's/^/::error:: /' || true
+              sed -n 's/.*<testcase name="\([^"]*\)".*/::error::failed testcase: \1/p' "$f" | head -10 || true
+            fi
+          done < <(find app/build/test-results core/build/test-results -name "*.xml" 2>/dev/null)
+          echo "::notice::Unit test evidence: $files xml files, $total_tests tests, $total_fail failures, $total_err errors"
+          echo "XML files: $files | Tests: $total_tests | Failures: $total_fail | Errors: $total_err" >> "$GITHUB_STEP_SUMMARY"
+          echo "Failing-suite details (if any) are attached as error annotations above." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
