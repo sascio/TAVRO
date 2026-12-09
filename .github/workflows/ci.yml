@@ -86,8 +86,9 @@ jobs:
                       for tc in s.findall("testcase"):
                           node = tc.find("failure") if tc.find("failure") is not None else tc.find("error")
                           if node is not None:
-                              msg = (node.get("message") or "").replace("\n", " ")[:300]
-                              details.append(f"{tc.get('name')} [{msg}]")
+                              msg = (node.get("message") or "").replace("\n", " ")[:200]
+                              stack = " | ".join((node.text or "").splitlines()[:8])[:500]
+                              details.append(f"{tc.get('name')} [{msg}] stack: {stack}")
                       failing.append(f"{s.get('name')}: {fl}F/{er}E -> {'; '.join(details)}")
           print(f"::notice::Unit test evidence: {len(files)} xml files, {tt} tests, {tf} failures, {te} errors")
           for x in failing:

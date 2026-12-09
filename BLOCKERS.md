@@ -107,5 +107,7 @@ git-ignored).
 
 | Item | Detail |
 |---|---|
+| Hardcoded Windows fixture path | `StreamingPlaybackRegressionTest` upstream reads `c:/.../scratch/orion_manifest.mpd` — the `scratch/` dir is git-ignored upstream, so the fixture never ships. Tests now resolve portable locations and **skip honestly (JUnit assumption)** when the fixture is absent. |
+| External DNS dependency in test | `SequentialStreamManagerTest.readAt_...` constructs a session against `cdn.example.com`, which only resolves in some upstream environments (ISP NXDOMAIN wildcard). Test now **skips honestly** when the host does not resolve. |
 | About → "License" link | Upstream linked to `LICENSE` in a repository that had no LICENSE file. TAVRO adds a `LICENSE` file, fixing the link without altering the UI. |
 | Update-check fallback repo | Upstream's `GITHUB_REPO_FALLBACK = "Euthopiar-"` (trailing dash) looks like a typo'd legacy repo. TAVRO points primary and fallback at `sascio/TAVRO`; behavior on 404 is unchanged (second identical attempt, then error state). |
