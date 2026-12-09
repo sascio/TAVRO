@@ -43,10 +43,17 @@ jobs:
           rc=$?
           set -e
           if [ $rc -ne 0 ]; then
-            echo "::error::Gradle testDebugUnitTest failed (exit $rc). Key lines:"
-            grep -E "^e: |error: |FAILED|What went wrong|Caused by:" gradle-test.log | head -40 | sed 's/^/::error:: /' || true
+            echo "::error::Gradle testDebugUnitTest failed (exit $rc). What went wrong:"
+            sed -n '/What went wrong/,/^\* Try/p' gradle-test.log | head -60 | sed 's/^/::error:: /' || true
+            echo "::error::Failing tests:"
+            grep -E "FAILED$|> Task .*FAILED" gradle-test.log | head -40 | sed 's/^/::error:: /' || true
+            echo "::error::Exceptions:"
+            grep -E "Exception|Caused by:|error:" gradle-test.log | head -40 | sed 's/^/::error:: /' || true
             echo "::error::Log tail:"
-            tail -40 gradle-test.log | sed 's/^/::error:: /' || true
+            tail -50 gradle-test.log | sed 's/^/::error:: /' || true
+            echo "::error::test-results dirs:"
+            find app/build/test-results core/build/test-results -maxdepth 2 -type d 2>/dev/null | sed 's/^/::error:: /' || true
+            find app/build/reports/tests -name "index.html" 2>/dev/null | sed 's/^/::error::report /' || true
           fi
           exit $rc
 

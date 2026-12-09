@@ -84,7 +84,7 @@ for dp, dns, fns in os.walk(ROOT):
 print(f"parsed {json_count} json files")
 
 ALLOW = re.compile(
-    r'euthopiar-gifts\.sehgalvansh716|euthopiar-vault\.sehgalvansh716|'
+    r'euthopiar-gifts\.sehgalvansh716|euthopiar-vault|'
     r'Euthopiar-Catalogs|agent=Euthopiar|TheARCreactorGUY/Euthopiar|'
     r'TheARCreactorGUY/Plugins|buymeacoffee\.com/TheARCreactorGUY|'
     r'"euthopiar|_euthopiar|EUTHOPIAR_|Euthopiar TV|'
