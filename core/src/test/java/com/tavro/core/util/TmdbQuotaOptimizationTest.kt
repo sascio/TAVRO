@@ -33,8 +33,15 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class TmdbQuotaOptimizationTest {
 
+    private var originalBaseUrl: String = ""
+
     @Before
     fun setUp() {
+        originalBaseUrl = TmdbBridge.BASE_URL
+        // This suite exercises vault-specific quota/backoff paths: point the
+        // bridge at the (mocked) vault host for these tests only. Production
+        // defaults to the official TMDB API — see BuildConfig.TMDB_API_BASE_URL.
+        TmdbBridge.BASE_URL = "https://euthopiar-vault.sehgalvansh716.workers.dev/3"
         TmdbBridge.clearCachesForTesting()
         TmdbBridge.activeRegionPreset = ContentRegionPreset.GLOBAL
     }
@@ -43,6 +50,8 @@ class TmdbQuotaOptimizationTest {
     fun tearDown() {
         TmdbBridge.clearCachesForTesting()
         TmdbBridge.activeRegionPreset = ContentRegionPreset.GLOBAL
+        TmdbBridge.configureStaticCatalog("")
+        TmdbBridge.BASE_URL = originalBaseUrl
     }
 
     private fun jsonResponse(chain: okhttp3.Interceptor.Chain, code: Int, body: String): Response {

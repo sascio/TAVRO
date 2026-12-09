@@ -27,21 +27,24 @@ base. If you enjoy this software, consider supporting the original author:
 - Upstream asset URLs (screenshots, gift artwork) hosted in the original
   repository are referenced as-is where they remain the canonical location.
 
-## External services (unmodified wire contracts)
+## External services
 
-The following third-party-owned endpoints are intentionally preserved with
-their original values because they are external API contracts, not application
-branding:
+TAVRO's backend independence is documented in `BACKEND_INDEPENDENCE_AUDIT.md`.
+Current state of every third-party/original-owner endpoint:
 
-| Endpoint | Purpose |
-|---|---|
-| `euthopiar-vault.sehgalvansh716.workers.dev` | TMDB API vault proxy |
-| `euthopiar-gifts.sehgalvansh716.workers.dev` | Gift worker (redemption, receipts) |
-| `thearcreactorguy.github.io/Euthopiar-Catalogs` | Static home-catalog CDN |
-| `raw.githubusercontent.com/TheARCreactorGUY/Plugins/main/manifest.json` | Official plugin repository |
-| `raw.githubusercontent.com/TheARCreactorGUY/Euthopiar/...` | Upstream-hosted gift artwork |
-| `api.alldebrid.com/...?agent=Euthopiar` | AllDebrid registered agent identifier |
-| `buymeacoffee.com/TheARCreactorGUY` | Original author's donation page |
+| Endpoint | Purpose | State |
+|---|---|---|
+| `api.themoviedb.org/3` | TMDB API (official) | **Active default** — TAVRO's `TMDB_API_KEY` (see `BACKEND_MIGRATION_PLAN.md` §K1) |
+| `euthopiar-vault.sehgalvansh716.workers.dev` | Original owner's TMDB vault proxy | **No longer a default** (severed in `3c0cd19`); recognized only to rewrite plugin-supplied URLs to the official API |
+| `thearcreactorguy.github.io/Euthopiar-Catalogs` | Original static home-catalog CDN | **No longer a default** — static catalog disabled unless a TAVRO-owned mirror is configured |
+| `euthopiar-gifts.sehgalvansh716.workers.dev` | Original gift worker | **No longer a default** (field unused at runtime); declared only as a legacy deep-link host so old gift links still open the app |
+| `raw.githubusercontent.com/TheARCreactorGUY/Plugins/main/manifest.json` | Official plugin repository | **Still active** — TAVRO-owned mirror prepared in `BACKEND_MIGRATION_PLAN.md` §P1 (owner action) |
+| `raw.githubusercontent.com/TheARCreactorGUY/Euthopiar/...` | Upstream-hosted gift artwork | Referenced only by artwork rows in the deployer's Supabase data; re-hosting plan §S2 |
+| `api.alldebrid.com/...?agent=tavro` | AllDebrid application identifier | **Active** — rebranded from `Euthopiar` in `3c0cd19` (free-form public-API parameter) |
+| `buymeacoffee.com/TheARCreactorGUY` | Original author's donation page | **Active — required attribution** |
+
+No credential, API key, client ID, or tenant of the original project exists in
+this repository (verified — see `OAUTH_CREDENTIAL_INVENTORY.md` §7).
 
 Legacy wire formats (deep-link scheme `euthopiar://`, TV-companion mDNS type
 `_euthopiar._tcp.`, UDP discovery magics, QR scheme `euthopiar-tv://`,
