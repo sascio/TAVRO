@@ -178,7 +178,7 @@ object TmdbBridge {
         quotaBackoffUntilMs = untilMs
     }
 
-    private fun isVaultUrl(url: String): Boolean = url.contains("tavro-vault", ignoreCase = true)
+    private fun isVaultUrl(url: String): Boolean = url.contains("euthopiar-vault", ignoreCase = true)
 
     private fun isHardQuotaError(url: String, statusCode: Int, body: String): Boolean =
         isVaultUrl(url) && statusCode in listOf(503, 502, 500) &&

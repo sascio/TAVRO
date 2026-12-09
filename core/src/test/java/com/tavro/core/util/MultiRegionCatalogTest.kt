@@ -236,6 +236,6 @@ class MultiRegionCatalogTest {
         assertEquals(TmdbBridge.MAX_MULTI_REGION_ROWS, rows.size)
         assertEquals(listOf("Korea Row 1", "Japan Row 1", "France Row 1"), rows.take(3).map { it.title })
         assertTrue(requestedUrls.all { it.startsWith("https://cdn.tavro.test/catalogs/") })
-        assertFalse(requestedUrls.any { it.contains("tavro-vault") })
+        assertFalse(requestedUrls.any { it.contains("euthopiar-vault") })
     }
 }

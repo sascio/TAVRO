@@ -63,7 +63,7 @@ class FetchBridge : HostModule {
                 url.replace(Regex("""^(?:https?:)?(?://)?api\.themoviedb\.org/3""", RegexOption.IGNORE_CASE), com.tavro.core.util.TmdbBridge.BASE_URL)
             }
             url.contains("euthopiar-vault.sehgalvansh716.workers.dev/3", ignoreCase = true) -> {
-                url.replace(Regex("""^(?:https?:)?(?://)?tavro-vault\.sehgalvansh716\.workers\.dev/3""", RegexOption.IGNORE_CASE), com.tavro.core.util.TmdbBridge.BASE_URL)
+                url.replace(Regex("""^(?:https?:)?(?://)?euthopiar-vault\.sehgalvansh716\.workers\.dev/3""", RegexOption.IGNORE_CASE), com.tavro.core.util.TmdbBridge.BASE_URL)
             }
             else -> url
         }
@@ -99,11 +99,11 @@ class FetchBridge : HostModule {
         }
 
         val tmdbMatch = if (method.equals("GET", ignoreCase = true)) {
-            Regex("""^https?://(?:api\.themoviedb\.org|tavro-vault\.sehgalvansh716\.workers\.dev)/3/(movie|tv)/(\d+)(?:/(external_ids))?/?(?:\?.*)?$""", RegexOption.IGNORE_CASE).find(effectiveUrl)
+            Regex("""^https?://(?:api\.themoviedb\.org|euthopiar-vault\.sehgalvansh716\.workers\.dev)/3/(movie|tv)/(\d+)(?:/(external_ids))?/?(?:\?.*)?$""", RegexOption.IGNORE_CASE).find(effectiveUrl)
         } else null
 
         val tmdbFindMatch = if (method.equals("GET", ignoreCase = true)) {
-            Regex("""^https?://(?:api\.themoviedb\.org|tavro-vault\.sehgalvansh716\.workers\.dev)/3/find/([^/?]+)/?(?:\?.*)?$""", RegexOption.IGNORE_CASE).find(effectiveUrl)
+            Regex("""^https?://(?:api\.themoviedb\.org|euthopiar-vault\.sehgalvansh716\.workers\.dev)/3/find/([^/?]+)/?(?:\?.*)?$""", RegexOption.IGNORE_CASE).find(effectiveUrl)
         } else null
 
         val isExternalIds = tmdbMatch?.groupValues?.getOrNull(3).equals("external_ids", ignoreCase = true)

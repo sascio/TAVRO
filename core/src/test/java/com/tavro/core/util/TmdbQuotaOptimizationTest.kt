@@ -98,7 +98,7 @@ class TmdbQuotaOptimizationTest {
         val mockClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val url = chain.request().url
-                if (url.host.contains("tavro-vault")) {
+                if (url.host.contains("euthopiar-vault")) {
                     vaultPaths.add(url.encodedPath)
                     val body = """
                         {
@@ -148,7 +148,7 @@ class TmdbQuotaOptimizationTest {
         val mockClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val url = chain.request().url
-                if (url.host.contains("tavro-vault")) {
+                if (url.host.contains("euthopiar-vault")) {
                     Thread.sleep(60)
                     if (url.encodedPath.endsWith("/images")) {
                         logoCalls.incrementAndGet()
@@ -349,7 +349,7 @@ class TmdbQuotaOptimizationTest {
         val mockClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val url = chain.request().url
-                if (!url.host.contains("tavro-vault")) {
+                if (!url.host.contains("euthopiar-vault")) {
                     return@addInterceptor jsonResponse(chain, 404, "{}")
                 }
                 val path = url.encodedPath
@@ -434,7 +434,7 @@ class TmdbQuotaOptimizationTest {
         val mockClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val url = chain.request().url
-                if (url.host.contains("tavro-vault")) {
+                if (url.host.contains("euthopiar-vault")) {
                     vaultPaths.add(url.encodedPath)
                     jsonResponse(
                         chain,
@@ -541,7 +541,7 @@ class TmdbQuotaOptimizationTest {
                         staticCalls.incrementAndGet()
                         jsonResponse(chain, 200, staticPayload)
                     }
-                    url.host.contains("tavro-vault") -> {
+                    url.host.contains("euthopiar-vault") -> {
                         vaultCalls.incrementAndGet()
                         jsonResponse(chain, 500, "{}")
                     }
@@ -617,7 +617,7 @@ class TmdbQuotaOptimizationTest {
         val mockClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val url = chain.request().url
-                if (url.host.contains("tavro-vault")) {
+                if (url.host.contains("euthopiar-vault")) {
                     vaultCalls.incrementAndGet()
                     return@addInterceptor jsonResponse(chain, 500, "{}")
                 }
@@ -683,7 +683,7 @@ class TmdbQuotaOptimizationTest {
                 val url = chain.request().url
                 when {
                     url.host == "thearcreactorguy.github.io" -> jsonResponse(chain, 404, "Not Found")
-                    url.host.contains("tavro-vault") -> {
+                    url.host.contains("euthopiar-vault") -> {
                         vaultCalls.incrementAndGet()
                         jsonResponse(chain, 200, livePayload)
                     }
@@ -729,7 +729,7 @@ class TmdbQuotaOptimizationTest {
                 val url = chain.request().url
                 when {
                     url.host == "thearcreactorguy.github.io" -> jsonResponse(chain, 200, staleStaticPayload)
-                    url.host.contains("tavro-vault") -> {
+                    url.host.contains("euthopiar-vault") -> {
                         vaultCalls.incrementAndGet()
                         jsonResponse(chain, 200, livePayload)
                     }

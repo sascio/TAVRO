@@ -27,6 +27,14 @@ jobs:
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew
 
+      - name: Provide non-secret CI config placeholders
+        # The upstream test suite requires TRAKT_CLIENT_ID to be present in
+        # local.properties (assertTrue(isNotBlank)). These are placeholders, not
+        # credentials; real keys are per-builder configuration (see BLOCKERS.md).
+        run: |
+          printf 'TRAKT_CLIENT_ID=ci-placeholder-client-id\nTRAKT_CLIENT_SECRET=\n' > local.properties
+          echo "local.properties written (placeholder values)"
+
       - name: Run Unit Tests
         run: |
           set -o pipefail
@@ -67,9 +75,13 @@ jobs:
                   t = int(s.get("tests", 0)); fl = int(s.get("failures", 0)); er = int(s.get("errors", 0))
                   tt += t; tf += fl; te += er
                   if fl or er:
-                      names = [tc.get("name") for tc in s.findall("testcase")
-                               if tc.find("failure") is not None or tc.find("error") is not None]
-                      failing.append(f"{s.get('name')}: {fl}F/{er}E -> {', '.join(names)}")
+                      details = []
+                      for tc in s.findall("testcase"):
+                          node = tc.find("failure") if tc.find("failure") is not None else tc.find("error")
+                          if node is not None:
+                              msg = (node.get("message") or "").replace("\n", " ")[:300]
+                              details.append(f"{tc.get('name')} [{msg}]")
+                      failing.append(f"{s.get('name')}: {fl}F/{er}E -> {'; '.join(details)}")
           print(f"::notice::Unit test evidence: {len(files)} xml files, {tt} tests, {tf} failures, {te} errors")
           for x in failing:
               print(f"::error::FAILING: {x}")
