@@ -29,21 +29,16 @@ jobs:
 
       - name: Run Unit Tests
         run: |
+          set -o pipefail
           set +e
           ./gradlew testDebugUnitTest --no-daemon 2>&1 | tee gradle-test.log
           rc=$?
           set -e
           if [ $rc -ne 0 ]; then
             echo "::error::Gradle testDebugUnitTest failed (exit $rc). Key lines:"
-            grep -E "^e: |error: |FAILED|What went wrong|Caused by:|^\* Try" gradle-test.log | head -80 | sed 's/^/::error:: /' || true
+            grep -E "^e: |error: |FAILED|What went wrong|Caused by:" gradle-test.log | head -40 | sed 's/^/::error:: /' || true
             echo "::error::Log tail:"
-            tail -60 gradle-test.log | sed 's/^/::error:: /' || true
-            for dir in app/build/test-results core/build/test-results; do
-              if [ -d "$dir" ]; then
-                echo "::error::Failed suites in $dir:"
-                grep -rhoE 'testsuite name="[^"]+"[^>]*(failures|errors)="[1-9][0-9]*"' "$dir" 2>/dev/null | sed 's/^/::error:: /' | head -40 || true
-              fi
-            done
+            tail -40 gradle-test.log | sed 's/^/::error:: /' || true
           fi
           exit $rc
 
@@ -54,22 +49,35 @@ jobs:
         if: always()
         run: |
           set -e
-          total_tests=0; total_fail=0; total_err=0; files=0
-          while IFS= read -r f; do
-            files=$((files+1))
-            t=$(sed -n 's/.*\btests="\([0-9]*\)".*/\1/p' "$f" | head -1)
-            fl=$(sed -n 's/.*\bfailures="\([0-9]*\)".*/\1/p' "$f" | head -1)
-            er=$(sed -n 's/.*\berrors="\([0-9]*\)".*/\1/p' "$f" | head -1)
-            total_tests=$((total_tests+${t:-0})); total_fail=$((total_fail+${fl:-0})); total_err=$((total_err+${er:-0}))
-            if [ "${fl:-0}" -gt 0 ] || [ "${er:-0}" -gt 0 ]; then
-              echo "::error::FAILING SUITE: $f (tests=$t failures=$fl errors=$er)"
-              grep -oE '<(failure|error)[^>]*>' "$f" | head -5 | sed 's/^/::error:: /' || true
-              sed -n 's/.*<testcase name="\([^"]*\)".*/::error::failed testcase: \1/p' "$f" | head -10 || true
-            fi
-          done < <(find app/build/test-results core/build/test-results -name "*.xml" 2>/dev/null)
-          echo "::notice::Unit test evidence: $files xml files, $total_tests tests, $total_fail failures, $total_err errors"
-          echo "XML files: $files | Tests: $total_tests | Failures: $total_fail | Errors: $total_err" >> "$GITHUB_STEP_SUMMARY"
-          echo "Failing-suite details (if any) are attached as error annotations above." >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PYEOF'
+          import glob, xml.etree.ElementTree as ET
+          files = glob.glob("app/build/test-results/**/*.xml", recursive=True) + \
+                  glob.glob("core/build/test-results/**/*.xml", recursive=True)
+          tt = tf = te = 0
+          failing = []
+          for f in files:
+              try:
+                  root = ET.parse(f).getroot()
+              except Exception:
+                  continue
+              if root.tag not in ("testsuite", "testsuites"):
+                  continue
+              suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+              for s in suites:
+                  t = int(s.get("tests", 0)); fl = int(s.get("failures", 0)); er = int(s.get("errors", 0))
+                  tt += t; tf += fl; te += er
+                  if fl or er:
+                      names = [tc.get("name") for tc in s.findall("testcase")
+                               if tc.find("failure") is not None or tc.find("error") is not None]
+                      failing.append(f"{s.get('name')}: {fl}F/{er}E -> {', '.join(names)}")
+          print(f"::notice::Unit test evidence: {len(files)} xml files, {tt} tests, {tf} failures, {te} errors")
+          for x in failing:
+              print(f"::error::FAILING: {x}")
+          with open(__import__('os').environ.get('GITHUB_STEP_SUMMARY', '/dev/null'), 'a') as fh:
+              fh.write(f"Tests: {tt} | Failures: {tf} | Errors: {te}\n\n")
+              for x in failing:
+                  fh.write(f"- `{x}`\n")
+          PYEOF
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
