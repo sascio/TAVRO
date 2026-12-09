@@ -1,11 +1,14 @@
-name: Euthopiar CI Release Check (Manual)
+name: TAVRO Release
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
 
 jobs:
-  verify-compile:
-    name: Verify Clean Open-Source Compile
+  build-release:
+    name: Build Release APK
     runs-on: ubuntu-latest
 
     steps:
@@ -24,8 +27,25 @@ jobs:
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew
 
-      - name: Verify Unit Tests Pass
+      - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --no-daemon
 
-      - name: Verify Clean Release Compile
+      - name: Assemble Release APK
         run: ./gradlew assembleRelease --no-daemon
+
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tavro-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          retention-days: 30
+
+      - name: Attach APK to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "TAVRO ${GITHUB_REF_NAME}" \
+            --generate-notes || true
+          gh release upload "${GITHUB_REF_NAME}" app/build/outputs/apk/release/*.apk --clobber

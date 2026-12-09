@@ -7,15 +7,15 @@ plugins {
 }
 
 android {
-    namespace = "com.euthopiar"
+    namespace = "com.tavro"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.euthopiar"
+        applicationId = "com.tavro.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "1.8.0"
+        versionCode = 1
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -35,7 +35,7 @@
     </queries>
 
     <application
-        android:name=".EuthopiarApp"
+        android:name=".TavroApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -44,14 +44,14 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
-        android:theme="@style/Theme.Euthopiar">
+        android:theme="@style/Theme.Tavro">
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
-            android:theme="@style/Theme.Euthopiar">
+            android:theme="@style/Theme.Tavro">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -61,6 +61,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
+                    android:scheme="Tavro"
+                    android:host="auth"
+                    android:pathPrefix="/simkl" />
+                <data
+                    android:scheme="tavro"
+                    android:host="auth"
+                    android:pathPrefix="/simkl" />
+                <data
                     android:scheme="Euthopiar"
                     android:host="auth"
                     android:pathPrefix="/simkl" />
@@ -68,6 +76,14 @@
                     android:scheme="euthopiar"
                     android:host="auth"
                     android:pathPrefix="/simkl" />
+                <data
+                    android:scheme="Tavro"
+                    android:host="auth"
+                    android:pathPrefix="/trakt" />
+                <data
+                    android:scheme="tavro"
+                    android:host="auth"
+                    android:pathPrefix="/trakt" />
                 <data
                     android:scheme="Euthopiar"
                     android:host="auth"
@@ -83,8 +99,17 @@
                     android:scheme="http"
                     android:host="127.0.0.1" />
                 <data
+                    android:scheme="tavro-tv"
+                    android:host="pair" />
+                <data
                     android:scheme="euthopiar-tv"
                     android:host="pair" />
+                <data
+                    android:scheme="tavro"
+                    android:host="gift" />
+                <data
+                    android:scheme="Tavro"
+                    android:host="gift" />
                 <data
                     android:scheme="euthopiar"
                     android:host="gift" />
@@ -104,7 +129,7 @@
         </activity>
 
         <service
-            android:name="com.euthopiar.download.EuthopiarDownloadService"
+            android:name="com.tavro.download.TavroDownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync">
             <intent-filter>
@@ -114,7 +139,7 @@
         </service>
 
         <service
-            android:name="com.euthopiar.download.EuthopiarDownloadJobService"
+            android:name="com.tavro.download.TavroDownloadJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
 

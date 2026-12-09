@@ -54,7 +54,7 @@ test_eups_repo/
 *.log
 scrapers_dump.json
 androidx/
-euthopiar_icons/
+tavro_icons/
 custom_icons/
 svg icons user inspection/
 build_server/
@@ -66,3 +66,4 @@ Refrence Nuviou/
 Refrence Nuviou/**
 Refrence Nuviou/NuvioMobile/
 Refrence Nuviou/NuvioMobile
+!assets/**

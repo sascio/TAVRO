@@ -24,13 +24,13 @@
 -keepclassmembers class <2>$<3> {
     kotlinx.serialization.KSerializer serializer(...);
 }
--keep @kotlinx.serialization.Serializable class com.euthopiar.** { *; }
--keep class com.euthopiar.**$Companion { *; }
--keep class com.euthopiar.**$$serializer { *; }
+-keep @kotlinx.serialization.Serializable class com.tavro.** { *; }
+-keep class com.tavro.**$Companion { *; }
+-keep class com.tavro.**$$serializer { *; }
 
 # Keep Room Entities & DAOs
--keep @androidx.room.Entity class com.euthopiar.** { *; }
--keep @androidx.room.Dao interface com.euthopiar.** { *; }
+-keep @androidx.room.Entity class com.tavro.** { *; }
+-keep @androidx.room.Dao interface com.tavro.** { *; }
 
 # Keep Google Credentials / Play Services Identity flows cleanly under R8 minification
 -keep class androidx.credentials.** { *; }

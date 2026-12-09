@@ -1,310 +1,125 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:E50914,50:8A0710,100:141414&height=230&section=header&text=EUTHOPIAR&fontSize=76&fontColor=ffffff&fontAlignY=38&desc=Movies%20%C2%B7%20Series%20%C2%B7%20Anime%20%E2%80%94%20one%20beautiful%20app&descAlignY=60&descSize=20&animation=fadeIn" width="100%" alt="Euthopiar banner"/>
+<img src="./assets/tavro-logo.png" width="150" alt="TAVRO logo" style="border-radius:32px"/>
 
-<img src="screenshots/logo.jpg" width="150" alt="Euthopiar logo" style="border-radius:32px"/>
+# TAVRO
 
-<a href="https://github.com/TheARCreactorGUY/Euthopiar/releases/latest">
-  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=22&duration=2800&pause=900&color=E50914&center=true&vCenter=true&width=640&lines=Stream+smarter.+Binge+harder.;Netflix-style+UI.+Zero+clutter.;Movies.+Series.+Anime.+One+app.;Plugin+powered+via+Nuvio." alt="Typing animation"/>
-</a>
+**Movies · Series · Anime — one beautiful app**
 
-<br/>
+An independently maintained, open-source Android cinema & tracking client.
 
-[![Latest Release](https://img.shields.io/badge/Release-v1.8.0-E50914?style=for-the-badge&logo=github&logoColor=white)](https://github.com/TheARCreactorGUY/Euthopiar/releases/latest)
-[![Platform](https://img.shields.io/badge/Android-Available-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/TheARCreactorGUY/Euthopiar/releases/latest)
-[![Android TV](https://img.shields.io/badge/Android%20TV-Available-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/TheARCreactorGUY/EuthopiarTV)
+[![Release](https://img.shields.io/badge/Release-v1.0.0-7C5CFF?style=for-the-badge&logo=github&logoColor=white)](https://github.com/sascio/TAVRO/releases/latest)
+[![Platform](https://img.shields.io/badge/Android-Available-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/sascio/TAVRO/releases/latest)
 [![Kotlin](https://img.shields.io/badge/Kotlin-100%25-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](https://kotlinlang.org/)
-[![Open Source](https://img.shields.io/badge/Open%20Source-Yes-brightgreen?style=for-the-badge&logo=opensourceinitiative&logoColor=white)](https://github.com/TheARCreactorGUY/Euthopiar)
+[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-blue?style=for-the-badge&logo=githubactions&logoColor=white)](https://github.com/sascio/TAVRO/actions)
 
-<br/>
-
-![Stars](https://img.shields.io/github/stars/TheARCreactorGUY/Euthopiar?style=flat-square&logo=github&color=E50914&labelColor=141414)
-![Forks](https://img.shields.io/github/forks/TheARCreactorGUY/Euthopiar?style=flat-square&logo=github&color=E50914&labelColor=141414)
-![Downloads](https://img.shields.io/github/downloads/TheARCreactorGUY/Euthopiar/total?style=flat-square&color=E50914&labelColor=141414)
-![Issues](https://img.shields.io/github/issues/TheARCreactorGUY/Euthopiar?style=flat-square&color=E50914&labelColor=141414)
-![Last Commit](https://img.shields.io/github/last-commit/TheARCreactorGUY/Euthopiar?style=flat-square&color=E50914&labelColor=141414)
-
-<br/>
-
-[![Download APK](https://img.shields.io/badge/⬇%20%20DOWNLOAD%20APK-E50914?style=for-the-badge&logoColor=white&labelColor=141414)](https://github.com/TheARCreactorGUY/Euthopiar/releases/latest)
-[![All Releases](https://img.shields.io/badge/📦%20%20ALL%20RELEASES-141414?style=for-the-badge&logoColor=white&labelColor=E50914)](https://github.com/TheARCreactorGUY/Euthopiar/releases)
-[![Support](https://img.shields.io/badge/☕%20%20SUPPORT-FFDD00?style=for-the-badge&logoColor=black&labelColor=000000)](https://buymeacoffee.com/TheARCreactorGUY)
+[Features](#-features) · [Install](#-install) · [Build](#-build-from-source) · [Setup](#-configuration) · [Attribution](#-attribution) · [Docs](#-documentation)
 
 </div>
 
-<br/>
+---
 
-<p align="center">
-  <a href="#-screenshots">Screenshots</a> ·
-  <a href="#-features">Features</a> ·
-  <a href="#-plugin-system">Plugins</a> ·
-  <a href="#-install-in-60-seconds">Install</a> ·
-  <a href="#-build-from-source">Build</a> ·
-  <a href="#-roadmap">Roadmap</a> ·
-  <a href="#-faq">FAQ</a>
-</p>
+## What is TAVRO?
 
-<img src="https://capsule-render.vercel.app/api?type=rect&color=0:E50914,100:141414&height=3&section=header" width="100%" alt="divider"/>
+**TAVRO** is a modern, Netflix-style Android app for discovering and watching **movies, TV series and anime**. It is a fully independent application — its own identity, repository, build, and release lineage — while preserving the complete feature set, screens, and behavior of its authorized source project, [Euthopiar](https://github.com/TheARCreactorGUY/Euthopiar) (v1.8.0).
 
-## 🎬 What is Euthopiar?
-
-> **Euthopiar** is a modern, Netflix-style Android app for discovering and watching **movies, TV series and anime**.
-> Dark cinematic design. Huge posters. Buttery navigation. Find something to watch in **seconds**, not minutes.
-
-<table>
-<tr>
-<td align="center" width="25%"><h3>🎞️</h3><b>Movies</b><br/><sub>Blockbusters to hidden gems</sub></td>
-<td align="center" width="25%"><h3>📺</h3><b>Series</b><br/><sub>Every season, every episode</sub></td>
-<td align="center" width="25%"><h3>🌸</h3><b>Anime</b><br/><sub>Sub, dub, classics & new drops</sub></td>
-<td align="center" width="25%"><h3>🔌</h3><b>Plugins</b><br/><sub>Nuvio-compatible out of the box</sub></td>
-</tr>
-</table>
-
-<br/>
-
-## 📸 Screenshots
-
-<div align="center">
-
-| 🏠 Home | 🔥 Trending | 🎞️ Details |
-|:---:|:---:|:---:|
-| <img src="screenshots/home.jpg" width="250"/> | <img src="screenshots/trending.jpg" width="250"/> | <img src="screenshots/details.jpg" width="250"/> |
-
-| 🔍 Search | 📚 Library |
-|:---:|:---:|
-| <img src="screenshots/search.jpg" width="250"/> | <img src="screenshots/library.jpg" width="250"/> |
-
-</div>
-
-<br/>
+Dark cinematic design. Huge posters. Buttery navigation. Plugin-powered sources. Find something to watch in **seconds**, not minutes.
 
 ## ✨ Features
 
-<table>
-<tr>
-<td width="50%" valign="top">
+- **Home** — hero spotlight carousel, continue watching, trending/popular rows, daily Top 10, anime tab, catalog regions.
+- **Movies, Series & Anime** — full metadata details: cast, ratings (IMDb/TMDB), seasons & episodes, similar titles, trailers.
+- **Powerful player** — Media3 ExoPlayer with HLS/DASH, sequential Matroska streaming, smart source failover, quality tiers, HW/SW decoder selection, audio DSP, subtitles (incl. ASS & external), skip intro/outro, next-episode countdown, PiP, gestures, and picture-perfect letterboxing.
+- **Plugins & providers** — universal QuickJS plugin runtime (Nuvio-compatible), Stremio addon compatibility, official + community repositories, in-plugin search overlay.
+- **Debrid** — Real-Debrid, AllDebrid and TorBox integration for premium link resolution.
+- **Downloads & offline** — foreground download service, batch/multi-episode downloads, quality selection, offline badges, storage meter, download ledger.
+- **Sync & tracking** — two-way Trakt and Simkl sync with OAuth 2.0 + PKCE, scrobbling, watchlists, playback progress sync (Supabase-backed where configured).
+- **Search** — unified global search across all active sources with filters.
+- **Library** — saved wall, playlists (create/add/detail), continue watching, downloads.
+- **Profiles** — multiple profiles with PIN lock, custom & animated pixel avatars, profile studio.
+- **TV companion** — pair your phone with a companion TV app for playback handoff and remote control (mDNS + UDP discovery, QR/IP+PIN pairing).
+- **Cast & external playback** — DLNA/local proxy cast, open-in external players (VLC, MX, mpv, …).
+- **Gifts & supporter cosmetics** — gift code redemption, pixel-art banners/avatars, supporter wall (cosmetic only; no gameplay advantage).
+- **Onboarding, walkthroughs, splash ignition** — cinematic onboarding flow with live appearance preview.
+- **Settings** — appearance (glass/AMOLED/blur/reduce-motion), playback, subtitles, catalog regions, storage, privacy (Secure DNS), integrations, plugins manager, updates, TV companion, About.
+- **Configuration backup/restore** — export & import full app configuration (accepts upstream-format backups too).
+- **In-app updater** — checks this repository's GitHub releases, downloads and installs APK updates.
+- **Android 8.0+ (API 26)** — phone & tablet; Android TV is a planned next delivery target (see [BLOCKERS.md](BLOCKERS.md)).
 
-### 🏠 Cinematic Home
-A giant featured banner, **Top 10 Today**, **Trending Today** and genre rows that make browsing feel like a premiere night.
+## 📦 Install
 
-### 🔍 Smart Search
-Search movies, series & anime, then slice results by **type, genre and year**. Find the exact vibe you want.
+Grab the latest **debug or release APK** from [Releases](https://github.com/sascio/TAVRO/releases/latest), or download the `tavro-debug-apk` / `tavro-release-apk` artifacts from [GitHub Actions](https://github.com/sascio/TAVRO/actions).
 
-### 🎞️ Rich Details & Trailer Cinema
-**IMDb** and **Rotten Tomatoes** ratings, full cast & crew, and instant zero-overlay native ExoPlayer trailer preview with letterbox zoom.
+> Note: no release signing key is shipped with this repository — release builds are signed with the debug key (same as the upstream project's default). Configure your own keystore for production distribution.
 
-### ☁️ Google Cloud, Trakt.tv & Simkl Sync
-One-tap Google Cloud Account sync (playback, watchlist, playlists & settings) plus two-way Trakt.tv & Simkl scrobbling across all your devices.
+## 🛠 Build from source
 
-### 📥 Downloads & Offline Mode
-Save titles and watch **offline**. Planes, trains, dead zones, no problem.
-
-</td>
-<td width="50%" valign="top">
-
-### 🔖 Watchlist & Playlists
-Bookmark favourites and organise them into your own playlists, your way.
-
-### ▶️ Continue Watching
-Pick up **exactly** where you left off with smart progress badges and cached poster hydration.
-
-### 🧭 Guided Setup Walkthrough
-Interactive spotlight tour guiding you through Profile, Plugins, and Repository setup in 3 quick steps for zero-friction streaming.
-
-### 🔌 Nuvio & Stremio Compatible
-Built-in support for Nuvio scrapers and Stremio addons with DASH (.mpd) manifests and intelligent native UA fallback.
-
-### 🎨 High-Craft Lucide UI & Dynamic Card Scaling
-Precision 2.0px Lucide iconography, 3-tier dynamic card scaling (`Compact`, `Balanced`, `Flagship`) with inline IMDb badges, and Emil Kowalski tactile physics.
-
-</td>
-</tr>
-</table>
-
-<br/>
-
-## 🔌 Plugin System
-
-<div align="center">
-
-### ✅ Modular & Extensible Architecture
-
-Euthopiar provides a flexible plugin engine supporting custom and community-maintained provider manifests. You can connect your manifest directly within the app:
-
-**Settings → Plugins → Add Manifest**
-
-</div>
-
-```mermaid
-flowchart LR
-    A([📱 Euthopiar]) -->|configures manifest| B[🔌 Plugin Engine]
-    B --> C[(🌐 Custom Providers)]
-    C -->|metadata & streams| A
-    A --> D[▶️ Player]
-    style A fill:#E50914,stroke:#fff,color:#fff
-    style B fill:#141414,stroke:#E50914,color:#fff
-    style C fill:#141414,stroke:#E50914,color:#fff
-    style D fill:#141414,stroke:#3DDC84,color:#fff
-```
-
-<br/>
-
-## ⚡ Install in 60 Seconds
-
-<table>
-<tr>
-<td align="center" width="20%"><h2>1️⃣</h2><sub>Open the <b><a href="https://github.com/TheARCreactorGUY/Euthopiar/releases/latest">Latest Release</a></b></sub></td>
-<td align="center" width="20%"><h2>2️⃣</h2><sub>Download the <b>.apk</b></sub></td>
-<td align="center" width="20%"><h2>3️⃣</h2><sub>Open it & allow <i>“Install from unknown sources”</i></sub></td>
-<td align="center" width="20%"><h2>4️⃣</h2><sub>Launch Euthopiar 🍿</sub></td>
-<td align="center" width="20%"><h2>5️⃣</h2><sub>Follow the 3-step setup walkthrough to add plugins 🔌</sub></td>
-</tr>
-</table>
-
-<div align="center">
-
-[![Download Latest](https://img.shields.io/badge/⬇%20%20GET%20v1.8.0-E50914?style=for-the-badge)](https://github.com/TheARCreactorGUY/Euthopiar/releases/latest)
-
-</div>
-
-<br/>
-
-## 📱 Platform Availability
-
-| Platform | Status |
-|---|---|
-| 📱 **Android Smartphone App** | ✅ **Available now**, [Download](https://github.com/TheARCreactorGUY/Euthopiar/releases/latest) |
-| 📺 **Android TV App** | ✅ **Released & Available now**, [GitHub Repo](https://github.com/TheARCreactorGUY/EuthopiarTV) · [Download TV Release](https://github.com/TheARCreactorGUY/EuthopiarTV/releases/latest) |
-
-<br/>
-
-## 🛠️ Build From Source
+**Requirements:** JDK 17, Android SDK (compileSdk 36), network access to Google Maven / Maven Central / JitPack.
 
 ```bash
-git clone https://github.com/TheARCreactorGUY/Euthopiar.git
-cd Euthopiar
-./gradlew assembleDebug
+git clone https://github.com/sascio/TAVRO.git
+cd TAVRO
+chmod +x gradlew
+
+./gradlew testDebugUnitTest     # unit tests (112 test classes)
+./gradlew assembleDebug         # debug APK   -> app/build/outputs/apk/debug/
+./gradlew assembleRelease       # release APK -> app/build/outputs/apk/release/
 ```
 
-> 📦 Your APK will be waiting in `app/build/outputs/apk/debug/`
+CI runs the same steps on every push/PR to `main` ([.github/workflows/ci.yml](.github/workflows/ci.yml)); tagging `v*` builds and attaches a release APK ([.github/workflows/release.yml](.github/workflows/release.yml)).
 
-<details>
-<summary><b>🧰 Requirements</b></summary>
+## ⚙️ Configuration
 
-<br/>
+All secrets/keys live in untracked `local.properties` (never committed). The app builds and runs with empty defaults; integrations activate when keys are present:
 
-- Android Studio (latest stable recommended)
-- JDK 17+
-- Android SDK with a recent platform installed
+| Key | Purpose |
+|---|---|
+| `TMDB_API_KEY` | TMDB metadata (falls back to built-in vault proxy otherwise) |
+| `TRAKT_CLIENT_ID` / `TRAKT_CLIENT_SECRET` | Trakt OAuth app credentials |
+| `SIMKL_CLIENT_ID` | Simkl OAuth app credential |
+| `SUBDL_API_KEY` | SubDL external subtitles |
+| `SUPABASE_URL` / `SUPABASE_ANON_KEY` | Account sync, playback sync, gift entitlements |
+| `GOOGLE_WEB_CLIENT_ID` | Google Sign-In |
+| `GIFT_RECEIPT_PUBLIC_KEY` / `GIFT_WORKER_BASE_URL` | Gift receipt verification |
+| `STATIC_CATALOG_BASE_URL` | Static home-catalog CDN base |
+| `FREEKZ_KEY_TOKEN` | Optional provider token |
+| `IS_SIDELOAD_BUILD` | `true` (default) = sideload distribution mode |
 
-</details>
+**OAuth redirect URIs** (register these with your own Trakt/Simkl app registrations):
 
-<br/>
+- Trakt: `https://sascio.github.io/TAVRO/auth/trakt/` (page source: [auth/trakt/index.html](auth/trakt/index.html) — enable GitHub Pages from the repo root)
+- Simkl: `Tavro://auth/simkl`
 
-## 🗺️ Roadmap
+Deep-link schemes: `tavro://auth/{trakt,simkl}`, `tavro://gift`, `tavro-tv://pair` (legacy upstream schemes remain accepted as compatibility aliases — see [PARITY_CHECKLIST.md](PARITY_CHECKLIST.md)).
 
-- [x] 🏠 Cinematic home with Top 10 & Trending
-- [x] 🔍 Search with type / genre / year filters
-- [x] 🎞️ Rich details with IMDb & Rotten Tomatoes ratings
-- [x] 📥 Offline downloads
-- [x] 🔖 Watchlist & playlists
-- [x] ▶️ Continue Watching
-- [x] 🔌 Nuvio plugin compatibility
-- [x] 🧭 Interactive guided setup walkthrough & spotlight onboarding
-- [x] ⚡ In-app OTA update notifier & rich changelog viewer
-- [x] ☁️ Trakt.tv & Simkl two-way cloud sync & scrobbling
-- [x] 🎬 Native zero-overlay trailer cinema player
-- [x] 🎨 High-craft Lucide vector design system & Material You monochrome icon
-- [x] 🔑 One-tap Google Cloud Account & real-time cross-device sync
-- [x] 📐 Dynamic 3-tier card scaling & inline IMDb rating badges
-- [x] 📺 **Android TV app** — Released! ([TheARCreactorGUY/EuthopiarTV](https://github.com/TheARCreactorGUY/EuthopiarTV))
-- [x] 📲 **Mobile ↔ Android TV Companion** (Smart Hybrid Handoff, Live D-Pad Remote, Phone Keyboard & Config Push)
-- [x] 🧹 **Smart Auto-Cache Engine & P2P Stream Control**
-- [ ] 🎨 More themes & customization
-- [ ] 💡 Your idea here, [open an issue](https://github.com/TheARCreactorGUY/Euthopiar/issues)!
+## 📚 Documentation
 
-<br/>
+| Document | Contents |
+|---|---|
+| [FEATURE_INVENTORY.md](FEATURE_INVENTORY.md) | Exhaustive original-project feature → TAVRO implementation map |
+| [PARITY_CHECKLIST.md](PARITY_CHECKLIST.md) | Feature-by-feature status (AUDITED / IMPLEMENTED / VERIFIED / BLOCKED) |
+| [BLOCKERS.md](BLOCKERS.md) | Unresolved blockers & required external configuration |
+| [CHANGELOG.md](CHANGELOG.md) | Release history (upstream heritage + TAVRO releases) |
+| [PRIVACY.md](PRIVACY.md) | Privacy policy |
+| [NOTICE.md](NOTICE.md) | Attribution, provenance & third-party notices |
 
-## ❓ FAQ
+## 📸 Screenshots
 
-<details>
-<summary><b>Is Euthopiar free?</b></summary>
+<p align="center">
+  <img src="screenshots/home.jpg" width="180" alt="Home" />
+  <img src="screenshots/trending.jpg" width="180" alt="Trending & Top 10" />
+  <img src="screenshots/details.jpg" width="180" alt="Media details" />
+  <img src="screenshots/library.jpg" width="180" alt="Library" />
+</p>
 
-<br/>
+<sub>Screenshots show the shared UI of the authorized source project; TAVRO preserves this interface and behavior by design.</sub>
 
-Yes. Free and open source, no strings attached.
+## 🙏 Attribution
 
-</details>
+TAVRO is an independently maintained derivative of **[Euthopiar](https://github.com/TheARCreactorGUY/Euthopiar)** by **TheARCreactorGUY**, developed under explicit permission from the original project owner. The original author retains credit for the original work — see [NOTICE.md](NOTICE.md). If you find TAVRO useful, consider [supporting the original author](https://buymeacoffee.com/TheARCreactorGUY).
 
-<details>
-<summary><b>How do I configure provider plugins?</b></summary>
+TAVRO uses Trakt and Simkl but is not endorsed or certified by either service.
 
-<br/>
+## License
 
-Euthopiar works with Nuvio-compatible plugins. Add the manifest link in **Settings → Plugins → Add Manifest**.
-
-</details>
-
-<details>
-<summary><b>Is there an Android TV, iOS or desktop version?</b></summary>
-
-<br/>
-
-**Android** and **[Android TV](https://github.com/TheARCreactorGUY/EuthopiarTV)** are both live! Desktop and iOS are on the roadmap.
-
-</details>
-
-<details>
-<summary><b>Found a bug or have an idea?</b></summary>
-
-<br/>
-
-[Open an issue](https://github.com/TheARCreactorGUY/Euthopiar/issues). Bug reports and feature requests are very welcome.
-
-</details>
-
-<br/>
-
-## ⚠️ Disclaimer
-
-> Euthopiar does **not** host or store any media. Content is provided by third-party plugins/sources added by the user. Please respect copyright laws in your country.
-
-> *Euthopiar uses Trakt but is not endorsed or certified by Trakt.*
-
-<br/>
-
-## ☕ Support the Project
-
-Euthopiar is **free and open source**. If you enjoy it, buying me a coffee helps keep the app alive and growing!
-
-<div align="center">
-
-[![Buy Me A Coffee](https://img.shields.io/badge/☕%20%20BUY%20ME%20A%20COFFEE-FFDD00?style=for-the-badge&logoColor=black&labelColor=000000)](https://buymeacoffee.com/TheARCreactorGUY)
-
-<a href="https://buymeacoffee.com/TheARCreactorGUY"><img src="screenshots/bmc-qr.png" width="200" alt="Buy Me A Coffee QR code"/></a>
-
-*Scan the QR code or click the button above.*
-
-</div>
-
-<br/>
-
-## ⭐ Star the Repo
-
-Can't donate? A **star ⭐** is free and helps a ton!
-
-<div align="center">
-
-<a href="https://star-history.com/#TheARCreactorGUY/Euthopiar&Date">
-  <img src="https://api.star-history.com/svg?repos=TheARCreactorGUY/Euthopiar&type=Date&theme=dark" width="520" alt="Star History Chart"/>
-</a>
-
-</div>
-
-<br/>
-
-<div align="center">
-
-<img src="https://capsule-render.vercel.app/api?type=waving&color=0:141414,50:8A0710,100:E50914&height=140&section=footer&text=Made%20with%20%E2%9D%A4%EF%B8%8F%20by%20TheARCreactorGUY&fontSize=22&fontColor=ffffff&fontAlignY=70" width="100%" alt="footer"/>
-
-</div>
+See [LICENSE](LICENSE) — this repository preserves the provenance and terms of the authorized source it derives from, together with [NOTICE.md](NOTICE.md).

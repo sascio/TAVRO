@@ -1,3 +1,27 @@
+## TAVRO 1.0.0 (2026-12-09)
+
+TAVRO is an independently branded, authorized derivative of Euthopiar v1.8.0.
+This first TAVRO release establishes the independent identity while preserving
+100% of the original application's features, screens, and behavior:
+
+- **Independent identity:** application id `com.tavro.app`, display name
+  **TAVRO**, new launcher/adaptive icons, TAVRO splash wordmark, branded theme
+  and About/Support screens, own repository, CI, and release lineage.
+- **Full feature parity:** every upstream feature (player, plugins/addons,
+  debrid, downloads, sync, profiles, gifts, TV companion, settings, backups,
+  updater) is carried over unmodified except for identity strings.
+- **Compatibility aliases kept:** upstream deep-link schemes, TV-companion
+  discovery wire formats, configuration-backup marker, and external service
+  endpoints remain accepted so existing links, backups, and companion apps
+  keep working.
+- **Fresh version lineage:** `versionCode 1` / `versionName 1.0.0` under the
+  new application id (no installed-data migration path is required).
+
+Entries below this line document the upstream Euthopiar release history
+(retained as the heritage of this code base).
+
+---
+
 ### What's New in v1.8.0
 
 - **Viscoelastic Liquid Glass Physics & Luminous Porcelain Play CTA:** Added directional press-and-drag squash-and-stretch with 3D lens tilt, coupled elastic recoil springs, and caustic edge highlights across buttons, cards, and every player control. Upgraded the primary Play CTA to opaque Luminous Porcelain with poster-tinted ambient glow and fixed hero expansion clipping.

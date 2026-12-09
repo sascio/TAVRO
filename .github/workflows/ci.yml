@@ -1,14 +1,14 @@
-name: Euthopiar Staging CI
+name: TAVRO CI
 
 on:
   push:
-    branches: [ develop ]
+    branches: [ main ]
   pull_request:
-    branches: [ develop ]
+    branches: [ main ]
 
 jobs:
   build-and-test:
-    name: Build & Test Staging
+    name: Build & Test
     runs-on: ubuntu-latest
 
     steps:
@@ -36,6 +36,6 @@ jobs:
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: euthopiar-debug-apk
+          name: tavro-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 7

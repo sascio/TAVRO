@@ -1,0 +1,25 @@
+LICENSE / PROVENANCE NOTICE
+===========================
+
+This repository (TAVRO) contains software derived from the Euthopiar project:
+
+    Upstream:  https://github.com/TheARCreactorGUY/Euthopiar
+    Author:    TheARCreactorGUY
+    Imported:  Euthopiar release v1.8.0 (upstream commit 40be2d5)
+
+The original project owner has explicitly granted permission for this work:
+TAVRO is an authorized, independently branded derivative that preserves the
+original application's complete feature set while replacing its public-facing
+identity.
+
+Copyright notices, authorship credits, and third-party attribution statements
+from the original work are preserved in NOTICE.md, CHANGELOG.md, and within
+source file headers where present.
+
+The original work remains copyright its original author. Permissions beyond
+this specific authorized derivation are governed by the original author.
+Third-party dependencies bundled or referenced by this project remain under
+their respective licenses as declared by their upstream artifacts (primarily
+Apache License 2.0, MIT, BSD, and ISC licenses — see NOTICE.md).
+
+SPDX-License-Identifier: LicenseRef-TAVRO-Authorized-Derivative

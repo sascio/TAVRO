@@ -13,5 +13,5 @@ dependencyResolutionManagement {
         maven("https://jitpack.io")
     }
 }
-rootProject.name = "Euthopiar"
+rootProject.name = "TAVRO"
 include(":core", ":app")
