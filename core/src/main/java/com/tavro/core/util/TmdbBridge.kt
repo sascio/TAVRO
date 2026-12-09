@@ -45,7 +45,18 @@ typealias TmdbEnrichedData = TmdbBridge.EnrichedMetadata
 
 object TmdbBridge {
 
-    const val BASE_URL: String = "https://euthopiar-vault.sehgalvansh716.workers.dev/3"
+    /**
+     * TMDB API base URL. Defaults to the OFFICIAL public TMDB API
+     * (`BuildConfig.TMDB_API_BASE_URL`, `https://api.themoviedb.org/3`) so TAVRO
+     * has no runtime dependency on the original project's private vault proxy.
+     * Tests (and deployers overriding local.properties) may point this at a
+     * proxy; the FetchBridge vault→BASE_URL rewrite neutralizes any vault URL
+     * a third-party plugin might still supply.
+     */
+    @Volatile
+    var BASE_URL: String = BuildConfig.TMDB_API_BASE_URL
+        internal set
+
     val DEFAULT_API_KEY: String = BuildConfig.TMDB_API_KEY
     const val DEFAULT_USER_AGENT: String =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"

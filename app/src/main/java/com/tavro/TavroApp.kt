@@ -42,13 +42,14 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
 
         // Immediately warm DNS in parallel for all critical media, poster CDN, and metadata hosts
         // BEFORE any UI, catalog, or Coil image requests fire!
-        DohDns.DEFAULT.prefetch(
-            "euthopiar-vault.sehgalvansh716.workers.dev",
-            "thearcreactorguy.github.io",
-            "image.tmdb.org",
-            "api.themoviedb.org",
-            "graphql.anilist.co"
-        )
+        // Hosts are derived from the configured endpoints (official TMDB by default) so
+        // startup never prefetches DNS for infrastructure this app does not use.
+        val prefetchHosts = linkedSetOf("image.tmdb.org", "graphql.anilist.co")
+        runCatching { java.net.URI(com.tavro.core.util.TmdbBridge.BASE_URL).host }
+            .getOrNull()?.takeIf { it.isNotBlank() }?.let { prefetchHosts.add(it) }
+        runCatching { java.net.URI(com.tavro.core.BuildConfig.STATIC_CATALOG_BASE_URL).host }
+            .getOrNull()?.takeIf { it.isNotBlank() }?.let { prefetchHosts.add(it) }
+        DohDns.DEFAULT.prefetch(*prefetchHosts.toTypedArray())
 
         // Synchronously initialize JsPluginStorage, AddonRepository, and P2P engine instances
         com.tavro.core.js.JsPluginStorage.getInstance(this)
