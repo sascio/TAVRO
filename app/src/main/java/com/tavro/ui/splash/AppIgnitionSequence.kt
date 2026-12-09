@@ -1210,7 +1210,7 @@ private fun buildWordmarkGeometry(
 
     val text = "TAVRO"
     // The prism "O" is the sliced hero letter of the wordmark. Upstream
-    // hardcoded the 9-letter EUTHOPIAR offsets (left=[0,4), O=[4,5),
+    // hardcoded the original 9-letter word's offsets (left=[0,4), O=[4,5),
     // right=[5,9)); derive them from the actual word so any wordmark length
     // slices safely (TAVRO's O sits at index 4 with no trailing letters).
     val oIndex = text.indexOf('O').takeIf { it >= 0 } ?: (text.length / 2)

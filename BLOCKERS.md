@@ -71,15 +71,14 @@ been exercised between two live devices in this environment.
   target in the project brief — the upstream `EuthopiarTV` app is a separate
   repository owned by the original author).
 
-## §5 Releases & updater
+## §5 Releases & updater — ✅ RESOLVED
 
-**Impact:** in-app "Check for updates" and the release workflow have not yet
-produced a release.
-
-- `AppUpdateConfig` now points at `sascio/TAVRO`. The updater returns an error
-  state until the first GitHub Release (`v1.0.0`) exists.
-- Remedy: merge this PR, tag `v1.0.0` → the TAVRO release workflow builds
-  `assembleRelease` and attaches the APK automatically.
+**Evidence:** tag `v1.0.0` on `main` triggered the TAVRO Release workflow
+(run `48338146802` — tests green + `assembleRelease` green) and GitHub Release
+**"TAVRO v1.0.0"** now exists with `app-release.apk` attached. The in-app
+updater (`AppUpdateConfig` → `sascio/TAVRO`) accepts any `.apk` asset, so
+"Check for updates" resolves against this release. Local download naming is
+`TAVRO-${version}.apk` (branded).
 
 ## §6 Device verification (install / launch / playback)
 
