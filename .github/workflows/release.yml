@@ -31,7 +31,52 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run Unit Tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: |
+          set +e
+          set -o pipefail
+          ./gradlew testDebugUnitTest --no-daemon | tee gradle-test.log
+          rc=$?
+          if [ $rc -ne 0 ]; then
+            echo "=== failing test events ==="
+            grep -E "FAILED" gradle-test.log | head -50 | while read -r line; do echo "::error::$line"; done
+            python3 - <<'PYEOF' 2>&1 | while IFS= read -r l; do echo "::error::$l"; done
+          import glob, re, xml.etree.ElementTree as ET
+          seen, out = set(), []
+          for f in glob.glob("**/build/test-results/**/*.xml", recursive=True):
+              try: root = ET.parse(f).getroot()
+              except Exception: continue
+              if root.tag not in ("testsuite","testsuites"): continue
+              suites = [root] if root.tag=="testsuite" else root.findall("testsuite")
+              for s in suites:
+                  fails = int(s.get("failures",0)) + int(s.get("errors",0))
+                  if fails == 0: continue
+                  n = s.get("name","?")
+                  if n in seen: continue
+                  seen.add(n); details=[]
+                  for tc in s.findall("testcase"):
+                      node = tc.find("failure") if tc.find("failure") is not None else tc.find("error")
+                      if node is not None:
+                          msg = (node.get("message") or "").replace("\n"," ")[:200]
+                          stack = " | ".join((node.text or "").splitlines()[:8])[:500]
+                          details.append(f"{tc.get('name')} [{msg}] stack: {stack}")
+                  out.append(f"FAILING: {n}: {fails} failed -> " + " ;; ".join(details))
+          out.sort()
+          total_f = total_e = total_s = total_t = 0
+          for f in glob.glob("**/build/test-results/**/*.xml", recursive=True):
+              try: r = ET.parse(f).getroot()
+              except Exception: continue
+              if r.tag not in ("testsuite","testsuites"): continue
+              sl=[r] if r.tag=="testsuite" else r.findall("testsuite")
+              total_s+=len(sl)
+              for s in sl:
+                  total_t+=int(s.get("tests",0)); total_f+=int(s.get("failures",0)); total_e+=int(s.get("errors",0))
+          out.insert(0, f"Unit test evidence: {total_s} suites, {total_t} tests, {total_f} failures, {total_e} errors")
+          for l in out: print(l)
+          PYEOF
+            echo "=== what went wrong ==="
+            sed -n '/What went wrong/,/^\* Try/p' gradle-test.log | head -50
+          fi
+          exit $rc
 
       - name: Assemble Release APK
         run: ./gradlew assembleRelease --no-daemon
