@@ -13,6 +13,13 @@ Statuses: `NOT AUDITED` · `AUDITED` · `IMPLEMENTED` · `VERIFIED` · `BLOCKED`
 > through it on a handset. Device-level passes are tracked as outstanding work
 > in BLOCKERS.md §Device verification.
 
+## Evidence sources (GitHub Actions, `sascio/TAVRO`)
+
+- **Debug build + full tests:** CI run [`48328366828`](https://github.com/sascio/TAVRO/actions/runs/48328366828) — **112 test suites, 762 tests, 0 failures, 0 errors** (core 266 + app 496, incl. Robolectric/Compose API-26…36 simulations), artifact `tavro-debug-apk`. Repeated green on `main` (runs `48330672257`, `48333373993`).
+- **Release build (R8/minified):** release run `48335716062` — tests green + `assembleRelease` green + artifact `tavro-release-apk`.
+- **Structural parity:** `python3 verify_migration.py` → 458 Kotlin package/path matches, 2,874 `com.tavro` imports, 65 XML + 3 JSON parse, **0 non-allowlisted branding lines** (exit 0).
+- **Environment-blocked (see `BLOCKERS.md`):** physical device/emulator install, Android TV two-device pairing, Trakt/Simkl live OAuth (needs real client registrations).
+
 ---
 
 ## 1. Build & identity
