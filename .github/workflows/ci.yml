@@ -50,6 +50,21 @@ jobs:
       - name: Assemble Debug APK
         run: ./gradlew assembleDebug --no-daemon
 
+      - name: Test summary (evidence)
+        if: always()
+        run: |
+          set -e
+          total_tests=0; total_fail=0; total_err=0; suites=0
+          for f in $(find app/build/test-results core/build/test-results -name "*.xml" 2>/dev/null); do
+            suites=$((suites+1))
+            t=$(grep -oE 'tests="[0-9]+"' "$f" | head -1 | grep -oE '[0-9]+' || echo 0)
+            fl=$(grep -oE 'failures="[0-9]+"' "$f" | head -1 | grep -oE '[0-9]+' || echo 0)
+            er=$(grep -oE 'errors="[0-9]+"' "$f" | head -1 | grep -oE '[0-9]+' || echo 0)
+            total_tests=$((total_tests+${t:-0})); total_fail=$((total_fail+${fl:-0})); total_err=$((total_err+${er:-0}))
+          done
+          echo "::notice::Unit test evidence: $suites suites, $total_tests tests, $total_fail failures, $total_err errors"
+          echo "Suites: $suites | Tests: $total_tests | Failures: $total_fail | Errors: $total_err" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
