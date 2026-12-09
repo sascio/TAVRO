@@ -1,0 +1,528 @@
+# TAVRO — Modified / Added / Removed Files
+
+Comparison: upstream import (`a615dea`) → final TAVRO state (`668417e`).
+
+Summary: **510** file-level changes
+(5 added, 41 modified, 3 deleted, 461 renamed).
+
+## Renames (461) — identity migration
+
+- `app/schemas/com.euthopiar.data.local.AppDatabase/6.json` → `app/schemas/com.tavro.data.local.AppDatabase/6.json`
+- `app/schemas/com.euthopiar.data.local.AppDatabase/7.json` → `app/schemas/com.tavro.data.local.AppDatabase/7.json`
+- `app/schemas/com.euthopiar.data.local.AppDatabase/8.json` → `app/schemas/com.tavro.data.local.AppDatabase/8.json`
+- `app/src/main/java/com/euthopiar/EuthopiarApp.kt` → `app/src/main/java/com/tavro/TavroApp.kt`
+- `app/src/main/java/com/euthopiar/MainActivity.kt` → `app/src/main/java/com/tavro/MainActivity.kt`
+- `app/src/main/java/com/euthopiar/app/plugin/DefaultHostApi.kt` → `app/src/main/java/com/tavro/app/plugin/DefaultHostApi.kt`
+- `app/src/main/java/com/euthopiar/app/plugin/PluginRepositoryService.kt` → `app/src/main/java/com/tavro/app/plugin/PluginRepositoryService.kt`
+- `app/src/main/java/com/euthopiar/data/backup/ConfigurationBackupManager.kt` → `app/src/main/java/com/tavro/data/backup/ConfigurationBackupManager.kt`
+- `app/src/main/java/com/euthopiar/data/cache/AppCacheManager.kt` → `app/src/main/java/com/tavro/data/cache/AppCacheManager.kt`
+- `app/src/main/java/com/euthopiar/data/common/DonationConfig.kt` → `app/src/main/java/com/tavro/data/common/DonationConfig.kt`
+- `app/src/main/java/com/euthopiar/data/gifts/GiftManager.kt` → `app/src/main/java/com/tavro/data/gifts/GiftManager.kt`
+- `app/src/main/java/com/euthopiar/data/gifts/PixelArtCatalog.kt` → `app/src/main/java/com/tavro/data/gifts/PixelArtCatalog.kt`
+- `app/src/main/java/com/euthopiar/data/local/AppDatabase.kt` → `app/src/main/java/com/tavro/data/local/AppDatabase.kt`
+- `app/src/main/java/com/euthopiar/data/local/AtomicJsonStore.kt` → `app/src/main/java/com/tavro/data/local/AtomicJsonStore.kt`
+- `app/src/main/java/com/euthopiar/data/local/DownloadAuthContextDao.kt` → `app/src/main/java/com/tavro/data/local/DownloadAuthContextDao.kt`
+- `app/src/main/java/com/euthopiar/data/local/DownloadAuthContextEntity.kt` → `app/src/main/java/com/tavro/data/local/DownloadAuthContextEntity.kt`
+- `app/src/main/java/com/euthopiar/data/local/PlaybackHistoryDao.kt` → `app/src/main/java/com/tavro/data/local/PlaybackHistoryDao.kt`
+- `app/src/main/java/com/euthopiar/data/local/PlaybackHistoryEntity.kt` → `app/src/main/java/com/tavro/data/local/PlaybackHistoryEntity.kt`
+- `app/src/main/java/com/euthopiar/data/local/TopTenDao.kt` → `app/src/main/java/com/tavro/data/local/TopTenDao.kt`
+- `app/src/main/java/com/euthopiar/data/local/TopTenEntity.kt` → `app/src/main/java/com/tavro/data/local/TopTenEntity.kt`
+- `app/src/main/java/com/euthopiar/data/local/WatchlistDao.kt` → `app/src/main/java/com/tavro/data/local/WatchlistDao.kt`
+- `app/src/main/java/com/euthopiar/data/local/WatchlistEntity.kt` → `app/src/main/java/com/tavro/data/local/WatchlistEntity.kt`
+- `app/src/main/java/com/euthopiar/data/preferences/PreferencesRepository.kt` → `app/src/main/java/com/tavro/data/preferences/PreferencesRepository.kt`
+- `app/src/main/java/com/euthopiar/data/profile/CustomAvatarRepository.kt` → `app/src/main/java/com/tavro/data/profile/CustomAvatarRepository.kt`
+- `app/src/main/java/com/euthopiar/data/profile/UserProfile.kt` → `app/src/main/java/com/tavro/data/profile/UserProfile.kt`
+- `app/src/main/java/com/euthopiar/data/repository/LibraryRepository.kt` → `app/src/main/java/com/tavro/data/repository/LibraryRepository.kt`
+- `app/src/main/java/com/euthopiar/data/repository/PlaylistRepository.kt` → `app/src/main/java/com/tavro/data/repository/PlaylistRepository.kt`
+- `app/src/main/java/com/euthopiar/data/repository/TopTenRepository.kt` → `app/src/main/java/com/tavro/data/repository/TopTenRepository.kt`
+- `app/src/main/java/com/euthopiar/data/sync/MediaSyncManager.kt` → `app/src/main/java/com/tavro/data/sync/MediaSyncManager.kt`
+- `app/src/main/java/com/euthopiar/data/sync/SyncCoordinator.kt` → `app/src/main/java/com/tavro/data/sync/SyncCoordinator.kt`
+- `app/src/main/java/com/euthopiar/data/sync/TrackerReconciliationPolicy.kt` → `app/src/main/java/com/tavro/data/sync/TrackerReconciliationPolicy.kt`
+- `app/src/main/java/com/euthopiar/data/sync/supabase/PlaybackSyncCoordinator.kt` → `app/src/main/java/com/tavro/data/sync/supabase/PlaybackSyncCoordinator.kt`
+- `app/src/main/java/com/euthopiar/data/sync/supabase/SupabaseSyncManager.kt` → `app/src/main/java/com/tavro/data/sync/supabase/SupabaseSyncManager.kt`
+- `app/src/main/java/com/euthopiar/data/tv/TvCompanionManager.kt` → `app/src/main/java/com/tavro/data/tv/TvCompanionManager.kt`
+- `app/src/main/java/com/euthopiar/data/tv/TvCompanionProtocol.kt` → `app/src/main/java/com/tavro/data/tv/TvCompanionProtocol.kt`
+- `app/src/main/java/com/euthopiar/data/update/AppUpdateManager.kt` → `app/src/main/java/com/tavro/data/update/AppUpdateManager.kt`
+- `app/src/main/java/com/euthopiar/download/DownloadEngine.kt` → `app/src/main/java/com/tavro/download/DownloadEngine.kt`
+- `app/src/main/java/com/euthopiar/download/DownloadItem.kt` → `app/src/main/java/com/tavro/download/DownloadItem.kt`
+- `app/src/main/java/com/euthopiar/download/DownloadManagerHelper.kt` → `app/src/main/java/com/tavro/download/DownloadManagerHelper.kt`
+- `app/src/main/java/com/euthopiar/download/DownloadRepository.kt` → `app/src/main/java/com/tavro/download/DownloadRepository.kt`
+- `app/src/main/java/com/euthopiar/download/EuthopiarDownloadJobService.kt` → `app/src/main/java/com/tavro/download/TavroDownloadJobService.kt`
+- `app/src/main/java/com/euthopiar/download/EuthopiarDownloadService.kt` → `app/src/main/java/com/tavro/download/TavroDownloadService.kt`
+- `app/src/main/java/com/euthopiar/download/EuthopiarDownloaderFactory.kt` → `app/src/main/java/com/tavro/download/TavroDownloaderFactory.kt`
+- `app/src/main/java/com/euthopiar/ui/components/AppAsyncImage.kt` → `app/src/main/java/com/tavro/ui/components/AppAsyncImage.kt`
+- `app/src/main/java/com/euthopiar/ui/components/AppBottomSheet.kt` → `app/src/main/java/com/tavro/ui/components/AppBottomSheet.kt`
+- `app/src/main/java/com/euthopiar/ui/components/AppIconButton.kt` → `app/src/main/java/com/tavro/ui/components/AppIconButton.kt`
+- `app/src/main/java/com/euthopiar/ui/components/AppSegmentedControl.kt` → `app/src/main/java/com/tavro/ui/components/AppSegmentedControl.kt`
+- `app/src/main/java/com/euthopiar/ui/components/AppSnackbar.kt` → `app/src/main/java/com/tavro/ui/components/AppSnackbar.kt`
+- `app/src/main/java/com/euthopiar/ui/components/AppStatusModal.kt` → `app/src/main/java/com/tavro/ui/components/AppStatusModal.kt`
+- `app/src/main/java/com/euthopiar/ui/components/AppSwitch.kt` → `app/src/main/java/com/tavro/ui/components/AppSwitch.kt`
+- `app/src/main/java/com/euthopiar/ui/components/AppTabRow.kt` → `app/src/main/java/com/tavro/ui/components/AppTabRow.kt`
+- `app/src/main/java/com/euthopiar/ui/components/AppTextField.kt` → `app/src/main/java/com/tavro/ui/components/AppTextField.kt`
+- `app/src/main/java/com/euthopiar/ui/components/AppTopBar.kt` → `app/src/main/java/com/tavro/ui/components/AppTopBar.kt`
+- `app/src/main/java/com/euthopiar/ui/components/AsymmetricAmbientGlow.kt` → `app/src/main/java/com/tavro/ui/components/AsymmetricAmbientGlow.kt`
+- `app/src/main/java/com/euthopiar/ui/components/BackdropCard.kt` → `app/src/main/java/com/tavro/ui/components/BackdropCard.kt`
+- `app/src/main/java/com/euthopiar/ui/components/CardScale.kt` → `app/src/main/java/com/tavro/ui/components/CardScale.kt`
+- `app/src/main/java/com/euthopiar/ui/components/ContentRow.kt` → `app/src/main/java/com/tavro/ui/components/ContentRow.kt`
+- `app/src/main/java/com/euthopiar/ui/components/ContinueWatchingRow.kt` → `app/src/main/java/com/tavro/ui/components/ContinueWatchingRow.kt`
+- `app/src/main/java/com/euthopiar/ui/components/DonationReminderDialog.kt` → `app/src/main/java/com/tavro/ui/components/DonationReminderDialog.kt`
+- `app/src/main/java/com/euthopiar/ui/components/EmptyState.kt` → `app/src/main/java/com/tavro/ui/components/EmptyState.kt`
+- `app/src/main/java/com/euthopiar/ui/components/ErrorState.kt` → `app/src/main/java/com/tavro/ui/components/ErrorState.kt`
+- `app/src/main/java/com/euthopiar/ui/components/EuthopiarGlassDialog.kt` → `app/src/main/java/com/tavro/ui/components/TavroGlassDialog.kt`
+- `app/src/main/java/com/euthopiar/ui/components/FilterChip.kt` → `app/src/main/java/com/tavro/ui/components/FilterChip.kt`
+- `app/src/main/java/com/euthopiar/ui/components/GlassDropdownRow.kt` → `app/src/main/java/com/tavro/ui/components/GlassDropdownRow.kt`
+- `app/src/main/java/com/euthopiar/ui/components/GlassOverlayHost.kt` → `app/src/main/java/com/tavro/ui/components/GlassOverlayHost.kt`
+- `app/src/main/java/com/euthopiar/ui/components/HeroCarousel.kt` → `app/src/main/java/com/tavro/ui/components/HeroCarousel.kt`
+- `app/src/main/java/com/euthopiar/ui/components/HeroFrostedMetadataBar.kt` → `app/src/main/java/com/tavro/ui/components/HeroFrostedMetadataBar.kt`
+- `app/src/main/java/com/euthopiar/ui/components/HeroStretchOverscroll.kt` → `app/src/main/java/com/tavro/ui/components/HeroStretchOverscroll.kt`
+- `app/src/main/java/com/euthopiar/ui/components/HomeUpdateBanner.kt` → `app/src/main/java/com/tavro/ui/components/HomeUpdateBanner.kt`
+- `app/src/main/java/com/euthopiar/ui/components/MediaCard.kt` → `app/src/main/java/com/tavro/ui/components/MediaCard.kt`
+- `app/src/main/java/com/euthopiar/ui/components/MediaQuickActionsSheet.kt` → `app/src/main/java/com/tavro/ui/components/MediaQuickActionsSheet.kt`
+- `app/src/main/java/com/euthopiar/ui/components/MetaLine.kt` → `app/src/main/java/com/tavro/ui/components/MetaLine.kt`
+- `app/src/main/java/com/euthopiar/ui/components/MetadataBadges.kt` → `app/src/main/java/com/tavro/ui/components/MetadataBadges.kt`
+- `app/src/main/java/com/euthopiar/ui/components/OfflineBanner.kt` → `app/src/main/java/com/tavro/ui/components/OfflineBanner.kt`
+- `app/src/main/java/com/euthopiar/ui/components/OnboardingStepHeader.kt` → `app/src/main/java/com/tavro/ui/components/OnboardingStepHeader.kt`
+- `app/src/main/java/com/euthopiar/ui/components/P2pConsentDialog.kt` → `app/src/main/java/com/tavro/ui/components/P2pConsentDialog.kt`
+- `app/src/main/java/com/euthopiar/ui/components/PosterCard.kt` → `app/src/main/java/com/tavro/ui/components/PosterCard.kt`
+- `app/src/main/java/com/euthopiar/ui/components/PrimaryButton.kt` → `app/src/main/java/com/tavro/ui/components/PrimaryButton.kt`
+- `app/src/main/java/com/euthopiar/ui/components/ProgressBarThin.kt` → `app/src/main/java/com/tavro/ui/components/ProgressBarThin.kt`
+- `app/src/main/java/com/euthopiar/ui/components/SecondaryButton.kt` → `app/src/main/java/com/tavro/ui/components/SecondaryButton.kt`
+- `app/src/main/java/com/euthopiar/ui/components/SectionHeader.kt` → `app/src/main/java/com/tavro/ui/components/SectionHeader.kt`
+- `app/src/main/java/com/euthopiar/ui/components/SettingsComponents.kt` → `app/src/main/java/com/tavro/ui/components/SettingsComponents.kt`
+- `app/src/main/java/com/euthopiar/ui/components/SharedTransitionHelper.kt` → `app/src/main/java/com/tavro/ui/components/SharedTransitionHelper.kt`
+- `app/src/main/java/com/euthopiar/ui/components/SnapWheelSelector.kt` → `app/src/main/java/com/tavro/ui/components/SnapWheelSelector.kt`
+- `app/src/main/java/com/euthopiar/ui/components/TopHeaderBar.kt` → `app/src/main/java/com/tavro/ui/components/TopHeaderBar.kt`
+- `app/src/main/java/com/euthopiar/ui/components/TopTenRow.kt` → `app/src/main/java/com/tavro/ui/components/TopTenRow.kt`
+- `app/src/main/java/com/euthopiar/ui/components/TrailerPlayerSurface.kt` → `app/src/main/java/com/tavro/ui/components/TrailerPlayerSurface.kt`
+- `app/src/main/java/com/euthopiar/ui/components/TvFocus.kt` → `app/src/main/java/com/tavro/ui/components/TvFocus.kt`
+- `app/src/main/java/com/euthopiar/ui/components/UpdateInfoDialog.kt` → `app/src/main/java/com/tavro/ui/components/UpdateInfoDialog.kt`
+- `app/src/main/java/com/euthopiar/ui/components/VelvetAlertDialog.kt` → `app/src/main/java/com/tavro/ui/components/VelvetAlertDialog.kt`
+- `app/src/main/java/com/euthopiar/ui/details/AmbientBackdropPlayer.kt` → `app/src/main/java/com/tavro/ui/details/AmbientBackdropPlayer.kt`
+- `app/src/main/java/com/euthopiar/ui/details/DownloadQualitySheet.kt` → `app/src/main/java/com/tavro/ui/details/DownloadQualitySheet.kt`
+- `app/src/main/java/com/euthopiar/ui/details/LetterboxDetector.kt` → `app/src/main/java/com/tavro/ui/details/LetterboxDetector.kt`
+- `app/src/main/java/com/euthopiar/ui/details/LetterboxSampler.kt` → `app/src/main/java/com/tavro/ui/details/LetterboxSampler.kt`
+- `app/src/main/java/com/euthopiar/ui/details/MediaDetailsScreen.kt` → `app/src/main/java/com/tavro/ui/details/MediaDetailsScreen.kt`
+- `app/src/main/java/com/euthopiar/ui/details/MediaDetailsViewModel.kt` → `app/src/main/java/com/tavro/ui/details/MediaDetailsViewModel.kt`
+- `app/src/main/java/com/euthopiar/ui/details/NoStreamingEngineDialog.kt` → `app/src/main/java/com/tavro/ui/details/NoStreamingEngineDialog.kt`
+- `app/src/main/java/com/euthopiar/ui/details/PlaybackTarget.kt` → `app/src/main/java/com/tavro/ui/details/PlaybackTarget.kt`
+- `app/src/main/java/com/euthopiar/ui/details/SeasonSheet.kt` → `app/src/main/java/com/tavro/ui/details/SeasonSheet.kt`
+- `app/src/main/java/com/euthopiar/ui/details/YoutubeChunkedDataSourceFactory.kt` → `app/src/main/java/com/tavro/ui/details/YoutubeChunkedDataSourceFactory.kt`
+- `app/src/main/java/com/euthopiar/ui/details/downloads/BatchDownloadCoordinator.kt` → `app/src/main/java/com/tavro/ui/details/downloads/BatchDownloadCoordinator.kt`
+- `app/src/main/java/com/euthopiar/ui/details/downloads/DownloadHeroCard.kt` → `app/src/main/java/com/tavro/ui/details/downloads/DownloadHeroCard.kt`
+- `app/src/main/java/com/euthopiar/ui/details/downloads/DownloadSkeleton.kt` → `app/src/main/java/com/tavro/ui/details/downloads/DownloadSkeleton.kt`
+- `app/src/main/java/com/euthopiar/ui/details/downloads/DownloadSourceRow.kt` → `app/src/main/java/com/tavro/ui/details/downloads/DownloadSourceRow.kt`
+- `app/src/main/java/com/euthopiar/ui/details/downloads/DownloadSourcesSheet.kt` → `app/src/main/java/com/tavro/ui/details/downloads/DownloadSourcesSheet.kt`
+- `app/src/main/java/com/euthopiar/ui/details/downloads/DownloadStreamResolver.kt` → `app/src/main/java/com/tavro/ui/details/downloads/DownloadStreamResolver.kt`
+- `app/src/main/java/com/euthopiar/ui/details/downloads/DownloadTabs.kt` → `app/src/main/java/com/tavro/ui/details/downloads/DownloadTabs.kt`
+- `app/src/main/java/com/euthopiar/ui/details/downloads/DownloadTokens.kt` → `app/src/main/java/com/tavro/ui/details/downloads/DownloadTokens.kt`
+- `app/src/main/java/com/euthopiar/ui/details/downloads/MultiEpisodeDownloadPlanner.kt` → `app/src/main/java/com/tavro/ui/details/downloads/MultiEpisodeDownloadPlanner.kt`
+- `app/src/main/java/com/euthopiar/ui/details/downloads/MultiEpisodeDownloadSheet.kt` → `app/src/main/java/com/tavro/ui/details/downloads/MultiEpisodeDownloadSheet.kt`
+- `app/src/main/java/com/euthopiar/ui/details/sheets/MediaDetailsActionSheets.kt` → `app/src/main/java/com/tavro/ui/details/sheets/MediaDetailsActionSheets.kt`
+- `app/src/main/java/com/euthopiar/ui/gifts/CreatorGiftDialogs.kt` → `app/src/main/java/com/tavro/ui/gifts/CreatorGiftDialogs.kt`
+- `app/src/main/java/com/euthopiar/ui/gifts/GiftBoxScreen.kt` → `app/src/main/java/com/tavro/ui/gifts/GiftBoxScreen.kt`
+- `app/src/main/java/com/euthopiar/ui/gifts/HomeGiftBanner.kt` → `app/src/main/java/com/tavro/ui/gifts/HomeGiftBanner.kt`
+- `app/src/main/java/com/euthopiar/ui/gifts/PixelArtBannerBackdrop.kt` → `app/src/main/java/com/tavro/ui/gifts/PixelArtBannerBackdrop.kt`
+- `app/src/main/java/com/euthopiar/ui/gifts/SupporterPreviewTease.kt` → `app/src/main/java/com/tavro/ui/gifts/SupporterPreviewTease.kt`
+- `app/src/main/java/com/euthopiar/ui/gifts/SupportersWallScreen.kt` → `app/src/main/java/com/tavro/ui/gifts/SupportersWallScreen.kt`
+- `app/src/main/java/com/euthopiar/ui/gifts/TierChoicePickerDialog.kt` → `app/src/main/java/com/tavro/ui/gifts/TierChoicePickerDialog.kt`
+- `app/src/main/java/com/euthopiar/ui/home/HomeScreen.kt` → `app/src/main/java/com/tavro/ui/home/HomeScreen.kt`
+- `app/src/main/java/com/euthopiar/ui/home/HomeViewModel.kt` → `app/src/main/java/com/tavro/ui/home/HomeViewModel.kt`
+- `app/src/main/java/com/euthopiar/ui/icons/EuthopiarIcons.kt` → `app/src/main/java/com/tavro/ui/icons/TavroIcons.kt`
+- `app/src/main/java/com/euthopiar/ui/icons/LucideIcons.kt` → `app/src/main/java/com/tavro/ui/icons/LucideIcons.kt`
+- `app/src/main/java/com/euthopiar/ui/library/LibraryScreen.kt` → `app/src/main/java/com/tavro/ui/library/LibraryScreen.kt`
+- `app/src/main/java/com/euthopiar/ui/library/LibraryTokens.kt` → `app/src/main/java/com/tavro/ui/library/LibraryTokens.kt`
+- `app/src/main/java/com/euthopiar/ui/library/LibraryViewModel.kt` → `app/src/main/java/com/tavro/ui/library/LibraryViewModel.kt`
+- `app/src/main/java/com/euthopiar/ui/library/components/AddToPlaylistSheet.kt` → `app/src/main/java/com/tavro/ui/library/components/AddToPlaylistSheet.kt`
+- `app/src/main/java/com/euthopiar/ui/library/components/ContinueWatchingCard.kt` → `app/src/main/java/com/tavro/ui/library/components/ContinueWatchingCard.kt`
+- `app/src/main/java/com/euthopiar/ui/library/components/CreatePlaylistDialog.kt` → `app/src/main/java/com/tavro/ui/library/components/CreatePlaylistDialog.kt`
+- `app/src/main/java/com/euthopiar/ui/library/components/DownloadProgressRing.kt` → `app/src/main/java/com/tavro/ui/library/components/DownloadProgressRing.kt`
+- `app/src/main/java/com/euthopiar/ui/library/components/LibrarySharedComponents.kt` → `app/src/main/java/com/tavro/ui/library/components/LibrarySharedComponents.kt`
+- `app/src/main/java/com/euthopiar/ui/library/components/OfflineBadge.kt` → `app/src/main/java/com/tavro/ui/library/components/OfflineBadge.kt`
+- `app/src/main/java/com/euthopiar/ui/library/components/PlaylistMosaic.kt` → `app/src/main/java/com/tavro/ui/library/components/PlaylistMosaic.kt`
+- `app/src/main/java/com/euthopiar/ui/library/components/SelectionIndicator.kt` → `app/src/main/java/com/tavro/ui/library/components/SelectionIndicator.kt`
+- `app/src/main/java/com/euthopiar/ui/library/components/StorageMeter.kt` → `app/src/main/java/com/tavro/ui/library/components/StorageMeter.kt`
+- `app/src/main/java/com/euthopiar/ui/library/tabs/DownloadsLedgerTab.kt` → `app/src/main/java/com/tavro/ui/library/tabs/DownloadsLedgerTab.kt`
+- `app/src/main/java/com/euthopiar/ui/library/tabs/PlaylistDetailView.kt` → `app/src/main/java/com/tavro/ui/library/tabs/PlaylistDetailView.kt`
+- `app/src/main/java/com/euthopiar/ui/library/tabs/PlaylistsTab.kt` → `app/src/main/java/com/tavro/ui/library/tabs/PlaylistsTab.kt`
+- `app/src/main/java/com/euthopiar/ui/library/tabs/SavedWallTab.kt` → `app/src/main/java/com/tavro/ui/library/tabs/SavedWallTab.kt`
+- `app/src/main/java/com/euthopiar/ui/longpress/GlassMenuSheet.kt` → `app/src/main/java/com/tavro/ui/longpress/GlassMenuSheet.kt`
+- `app/src/main/java/com/euthopiar/ui/longpress/LongPressHost.kt` → `app/src/main/java/com/tavro/ui/longpress/LongPressHost.kt`
+- `app/src/main/java/com/euthopiar/ui/longpress/LongPressStyle.kt` → `app/src/main/java/com/tavro/ui/longpress/LongPressStyle.kt`
+- `app/src/main/java/com/euthopiar/ui/longpress/SharedParts.kt` → `app/src/main/java/com/tavro/ui/longpress/SharedParts.kt`
+- `app/src/main/java/com/euthopiar/ui/longpress/SheetActions.kt` → `app/src/main/java/com/tavro/ui/longpress/SheetActions.kt`
+- `app/src/main/java/com/euthopiar/ui/longpress/SheetItem.kt` → `app/src/main/java/com/tavro/ui/longpress/SheetItem.kt`
+- `app/src/main/java/com/euthopiar/ui/longpress/TrailerCardSheet.kt` → `app/src/main/java/com/tavro/ui/longpress/TrailerCardSheet.kt`
+- `app/src/main/java/com/euthopiar/ui/navigation/AppNavHost.kt` → `app/src/main/java/com/tavro/ui/navigation/AppNavHost.kt`
+- `app/src/main/java/com/euthopiar/ui/navigation/FloatingNavbar.kt` → `app/src/main/java/com/tavro/ui/navigation/FloatingNavbar.kt`
+- `app/src/main/java/com/euthopiar/ui/navigation/NavigationEvents.kt` → `app/src/main/java/com/tavro/ui/navigation/NavigationEvents.kt`
+- `app/src/main/java/com/euthopiar/ui/onboarding/OnboardingAtmosphere.kt` → `app/src/main/java/com/tavro/ui/onboarding/OnboardingAtmosphere.kt`
+- `app/src/main/java/com/euthopiar/ui/onboarding/OnboardingChoiceCard.kt` → `app/src/main/java/com/tavro/ui/onboarding/OnboardingChoiceCard.kt`
+- `app/src/main/java/com/euthopiar/ui/onboarding/OnboardingComponents.kt` → `app/src/main/java/com/tavro/ui/onboarding/OnboardingComponents.kt`
+- `app/src/main/java/com/euthopiar/ui/onboarding/OnboardingJellyIndicator.kt` → `app/src/main/java/com/tavro/ui/onboarding/OnboardingJellyIndicator.kt`
+- `app/src/main/java/com/euthopiar/ui/onboarding/OnboardingPosterMarquee.kt` → `app/src/main/java/com/tavro/ui/onboarding/OnboardingPosterMarquee.kt`
+- `app/src/main/java/com/euthopiar/ui/onboarding/OnboardingScreen.kt` → `app/src/main/java/com/tavro/ui/onboarding/OnboardingScreen.kt`
+- `app/src/main/java/com/euthopiar/ui/onboarding/OnboardingViewModel.kt` → `app/src/main/java/com/tavro/ui/onboarding/OnboardingViewModel.kt`
+- `app/src/main/java/com/euthopiar/ui/player/AudioDspManager.kt` → `app/src/main/java/com/tavro/ui/player/AudioDspManager.kt`
+- `app/src/main/java/com/euthopiar/ui/player/CastController.kt` → `app/src/main/java/com/tavro/ui/player/CastController.kt`
+- `app/src/main/java/com/euthopiar/ui/player/CastPickerSheet.kt` → `app/src/main/java/com/tavro/ui/player/CastPickerSheet.kt`
+- `app/src/main/java/com/euthopiar/ui/player/DisguisedHlsDataSource.kt` → `app/src/main/java/com/tavro/ui/player/DisguisedHlsDataSource.kt`
+- `app/src/main/java/com/euthopiar/ui/player/EpisodeSelectorPanel.kt` → `app/src/main/java/com/tavro/ui/player/EpisodeSelectorPanel.kt`
+- `app/src/main/java/com/euthopiar/ui/player/ExternalPlaybackHelper.kt` → `app/src/main/java/com/tavro/ui/player/ExternalPlaybackHelper.kt`
+- `app/src/main/java/com/euthopiar/ui/player/ExternalSubtitleEngine.kt` → `app/src/main/java/com/tavro/ui/player/ExternalSubtitleEngine.kt`
+- `app/src/main/java/com/euthopiar/ui/player/FailoverPill.kt` → `app/src/main/java/com/tavro/ui/player/FailoverPill.kt`
+- `app/src/main/java/com/euthopiar/ui/player/MasqueradedMimeDataSource.kt` → `app/src/main/java/com/tavro/ui/player/MasqueradedMimeDataSource.kt`
+- `app/src/main/java/com/euthopiar/ui/player/NextEpisodeCountdownOverlay.kt` → `app/src/main/java/com/tavro/ui/player/NextEpisodeCountdownOverlay.kt`
+- `app/src/main/java/com/euthopiar/ui/player/PipController.kt` → `app/src/main/java/com/tavro/ui/player/PipController.kt`
+- `app/src/main/java/com/euthopiar/ui/player/PlayerControls.kt` → `app/src/main/java/com/tavro/ui/player/PlayerControls.kt`
+- `app/src/main/java/com/euthopiar/ui/player/PlayerGestures.kt` → `app/src/main/java/com/tavro/ui/player/PlayerGestures.kt`
+- `app/src/main/java/com/euthopiar/ui/player/PlayerMotionMath.kt` → `app/src/main/java/com/tavro/ui/player/PlayerMotionMath.kt`
+- `app/src/main/java/com/euthopiar/ui/player/PlayerScreen.kt` → `app/src/main/java/com/tavro/ui/player/PlayerScreen.kt`
+- `app/src/main/java/com/euthopiar/ui/player/PlayerSheets.kt` → `app/src/main/java/com/tavro/ui/player/PlayerSheets.kt`
+- `app/src/main/java/com/euthopiar/ui/player/PlayerSidePanel.kt` → `app/src/main/java/com/tavro/ui/player/PlayerSidePanel.kt`
+- `app/src/main/java/com/euthopiar/ui/player/PlayerTokens.kt` → `app/src/main/java/com/tavro/ui/player/PlayerTokens.kt`
+- `app/src/main/java/com/euthopiar/ui/player/PlayerViewModel.kt` → `app/src/main/java/com/tavro/ui/player/PlayerViewModel.kt`
+- `app/src/main/java/com/euthopiar/ui/player/QualityPreference.kt` → `app/src/main/java/com/tavro/ui/player/QualityPreference.kt`
+- `app/src/main/java/com/euthopiar/ui/player/ResponseHeaderOverridingDataSource.kt` → `app/src/main/java/com/tavro/ui/player/ResponseHeaderOverridingDataSource.kt`
+- `app/src/main/java/com/euthopiar/ui/player/SanitizingDashManifestParser.kt` → `app/src/main/java/com/tavro/ui/player/SanitizingDashManifestParser.kt`
+- `app/src/main/java/com/euthopiar/ui/player/SeekableExtractorsFactory.kt` → `app/src/main/java/com/tavro/ui/player/SeekableExtractorsFactory.kt`
+- `app/src/main/java/com/euthopiar/ui/player/SkipIntroOverlay.kt` → `app/src/main/java/com/tavro/ui/player/SkipIntroOverlay.kt`
+- `app/src/main/java/com/euthopiar/ui/player/StreamingPlaybackCacheManager.kt` → `app/src/main/java/com/tavro/ui/player/StreamingPlaybackCacheManager.kt`
+- `app/src/main/java/com/euthopiar/ui/player/SubtitleParser.kt` → `app/src/main/java/com/tavro/ui/player/SubtitleParser.kt`
+- `app/src/main/java/com/euthopiar/ui/player/VideoDecoderMode.kt` → `app/src/main/java/com/tavro/ui/player/VideoDecoderMode.kt`
+- `app/src/main/java/com/euthopiar/ui/player/sequential/DynamicClusterSeekMap.kt` → `app/src/main/java/com/tavro/ui/player/sequential/DynamicClusterSeekMap.kt`
+- `app/src/main/java/com/euthopiar/ui/player/sequential/EbmlClusterStreamScanner.kt` → `app/src/main/java/com/tavro/ui/player/sequential/EbmlClusterStreamScanner.kt`
+- `app/src/main/java/com/euthopiar/ui/player/sequential/LoopbackMatroskaExtractorsFactory.kt` → `app/src/main/java/com/tavro/ui/player/sequential/LoopbackMatroskaExtractorsFactory.kt`
+- `app/src/main/java/com/euthopiar/ui/player/sequential/MatroskaClusterIndex.kt` → `app/src/main/java/com/tavro/ui/player/sequential/MatroskaClusterIndex.kt`
+- `app/src/main/java/com/euthopiar/ui/player/sequential/SequentialMatroskaExtractorsFactory.kt` → `app/src/main/java/com/tavro/ui/player/sequential/SequentialMatroskaExtractorsFactory.kt`
+- `app/src/main/java/com/euthopiar/ui/player/sequential/SequentialStreamDataSource.kt` → `app/src/main/java/com/tavro/ui/player/sequential/SequentialStreamDataSource.kt`
+- `app/src/main/java/com/euthopiar/ui/player/sequential/SequentialStreamManager.kt` → `app/src/main/java/com/tavro/ui/player/sequential/SequentialStreamManager.kt`
+- `app/src/main/java/com/euthopiar/ui/player/sequential/SequentialStreamSession.kt` → `app/src/main/java/com/tavro/ui/player/sequential/SequentialStreamSession.kt`
+- `app/src/main/java/com/euthopiar/ui/player/subtitles/AssSubtitleParser.kt` → `app/src/main/java/com/tavro/ui/player/subtitles/AssSubtitleParser.kt`
+- `app/src/main/java/com/euthopiar/ui/player/subtitles/SubtitlePreset.kt` → `app/src/main/java/com/tavro/ui/player/subtitles/SubtitlePreset.kt`
+- `app/src/main/java/com/euthopiar/ui/profile/DetroitAvatarUploadDialog.kt` → `app/src/main/java/com/tavro/ui/profile/DetroitAvatarUploadDialog.kt`
+- `app/src/main/java/com/euthopiar/ui/profile/DetroitCircleCropDialog.kt` → `app/src/main/java/com/tavro/ui/profile/DetroitCircleCropDialog.kt`
+- `app/src/main/java/com/euthopiar/ui/profile/DetroitPinDialog.kt` → `app/src/main/java/com/tavro/ui/profile/DetroitPinDialog.kt`
+- `app/src/main/java/com/euthopiar/ui/profile/DetroitProfileUnlockDialog.kt` → `app/src/main/java/com/tavro/ui/profile/DetroitProfileUnlockDialog.kt`
+- `app/src/main/java/com/euthopiar/ui/profile/ImageCropUtils.kt` → `app/src/main/java/com/tavro/ui/profile/ImageCropUtils.kt`
+- `app/src/main/java/com/euthopiar/ui/profile/ManageProfileDialog.kt` → `app/src/main/java/com/tavro/ui/profile/ManageProfileDialog.kt`
+- `app/src/main/java/com/euthopiar/ui/profile/PinComponents.kt` → `app/src/main/java/com/tavro/ui/profile/PinComponents.kt`
+- `app/src/main/java/com/euthopiar/ui/profile/ProfileAvatarImage.kt` → `app/src/main/java/com/tavro/ui/profile/ProfileAvatarImage.kt`
+- `app/src/main/java/com/euthopiar/ui/profile/ProfileGlassComponents.kt` → `app/src/main/java/com/tavro/ui/profile/ProfileGlassComponents.kt`
+- `app/src/main/java/com/euthopiar/ui/profile/ProfileManagementSheet.kt` → `app/src/main/java/com/tavro/ui/profile/ProfileManagementSheet.kt`
+- `app/src/main/java/com/euthopiar/ui/profile/ProfileScreen.kt` → `app/src/main/java/com/tavro/ui/profile/ProfileScreen.kt`
+- `app/src/main/java/com/euthopiar/ui/profile/ProfileSelectorSheet.kt` → `app/src/main/java/com/tavro/ui/profile/ProfileSelectorSheet.kt`
+- `app/src/main/java/com/euthopiar/ui/profile/ProfileStudioSheet.kt` → `app/src/main/java/com/tavro/ui/profile/ProfileStudioSheet.kt`
+- `app/src/main/java/com/euthopiar/ui/profile/ProfileSubpageScreen.kt` → `app/src/main/java/com/tavro/ui/profile/ProfileSubpageScreen.kt`
+- `app/src/main/java/com/euthopiar/ui/profile/QuickProfileSwitcherDialog.kt` → `app/src/main/java/com/tavro/ui/profile/QuickProfileSwitcherDialog.kt`
+- `app/src/main/java/com/euthopiar/ui/search/InPluginSearchOverlay.kt` → `app/src/main/java/com/tavro/ui/search/InPluginSearchOverlay.kt`
+- `app/src/main/java/com/euthopiar/ui/search/SearchComponents.kt` → `app/src/main/java/com/tavro/ui/search/SearchComponents.kt`
+- `app/src/main/java/com/euthopiar/ui/search/SearchScreen.kt` → `app/src/main/java/com/tavro/ui/search/SearchScreen.kt`
+- `app/src/main/java/com/euthopiar/ui/search/SearchViewModel.kt` → `app/src/main/java/com/tavro/ui/search/SearchViewModel.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/PluginManagerScreen.kt` → `app/src/main/java/com/tavro/ui/settings/PluginManagerScreen.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/PluginManagerViewModel.kt` → `app/src/main/java/com/tavro/ui/settings/PluginManagerViewModel.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/SettingsRootScreen.kt` → `app/src/main/java/com/tavro/ui/settings/SettingsRootScreen.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/components/GoogleCloudAccountCard.kt` → `app/src/main/java/com/tavro/ui/settings/components/GoogleCloudAccountCard.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/components/IntegrationConnectDialogs.kt` → `app/src/main/java/com/tavro/ui/settings/components/IntegrationConnectDialogs.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/components/SettingsOverhaulComponents.kt` → `app/src/main/java/com/tavro/ui/settings/components/SettingsOverhaulComponents.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/models/SettingsModels.kt` → `app/src/main/java/com/tavro/ui/settings/models/SettingsModels.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/pages/AboutSettingsPage.kt` → `app/src/main/java/com/tavro/ui/settings/pages/AboutSettingsPage.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/pages/AppearanceSettingsPage.kt` → `app/src/main/java/com/tavro/ui/settings/pages/AppearanceSettingsPage.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/pages/AppearanceSettingsViewModel.kt` → `app/src/main/java/com/tavro/ui/settings/pages/AppearanceSettingsViewModel.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/pages/CatalogRegionsSettingsPage.kt` → `app/src/main/java/com/tavro/ui/settings/pages/CatalogRegionsSettingsPage.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/pages/IntegrationsSettingsPage.kt` → `app/src/main/java/com/tavro/ui/settings/pages/IntegrationsSettingsPage.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/pages/IntegrationsSettingsViewModel.kt` → `app/src/main/java/com/tavro/ui/settings/pages/IntegrationsSettingsViewModel.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/pages/PlaybackSettingsPage.kt` → `app/src/main/java/com/tavro/ui/settings/pages/PlaybackSettingsPage.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/pages/PlaybackSettingsViewModel.kt` → `app/src/main/java/com/tavro/ui/settings/pages/PlaybackSettingsViewModel.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/pages/PluginsSettingsPage.kt` → `app/src/main/java/com/tavro/ui/settings/pages/PluginsSettingsPage.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/pages/RepoPluginsScreen.kt` → `app/src/main/java/com/tavro/ui/settings/pages/RepoPluginsScreen.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/pages/StorageSettingsPage.kt` → `app/src/main/java/com/tavro/ui/settings/pages/StorageSettingsPage.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/pages/StorageSettingsViewModel.kt` → `app/src/main/java/com/tavro/ui/settings/pages/StorageSettingsViewModel.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/pages/SupportEuthopiarSheet.kt` → `app/src/main/java/com/tavro/ui/settings/pages/SupportTavroSheet.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/pages/TvCompanionSettingsPage.kt` → `app/src/main/java/com/tavro/ui/settings/pages/TvCompanionSettingsPage.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/pages/UpdateSettingsPage.kt` → `app/src/main/java/com/tavro/ui/settings/pages/UpdateSettingsPage.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/plugins/PluginsGlassComponents.kt` → `app/src/main/java/com/tavro/ui/settings/plugins/PluginsGlassComponents.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/plugins/ProviderDetailSheet.kt` → `app/src/main/java/com/tavro/ui/settings/plugins/ProviderDetailSheet.kt`
+- `app/src/main/java/com/euthopiar/ui/settings/search/SettingsSearch.kt` → `app/src/main/java/com/tavro/ui/settings/search/SettingsSearch.kt`
+- `app/src/main/java/com/euthopiar/ui/splash/AppIgnitionSequence.kt` → `app/src/main/java/com/tavro/ui/splash/AppIgnitionSequence.kt`
+- `app/src/main/java/com/euthopiar/ui/splash/AppLaunchCoordinator.kt` → `app/src/main/java/com/tavro/ui/splash/AppLaunchCoordinator.kt`
+- `app/src/main/java/com/euthopiar/ui/splash/CinematicSplashScreen.kt` → `app/src/main/java/com/tavro/ui/splash/CinematicSplashScreen.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/Adaptive.kt` → `app/src/main/java/com/tavro/ui/theme/Adaptive.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/Color.kt` → `app/src/main/java/com/tavro/ui/theme/Color.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/Dimens.kt` → `app/src/main/java/com/tavro/ui/theme/Dimens.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/EuthopiarGlassTokens.kt` → `app/src/main/java/com/tavro/ui/theme/TavroGlassTokens.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/EuthopiarHeaderTokens.kt` → `app/src/main/java/com/tavro/ui/theme/TavroHeaderTokens.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/GlassDefaults.kt` → `app/src/main/java/com/tavro/ui/theme/GlassDefaults.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/ItemRemovalMotion.kt` → `app/src/main/java/com/tavro/ui/theme/ItemRemovalMotion.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/LiquidGlass.kt` → `app/src/main/java/com/tavro/ui/theme/LiquidGlass.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/LiquidGlassEffects.kt` → `app/src/main/java/com/tavro/ui/theme/LiquidGlassEffects.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/LiquidGlassTokens.kt` → `app/src/main/java/com/tavro/ui/theme/LiquidGlassTokens.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/Motion.kt` → `app/src/main/java/com/tavro/ui/theme/Motion.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/Scrims.kt` → `app/src/main/java/com/tavro/ui/theme/Scrims.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/Shape.kt` → `app/src/main/java/com/tavro/ui/theme/Shape.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/SubtitleColors.kt` → `app/src/main/java/com/tavro/ui/theme/SubtitleColors.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/Theme.kt` → `app/src/main/java/com/tavro/ui/theme/Theme.kt`
+- `app/src/main/java/com/euthopiar/ui/theme/Type.kt` → `app/src/main/java/com/tavro/ui/theme/Type.kt`
+- `app/src/main/java/com/euthopiar/ui/tv/TvCompanionSheet.kt` → `app/src/main/java/com/tavro/ui/tv/TvCompanionSheet.kt`
+- `app/src/main/java/com/euthopiar/ui/tv/TvRemotePadComponents.kt` → `app/src/main/java/com/tavro/ui/tv/TvRemotePadComponents.kt`
+- `app/src/main/java/com/euthopiar/ui/util/ActivityExtensions.kt` → `app/src/main/java/com/tavro/ui/util/ActivityExtensions.kt`
+- `app/src/main/java/com/euthopiar/ui/util/ConnectivityObserver.kt` → `app/src/main/java/com/tavro/ui/util/ConnectivityObserver.kt`
+- `app/src/main/java/com/euthopiar/ui/util/PosterColorExtractor.kt` → `app/src/main/java/com/tavro/ui/util/PosterColorExtractor.kt`
+- `app/src/main/java/com/euthopiar/ui/util/TrimTransparentTransformation.kt` → `app/src/main/java/com/tavro/ui/util/TrimTransparentTransformation.kt`
+- `app/src/main/java/com/euthopiar/ui/util/UserMessages.kt` → `app/src/main/java/com/tavro/ui/util/UserMessages.kt`
+- `app/src/main/java/com/euthopiar/ui/walkthrough/SpotlightWalkthroughOverlay.kt` → `app/src/main/java/com/tavro/ui/walkthrough/SpotlightWalkthroughOverlay.kt`
+- `app/src/main/java/com/euthopiar/ui/walkthrough/WalkthroughCoordinator.kt` → `app/src/main/java/com/tavro/ui/walkthrough/WalkthroughCoordinator.kt`
+- `app/src/main/res/layout/euthopiar_player_view.xml` → `app/src/main/res/layout/tavro_player_view.xml`
+- `app/src/test/java/com/euthopiar/Android10CompatibilityTest.kt` → `app/src/test/java/com/tavro/Android10CompatibilityTest.kt`
+- `app/src/test/java/com/euthopiar/data/cache/AppCacheManagerTest.kt` → `app/src/test/java/com/tavro/data/cache/AppCacheManagerTest.kt`
+- `app/src/test/java/com/euthopiar/data/gifts/AnimatedPixelAvatarCatalogTest.kt` → `app/src/test/java/com/tavro/data/gifts/AnimatedPixelAvatarCatalogTest.kt`
+- `app/src/test/java/com/euthopiar/data/gifts/GiftBoxAndFeatureGateTest.kt` → `app/src/test/java/com/tavro/data/gifts/GiftBoxAndFeatureGateTest.kt`
+- `app/src/test/java/com/euthopiar/data/gifts/GiftExclusivityAndPreferencesTest.kt` → `app/src/test/java/com/tavro/data/gifts/GiftExclusivityAndPreferencesTest.kt`
+- `app/src/test/java/com/euthopiar/data/local/AtomicJsonStoreTest.kt` → `app/src/test/java/com/tavro/data/local/AtomicJsonStoreTest.kt`
+- `app/src/test/java/com/euthopiar/data/local/ContinueWatchingDeduplicationTest.kt` → `app/src/test/java/com/tavro/data/local/ContinueWatchingDeduplicationTest.kt`
+- `app/src/test/java/com/euthopiar/data/preferences/PreferencesKeyMappingTest.kt` → `app/src/test/java/com/tavro/data/preferences/PreferencesKeyMappingTest.kt`
+- `app/src/test/java/com/euthopiar/data/repository/PlaylistRepositoryIntegrityTest.kt` → `app/src/test/java/com/tavro/data/repository/PlaylistRepositoryIntegrityTest.kt`
+- `app/src/test/java/com/euthopiar/data/repository/TopTenRepositoryTest.kt` → `app/src/test/java/com/tavro/data/repository/TopTenRepositoryTest.kt`
+- `app/src/test/java/com/euthopiar/data/sync/SupabaseSyncOptimizationTest.kt` → `app/src/test/java/com/tavro/data/sync/SupabaseSyncOptimizationTest.kt`
+- `app/src/test/java/com/euthopiar/data/sync/TrackerSyncOverlapTest.kt` → `app/src/test/java/com/tavro/data/sync/TrackerSyncOverlapTest.kt`
+- `app/src/test/java/com/euthopiar/data/tv/TvCompanionPersistenceTest.kt` → `app/src/test/java/com/tavro/data/tv/TvCompanionPersistenceTest.kt`
+- `app/src/test/java/com/euthopiar/data/tv/TvCompanionProtocolTest.kt` → `app/src/test/java/com/tavro/data/tv/TvCompanionProtocolTest.kt`
+- `app/src/test/java/com/euthopiar/download/BatchDownloadCoordinatorTest.kt` → `app/src/test/java/com/tavro/download/BatchDownloadCoordinatorTest.kt`
+- `app/src/test/java/com/euthopiar/download/DownloadBatch1IntegrityTest.kt` → `app/src/test/java/com/tavro/download/DownloadBatch1IntegrityTest.kt`
+- `app/src/test/java/com/euthopiar/download/DownloadRegressionV111Test.kt` → `app/src/test/java/com/tavro/download/DownloadRegressionV111Test.kt`
+- `app/src/test/java/com/euthopiar/download/DownloadResilienceAndSelfHealingTest.kt` → `app/src/test/java/com/tavro/download/DownloadResilienceAndSelfHealingTest.kt`
+- `app/src/test/java/com/euthopiar/download/DownloadStoragePreflightAndOrphanCleanupTest.kt` → `app/src/test/java/com/tavro/download/DownloadStoragePreflightAndOrphanCleanupTest.kt`
+- `app/src/test/java/com/euthopiar/download/MultiEpisodeBatchDownloadTest.kt` → `app/src/test/java/com/tavro/download/MultiEpisodeBatchDownloadTest.kt`
+- `app/src/test/java/com/euthopiar/ui/components/GlassOverlayLayeringAndIsolationTest.kt` → `app/src/test/java/com/tavro/ui/components/GlassOverlayLayeringAndIsolationTest.kt`
+- `app/src/test/java/com/euthopiar/ui/components/HeroCarouselOrientationTest.kt` → `app/src/test/java/com/tavro/ui/components/HeroCarouselOrientationTest.kt`
+- `app/src/test/java/com/euthopiar/ui/components/HeroCarouselOverhaulTest.kt` → `app/src/test/java/com/tavro/ui/components/HeroCarouselOverhaulTest.kt`
+- `app/src/test/java/com/euthopiar/ui/components/ReleaseChangelogParserTest.kt` → `app/src/test/java/com/tavro/ui/components/ReleaseChangelogParserTest.kt`
+- `app/src/test/java/com/euthopiar/ui/details/AmbientBackdropTrailerTest.kt` → `app/src/test/java/com/tavro/ui/details/AmbientBackdropTrailerTest.kt`
+- `app/src/test/java/com/euthopiar/ui/details/MediaDetailsImprovementsTest.kt` → `app/src/test/java/com/tavro/ui/details/MediaDetailsImprovementsTest.kt`
+- `app/src/test/java/com/euthopiar/ui/details/PlaybackTargetLiveTvTest.kt` → `app/src/test/java/com/tavro/ui/details/PlaybackTargetLiveTvTest.kt`
+- `app/src/test/java/com/euthopiar/ui/details/downloads/DownloadEditorialTest.kt` → `app/src/test/java/com/tavro/ui/details/downloads/DownloadEditorialTest.kt`
+- `app/src/test/java/com/euthopiar/ui/home/CatalogRowDeduplicationTest.kt` → `app/src/test/java/com/tavro/ui/home/CatalogRowDeduplicationTest.kt`
+- `app/src/test/java/com/euthopiar/ui/home/HomeAnimeTabTest.kt` → `app/src/test/java/com/tavro/ui/home/HomeAnimeTabTest.kt`
+- `app/src/test/java/com/euthopiar/ui/home/HomeLoadingTimingTest.kt` → `app/src/test/java/com/tavro/ui/home/HomeLoadingTimingTest.kt`
+- `app/src/test/java/com/euthopiar/ui/home/HomeScreenVirtualizationTest.kt` → `app/src/test/java/com/tavro/ui/home/HomeScreenVirtualizationTest.kt`
+- `app/src/test/java/com/euthopiar/ui/library/LibraryRedesignTest.kt` → `app/src/test/java/com/tavro/ui/library/LibraryRedesignTest.kt`
+- `app/src/test/java/com/euthopiar/ui/library/UndoAndNavbarConcentricGeometryTest.kt` → `app/src/test/java/com/tavro/ui/library/UndoAndNavbarConcentricGeometryTest.kt`
+- `app/src/test/java/com/euthopiar/ui/navigation/FloatingNavbarSlideTest.kt` → `app/src/test/java/com/tavro/ui/navigation/FloatingNavbarSlideTest.kt`
+- `app/src/test/java/com/euthopiar/ui/navigation/NavigationRoutingTest.kt` → `app/src/test/java/com/tavro/ui/navigation/NavigationRoutingTest.kt`
+- `app/src/test/java/com/euthopiar/ui/onboarding/OnboardingScreenTest.kt` → `app/src/test/java/com/tavro/ui/onboarding/OnboardingScreenTest.kt`
+- `app/src/test/java/com/euthopiar/ui/onboarding/OnboardingViewModelTest.kt` → `app/src/test/java/com/tavro/ui/onboarding/OnboardingViewModelTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/AdaptiveStreamQualitySelectionTest.kt` → `app/src/test/java/com/tavro/ui/player/AdaptiveStreamQualitySelectionTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/AudioDspAndMotionTest.kt` → `app/src/test/java/com/tavro/ui/player/AudioDspAndMotionTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/DisguisedHlsDataSourceTest.kt` → `app/src/test/java/com/tavro/ui/player/DisguisedHlsDataSourceTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/PlayerControlsModernizationTest.kt` → `app/src/test/java/com/tavro/ui/player/PlayerControlsModernizationTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/PlayerPlaybackSeekingTest.kt` → `app/src/test/java/com/tavro/ui/player/PlayerPlaybackSeekingTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/PlayerResolutionAndHudTest.kt` → `app/src/test/java/com/tavro/ui/player/PlayerResolutionAndHudTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/PlayerSmartFailoverTest.kt` → `app/src/test/java/com/tavro/ui/player/PlayerSmartFailoverTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/QualityPreferenceTest.kt` → `app/src/test/java/com/tavro/ui/player/QualityPreferenceTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/SanitizingDashManifestParserTest.kt` → `app/src/test/java/com/tavro/ui/player/SanitizingDashManifestParserTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/StreamingPlaybackRegressionTest.kt` → `app/src/test/java/com/tavro/ui/player/StreamingPlaybackRegressionTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/SubtitleParserTest.kt` → `app/src/test/java/com/tavro/ui/player/SubtitleParserTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/TieredStreamSelectionTest.kt` → `app/src/test/java/com/tavro/ui/player/TieredStreamSelectionTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/VideoDecoderSelectorPolicyTest.kt` → `app/src/test/java/com/tavro/ui/player/VideoDecoderSelectorPolicyTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/sequential/EbmlClusterStreamScannerTest.kt` → `app/src/test/java/com/tavro/ui/player/sequential/EbmlClusterStreamScannerTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/sequential/LoopbackMatroskaExtractorsFactoryTest.kt` → `app/src/test/java/com/tavro/ui/player/sequential/LoopbackMatroskaExtractorsFactoryTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/sequential/SequentialMatroskaExtractorsFactoryTest.kt` → `app/src/test/java/com/tavro/ui/player/sequential/SequentialMatroskaExtractorsFactoryTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/sequential/SequentialStreamManagerTest.kt` → `app/src/test/java/com/tavro/ui/player/sequential/SequentialStreamManagerTest.kt`
+- `app/src/test/java/com/euthopiar/ui/player/subtitles/AssSubtitleParserTest.kt` → `app/src/test/java/com/tavro/ui/player/subtitles/AssSubtitleParserTest.kt`
+- `app/src/test/java/com/euthopiar/ui/profile/ProfileLockSessionTest.kt` → `app/src/test/java/com/tavro/ui/profile/ProfileLockSessionTest.kt`
+- `app/src/test/java/com/euthopiar/ui/screenshot/VisualRegressionScalingTest.kt` → `app/src/test/java/com/tavro/ui/screenshot/VisualRegressionScalingTest.kt`
+- `app/src/test/java/com/euthopiar/ui/search/SearchViewModelTest.kt` → `app/src/test/java/com/tavro/ui/search/SearchViewModelTest.kt`
+- `app/src/test/java/com/euthopiar/ui/settings/SettingsPagesOverhaulTest.kt` → `app/src/test/java/com/tavro/ui/settings/SettingsPagesOverhaulTest.kt`
+- `app/src/test/java/com/euthopiar/ui/settings/StorageSettingsCacheCalculationTest.kt` → `app/src/test/java/com/tavro/ui/settings/StorageSettingsCacheCalculationTest.kt`
+- `app/src/test/java/com/euthopiar/ui/settings/plugins/PluginsCrashDetectionTest.kt` → `app/src/test/java/com/tavro/ui/settings/plugins/PluginsCrashDetectionTest.kt`
+- `app/src/test/java/com/euthopiar/ui/settings/plugins/PluginsRedesignLogicTest.kt` → `app/src/test/java/com/tavro/ui/settings/plugins/PluginsRedesignLogicTest.kt`
+- `app/src/test/java/com/euthopiar/ui/splash/AppIgnitionMotionTest.kt` → `app/src/test/java/com/tavro/ui/splash/AppIgnitionMotionTest.kt`
+- `app/src/test/java/com/euthopiar/ui/theme/AdaptiveLayoutTest.kt` → `app/src/test/java/com/tavro/ui/theme/AdaptiveLayoutTest.kt`
+- `app/src/test/java/com/euthopiar/ui/theme/ItemRemovalMotionTest.kt` → `app/src/test/java/com/tavro/ui/theme/ItemRemovalMotionTest.kt`
+- `app/src/test/java/com/euthopiar/ui/theme/LiquidAndAppleHazeTokensTest.kt` → `app/src/test/java/com/tavro/ui/theme/LiquidAndAppleHazeTokensTest.kt`
+- `app/src/test/java/com/euthopiar/ui/theme/MotionAdaptiveTest.kt` → `app/src/test/java/com/tavro/ui/theme/MotionAdaptiveTest.kt`
+- `app/src/test/java/com/euthopiar/ui/theme/PressableSemanticsTest.kt` → `app/src/test/java/com/tavro/ui/theme/PressableSemanticsTest.kt`
+- `app/src/test/java/com/euthopiar/ui/theme/TouchTargetAndScalingTest.kt` → `app/src/test/java/com/tavro/ui/theme/TouchTargetAndScalingTest.kt`
+- `app/src/test/java/com/euthopiar/ui/theme/TvAdaptiveTest.kt` → `app/src/test/java/com/tavro/ui/theme/TvAdaptiveTest.kt`
+- `app/src/test/java/com/euthopiar/ui/theme/WindowBlurAndLaunchCoordinatorTest.kt` → `app/src/test/java/com/tavro/ui/theme/WindowBlurAndLaunchCoordinatorTest.kt`
+- `app/src/test/java/com/euthopiar/ui/tv/TvRemotePadMathTest.kt` → `app/src/test/java/com/tavro/ui/tv/TvRemotePadMathTest.kt`
+- `app/src/test/java/com/euthopiar/ui/util/ActivityExtensionsTest.kt` → `app/src/test/java/com/tavro/ui/util/ActivityExtensionsTest.kt`
+- `app/src/test/java/com/euthopiar/ui/walkthrough/WalkthroughCoordinatorTest.kt` → `app/src/test/java/com/tavro/ui/walkthrough/WalkthroughCoordinatorTest.kt`
+- `core/src/main/java/com/euthopiar/core/addons/AddonManifestParser.kt` → `core/src/main/java/com/tavro/core/addons/AddonManifestParser.kt`
+- `core/src/main/java/com/euthopiar/core/addons/AddonMetaParser.kt` → `core/src/main/java/com/tavro/core/addons/AddonMetaParser.kt`
+- `core/src/main/java/com/euthopiar/core/addons/AddonModels.kt` → `core/src/main/java/com/tavro/core/addons/AddonModels.kt`
+- `core/src/main/java/com/euthopiar/core/addons/AddonRepository.kt` → `core/src/main/java/com/tavro/core/addons/AddonRepository.kt`
+- `core/src/main/java/com/euthopiar/core/addons/AddonTransportUrls.kt` → `core/src/main/java/com/tavro/core/addons/AddonTransportUrls.kt`
+- `core/src/main/java/com/euthopiar/core/addons/HomeCatalogDefinitions.kt` → `core/src/main/java/com/tavro/core/addons/HomeCatalogDefinitions.kt`
+- `core/src/main/java/com/euthopiar/core/addons/HomeCatalogParser.kt` → `core/src/main/java/com/tavro/core/addons/HomeCatalogParser.kt`
+- `core/src/main/java/com/euthopiar/core/aniskip/AniSkipClient.kt` → `core/src/main/java/com/tavro/core/aniskip/AniSkipClient.kt`
+- `core/src/main/java/com/euthopiar/core/browser/BrowserResolver.kt` → `core/src/main/java/com/tavro/core/browser/BrowserResolver.kt`
+- `core/src/main/java/com/euthopiar/core/browser/HeadlessWebResolver.kt` → `core/src/main/java/com/tavro/core/browser/HeadlessWebResolver.kt`
+- `core/src/main/java/com/euthopiar/core/debrid/AllDebridAndTorBoxClients.kt` → `core/src/main/java/com/tavro/core/debrid/AllDebridAndTorBoxClients.kt`
+- `core/src/main/java/com/euthopiar/core/debrid/DebridManager.kt` → `core/src/main/java/com/tavro/core/debrid/DebridManager.kt`
+- `core/src/main/java/com/euthopiar/core/debrid/DebridModels.kt` → `core/src/main/java/com/tavro/core/debrid/DebridModels.kt`
+- `core/src/main/java/com/euthopiar/core/debrid/RealDebridClient.kt` → `core/src/main/java/com/tavro/core/debrid/RealDebridClient.kt`
+- `core/src/main/java/com/euthopiar/core/dsl/ScraperDsl.kt` → `core/src/main/java/com/tavro/core/dsl/ScraperDsl.kt`
+- `core/src/main/java/com/euthopiar/core/extractor/ExtractorApi.kt` → `core/src/main/java/com/tavro/core/extractor/ExtractorApi.kt`
+- `core/src/main/java/com/euthopiar/core/extractor/ExtractorRegistry.kt` → `core/src/main/java/com/tavro/core/extractor/ExtractorRegistry.kt`
+- `core/src/main/java/com/euthopiar/core/extractor/FilemoonExtractor.kt` → `core/src/main/java/com/tavro/core/extractor/FilemoonExtractor.kt`
+- `core/src/main/java/com/euthopiar/core/extractor/StreamTapeExtractor.kt` → `core/src/main/java/com/tavro/core/extractor/StreamTapeExtractor.kt`
+- `core/src/main/java/com/euthopiar/core/gifts/CosmeticSanitizer.kt` → `core/src/main/java/com/tavro/core/gifts/CosmeticSanitizer.kt`
+- `core/src/main/java/com/euthopiar/core/gifts/Es256ReceiptVerifier.kt` → `core/src/main/java/com/tavro/core/gifts/Es256ReceiptVerifier.kt`
+- `core/src/main/java/com/euthopiar/core/gifts/GiftClockGuard.kt` → `core/src/main/java/com/tavro/core/gifts/GiftClockGuard.kt`
+- `core/src/main/java/com/euthopiar/core/gifts/GiftEntitlementResolver.kt` → `core/src/main/java/com/tavro/core/gifts/GiftEntitlementResolver.kt`
+- `core/src/main/java/com/euthopiar/core/gifts/GiftModels.kt` → `core/src/main/java/com/tavro/core/gifts/GiftModels.kt`
+- `core/src/main/java/com/euthopiar/core/gifts/SupabaseGiftClient.kt` → `core/src/main/java/com/tavro/core/gifts/SupabaseGiftClient.kt`
+- `core/src/main/java/com/euthopiar/core/js/JsBindings.kt` → `core/src/main/java/com/tavro/core/js/JsBindings.kt`
+- `core/src/main/java/com/euthopiar/core/js/JsPluginStorage.kt` → `core/src/main/java/com/tavro/core/js/JsPluginStorage.kt`
+- `core/src/main/java/com/euthopiar/core/js/JsRuntime.kt` → `core/src/main/java/com/tavro/core/js/JsRuntime.kt`
+- `core/src/main/java/com/euthopiar/core/js/JsUniversalPlugin.kt` → `core/src/main/java/com/tavro/core/js/JsUniversalPlugin.kt`
+- `core/src/main/java/com/euthopiar/core/js/PluginModels.kt` → `core/src/main/java/com/tavro/core/js/PluginModels.kt`
+- `core/src/main/java/com/euthopiar/core/js/PluginRuntime.kt` → `core/src/main/java/com/tavro/core/js/PluginRuntime.kt`
+- `core/src/main/java/com/euthopiar/core/js/crypto/CryptoBridge.kt` → `core/src/main/java/com/tavro/core/js/crypto/CryptoBridge.kt`
+- `core/src/main/java/com/euthopiar/core/js/crypto/PluginCrypto.kt` → `core/src/main/java/com/tavro/core/js/crypto/PluginCrypto.kt`
+- `core/src/main/java/com/euthopiar/core/js/dom/DomBridge.kt` → `core/src/main/java/com/tavro/core/js/dom/DomBridge.kt`
+- `core/src/main/java/com/euthopiar/core/js/host/HostFunctions.kt` → `core/src/main/java/com/tavro/core/js/host/HostFunctions.kt`
+- `core/src/main/java/com/euthopiar/core/js/host/HostModule.kt` → `core/src/main/java/com/tavro/core/js/host/HostModule.kt`
+- `core/src/main/java/com/euthopiar/core/js/network/FetchBridge.kt` → `core/src/main/java/com/tavro/core/js/network/FetchBridge.kt`
+- `core/src/main/java/com/euthopiar/core/js/network/HttpRequestRaw.kt` → `core/src/main/java/com/tavro/core/js/network/HttpRequestRaw.kt`
+- `core/src/main/java/com/euthopiar/core/js/network/UrlBridge.kt` → `core/src/main/java/com/tavro/core/js/network/UrlBridge.kt`
+- `core/src/main/java/com/euthopiar/core/js/wasm/WasmBridge.kt` → `core/src/main/java/com/tavro/core/js/wasm/WasmBridge.kt`
+- `core/src/main/java/com/euthopiar/core/matcher/MatchScorer.kt` → `core/src/main/java/com/tavro/core/matcher/MatchScorer.kt`
+- `core/src/main/java/com/euthopiar/core/model/ContentRegionPreset.kt` → `core/src/main/java/com/tavro/core/model/ContentRegionPreset.kt`
+- `core/src/main/java/com/euthopiar/core/model/HostApi.kt` → `core/src/main/java/com/tavro/core/model/HostApi.kt`
+- `core/src/main/java/com/euthopiar/core/model/MatchHints.kt` → `core/src/main/java/com/tavro/core/model/MatchHints.kt`
+- `core/src/main/java/com/euthopiar/core/model/MediaIdentity.kt` → `core/src/main/java/com/tavro/core/model/MediaIdentity.kt`
+- `core/src/main/java/com/euthopiar/core/model/MediaModels.kt` → `core/src/main/java/com/tavro/core/model/MediaModels.kt`
+- `core/src/main/java/com/euthopiar/core/model/PluginModels.kt` → `core/src/main/java/com/tavro/core/model/PluginModels.kt`
+- `core/src/main/java/com/euthopiar/core/model/StreamEmission.kt` → `core/src/main/java/com/tavro/core/model/StreamEmission.kt`
+- `core/src/main/java/com/euthopiar/core/model/UniversalPlugin.kt` → `core/src/main/java/com/tavro/core/model/UniversalPlugin.kt`
+- `core/src/main/java/com/euthopiar/core/network/AppUserAgent.kt` → `core/src/main/java/com/tavro/core/network/AppUserAgent.kt`
+- `core/src/main/java/com/euthopiar/core/network/BandwidthEstimator.kt` → `core/src/main/java/com/tavro/core/network/BandwidthEstimator.kt`
+- `core/src/main/java/com/euthopiar/core/network/ChallengeDetector.kt` → `core/src/main/java/com/tavro/core/network/ChallengeDetector.kt`
+- `core/src/main/java/com/euthopiar/core/network/DohDns.kt` → `core/src/main/java/com/tavro/core/network/DohDns.kt`
+- `core/src/main/java/com/euthopiar/core/network/PlayerPlaybackNetworking.kt` → `core/src/main/java/com/tavro/core/network/PlayerPlaybackNetworking.kt`
+- `core/src/main/java/com/euthopiar/core/network/WebViewCookieJar.kt` → `core/src/main/java/com/tavro/core/network/WebViewCookieJar.kt`
+- `core/src/main/java/com/euthopiar/core/p2p/P2pModels.kt` → `core/src/main/java/com/tavro/core/p2p/P2pModels.kt`
+- `core/src/main/java/com/euthopiar/core/p2p/P2pSettingsRepository.kt` → `core/src/main/java/com/tavro/core/p2p/P2pSettingsRepository.kt`
+- `core/src/main/java/com/euthopiar/core/p2p/P2pStreamingEngine.kt` → `core/src/main/java/com/tavro/core/p2p/P2pStreamingEngine.kt`
+- `core/src/main/java/com/euthopiar/core/registry/PluginRegistry.kt` → `core/src/main/java/com/tavro/core/registry/PluginRegistry.kt`
+- `core/src/main/java/com/euthopiar/core/repository/ProviderRepository.kt` → `core/src/main/java/com/tavro/core/repository/ProviderRepository.kt`
+- `core/src/main/java/com/euthopiar/core/streams/AudioLanguageDiscovery.kt` → `core/src/main/java/com/tavro/core/streams/AudioLanguageDiscovery.kt`
+- `core/src/main/java/com/euthopiar/core/streams/RefreshableSource.kt` → `core/src/main/java/com/tavro/core/streams/RefreshableSource.kt`
+- `core/src/main/java/com/euthopiar/core/streams/StreamFetchSupport.kt` → `core/src/main/java/com/tavro/core/streams/StreamFetchSupport.kt`
+- `core/src/main/java/com/euthopiar/core/streams/StreamModels.kt` → `core/src/main/java/com/tavro/core/streams/StreamModels.kt`
+- `core/src/main/java/com/euthopiar/core/streams/StreamParser.kt` → `core/src/main/java/com/tavro/core/streams/StreamParser.kt`
+- `core/src/main/java/com/euthopiar/core/streams/StreamsRepository.kt` → `core/src/main/java/com/tavro/core/streams/StreamsRepository.kt`
+- `core/src/main/java/com/euthopiar/core/subtitle/external/SubDlClient.kt` → `core/src/main/java/com/tavro/core/subtitle/external/SubDlClient.kt`
+- `core/src/main/java/com/euthopiar/core/sync/simkl/SimklClient.kt` → `core/src/main/java/com/tavro/core/sync/simkl/SimklClient.kt`
+- `core/src/main/java/com/euthopiar/core/sync/simkl/SimklModels.kt` → `core/src/main/java/com/tavro/core/sync/simkl/SimklModels.kt`
+- `core/src/main/java/com/euthopiar/core/sync/supabase/SupabaseAuthClient.kt` → `core/src/main/java/com/tavro/core/sync/supabase/SupabaseAuthClient.kt`
+- `core/src/main/java/com/euthopiar/core/sync/supabase/SupabaseModels.kt` → `core/src/main/java/com/tavro/core/sync/supabase/SupabaseModels.kt`
+- `core/src/main/java/com/euthopiar/core/sync/supabase/SupabaseRestClient.kt` → `core/src/main/java/com/tavro/core/sync/supabase/SupabaseRestClient.kt`
+- `core/src/main/java/com/euthopiar/core/sync/supabase/SupabaseTokenAuthenticator.kt` → `core/src/main/java/com/tavro/core/sync/supabase/SupabaseTokenAuthenticator.kt`
+- `core/src/main/java/com/euthopiar/core/sync/trakt/TraktClient.kt` → `core/src/main/java/com/tavro/core/sync/trakt/TraktClient.kt`
+- `core/src/main/java/com/euthopiar/core/sync/trakt/TraktModels.kt` → `core/src/main/java/com/tavro/core/sync/trakt/TraktModels.kt`
+- `core/src/main/java/com/euthopiar/core/trailer/InAppYouTubeExtractor.kt` → `core/src/main/java/com/tavro/core/trailer/InAppYouTubeExtractor.kt`
+- `core/src/main/java/com/euthopiar/core/trailer/TrailerExtractionPlatform.kt` → `core/src/main/java/com/tavro/core/trailer/TrailerExtractionPlatform.kt`
+- `core/src/main/java/com/euthopiar/core/trailer/TrailerPlaybackResolver.kt` → `core/src/main/java/com/tavro/core/trailer/TrailerPlaybackResolver.kt`
+- `core/src/main/java/com/euthopiar/core/trailer/TrailerPlaybackSource.kt` → `core/src/main/java/com/tavro/core/trailer/TrailerPlaybackSource.kt`
+- `core/src/main/java/com/euthopiar/core/util/AppSessionManager.kt` → `core/src/main/java/com/tavro/core/util/AppSessionManager.kt`
+- `core/src/main/java/com/euthopiar/core/util/CharsetNormalizer.kt` → `core/src/main/java/com/tavro/core/util/CharsetNormalizer.kt`
+- `core/src/main/java/com/euthopiar/core/util/JsUnpacker.kt` → `core/src/main/java/com/tavro/core/util/JsUnpacker.kt`
+- `core/src/main/java/com/euthopiar/core/util/ParallelEngine.kt` → `core/src/main/java/com/tavro/core/util/ParallelEngine.kt`
+- `core/src/main/java/com/euthopiar/core/util/TmdbBridge.kt` → `core/src/main/java/com/tavro/core/util/TmdbBridge.kt`
+- `core/src/test/java/com/euthopiar/core/addons/AddonManifestParserTest.kt` → `core/src/test/java/com/tavro/core/addons/AddonManifestParserTest.kt`
+- `core/src/test/java/com/euthopiar/core/addons/AddonMetaParserTest.kt` → `core/src/test/java/com/tavro/core/addons/AddonMetaParserTest.kt`
+- `core/src/test/java/com/euthopiar/core/addons/AddonRepositoryUrlNormalizationTest.kt` → `core/src/test/java/com/tavro/core/addons/AddonRepositoryUrlNormalizationTest.kt`
+- `core/src/test/java/com/euthopiar/core/addons/CncVerseAddonRegressionTest.kt` → `core/src/test/java/com/tavro/core/addons/CncVerseAddonRegressionTest.kt`
+- `core/src/test/java/com/euthopiar/core/browser/BrowserResolverTest.kt` → `core/src/test/java/com/tavro/core/browser/BrowserResolverTest.kt`
+- `core/src/test/java/com/euthopiar/core/dsl/ScraperDslTest.kt` → `core/src/test/java/com/tavro/core/dsl/ScraperDslTest.kt`
+- `core/src/test/java/com/euthopiar/core/extractor/ExtractorRegistryTest.kt` → `core/src/test/java/com/tavro/core/extractor/ExtractorRegistryTest.kt`
+- `core/src/test/java/com/euthopiar/core/gifts/GiftCoreEngineTest.kt` → `core/src/test/java/com/tavro/core/gifts/GiftCoreEngineTest.kt`
+- `core/src/test/java/com/euthopiar/core/js/EmbedExtractorTest.kt` → `core/src/test/java/com/tavro/core/js/EmbedExtractorTest.kt`
+- `core/src/test/java/com/euthopiar/core/js/FetchBridgeConsolidationTest.kt` → `core/src/test/java/com/tavro/core/js/FetchBridgeConsolidationTest.kt`
+- `core/src/test/java/com/euthopiar/core/js/JsBindingsPolyfillTest.kt` → `core/src/test/java/com/tavro/core/js/JsBindingsPolyfillTest.kt`
+- `core/src/test/java/com/euthopiar/core/js/PluginRuntimeStructuredMetadataTest.kt` → `core/src/test/java/com/tavro/core/js/PluginRuntimeStructuredMetadataTest.kt`
+- `core/src/test/java/com/euthopiar/core/js/crypto/PluginCryptoHexTest.kt` → `core/src/test/java/com/tavro/core/js/crypto/PluginCryptoHexTest.kt`
+- `core/src/test/java/com/euthopiar/core/matcher/MatchScorerTest.kt` → `core/src/test/java/com/tavro/core/matcher/MatchScorerTest.kt`
+- `core/src/test/java/com/euthopiar/core/model/MediaEnrichmentTest.kt` → `core/src/test/java/com/tavro/core/model/MediaEnrichmentTest.kt`
+- `core/src/test/java/com/euthopiar/core/model/MediaItemImmutabilityTest.kt` → `core/src/test/java/com/tavro/core/model/MediaItemImmutabilityTest.kt`
+- `core/src/test/java/com/euthopiar/core/network/DohDnsTest.kt` → `core/src/test/java/com/tavro/core/network/DohDnsTest.kt`
+- `core/src/test/java/com/euthopiar/core/network/PlayerPlaybackNetworkingTest.kt` → `core/src/test/java/com/tavro/core/network/PlayerPlaybackNetworkingTest.kt`
+- `core/src/test/java/com/euthopiar/core/p2p/P2pHardenedDownloaderTest.kt` → `core/src/test/java/com/tavro/core/p2p/P2pHardenedDownloaderTest.kt`
+- `core/src/test/java/com/euthopiar/core/p2p/P2pMagnetTest.kt` → `core/src/test/java/com/tavro/core/p2p/P2pMagnetTest.kt`
+- `core/src/test/java/com/euthopiar/core/p2p/P2pMultiSeasonPackGuardTest.kt` → `core/src/test/java/com/tavro/core/p2p/P2pMultiSeasonPackGuardTest.kt`
+- `core/src/test/java/com/euthopiar/core/p2p/P2pStreamPolicyTest.kt` → `core/src/test/java/com/tavro/core/p2p/P2pStreamPolicyTest.kt`
+- `core/src/test/java/com/euthopiar/core/registry/PluginRegistryTest.kt` → `core/src/test/java/com/tavro/core/registry/PluginRegistryTest.kt`
+- `core/src/test/java/com/euthopiar/core/repository/GlobalSearchSpeedAndDedupTest.kt` → `core/src/test/java/com/tavro/core/repository/GlobalSearchSpeedAndDedupTest.kt`
+- `core/src/test/java/com/euthopiar/core/streams/StreamParserAndSortingTest.kt` → `core/src/test/java/com/tavro/core/streams/StreamParserAndSortingTest.kt`
+- `core/src/test/java/com/euthopiar/core/sync/AniSkipAndSubDlTest.kt` → `core/src/test/java/com/tavro/core/sync/AniSkipAndSubDlTest.kt`
+- `core/src/test/java/com/euthopiar/core/sync/SupabaseAddonModelAndSerializationTest.kt` → `core/src/test/java/com/tavro/core/sync/SupabaseAddonModelAndSerializationTest.kt`
+- `core/src/test/java/com/euthopiar/core/sync/TraktAndDebridTest.kt` → `core/src/test/java/com/tavro/core/sync/TraktAndDebridTest.kt`
+- `core/src/test/java/com/euthopiar/core/util/CharsetNormalizerTest.kt` → `core/src/test/java/com/tavro/core/util/CharsetNormalizerTest.kt`
+- `core/src/test/java/com/euthopiar/core/util/ContentBridgeTest.kt` → `core/src/test/java/com/tavro/core/util/ContentBridgeTest.kt`
+- `core/src/test/java/com/euthopiar/core/util/JsUnpackerTest.kt` → `core/src/test/java/com/tavro/core/util/JsUnpackerTest.kt`
+- `core/src/test/java/com/euthopiar/core/util/MultiRegionCatalogTest.kt` → `core/src/test/java/com/tavro/core/util/MultiRegionCatalogTest.kt`
+- `core/src/test/java/com/euthopiar/core/util/ParallelEngineTest.kt` → `core/src/test/java/com/tavro/core/util/ParallelEngineTest.kt`
+- `core/src/test/java/com/euthopiar/core/util/StreamEmissionFlowTest.kt` → `core/src/test/java/com/tavro/core/util/StreamEmissionFlowTest.kt`
+- `core/src/test/java/com/euthopiar/core/util/TmdbBridgeAnimeTest.kt` → `core/src/test/java/com/tavro/core/util/TmdbBridgeAnimeTest.kt`
+- `core/src/test/java/com/euthopiar/core/util/TmdbBridgeConsolidationTest.kt` → `core/src/test/java/com/tavro/core/util/TmdbBridgeConsolidationTest.kt`
+- `core/src/test/java/com/euthopiar/core/util/TmdbQuotaOptimizationTest.kt` → `core/src/test/java/com/tavro/core/util/TmdbQuotaOptimizationTest.kt`
+
+## Added (5)
+
+- `LICENSE`
+- `NOTICE.md`
+- `assets/tavro-logo.png`
+- `core/src/main/java/com/tavro/core/plugin/UniversalPlugin.kt`
+- `verify_migration.py`
+
+## Deleted (3)
+
+- `App logo/Official_Application_logo.png`
+- `App logo/Official_Application_logo.png_2K_20261015211914.jpg`
+- `core/src/main/java/com/euthopiar/core/plugin/UniversalPlugin.kt`
+
+## Modified (41)
+
+- `.github/workflows/ci.yml`
+- `.github/workflows/release.yml`
+- `.gitignore`
+- `CHANGELOG.md`
+- `PRIVACY.md`
+- `README.md`
+- `app/build.gradle.kts`
+- `app/proguard-rules.pro`
+- `app/src/main/AndroidManifest.xml`
+- `app/src/main/ic_launcher-playstore.png`
+- `app/src/main/res/drawable/app_logo.png`
+- `app/src/main/res/mipmap-hdpi/ic_launcher.png`
+- `app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png`
+- `app/src/main/res/mipmap-hdpi/ic_launcher_monochrome.png`
+- `app/src/main/res/mipmap-hdpi/ic_launcher_round.png`
+- `app/src/main/res/mipmap-mdpi/ic_launcher.png`
+- `app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png`
+- `app/src/main/res/mipmap-mdpi/ic_launcher_monochrome.png`
+- `app/src/main/res/mipmap-mdpi/ic_launcher_round.png`
+- `app/src/main/res/mipmap-xhdpi/ic_launcher.png`
+- `app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png`
+- `app/src/main/res/mipmap-xhdpi/ic_launcher_monochrome.png`
+- `app/src/main/res/mipmap-xhdpi/ic_launcher_round.png`
+- `app/src/main/res/mipmap-xxhdpi/ic_launcher.png`
+- `app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png`
+- `app/src/main/res/mipmap-xxhdpi/ic_launcher_monochrome.png`
+- `app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png`
+- `app/src/main/res/mipmap-xxxhdpi/ic_launcher.png`
+- `app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png`
+- `app/src/main/res/mipmap-xxxhdpi/ic_launcher_monochrome.png`
+- `app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png`
+- `app/src/main/res/values-v31/themes.xml`
+- `app/src/main/res/values/strings.xml`
+- `app/src/main/res/values/themes.xml`
+- `auth/trakt/index.html`
+- `core/build.gradle.kts`
+- `core/consumer-rules.pro`
+- `gradlew`
+- `index.html`
+- `privacy/index.html`
+- `settings.gradle.kts`

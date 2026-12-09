@@ -1,0 +1,113 @@
+# TAVRO — Unresolved Blockers & Required External Configuration
+
+Every item below has its **full implementation carried over from the source
+project**; nothing is missing code. These are external dependencies, missing
+credentials, or verification steps that cannot be completed from the
+development environment alone.
+
+---
+
+## §1 OAuth registrations (Trakt / Simkl) — auth flows
+
+**Impact:** users cannot connect Trakt/Simkl accounts until resolved.
+
+- **Trakt:** `TraktClient.REDIRECT_URI` is now
+  `https://sascio.github.io/TAVRO/auth/trakt/`. Required:
+  1. Create a Trakt OAuth app (or migrate the existing one) with redirect URI
+     exactly as above.
+  2. Put `TRAKT_CLIENT_ID` / `TRAKT_CLIENT_SECRET` in `local.properties`.
+  3. Enable GitHub Pages (branch `main`, root) on `sascio/TAVRO` so
+     `auth/trakt/index.html` is served at that URL (it forwards the code to the
+     `Tavro://auth/trakt` deep link; legacy scheme still accepted by the app).
+- **Simkl:** `SimklClient.REDIRECT_URI` is `Tavro://auth/simkl`. Register that
+  redirect URI on the Simkl app and set `SIMKL_CLIENT_ID`.
+
+*Not a regression:* the upstream app shipped with **no** committed credentials —
+integrations were always configured per-builder. The redirect host changed only
+because TAVRO is an independent app and cannot rely on the original author's
+GitHub Pages.
+
+## §2 Runtime credentials (local.properties)
+
+**Impact:** features activate only when configured (defaults are empty strings;
+the app builds and runs without them).
+
+| Key | Feature waiting |
+|---|---|
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | account sync, playback sync, gift entitlement backend |
+| `GOOGLE_WEB_CLIENT_ID` | Google Sign-In |
+| `SUBDL_API_KEY` | external subtitle search |
+| `TMDB_API_KEY` | direct TMDB access (default path uses the preserved vault proxy) |
+| `TRAKT_*`, `SIMKL_CLIENT_ID` | see §1 |
+| `GIFT_RECEIPT_PUBLIC_KEY`, `GIFT_WORKER_BASE_URL` | gift receipt verification (default worker preserved) |
+| `FREEKZ_KEY_TOKEN` | optional provider |
+
+## §3 External gift-worker compatibility
+
+**Impact:** gift links opened from the external gift page may not reach TAVRO.
+
+- The verified App Link host
+  `euthopiar-gifts.sehgalvansh716.workers.dev/gift` is third-party-owned; its
+  `assetlinks.json` (if present) must add package `com.tavro.app` for automatic
+  verification. Until then, the https link opens the browser page (which offers
+  the custom-scheme fallback — now `tavro://gift`; the legacy `euthopiar://gift`
+  alias is still accepted by TAVRO's manifest and `MainActivity`).
+- **Not a regression:** TAVRO keeps accepting every wire format the upstream
+  app accepted; only the third-party host's verification file is outside this
+  repository's control.
+- In-app code redemption (`EUTH-XXXX-XXXX-XXXX`) is unaffected.
+
+## §4 Android TV companion — device-level verification
+
+**Impact:** TV pairing/handoff logic is implemented and unit-tested, but has not
+been exercised between two live devices in this environment.
+
+- TAVRO now browses **both** mDNS types (`_tavro._tcp.` + legacy
+  `_euthopiar._tcp.`), probes UDP with **both** discovery magics, accepts both
+  announce magics, and parses **both** QR schemes — so existing upstream
+  companion-TV installs remain interoperable.
+- Outstanding: two-device manual test (pairing, handoff, remote, config push),
+  plus the future first-party **TAVRO TV** application (declared next delivery
+  target in the project brief — the upstream `EuthopiarTV` app is a separate
+  repository owned by the original author).
+
+## §5 Releases & updater
+
+**Impact:** in-app "Check for updates" and the release workflow have not yet
+produced a release.
+
+- `AppUpdateConfig` now points at `sascio/TAVRO`. The updater returns an error
+  state until the first GitHub Release (`v1.0.0`) exists.
+- Remedy: merge this PR, tag `v1.0.0` → the TAVRO release workflow builds
+  `assembleRelease` and attaches the APK automatically.
+
+## §6 Device verification (install / launch / playback)
+
+**Impact:** no physical device or emulator exists in this development sandbox
+(no Android SDK, and outbound access is restricted to GitHub/PyPI/npm).
+
+Completed instead: full CI builds (compile, R8, resource shrink), the complete
+112-class unit test suite, and structural migration verification
+(`verify_migration.py`, 0 errors).
+
+Outstanding on-hardware checklist for the first milestone:
+install APK · cold/warm launch (splash wordmark) · browse home · open details ·
+play a stream · download an item · open settings pages · pair TV · redeem gift
+code · Trakt/Simkl connect (once §1 is configured).
+
+## §7 Signing
+
+Release builds use the **debug key** (exactly like the upstream project's
+shipped configuration — upstream also set
+`signingConfig = signingConfigs.getByName("debug")`). For Play/store
+distribution, provide a private keystore via `keystore.properties` (already
+git-ignored).
+
+## §8 Known upstream defects (inherited, not regressions)
+
+| Item | Detail |
+|---|---|
+| Hardcoded Windows fixture path | `StreamingPlaybackRegressionTest` upstream reads `c:/.../scratch/orion_manifest.mpd` — the `scratch/` dir is git-ignored upstream, so the fixture never ships. Tests now resolve portable locations and **skip honestly (JUnit assumption)** when the fixture is absent. |
+| External DNS dependency in test | `SequentialStreamManagerTest.readAt_...` constructs a session against `cdn.example.com`, which only resolves in some upstream environments (ISP NXDOMAIN wildcard). Test now **skips honestly** when the host does not resolve. |
+| About → "License" link | Upstream linked to `LICENSE` in a repository that had no LICENSE file. TAVRO adds a `LICENSE` file, fixing the link without altering the UI. |
+| Update-check fallback repo | Upstream's `GITHUB_REPO_FALLBACK = "Euthopiar-"` (trailing dash) looks like a typo'd legacy repo. TAVRO points primary and fallback at `sascio/TAVRO`; behavior on 404 is unchanged (second identical attempt, then error state). |

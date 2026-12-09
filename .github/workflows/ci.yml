@@ -1,0 +1,107 @@
+name: TAVRO CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    name: Build & Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Grant Execute Permission for Gradlew
+        run: chmod +x gradlew
+
+      - name: Provide non-secret CI config placeholders
+        # The upstream test suite requires TRAKT_CLIENT_ID to be present in
+        # local.properties (assertTrue(isNotBlank)). These are placeholders, not
+        # credentials; real keys are per-builder configuration (see BLOCKERS.md).
+        run: |
+          printf 'TRAKT_CLIENT_ID=ci-placeholder-client-id\nTRAKT_CLIENT_SECRET=\n' > local.properties
+          echo "local.properties written (placeholder values)"
+
+      - name: Run Unit Tests
+        run: |
+          set -o pipefail
+          set +e
+          ./gradlew testDebugUnitTest --no-daemon 2>&1 | tee gradle-test.log
+          rc=$?
+          set -e
+          if [ $rc -ne 0 ]; then
+            echo "::error::Gradle testDebugUnitTest failed (exit $rc). What went wrong:"
+            sed -n '/What went wrong/,/^\* Try/p' gradle-test.log | head -60 | sed 's/^/::error:: /' || true
+            echo "::error::Failing tests:"
+            grep -E "FAILED$|> Task .*FAILED" gradle-test.log | head -40 | sed 's/^/::error:: /' || true
+            echo "::error::Exceptions:"
+            grep -E "Exception|Caused by:|error:" gradle-test.log | head -40 | sed 's/^/::error:: /' || true
+            echo "::error::Log tail:"
+            tail -50 gradle-test.log | sed 's/^/::error:: /' || true
+            echo "::error::test-results dirs:"
+            find app/build/test-results core/build/test-results -maxdepth 2 -type d 2>/dev/null | sed 's/^/::error:: /' || true
+            find app/build/reports/tests -name "index.html" 2>/dev/null | sed 's/^/::error::report /' || true
+          fi
+          exit $rc
+
+      - name: Assemble Debug APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Test summary (evidence)
+        if: always()
+        run: |
+          set -e
+          python3 - <<'PYEOF'
+          import glob, xml.etree.ElementTree as ET
+          files = glob.glob("app/build/test-results/**/*.xml", recursive=True) + \
+                  glob.glob("core/build/test-results/**/*.xml", recursive=True)
+          tt = tf = te = 0
+          failing = []
+          for f in files:
+              try:
+                  root = ET.parse(f).getroot()
+              except Exception:
+                  continue
+              if root.tag not in ("testsuite", "testsuites"):
+                  continue
+              suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+              for s in suites:
+                  t = int(s.get("tests", 0)); fl = int(s.get("failures", 0)); er = int(s.get("errors", 0))
+                  tt += t; tf += fl; te += er
+                  if fl or er:
+                      details = []
+                      for tc in s.findall("testcase"):
+                          node = tc.find("failure") if tc.find("failure") is not None else tc.find("error")
+                          if node is not None:
+                              msg = (node.get("message") or "").replace("\n", " ")[:200]
+                              stack = " | ".join((node.text or "").splitlines()[:8])[:500]
+                              details.append(f"{tc.get('name')} [{msg}] stack: {stack}")
+                      failing.append(f"{s.get('name')}: {fl}F/{er}E -> {'; '.join(details)}")
+          print(f"::notice::Unit test evidence: {len(files)} xml files, {tt} tests, {tf} failures, {te} errors")
+          for x in failing:
+              print(f"::error::FAILING: {x}")
+          with open(__import__('os').environ.get('GITHUB_STEP_SUMMARY', '/dev/null'), 'a') as fh:
+              fh.write(f"Tests: {tt} | Failures: {tf} | Errors: {te}\n\n")
+              for x in failing:
+                  fh.write(f"- `{x}`\n")
+          PYEOF
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: tavro-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 7
