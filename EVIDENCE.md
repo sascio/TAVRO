@@ -27,8 +27,10 @@ tracked in `BLOCKERS.md`.
 ## 3. Structural parity (`python3 verify_migration.py`)
 
 - **458** Kotlin files: package declaration matches path for `com.tavro.*`
-- **2,874** `com.tavro.*` imports resolve to existing files (extension
-  receivers, wildcards, and `const` fields resolved)
+- **2,874** `com.tavro.*` imports checked — all file-path imports resolve;
+  remaining script warnings are top-level members, generated `R`/`BuildConfig`,
+  and wildcard imports (cross-checked separately with a receiver-aware checker:
+  all accounted for)
 - **65** XML + **3** JSON files parse
 - **0** non-allowlisted `Euthopiar`/`euthopiar` branding lines (allowlist =
   preserved external hosts, `agent=Euthopiar` API requirement, and upstream
