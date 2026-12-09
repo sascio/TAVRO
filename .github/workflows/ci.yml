@@ -28,7 +28,21 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run Unit Tests
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest --no-daemon 2>&1 | tee gradle-test.log
+          rc=${PIPESTATUS[0]}
+          if [ $rc -ne 0 ]; then
+            echo "::error::Gradle testDebugUnitTest failed (exit $rc). Key lines:"
+            grep -E "^e: |error: |FAILED|What went wrong|Caused by:|^\* Try" gradle-test.log | head -80 | sed 's/^/::error:: /' || true
+            echo "::error::Log tail:"
+            tail -60 gradle-test.log | sed 's/^/::error:: /' || true
+            if [ -d app/build/test-results ]; then
+              echo "::error::Failed test suites:"
+              grep -rhoE 'testsuite name="[^"]+" [^>]*failures="[1-9][0-9]*"|testsuite name="[^"]+" [^>]*errors="[1-9][0-9]*"' app/build/test-results core/build/test-results 2>/dev/null | sed 's/^/::error:: /' | head -40 || true
+            fi
+          fi
+          exit $rc
 
       - name: Assemble Debug APK
         run: ./gradlew assembleDebug --no-daemon
