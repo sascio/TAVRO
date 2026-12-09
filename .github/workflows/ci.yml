@@ -29,18 +29,21 @@ jobs:
 
       - name: Run Unit Tests
         run: |
-          set -o pipefail
+          set +e
           ./gradlew testDebugUnitTest --no-daemon 2>&1 | tee gradle-test.log
-          rc=${PIPESTATUS[0]}
+          rc=$?
+          set -e
           if [ $rc -ne 0 ]; then
             echo "::error::Gradle testDebugUnitTest failed (exit $rc). Key lines:"
             grep -E "^e: |error: |FAILED|What went wrong|Caused by:|^\* Try" gradle-test.log | head -80 | sed 's/^/::error:: /' || true
             echo "::error::Log tail:"
             tail -60 gradle-test.log | sed 's/^/::error:: /' || true
-            if [ -d app/build/test-results ]; then
-              echo "::error::Failed test suites:"
-              grep -rhoE 'testsuite name="[^"]+" [^>]*failures="[1-9][0-9]*"|testsuite name="[^"]+" [^>]*errors="[1-9][0-9]*"' app/build/test-results core/build/test-results 2>/dev/null | sed 's/^/::error:: /' | head -40 || true
-            fi
+            for dir in app/build/test-results core/build/test-results; do
+              if [ -d "$dir" ]; then
+                echo "::error::Failed suites in $dir:"
+                grep -rhoE 'testsuite name="[^"]+"[^>]*(failures|errors)="[1-9][0-9]*"' "$dir" 2>/dev/null | sed 's/^/::error:: /' | head -40 || true
+              fi
+            done
           fi
           exit $rc
 
