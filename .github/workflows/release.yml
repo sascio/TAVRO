@@ -30,10 +30,14 @@ jobs:
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew
 
-      - name: Run Unit Tests
+      - name: Provide non-secret CI config placeholders
         run: |
-          set +e
-          set -o pipefail
+          if [ ! -f local.properties ]; then
+            printf 'TRAKT_CLIENT_ID=ci-placeholder-client-id\nTRAKT_CLIENT_SECRET=\nTRAKT_REDIRECT_URI=https%%3A%%2F%%2Fsascio.github.io%%2FTAVRO%%2Fauth%%2Ftrakt%%2F\nTRAKT_ACCESS_TOKEN=\nTRAKT_REFRESH_TOKEN=\nSIMKL_CLIENT_ID=ci-placeholder-client-id\nSIMKL_ACCESS_TOKEN=\nGIFT_WORKER_URL=https://ci-placeholder.workers.dev/gift\nGIFT_AUTH_HEADER=\nSUPABASE_URL=https://ci-placeholder.supabase.co\nSUPABASE_ANON_KEY=ci-placeholder-anon-key\nSUPABASE_SERVICE_ROLE_KEY=\nGOOGLE_WEB_CLIENT_ID=ci-placeholder-client-id.apps.googleusercontent.com\nSUBDL_API_KEY=ci-placeholder-subdl-key\nTMDB_API_KEY=ci-placeholder-tmdb-key\n' > local.properties
+            echo "Wrote non-secret CI config placeholders for release verification"
+          else
+            echo "local.properties already present; leaving untouched"
+          fi
           ./gradlew testDebugUnitTest --no-daemon | tee gradle-test.log
           rc=$?
           if [ $rc -ne 0 ]; then
