@@ -127,6 +127,29 @@ Then per `BACKEND_VERIFICATION_EVIDENCE.md` §5 device checklist (Trakt connect,
 
 Resolution order: `local.properties` → environment variable → default (`core/build.gradle.kts`). `local.properties` is git-ignored; Actions secrets are masked in logs; **never commit any of these values.**
 
+## Automated verification runs (TAVRO Infrastructure Verify)
+
+| Run | Result | Notes |
+|---|---|---|
+| `48531259457` | 12 reported (9✓/1✗/2⏭) | first run — exposed a double-count bug in skip accounting (fixed) |
+| `48533550306` | 10 checks: 6✓/2✗/2⏭ | exposed spurious updater `403` from unauthenticated shared-IP rate limit (fixed with workflow token) |
+| **`48535498465`** | **10 checks: 7✓ / 1✗ / 2⏭** | **authoritative baseline** — see breakdown below |
+
+**Breakdown of `48535498465` (report-only mode, run green by design):**
+
+- ✅ `trakt_bounce_page_source` — `auth/trakt/index.html` has title + `Tavro://auth/trakt` handoff
+- ❌ `trakt_bounce_page_live` — `https://sascio.github.io/TAVRO/auth/trakt/` → **HTTP 404** → *owner action 1 (Pages)*
+- ✅ `trakt_api_reachable` — `api.trakt.tv` responds
+- ⏭ `trakt_oauth_registration` — repo secret `TRAKT_CLIENT_ID` not set → *owner action 3*
+- ✅ `simkl_api_reachable` — `api.simkl.com` → HTTP 200
+- ⏭ `simkl_oauth_registration` — repo secret `SIMKL_CLIENT_ID` not set → *owner action 4*
+- ✅ `tmdb_image_cdn` — `image.tmdb.org` → HTTP 200, image/jpeg, 98,558 bytes (live TMDB CDN round-trip)
+- ✅ `tmdb_official_api` — `api.themoviedb.org/3/configuration` → HTTP 401 without key (endpoint alive; becomes 200 once `TMDB_API_KEY` secret is set → *owner action 6*)
+- ✅ `anilist_metadata_roundtrip` — live GraphQL → `AniList Media(id=1) -> Cowboy Bebop`
+- ✅ `updater_release_feed` — `api.github.com/repos/sascio/TAVRO/releases/latest` → `latest=v1.0.0 assets=['app-release.apk']`
+
+Re-run any time: `gh workflow run "TAVRO Infrastructure Verify" -R sascio/TAVRO` · after setup completes add `-f strict=true` to make any remaining gap fail the run.
+
 ## Current verification status (honest)
 
 | Integration | Automated | Round-trip |
