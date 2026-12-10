@@ -6,6 +6,20 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// ─── Production release signing ─────────────────────────────────────────────
+// Credentials come EXCLUSIVELY from environment variables (exported locally or
+// provided as GitHub Actions secrets). Keystores, passwords, and aliases are
+// NEVER committed — see RELEASE_SIGNING.md for provisioning steps.
+// When any variable is missing, release packaging FAILS (see the task guard
+// below); it never falls back to the debug keystore.
+val tavroKeyStorePath = System.getenv("TAVRO_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val tavroKeyStorePassword = System.getenv("TAVRO_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val tavroKeyAlias = System.getenv("TAVRO_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val tavroKeyPassword = System.getenv("TAVRO_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+val tavroProductionSigningReady =
+    tavroKeyStorePath != null && tavroKeyStorePassword != null &&
+        tavroKeyAlias != null && tavroKeyPassword != null
+
 android {
     namespace = "com.tavro"
     compileSdk = 36
@@ -20,11 +34,32 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (tavroProductionSigningReady) {
+            create("production") {
+                storeFile = file(tavroKeyStorePath!!)
+                storePassword = tavroKeyStorePassword
+                keyAlias = tavroKeyAlias
+                keyPassword = tavroKeyPassword
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            // Debug builds keep the standard AGP debug keystore (explicit for clarity).
+            signingConfig = signingConfigs.getByName("debug")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            // NEVER the debug keystore: without production credentials this is
+            // null (unsigned) and the task guard below aborts the build first.
+            signingConfig = if (tavroProductionSigningReady) {
+                signingConfigs.getByName("production")
+            } else {
+                null
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -151,4 +186,23 @@ dependencies {
 
 tasks.matching { it.name.contains("AarMetadata") }.configureEach {
     enabled = false
+}
+
+// Fail safely: any task that packages the release variant aborts with a clear
+// message when production credentials are missing. Release builds never fall
+// back to the debug keystore and never emit an unsigned APK silently.
+tasks.configureEach {
+    if (name == "assembleRelease" || name == "packageRelease" || name == "bundleRelease") {
+        doFirst {
+            if (!tavroProductionSigningReady) {
+                throw GradleException(
+                    "Production signing is not provisioned — refusing to build a release artifact.\n" +
+                        "Set all four environment variables and retry:\n" +
+                        "  TAVRO_KEYSTORE_PATH, TAVRO_KEYSTORE_PASSWORD, TAVRO_KEY_ALIAS, TAVRO_KEY_PASSWORD\n" +
+                        "Provisioning steps: see RELEASE_SIGNING.md in the repository root.\n" +
+                        "Release builds never fall back to the debug keystore."
+                )
+            }
+        }
+    }
 }

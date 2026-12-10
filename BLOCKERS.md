@@ -94,13 +94,25 @@ install APK · cold/warm launch (splash wordmark) · browse home · open details
 play a stream · download an item · open settings pages · pair TV · redeem gift
 code · Trakt/Simkl connect (once §1 is configured).
 
-## §7 Signing
+## §7 Signing — RESOLVED (pending owner keystore provisioning)
 
-Release builds use the **debug key** (exactly like the upstream project's
-shipped configuration — upstream also set
-`signingConfig = signingConfigs.getByName("debug")`). For Play/store
-distribution, provide a private keystore via `keystore.properties` (already
-git-ignored).
+Release builds previously used the **debug key** — inherited verbatim from
+upstream (`signingConfig = signingConfigs.getByName("debug")` exists in the
+original `app/build.gradle.kts:27` too), and the release workflow supplied no
+keystore at all. This is now replaced by a dedicated production signing
+configuration:
+
+- credentials from **environment / GitHub Actions secrets only**
+  (`TAVRO_KEYSTORE_PATH`, `TAVRO_KEYSTORE_PASSWORD`, `TAVRO_KEY_ALIAS`,
+  `TAVRO_KEY_PASSWORD`);
+- release packaging **fails fast** when they are missing — never a debug
+  fallback, never a silent unsigned artifact;
+- every release build is verified with `apksigner` and must not carry the
+  debug certificate before it can be uploaded/attached.
+
+**Owner action:** generate the keystore and set the four secrets — exact
+steps in `RELEASE_SIGNING.md` §3. The published `v1.0.0` remains
+debug-signed (documented consequences in `RELEASE_SIGNING.md` §4).
 
 ## §8 Known upstream defects (inherited, not regressions)
 
