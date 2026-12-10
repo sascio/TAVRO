@@ -15,6 +15,18 @@ val localProperties = Properties().apply {
     }
 }
 
+/**
+ * Credential resolution for BuildConfig fields:
+ *   1. git-ignored `local.properties` (developer machines / release builds)
+ *   2. process environment (CI secrets such as GitHub Actions `TMDB_API_KEY`)
+ *   3. supplied default (empty unless noted)
+ * Secrets are never hardcoded in this file or anywhere in the repository.
+ */
+fun credentialValue(name: String, default: String = ""): String =
+    localProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(name)?.takeIf { it.isNotBlank() }
+        ?: default
+
 android {
     namespace = "com.tavro.core"
     compileSdk = 36
@@ -25,26 +37,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
 
-        buildConfigField("String", "SUBDL_API_KEY", "\"${localProperties.getProperty("SUBDL_API_KEY", "")}\"")
-        buildConfigField("String", "TRAKT_CLIENT_ID", "\"${localProperties.getProperty("TRAKT_CLIENT_ID", "")}\"")
-        buildConfigField("String", "TRAKT_CLIENT_SECRET", "\"${localProperties.getProperty("TRAKT_CLIENT_SECRET", "")}\"")
-        buildConfigField("String", "SIMKL_CLIENT_ID", "\"${localProperties.getProperty("SIMKL_CLIENT_ID", "")}\"")
-        buildConfigField("String", "TMDB_API_KEY", "\"${localProperties.getProperty("TMDB_API_KEY", "")}\"")
+        buildConfigField("String", "SUBDL_API_KEY", "\"${credentialValue("SUBDL_API_KEY", "")}\"")
+        buildConfigField("String", "TRAKT_CLIENT_ID", "\"${credentialValue("TRAKT_CLIENT_ID", "")}\"")
+        buildConfigField("String", "TRAKT_CLIENT_SECRET", "\"${credentialValue("TRAKT_CLIENT_SECRET", "")}\"")
+        buildConfigField("String", "SIMKL_CLIENT_ID", "\"${credentialValue("SIMKL_CLIENT_ID", "")}\"")
+        buildConfigField("String", "TMDB_API_KEY", "\"${credentialValue("TMDB_API_KEY", "")}\"")
         // Ownership: TAVRO routes TMDB traffic to the OFFICIAL public API by default.
         // The original project's private vault proxy must never be the default again;
         // a deployer may point this at their own proxy via local.properties.
-        buildConfigField("String", "TMDB_API_BASE_URL", "\"${localProperties.getProperty("TMDB_API_BASE_URL", "https://api.themoviedb.org/3")}\"")
-        buildConfigField("String", "FREEKZ_KEY_TOKEN", "\"${localProperties.getProperty("FREEKZ_KEY_TOKEN", "")}\"")
-        buildConfigField("String", "SUPABASE_URL", "\"${localProperties.getProperty("SUPABASE_URL", "")}\"")
-        buildConfigField("String", "SUPABASE_ANON_KEY", "\"${localProperties.getProperty("SUPABASE_ANON_KEY", "")}\"")
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${localProperties.getProperty("GOOGLE_WEB_CLIENT_ID", "")}\"")
-        buildConfigField("String", "GIFT_RECEIPT_PUBLIC_KEY", "\"${localProperties.getProperty("GIFT_RECEIPT_PUBLIC_KEY", "")}\"")
+        buildConfigField("String", "TMDB_API_BASE_URL", "\"${credentialValue("TMDB_API_BASE_URL", "https://api.themoviedb.org/3")}\"")
+        buildConfigField("String", "FREEKZ_KEY_TOKEN", "\"${credentialValue("FREEKZ_KEY_TOKEN", "")}\"")
+        buildConfigField("String", "SUPABASE_URL", "\"${credentialValue("SUPABASE_URL", "")}\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"${credentialValue("SUPABASE_ANON_KEY", "")}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${credentialValue("GOOGLE_WEB_CLIENT_ID", "")}\"")
+        buildConfigField("String", "GIFT_RECEIPT_PUBLIC_KEY", "\"${credentialValue("GIFT_RECEIPT_PUBLIC_KEY", "")}\"")
         // Ownership: empty defaults — original-owner workers.dev/github.io hosts are NOT used.
         // GIFT_WORKER_BASE_URL is retained for deployer overrides (currently unused at runtime);
         // STATIC_CATALOG_BASE_URL enables the static catalog CDN when a TAVRO-owned mirror is hosted.
-        buildConfigField("String", "GIFT_WORKER_BASE_URL", "\"${localProperties.getProperty("GIFT_WORKER_BASE_URL", "")}\"")
-        buildConfigField("String", "STATIC_CATALOG_BASE_URL", "\"${localProperties.getProperty("STATIC_CATALOG_BASE_URL", "")}\"")
-        buildConfigField("boolean", "IS_SIDELOAD_BUILD", (localProperties.getProperty("IS_SIDELOAD_BUILD", "true").trim().lowercase() == "true").toString())
+        buildConfigField("String", "GIFT_WORKER_BASE_URL", "\"${credentialValue("GIFT_WORKER_BASE_URL", "")}\"")
+        buildConfigField("String", "STATIC_CATALOG_BASE_URL", "\"${credentialValue("STATIC_CATALOG_BASE_URL", "")}\"")
+        buildConfigField("boolean", "IS_SIDELOAD_BUILD", (credentialValue("IS_SIDELOAD_BUILD", "true").trim().lowercase() == "true").toString())
     }
 
     buildFeatures {

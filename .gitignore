@@ -67,3 +67,6 @@ Refrence Nuviou/**
 Refrence Nuviou/NuvioMobile/
 Refrence Nuviou/NuvioMobile
 !assets/**
+
+# Staged first-party infrastructure content (not part of the app build)
+plugin-repo-staging/
