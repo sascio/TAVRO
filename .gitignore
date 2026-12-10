@@ -70,3 +70,6 @@ Refrence Nuviou/NuvioMobile
 
 # Staged first-party infrastructure content (not part of the app build)
 plugin-repo-staging/
+
+# First-party verification scripts (contrast: generic scripts/ dirs above)
+!.github/scripts/
