@@ -64,7 +64,10 @@ def api_get(url: str, accept: str = "application/vnd.github+json") -> tuple[int,
 def download(url: str) -> bytes:
     token = os.environ.get("GH_TOKEN", "").strip()
     headers = {"User-Agent": "tavro-apk-audit"}
-    if token:
+    # github.com / release-assets are public fetches; sending the Actions token
+    # to the web route makes GitHub answer 404 — authenticate only the API host.
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    if token and host == "api.github.com":
         headers["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(url, headers=headers)
     with _OPENER.open(req, timeout=300) as resp:
@@ -106,6 +109,10 @@ def inspect_cert(apk_path: str) -> tuple[str, str, str]:
                 sha256.group(1).replace(":", "").upper(),
             )
     out = run(["keytool", "-printcert", "-jarfile", apk_path])
+    if "Not a signed jar file" in out:
+        # unsigned APK — that IS evidence (CI debug artifacts are unsigned);
+        # report it instead of crashing the audit
+        return ("UNSIGNED", "", "")
     sha1 = re.search(r"SHA1:\s*([0-9A-Fa-f:]+)", out)
     sha256 = re.search(r"SHA256:\s*([0-9A-Fa-f:]+)", out)
     owner = re.search(r"Owner:\s*(.+)", out)
@@ -119,6 +126,8 @@ def inspect_cert(apk_path: str) -> tuple[str, str, str]:
 
 
 def classify(dn: str, sha1: str) -> str:
+    if dn == "UNSIGNED" and not sha1:
+        return "UNSIGNED"
     if sha1 == DEBUG_CERT_SHA1 or "Android Debug" in dn:
         return "DEBUG-SIGNED"
     return "NON-DEBUG"
@@ -214,13 +223,20 @@ def main() -> int:
         errors += 1
 
     if v100 and ci_debug:
-        same = v100[1] == ci_debug[1]
-        note = (
-            "v1.0.0 signer == latest CI debug signer → CI debug keystore is STABLE across runs"
-            if same
-            else "v1.0.0 signer != latest CI debug signer → CI debug keystore is EPHEMERAL per run"
-        )
-        annotate("notice", "Debug keystore stability", note)
+        if not v100[1] or not ci_debug[1]:
+            annotate(
+                "notice",
+                "Debug keystore stability",
+                "not comparable (at least one artifact is unsigned) — see classifications above",
+            )
+        else:
+            same = v100[1] == ci_debug[1]
+            note = (
+                "v1.0.0 signer == latest CI debug signer → CI debug keystore is STABLE across runs"
+                if same
+                else "v1.0.0 signer != latest CI debug signer → CI debug keystore is EPHEMERAL per run"
+            )
+            annotate("notice", "Debug keystore stability", note)
 
     # Classification summary for v1.0.0 (the investigation requested).
     if v100:
