@@ -114,8 +114,9 @@ def inspect_cert(apk_path: str) -> tuple[str, str, str]:
              f"v1_jar_signer={'yes' if v1 else 'no'} sig_block_magic={sig_block_magic}")
     if apksigner:
         out = run([apksigner, "verify", "--print-certs", apk_path])
-        sha1 = re.search(r"certificate SHA-1:\s*([0-9A-Fa-f:]+)", out)
-        sha256 = re.search(r"certificate SHA-256:\s*([0-9A-Fa-f:]+)", out)
+        # both formats: "certificate SHA-1: AA:BB" and "certificate SHA-1 digest: aabb"
+        sha1 = re.search(r"certificate SHA-1(?: digest)?:\s*([0-9A-Fa-f:]+)", out, re.IGNORECASE)
+        sha256 = re.search(r"certificate SHA-256(?: digest)?:\s*([0-9A-Fa-f:]+)", out, re.IGNORECASE)
         dn = re.search(r"certificate DN:\s*(.+)", out)
         if not (sha1 and sha256):
             # also fires when the phrase "certificate SHA-1" appears in usage/

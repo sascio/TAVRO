@@ -83,8 +83,11 @@ def inspect_cert(apk: str) -> tuple[str, str, str]:
     apk_sig_out = ""
     if apksigner:
         apk_sig_out = run([apksigner, "verify", "--print-certs", apk])
-        sha1 = re.search(r"certificate SHA-1:\s*([0-9A-Fa-f:]+)", apk_sig_out)
-        sha256 = re.search(r"certificate SHA-256:\s*([0-9A-Fa-f:]+)", apk_sig_out)
+        # Accept both apksigner output formats:
+        #   modern: "Signer #1 certificate SHA-1: AA:BB:..."
+        #   legacy: "V2 Signer: certificate SHA-1 digest: aabbcc..." (no colons)
+        sha1 = re.search(r"certificate SHA-1(?: digest)?:\s*([0-9A-Fa-f:]+)", apk_sig_out, re.IGNORECASE)
+        sha256 = re.search(r"certificate SHA-256(?: digest)?:\s*([0-9A-Fa-f:]+)", apk_sig_out, re.IGNORECASE)
         dn = re.search(r"certificate DN:\s*(.+)", apk_sig_out)
         if sha1 and sha256:
             print(
