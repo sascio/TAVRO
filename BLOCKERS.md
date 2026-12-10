@@ -112,7 +112,8 @@ configuration:
 
 **Owner action:** generate the keystore and set the four secrets — exact
 steps in `RELEASE_SIGNING.md` §3. The published `v1.0.0` remains
-debug-signed (documented consequences in `RELEASE_SIGNING.md` §4).
+**unsigned** (tool-verified; documented consequences in
+`RELEASE_SIGNING.md` §4).
 
 ## §8 Known upstream defects (inherited, not regressions)
 
