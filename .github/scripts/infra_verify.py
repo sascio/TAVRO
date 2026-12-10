@@ -168,7 +168,16 @@ check("anilist_metadata_roundtrip", anilist)
 
 # 10. Updater round-trip (TAVRO-owned release feed)
 def updater():
-    status, body, _ = fetch("https://api.github.com/repos/sascio/TAVRO/releases/latest")
+    # Authenticated with the workflow's read-only GITHUB_TOKEN: unauthenticated
+    # api.github.com calls from shared runner IPs hit the 60/hr rate limit (403).
+    headers = {"Accept": "application/vnd.github+json"}
+    token = os.environ.get("GH_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    status, body, _ = fetch(
+        "https://api.github.com/repos/sascio/TAVRO/releases/latest",
+        headers=headers,
+    )
     assert status == 200, f"HTTP {status}"
     rel = json.loads(body)
     assert rel.get("tag_name"), "no tag_name"
