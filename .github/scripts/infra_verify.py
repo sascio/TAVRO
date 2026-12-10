@@ -23,18 +23,24 @@ def fetch(url, method="GET", data=None, headers=None, timeout=20):
         return e.code, e.read(), dict(e.headers)
 
 
+class SkipCheck(Exception):
+    """Raised by a check body to record SKIP instead of PASS/FAIL."""
+
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
+
+
 def check(name, fn):
     try:
         detail = fn()
         results.append((name, "PASS", detail or ""))
+    except SkipCheck as e:
+        results.append((name, "SKIP", e.reason))
     except AssertionError as e:
         results.append((name, "FAIL", str(e)))
     except Exception as e:  # noqa: BLE001 - report any network/parse failure
         results.append((name, "FAIL", f"{type(e).__name__}: {e}"))
-
-
-def skip(name, why):
-    results.append((name, "SKIP", why))
 
 
 # 1. Trakt bounce page — local artifact (always testable)
@@ -77,9 +83,7 @@ check("trakt_api_reachable", trakt_reach)
 def trakt_registration():
     cid = os.environ.get("TRAKT_CLIENT_ID", "").strip()
     if not cid:
-        skip("trakt_oauth_registration",
-             "repo secret TRAKT_CLIENT_ID not set (owner registration required)")
-        return
+        raise SkipCheck("repo secret TRAKT_CLIENT_ID not set (owner registration required)")
     status, body, _ = fetch(
         "https://api.trakt.tv/oauth/device/code",
         method="POST",
@@ -109,9 +113,7 @@ check("simkl_api_reachable", simkl_reach)
 def simkl_registration():
     cid = os.environ.get("SIMKL_CLIENT_ID", "").strip()
     if not cid:
-        skip("simkl_oauth_registration",
-             "repo secret SIMKL_CLIENT_ID not set (owner registration required)")
-        return
+        raise SkipCheck("repo secret SIMKL_CLIENT_ID not set (owner registration required)")
     return "SIMKL_CLIENT_ID configured (validity verified in-app at connect time)"
 
 
