@@ -58,7 +58,7 @@ buildTypes {
 | **Materialize keystore** | base64 secret → file under `$RUNNER_TEMP` only; job-ephemeral; `Cleanup` step removes it (`if: always()`) |
 | **Run Unit Tests** | restored as its own step with `set -o pipefail` (an earlier edit had merged it into the placeholders step, re-opening the masked-exit-code bug — fixed in this change) |
 | **Assemble Release APK** | Gradle reads the four env vars; the task guard double-checks |
-| **Verify release APK signature** | `.github/scripts/verify_release_signing.py` uses **Android build tools** (`apksigner verify --print-certs`, `keytool -printcert -jarfile` fallback): rejects `*-unsigned.apk`, rejects the debug certificate (`CN=Android Debug` / known debug SHA-1), optionally enforces pin `TAVRO_RELEASE_CERT_SHA1`, and emits the production **SHA-1 + SHA-256** as a workflow notice |
+| **Verify release APK signature** | `.github/scripts/verify_release_signing.py` uses **Android build tools** (`apksigner verify --print-certs`, `keytool -printcert -jarfile` fallback): rejects `*-unsigned.apk` and the debug certificate (`CN=Android Debug` / known debug SHA-1); then **gates on the SHA-256 pin** — secret `TAVRO_RELEASE_CERT_SHA256` must be present, well-formed (64 hex digits, case/colon-insensitive), and equal to the certificate SHA-256 (**never falls back to SHA-1**); SHA-1 is still extracted and reported for compatibility/diagnostics, and the legacy secret `TAVRO_RELEASE_CERT_SHA1` is **diagnostic-only** (notice/warning, never gates). Distinct errors/exit codes: `2` cert unreadable · `4` pin secret missing · `5` pin malformed · `6` pin mismatch (also `1` structural, `3` debug cert) |
 | **Upload / Attach** | runs only after verification; attach step additionally refuses any `*unsigned*` filename |
 
 `applicationId com.tavro.app`, versionCode/versionName, and all data paths
@@ -88,17 +88,21 @@ are untouched — only the signer changes.
    | `TAVRO_KEYSTORE_PASSWORD` | keystore password |
    | `TAVRO_KEY_ALIAS` | e.g. `tavro` |
    | `TAVRO_KEY_PASSWORD` | key password |
-   | `TAVRO_RELEASE_CERT_SHA1` *(optional, after first build)* | pin from the first verification notice |
+   | `TAVRO_RELEASE_CERT_SHA256` **(required — primary pin)** | the production certificate SHA-256 from §5: `025ED88B707C68F674AC2C9232B1BBF3347566082C2093A7C7D4CCDD1C2E47AA` |
+   | `TAVRO_RELEASE_CERT_SHA1` *(optional, legacy — diagnostic-only)* | the production certificate SHA-1 from §5: `026787B9883764FDA17A3FFC0D4F4D667C16864A`; never gates builds, reported as a notice/warning only |
 
 4. **Trigger** `gh workflow run "TAVRO Release" -R sascio/TAVRO` (or push a `v*` tag).
 5. **Record the fingerprints** from the `Production release certificate`
    notice into §5 below and into the Google Cloud OAuth Android credential
    (§6). — **DONE for the current keystore: see §5** (verified by
    TAVRO Release run `48631949434`).
-6. **Recommended:** set the optional pin secret now that the fingerprint is
-   known — `TAVRO_RELEASE_CERT_SHA1` =
-   `026787B9883764FDA17A3FFC0D4F4D667C16864A` (any keystore change will then
-   hard-fail the release pipeline).
+6. **Set the SHA-256 pin (required):** `TAVRO_RELEASE_CERT_SHA256` =
+   `025ED88B707C68F674AC2C9232B1BBF3347566082C2093A7C7D4CCDD1C2E47AA` —
+   releases hard-fail without it (preflight + verify), and any keystore
+   change then hard-fails the pipeline on mismatch. Optionally keep the
+   legacy `TAVRO_RELEASE_CERT_SHA1` =
+   `026787B9883764FDA17A3FFC0D4F4D667C16864A` for **diagnostics only** — it
+   never gates a build and never substitutes for the SHA-256 pin.
 
 **Local release builds** use the same four environment variables:
 `TAVRO_KEYSTORE_PATH=/abs/path/tavro-release.jks TAVRO_KEYSTORE_PASSWORD=… TAVRO_KEY_ALIAS=… TAVRO_KEY_PASSWORD=… ./gradlew assembleRelease`.
@@ -145,7 +149,7 @@ debug-signed, or pin-mismatched.
 | Upgrades | Android requires identical signers to upgrade-install. A production-signed `v1.0.1+` **cannot** update over v1.0.0 → users must uninstall/reinstall (or restore via the app's local **Settings → Backup/restore** export before removing) |
 | Key recovery | Confirmed: the debug key differs on every CI run, so v1.0.0's private key is gone — no re-signing is possible in any case; this is why the seed release stays as-is rather than being mutated |
 | Owner options | (a) leave v1.0.0 published with this note (recommended), or (b) mark it pre-release — note the in-app updater uses `/releases/latest`, which **skips pre-releases**, so (b) would change updater behaviour and must be re-tested first |
-| Going forward | every release from the first provisioned build onward uses the stable production key; signer continuity is enforced by the optional `TAVRO_RELEASE_CERT_SHA1` pin |
+| Going forward | every release from the first provisioned build onward uses the stable production key; signer continuity is enforced by the **required SHA-256 pin** `TAVRO_RELEASE_CERT_SHA256` (the legacy SHA-1 secret is diagnostic-only) |
 
 ## 5. Fingerprints
 
@@ -158,6 +162,11 @@ debug-signed, or pin-mismatched.
 
 No fingerprint above has been invented; each is filled only from a tool
 output (`apksigner`) recorded in CI as workflow annotations.
+
+**Active pin:** the GitHub Actions secret `TAVRO_RELEASE_CERT_SHA256` MUST
+equal the production release key's SHA-256 above
+(`025ED88B707C68F674AC2C9232B1BBF3347566082C2093A7C7D4CCDD1C2E47AA`) — that
+is the primary, gating certificate identity check for every release build.
 
 ## 6. Google OAuth fingerprints (after provisioning)
 
@@ -179,9 +188,14 @@ Google Cloud → Credentials → your Android credential for `com.tavro.app`:
 apksigner verify --print-certs app-release.apk        # Android build-tools
 keytool -printcert -jarfile app-release.apk           # JDK fallback
 
+# the pin gate itself (SHA-256 required; SHA-1 diagnostic-only)
+python3 .github/scripts/test_verify_release_signing.py -v   # 21 unit tests
+TAVRO_RELEASE_CERT_SHA256=<sha256-from-§5> \
+  python3 .github/scripts/verify_release_signing.py app/build/outputs/apk/release
+
 # CI (on demand)
 gh workflow run "TAVRO Infrastructure Verify" -R sascio/TAVRO   # includes APK signature audit
-# release pipeline verifies automatically on every release build
+# release pipeline runs the pin tests + verifies automatically on every release build
 ```
 
 ## 8. Security invariants (enforced in this change)
@@ -194,3 +208,9 @@ gh workflow run "TAVRO Infrastructure Verify" -R sascio/TAVRO   # includes APK s
 5. The decoded keystore exists only in `$RUNNER_TEMP` for the job duration.
 6. Publish path (artifact upload + `gh release upload`) runs only after
    `verify_release_signing.py` passes, and refuses `*unsigned*` files.
+7. **SHA-256 is the primary certificate identity check** (secret
+   `TAVRO_RELEASE_CERT_SHA256`, required, exact-match after normalization).
+   A missing/malformed/mismatched SHA-256 pin always fails the build — it
+   never degrades to a SHA-1 check. SHA-1 remains extracted and reported
+   (Google OAuth still needs it), and legacy `TAVRO_RELEASE_CERT_SHA1` is
+   diagnostic-only.
