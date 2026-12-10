@@ -50,7 +50,7 @@ Dark cinematic design. Huge posters. Buttery navigation. Plugin-powered sources.
 
 Grab the latest **debug or release APK** from [Releases](https://github.com/sascio/TAVRO/releases/latest), or download the `tavro-debug-apk` / `tavro-release-apk` artifacts from [GitHub Actions](https://github.com/sascio/TAVRO/actions).
 
-> Note: no release signing key is shipped with this repository — release builds are signed with the debug key (same as the upstream project's default). Configure your own keystore for production distribution.
+> Note: no signing key is shipped with this repository. **Release builds require a production keystore supplied via environment variables and fail fast without it** — they never fall back to the debug key (see [RELEASE_SIGNING.md](RELEASE_SIGNING.md)). Debug builds use the standard debug keystore as usual.
 
 ## 🛠 Build from source
 
@@ -63,7 +63,11 @@ chmod +x gradlew
 
 ./gradlew testDebugUnitTest     # unit tests (112 test classes)
 ./gradlew assembleDebug         # debug APK   -> app/build/outputs/apk/debug/
-./gradlew assembleRelease       # release APK -> app/build/outputs/apk/release/
+
+# release APK requires production signing credentials (RELEASE_SIGNING.md):
+TAVRO_KEYSTORE_PATH=/abs/path/tavro-release.jks \
+TAVRO_KEYSTORE_PASSWORD=… TAVRO_KEY_ALIAS=… TAVRO_KEY_PASSWORD=… \
+./gradlew assembleRelease       # -> app/build/outputs/apk/release/
 ```
 
 CI runs the same steps on every push/PR to `main` ([.github/workflows/ci.yml](.github/workflows/ci.yml)); tagging `v*` builds and attaches a release APK ([.github/workflows/release.yml](.github/workflows/release.yml)).

@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   verify:
@@ -21,6 +22,12 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
 
       - name: Run integration checks
         env:
@@ -30,3 +37,8 @@ jobs:
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
           SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
         run: python3 .github/scripts/infra_verify.py
+
+      - name: APK signature audit (v1.0.0 + CI debug cert evidence)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/apk_signature_audit.py

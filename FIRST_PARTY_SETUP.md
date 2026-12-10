@@ -12,7 +12,7 @@ Companion to `BACKEND_MIGRATION_PLAN.md` (full detail) — this is the **operati
 | C2 | **Plugin mirror structure staged** — complete ready-to-push repository: `manifest.json` + 10 `providers/*.js` + upstream README/guide + 6-hourly sync workflow | `plugin-repo-staging/` (git-ignored) |
 | C3 | **Infrastructure verification workflow** — 10 runtime checks (Pages callback live, Trakt/Simkl reachability + OAuth round-trip with secrets, TMDB CDN + official API, AniList metadata, release feed) with per-check annotations; report-only by default, `strict` input fails the run once setup is done | `.github/workflows/infra-verify.yml` |
 | C4 | **OAuth flows code-verified in CI** — Trakt authorize URL + PKCE + exact TAVRO redirect, Simkl authorize URL + PKCE, bounce page deep-link handoff `Tavro://auth/trakt`, manifest scheme acceptance | `TraktAndDebridTest` (762 tests, 0 failures) |
-| C5 | **Signing fingerprint story resolved** — release builds are signed with the **debug keystore** (`app/build.gradle.kts:24-27`), so sideload + release builds share **one SHA-1** | gradle source |
+| C5 | **Release signing reworked** — release builds now require a dedicated production keystore from env/CI secrets and **fail fast without it** (never debug-signed, never silently unsigned); every release APK is verified with `apksigner` before upload; published v1.0.0 investigated and documented as a debug-signed pre-production seed | `app/build.gradle.kts`, `release.yml`, `RELEASE_SIGNING.md` |
 
 ---
 
@@ -69,11 +69,15 @@ Companion to `BACKEND_MIGRATION_PLAN.md` (full detail) — this is the **operati
 - **Create OAuth client → Web application:**
   - Authorized JavaScript origins: `https://<project-ref>.supabase.co` (from action 7)
   - Authorized redirect URIs: `https://<project-ref>.supabase.co/auth/v1/callback`
-  - Add **Authorized Android application**: package **`com.tavro.app`** · SHA-1 from:
+  - Add **Authorized Android application**: package **`com.tavro.app`** · register **two** SHA-1 fingerprints:
     ```bash
+    # (a) your local debug keystore — for day-to-day debug builds
     keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android | grep SHA1
+    # (b) the PRODUCTION release SHA-1 — printed by the release workflow as the
+    #     "Production release certificate" notice after the first provisioned
+    #     build; also recorded in RELEASE_SIGNING.md §5. CI-built debug APKs use
+    #     a per-run ephemeral debug key and cannot be registered.
     ```
-    (Same SHA-1 covers debug **and** release builds — C5. If you later introduce a real release keystore, add its SHA-1 too.)
 - **Config keys:** `GOOGLE_WEB_CLIENT_ID=<client-id>.apps.googleusercontent.com` (local or Actions secret). The client **secret** goes **only** into Supabase's Google provider (action 7) — never in the app or repo.
 - **Verify:** in-app Settings → Cloud sync → **Sign in with Google** → account session created; second device sees synced watchlist.
 

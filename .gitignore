@@ -73,3 +73,9 @@ plugin-repo-staging/
 
 # First-party verification scripts (contrast: generic scripts/ dirs above)
 !.github/scripts/
+
+# Signing material must never enter the repository (see RELEASE_SIGNING.md)
+*.jks
+*.keystore
+*.p12
+*.pfx

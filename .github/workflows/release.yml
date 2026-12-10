@@ -24,6 +24,37 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Preflight — production signing secrets must exist
+        env:
+          TAVRO_KEYSTORE_BASE64: ${{ secrets.TAVRO_KEYSTORE_BASE64 }}
+          TAVRO_KEYSTORE_PASSWORD: ${{ secrets.TAVRO_KEYSTORE_PASSWORD }}
+          TAVRO_KEY_ALIAS: ${{ secrets.TAVRO_KEY_ALIAS }}
+          TAVRO_KEY_PASSWORD: ${{ secrets.TAVRO_KEY_PASSWORD }}
+        run: |
+          missing=""
+          [ -z "$TAVRO_KEYSTORE_BASE64" ] && missing="$missing TAVRO_KEYSTORE_BASE64"
+          [ -z "$TAVRO_KEYSTORE_PASSWORD" ] && missing="$missing TAVRO_KEYSTORE_PASSWORD"
+          [ -z "$TAVRO_KEY_ALIAS" ] && missing="$missing TAVRO_KEY_ALIAS"
+          [ -z "$TAVRO_KEY_PASSWORD" ] && missing="$missing TAVRO_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error title=Production signing not provisioned::Missing GitHub Actions secrets:$missing. Release builds never fall back to the debug keystore. Provision exactly as documented in RELEASE_SIGNING.md."
+            exit 1
+          fi
+          echo "All four production signing secrets are present (values are never displayed)."
+
+      - name: Materialize keystore from secret (job-ephemeral)
+        env:
+          TAVRO_KEYSTORE_BASE64: ${{ secrets.TAVRO_KEYSTORE_BASE64 }}
+        run: |
+          KS="$RUNNER_TEMP/tavro-release.jks"
+          printf '%s' "$TAVRO_KEYSTORE_BASE64" | base64 -d > "$KS"
+          if [ ! -s "$KS" ]; then
+            echo "::error title=Keystore decode failed::TAVRO_KEYSTORE_BASE64 decoded to an empty file — re-create the secret from the .jks (base64 -w0)."
+            exit 1
+          fi
+          echo "TAVRO_KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
+          echo "Keystore materialized at an ephemeral runner path (never committed, never uploaded)."
+
       - name: Setup Gradle Cache
         uses: gradle/actions/setup-gradle@v3
 
@@ -38,6 +69,11 @@ jobs:
           else
             echo "local.properties already present; leaving untouched"
           fi
+
+      - name: Run Unit Tests
+        run: |
+          set +e
+          set -o pipefail
           ./gradlew testDebugUnitTest --no-daemon | tee gradle-test.log
           rc=$?
           if [ $rc -ne 0 ]; then
@@ -83,7 +119,16 @@ jobs:
           exit $rc
 
       - name: Assemble Release APK
+        env:
+          TAVRO_KEYSTORE_PASSWORD: ${{ secrets.TAVRO_KEYSTORE_PASSWORD }}
+          TAVRO_KEY_ALIAS: ${{ secrets.TAVRO_KEY_ALIAS }}
+          TAVRO_KEY_PASSWORD: ${{ secrets.TAVRO_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon
+
+      - name: Verify release APK signature (production cert, never debug)
+        env:
+          TAVRO_RELEASE_CERT_SHA1: ${{ secrets.TAVRO_RELEASE_CERT_SHA1 }}
+        run: python3 .github/scripts/verify_release_signing.py app/build/outputs/apk/release
 
       - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
@@ -97,7 +142,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Defense in depth: never attach unsigned artifacts.
+          for f in app/build/outputs/apk/release/*.apk; do
+            case "$f" in
+              *unsigned*) echo "::error title=Refusing upload::$f is an unsigned artifact"; exit 1 ;;
+            esac
+          done
           gh release create "${GITHUB_REF_NAME}" \
             --title "TAVRO ${GITHUB_REF_NAME}" \
             --generate-notes || true
           gh release upload "${GITHUB_REF_NAME}" app/build/outputs/apk/release/*.apk --clobber
+
+      - name: Cleanup ephemeral keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/tavro-release.jks"

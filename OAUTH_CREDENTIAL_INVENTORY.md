@@ -12,7 +12,7 @@
 | Library/SDK | `androidx.credentials` + `com.google.android.libraries.identity.googleid` (Credential Manager, primary), legacy `com.google.android.gms:play-services-auth` `GoogleSignIn` fallback (`app/build.gradle.kts:142`, `SupabaseSyncManager.kt:466,508`) |
 | Web OAuth client ID | **Present in config surface, empty by default:** `BuildConfig.GOOGLE_WEB_CLIENT_ID` ← `local.properties GOOGLE_WEB_CLIENT_ID`. **No value committed.** |
 | Android OAuth client ID | Not used as a separate ID — legacy path calls `requestIdToken(serverClientId)` with the *web* client ID (`SupabaseSyncManager.kt:508-511`), which requires the web client's "Authorized Android applications" entry (package + SHA-1) |
-| Package / SHA binding | Package `com.tavro.app`; SHA-1s are those of the **TAVRO signing keys** (debug keystore + release keystore) — must be added to the TAVRO Google Cloud OAuth client (owner action, `BACKEND_MIGRATION_PLAN.md` §G1) |
+| Package / SHA binding | Package `com.tavro.app`; **two** fingerprints belong on the Google OAuth Android credential: (1) the **production** release SHA-1 — emitted by the release workflow's `Production release certificate` notice and recorded in `RELEASE_SIGNING.md` §5 (pending first provisioned build), and (2) the **owner's local debug** SHA-1 for day-to-day debug builds. CI debug APKs use a per-run ephemeral debug keystore and cannot be bound (see `RELEASE_SIGNING.md` §6). |
 | Redirect URI | None (id_token flow; no browser redirect) |
 | Firebase Auth | **Not used** — no Firebase dependencies exist in any Gradle file |
 | Google Cloud project | **None configured in code.** The ID token is validated by the *deployer's Supabase project* (Google provider settings there) |
