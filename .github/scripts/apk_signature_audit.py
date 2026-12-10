@@ -83,7 +83,7 @@ def find_apksigner() -> str | None:
     ):
         if root:
             candidates.extend(glob.glob(os.path.join(root, "build-tools", "*", "apksigner")))
-    for path in sorted(candidates):
+    for path in sorted(set(candidates), reverse=True):
         if os.path.isfile(path) and os.access(path, os.X_OK):
             return path
     return shutil.which("apksigner")
@@ -104,10 +104,19 @@ def inspect_cert(apk_path: str) -> tuple[str, str, str]:
     except Exception:  # noqa: BLE001
         v1 = ["<unreadable>"]
     apksigner = find_apksigner()
+    try:
+        with open(apk_path, "rb") as fh:
+            sig_block_magic = b"APK Sig Block 42" in fh.read()
+    except Exception:  # noqa: BLE001
+        sig_block_magic = False
     annotate("notice", "APK inspection",
-             f"{base}: apksigner={'yes' if apksigner else 'NO'} v1_jar_signer={'yes' if v1 else 'no'}")
+             f"{base}: apksigner={'yes' if apksigner else 'NO'} "
+             f"v1_jar_signer={'yes' if v1 else 'no'} sig_block_magic={sig_block_magic}")
     if apksigner:
         out = run([apksigner, "verify", "--print-certs", apk_path])
+        if "certificate SHA-1" not in out:
+            annotate("warning", "APK inspection",
+                     f"{base}: apksigner produced no cert lines; raw output head: {out.strip()[:400]!r}")
         sha1 = re.search(r"certificate SHA-1:\s*([0-9A-Fa-f:]+)", out)
         sha256 = re.search(r"certificate SHA-256:\s*([0-9A-Fa-f:]+)", out)
         dn = re.search(r"certificate DN:\s*(.+)", out)
