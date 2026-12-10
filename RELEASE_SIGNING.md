@@ -9,20 +9,22 @@ no `*.jks`/`*.keystore`/`*.p12`/`*.pem`; `.gitignore` now blocks them).**
 
 ---
 
-## 1. Why releases shipped unsigned (root cause)
+## 1. Why releases were debug-signed (root cause)
 
 - `app/build.gradle.kts` release buildType contained
   `signingConfig = signingConfigs.getByName("debug")` — **inherited verbatim
   from upstream** (`TheARCreactorGUY/Euthopiar` `app/build.gradle.kts:27`
   has the identical line; upstream shipped the same convenience default).
 - `.github/workflows/release.yml` ran `assembleRelease` with **no keystore
-  environment at all**, so the only available signer was that debug config.
+  environment at all**, so the only available signer was that debug config —
+  on the runner, a freshly generated, run-ephemeral debug keystore.
 - Consequence (tool-verified, see §4): **the published `v1.0.0` release APK
-  carries no signature at all** — it is UNSIGNED, not debug-signed. Direct
-  signature evidence is collected by the `APK signature audit` step of the
+  is DEBUG-SIGNED** (`CN=Android Debug`, SHA-1 `88969351…` — not the standard
+  AOSP debug certificate; a per-runner-generated key). Direct signature
+  evidence is collected by the `APK signature audit` step of the
   **TAVRO Infrastructure Verify** workflow (annotations record the verdict,
-  DN/SHA-1/SHA-256 when present, tool availability, and v1 signer presence
-  for both the v1.0.0 asset and the latest CI debug APK).
+  DN, SHA-1, SHA-256, tool availability, and raw apksigner output for both
+  the v1.0.0 asset and the latest CI debug APK).
 
 ## 2. Production signing configuration (implemented)
 
@@ -91,7 +93,12 @@ are untouched — only the signer changes.
 4. **Trigger** `gh workflow run "TAVRO Release" -R sascio/TAVRO` (or push a `v*` tag).
 5. **Record the fingerprints** from the `Production release certificate`
    notice into §5 below and into the Google Cloud OAuth Android credential
-   (§6).
+   (§6). — **DONE for the current keystore: see §5** (verified by
+   TAVRO Release run `48631949434`).
+6. **Recommended:** set the optional pin secret now that the fingerprint is
+   known — `TAVRO_RELEASE_CERT_SHA1` =
+   `026787B9883764FDA17A3FFC0D4F4D667C16864A` (any keystore change will then
+   hard-fail the release pipeline).
 
 **Local release builds** use the same four environment variables:
 `TAVRO_KEYSTORE_PATH=/abs/path/tavro-release.jks TAVRO_KEYSTORE_PASSWORD=… TAVRO_KEY_ALIAS=… TAVRO_KEY_PASSWORD=… ./gradlew assembleRelease`.
@@ -99,26 +106,36 @@ are untouched — only the signer changes.
 ## 4. Published v1.0.0 — findings & consequences
 
 **Finding (tool-verified):** v1.0.0 was produced by the pre-fix release
-workflow (which set `signingConfig = debug` but supplied no keystore), and the
-shipped `app-release.apk` (32,518,557 bytes) is **UNSIGNED — it has no
-signature at all**, neither debug nor production:
+workflow (which set `signingConfig = debug` and supplied no keystore). The
+shipped `app-release.apk` (32,518,557 bytes) is **DEBUG-SIGNED** — APK
+Signature Scheme v2 only (no v1 JAR signer, expected at minSdk 26):
 
-- `apksigner` available on the runner (`apksigner=yes`) → no certificate
-  (no APK Signature Scheme v2/v3 block);
-- `keytool -printcert -jarfile` → "Not a signed jar file"
-  (`v1_jar_signer=no`, no `META-INF/*.RSA`);
-- evidence: **TAVRO Infrastructure Verify run `48549790106`** annotations
-  *"Published v1.0.0 APK signature"* + *"APK inspection"*.
+- `apksigner verify --print-certs` (build-tools 37.0.0) raw output:
+  `V2 Signer: certificate DN: C=US, O=Android, CN=Android Debug`
+  `V2 Signer: certificate SHA-1 digest: 88969351caee0beec699e919879819d84fd93853`
+  `V2 Signer: certificate SHA-256 digest: ed790ab9e1870bab498eda681c097b372c7227a59417fb2ca81df1f263759e37`
+- `APK Sig Block 42` magic present; no `META-INF/*.RSA` (v1 not emitted);
+- evidence: **TAVRO Infrastructure Verify run `48631957432`** annotations
+  (*"Published v1.0.0 APK signature"* / *"APK inspection"*; the raw output
+  was first captured in run `48628804187`).
 
-The latest CI debug APK is likewise unsigned (same run, same verdict), so
-the pre-fix pipeline silently produced unsigned APKs for both build types —
-apparently the referenced debug keystore was never materialized on the
-runner and packaging proceeded without a signature instead of failing
-(mechanism inferred; the archived pre-fix job logs are no longer
-retrievable). This is precisely the silent-failure class the new pipeline
-eliminates: Gradle refuses to package a release without production
-credentials, and `verify_release_signing.py` refuses to publish any APK
-that is unsigned, debug-signed, or pin-mismatched.
+**The debug key is per-run ephemeral** — CI debug APKs are debug-signed with
+a *different* key on every run (three distinct debug SHA-1s observed:
+v1.0.0 `88969351…`, CI artifacts `988b8a82…` and `7d4ed738…`). v1.0.0's
+private key existed only on that runner and is gone.
+
+> Tooling honesty note: runs `48549790106`–`48631957432` initially reported
+> v1.0.0/CI-debug APKs as *UNSIGNED* — a false negative caused by our
+> verifier parsing only the modern `certificate SHA-1:` apksigner format
+> while the runner's apksigner emits `certificate SHA-1 digest:` (no
+> colons), combined with keytool's inability to read v2-only APKs. Fixed in
+> PR #18 (both formats accepted); all verdicts above are from the corrected
+> tooling.
+
+This is precisely the silent-failure class the new pipeline eliminates:
+Gradle refuses to package a release without production credentials, and
+`verify_release_signing.py` refuses to publish any APK that is unsigned,
+debug-signed, or pin-mismatched.
 
 **The release was NOT deleted or replaced.** Consequences, documented:
 
@@ -126,7 +143,7 @@ that is unsigned, debug-signed, or pin-mismatched.
 |---|---|
 | Trust | v1.0.0 should be treated as a **pre-production seed build**; its signer is a debug key that TAVRO does not govern |
 | Upgrades | Android requires identical signers to upgrade-install. A production-signed `v1.0.1+` **cannot** update over v1.0.0 → users must uninstall/reinstall (or restore via the app's local **Settings → Backup/restore** export before removing) |
-| Key recovery | If the audit shows the CI debug key differs between runs, v1.0.0's private key is already gone — no re-signing is possible in any case; this is why the seed release stays as-is rather than being mutated |
+| Key recovery | Confirmed: the debug key differs on every CI run, so v1.0.0's private key is gone — no re-signing is possible in any case; this is why the seed release stays as-is rather than being mutated |
 | Owner options | (a) leave v1.0.0 published with this note (recommended), or (b) mark it pre-release — note the in-app updater uses `/releases/latest`, which **skips pre-releases**, so (b) would change updater behaviour and must be re-tested first |
 | Going forward | every release from the first provisioned build onward uses the stable production key; signer continuity is enforced by the optional `TAVRO_RELEASE_CERT_SHA1` pin |
 
@@ -134,13 +151,13 @@ that is unsigned, debug-signed, or pin-mismatched.
 
 | Certificate | SHA-1 | SHA-256 | Recorded |
 |---|---|---|---|
-| Production release key | _pending first provisioned release build — copied from the workflow notice_ | _pending_ | — |
+| **Production release key** (DN `CN=Saif Ali, OU=Tavro, O=Tavro, L=Araria, ST=Bihar, C=91`) | `026787B9883764FDA17A3FFC0D4F4D667C16864A` | `025ED88B707C68F674AC2C9232B1BBF3347566082C2093A7C7D4CCDD1C2E47AA` | **TAVRO Release run `48631949434`** — `verify_release_signing.py` notice + raw apksigner output (2026-12-10); also run `48628798178` raw output |
 | Android debug key (local dev builds; owner's `~/.android/debug.keystore`) | _owner runs `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android \| grep SHA1`_ | _owner_ | — |
-| Published v1.0.0 signer | **NONE — APK is UNSIGNED** (apksigner present, no v2/v3; `v1_jar_signer=no`) | — | Infra Verify run `48549790106` (2026-12-10) |
-| Latest CI debug APK signer | **NONE — APK is UNSIGNED** (same verdict, run `48548084363`) | — | Infra Verify run `48549790106` (2026-12-10) |
+| Published v1.0.0 signer (**debug**, `CN=Android Debug`, v2-only) | `88969351CAEE0BEEC699E919879819D84FD93853` | `ED790AB9E1870BAB498EDA681C097B372C7227A59417FB2CA81DF1F263759E37` | Infra Verify run `48631957432` (2026-12-10) |
+| CI debug APK signer (**debug, per-run ephemeral — changes every run**) | `7D4ED738E9A708CE83E0859311C2C14C46B0BB51` @ run `48629617539` (earlier runs: `988B8A825312A7F47408C49B63A60AEC D9FFB8D9`) | `605C11F8368B1DD6F36CE568AAE8EAF386B195D0E2308E444EAEACCD06D561D9` @ same run | Infra Verify run `48631957432` (2026-12-10) |
 
 No fingerprint above has been invented; each is filled only from a tool
-output (`apksigner`/`keytool`) recorded in CI.
+output (`apksigner`) recorded in CI as workflow annotations.
 
 ## 6. Google OAuth fingerprints (after provisioning)
 
@@ -149,11 +166,11 @@ Google Cloud → Credentials → your Android credential for `com.tavro.app`:
 1. **Production SHA-1** (from §5 / release workflow notice) — required for the
    production-signed release APK to obtain Google ID tokens.
 2. **Your local debug SHA-1** (owner machine) — for day-to-day debug builds.
-   Note: CI-built debug APKs are signed with a **per-run** debug keystore
-   (not cached by the workflows), so they cannot be bound to a stable Google
-   credential — in fact CI debug APKs are **unsigned** (observed, run
-   `48549790106`), so they cannot obtain Google sign-in at all. Test Google
-   sign-in with a locally built debug APK or the production-signed release.
+   Note: CI-built debug APKs are debug-signed with a **per-run ephemeral**
+   debug keystore (three distinct debug SHA-1s observed across runs — see
+   §5), so no stable SHA-1 can be registered for them and Google sign-in
+   cannot work in CI-built debug APKs. Test Google sign-in with a locally
+   built debug APK or the production-signed release.
 
 ## 7. Verification commands (anyone can re-run)
 

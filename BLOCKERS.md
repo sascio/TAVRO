@@ -110,10 +110,12 @@ configuration:
 - every release build is verified with `apksigner` and must not carry the
   debug certificate before it can be uploaded/attached.
 
-**Owner action:** generate the keystore and set the four secrets — exact
-steps in `RELEASE_SIGNING.md` §3. The published `v1.0.0` remains
-**unsigned** (tool-verified; documented consequences in
-`RELEASE_SIGNING.md` §4).
+**Owner action:** the keystore and four secrets are now provisioned and
+verified (TAVRO Release run `48631949434`: production SHA-1
+`026787B9883764FDA17A3FFC0D4F4D667C16864A` — see `RELEASE_SIGNING.md` §3/§5;
+the optional pin `TAVRO_RELEASE_CERT_SHA1` is still to be set). The
+published `v1.0.0` remains **debug-signed** with a per-run ephemeral debug
+key (tool-verified; documented consequences in `RELEASE_SIGNING.md` §4).
 
 ## §8 Known upstream defects (inherited, not regressions)
 
