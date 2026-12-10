@@ -42,7 +42,9 @@ def find_apksigner() -> str | None:
     ):
         if root:
             candidates.extend(glob.glob(os.path.join(root, "build-tools", "*", "apksigner")))
-    for path in sorted(candidates):
+    # prefer the NEWEST build-tools apksigner (string sort puts "9.0.0" last,
+    # but two-digit majors dominate on runners; newest understands newest schemes)
+    for path in sorted(set(candidates), reverse=True):
         if os.path.isfile(path) and os.access(path, os.X_OK):
             return path
     which = shutil.which("apksigner")
@@ -54,35 +56,79 @@ def run(cmd: list[str]) -> str:
     return (proc.stdout or "") + (proc.stderr or "")
 
 
+def apk_facts(apk: str) -> dict:
+    """Structural facts about the APK's signature blocks (public info only)."""
+    import zipfile
+    facts = {"size": os.path.getsize(apk)}
+    try:
+        with zipfile.ZipFile(apk) as zf:
+            facts["v1_signer_files"] = [
+                n for n in zf.namelist()
+                if n.startswith("META-INF/")
+                and (n.endswith(".RSA") or n.endswith(".DSA") or n.endswith(".EC"))
+            ]
+    except Exception as e:  # noqa: BLE001
+        facts["v1_signer_files"] = [f"<zip error: {e}>"]
+    # APK Signing Block magic (v2/v3) lives just before the central directory.
+    with open(apk, "rb") as fh:
+        data = fh.read()
+    facts["sig_block_magic"] = b"APK Sig Block 42" in data
+    return facts
+
+
 def inspect_cert(apk: str) -> tuple[str, str, str]:
     """Return (dn, sha1_hex, sha256_hex) for the APK signer certificate."""
     apksigner = find_apksigner()
-    output = ""
+    facts = apk_facts(apk)
+    apk_sig_out = ""
     if apksigner:
-        output = run([apksigner, "verify", "--print-certs", apk])
-        sha1 = re.search(r"certificate SHA-1:\s*([0-9A-Fa-f:]+)", output)
-        sha256 = re.search(r"certificate SHA-256:\s*([0-9A-Fa-f:]+)", output)
-        dn = re.search(r"certificate DN:\s*(.+)", output)
+        apk_sig_out = run([apksigner, "verify", "--print-certs", apk])
+        sha1 = re.search(r"certificate SHA-1:\s*([0-9A-Fa-f:]+)", apk_sig_out)
+        sha256 = re.search(r"certificate SHA-256:\s*([0-9A-Fa-f:]+)", apk_sig_out)
+        dn = re.search(r"certificate DN:\s*(.+)", apk_sig_out)
         if sha1 and sha256:
+            print(
+                "::notice title=APK signature facts::"
+                f"size={facts['size']} v1_signer_files={facts['v1_signer_files']} "
+                f"sig_block_magic={facts['sig_block_magic']} "
+                f"apksigner={os.path.basename(os.path.dirname(apksigner))} "
+                f"apksigner_out={apk_sig_out.strip()[:400]!r}"
+            )
             return (
                 dn.group(1).strip() if dn else "?",
                 sha1.group(1).replace(":", "").upper(),
                 sha256.group(1).replace(":", "").upper(),
             )
     # Fallback: JDK tooling (v1/JAR signature present in the APK).
-    output = run(["keytool", "-printcert", "-jarfile", apk])
-    sha1 = re.search(r"SHA1:\s*([0-9A-Fa-f:]+)", output)
-    sha256 = re.search(r"SHA256:\s*([0-9A-Fa-f:]+)", output)
-    owner = re.search(r"Owner:\s*(.+)", output)
+    keytool_out = run(["keytool", "-printcert", "-jarfile", apk])
+    sha1 = re.search(r"SHA1:\s*([0-9A-Fa-f:]+)", keytool_out)
+    sha256 = re.search(r"SHA256:\s*([0-9A-Fa-f:]+)", keytool_out)
+    owner = re.search(r"Owner:\s*(.+)", keytool_out)
     if sha1 and sha256:
+        print(
+            "::notice title=APK signature facts::"
+            f"size={facts['size']} v1_signer_files={facts['v1_signer_files']} "
+            f"sig_block_magic={facts['sig_block_magic']} (verdict from keytool)"
+        )
         return (
             owner.group(1).strip() if owner else "?",
             sha1.group(1).replace(":", "").upper(),
             sha256.group(1).replace(":", "").upper(),
         )
+    # Emit full diagnostics so the failure is self-explaining in annotations.
+    print(
+        "::error title=APK signature facts::"
+        f"size={facts['size']} v1_signer_files={facts['v1_signer_files']} "
+        f"sig_block_magic={facts['sig_block_magic']} "
+        f"apksigner={'found: ' + apksigner if apksigner else 'missing'} "
+        f"apksigner_out={apk_sig_out.strip()[:500]!r} "
+        f"keytool_out={keytool_out.strip()[:300]!r}"
+    )
     fail(
         "Could not extract the signer certificate with apksigner or keytool. "
-        f"apksigner={'found' if apksigner else 'missing'}. Output head: {output[:300]!r}"
+        f"apksigner={'found' if apksigner else 'missing'}. "
+        f"sig_block_magic={facts['sig_block_magic']} "
+        f"keytool_out={keytool_out[:200]!r}"
     )
     raise AssertionError("unreachable")
 
