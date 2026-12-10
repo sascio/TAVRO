@@ -25,6 +25,7 @@ jobs:
       - name: Run integration checks
         env:
           STRICT: ${{ inputs.strict }}
+          GH_TOKEN: ${{ github.token }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
           SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
