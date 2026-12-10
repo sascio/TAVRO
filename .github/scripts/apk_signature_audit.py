@@ -114,12 +114,14 @@ def inspect_cert(apk_path: str) -> tuple[str, str, str]:
              f"v1_jar_signer={'yes' if v1 else 'no'} sig_block_magic={sig_block_magic}")
     if apksigner:
         out = run([apksigner, "verify", "--print-certs", apk_path])
-        if "certificate SHA-1" not in out:
-            annotate("warning", "APK inspection",
-                     f"{base}: apksigner produced no cert lines; raw output head: {out.strip()[:400]!r}")
         sha1 = re.search(r"certificate SHA-1:\s*([0-9A-Fa-f:]+)", out)
         sha256 = re.search(r"certificate SHA-256:\s*([0-9A-Fa-f:]+)", out)
         dn = re.search(r"certificate DN:\s*(.+)", out)
+        if not (sha1 and sha256):
+            # also fires when the phrase "certificate SHA-1" appears in usage/
+            # error text without a parseable value — always keep the raw output
+            annotate("warning", "APK inspection",
+                     f"{base}: apksigner produced no parseable cert lines; raw output head: {out.strip()[:500]!r}")
         if sha1 and sha256:
             annotate("notice", "APK inspection", f"{base}: verdict from apksigner")
             return (
