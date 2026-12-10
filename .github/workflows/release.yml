@@ -30,17 +30,26 @@ jobs:
           TAVRO_KEYSTORE_PASSWORD: ${{ secrets.TAVRO_KEYSTORE_PASSWORD }}
           TAVRO_KEY_ALIAS: ${{ secrets.TAVRO_KEY_ALIAS }}
           TAVRO_KEY_PASSWORD: ${{ secrets.TAVRO_KEY_PASSWORD }}
+          TAVRO_RELEASE_CERT_SHA256: ${{ secrets.TAVRO_RELEASE_CERT_SHA256 }}
         run: |
           missing=""
           [ -z "$TAVRO_KEYSTORE_BASE64" ] && missing="$missing TAVRO_KEYSTORE_BASE64"
           [ -z "$TAVRO_KEYSTORE_PASSWORD" ] && missing="$missing TAVRO_KEYSTORE_PASSWORD"
           [ -z "$TAVRO_KEY_ALIAS" ] && missing="$missing TAVRO_KEY_ALIAS"
           [ -z "$TAVRO_KEY_PASSWORD" ] && missing="$missing TAVRO_KEY_PASSWORD"
+          rc=0
           if [ -n "$missing" ]; then
-            echo "::error title=Production signing not provisioned::Missing GitHub Actions secrets:$missing. Release builds never fall back to the debug keystore. Provision exactly as documented in RELEASE_SIGNING.md."
+            echo "::error title=Production signing not provisioned::Missing GitHub Actions secrets:$missing. Release builds never fall back to the debug keystore. Provision exactly as documented in RELEASE_SIGNING.md §3."
+            rc=1
+          fi
+          if [ -z "$TAVRO_RELEASE_CERT_SHA256" ]; then
+            echo "::error title=SHA-256 pin secret missing::TAVRO_RELEASE_CERT_SHA256 is not set — releases must be pinned to the production certificate SHA-256 (no SHA-1 fallback). Set it as documented in RELEASE_SIGNING.md §3."
+            rc=1
+          fi
+          if [ $rc -ne 0 ]; then
             exit 1
           fi
-          echo "All four production signing secrets are present (values are never displayed)."
+          echo "All four production signing secrets and the SHA-256 certificate pin are present (values are never displayed)."
 
       - name: Materialize keystore from secret (job-ephemeral)
         env:
@@ -60,6 +69,9 @@ jobs:
 
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew
+
+      - name: Release-pin verification script tests
+        run: python3 .github/scripts/test_verify_release_signing.py -v
 
       - name: Provide non-secret CI config placeholders
         # IDENTICAL to ci.yml: only the fields the test suite requires
@@ -132,8 +144,11 @@ jobs:
           TAVRO_KEY_PASSWORD: ${{ secrets.TAVRO_KEY_PASSWORD }}
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Verify release APK signature (production cert, never debug)
+      - name: Verify release APK signature (SHA-256 pin, never debug)
         env:
+          # Primary, gating pin (required; no SHA-1 fallback if absent/mismatched):
+          TAVRO_RELEASE_CERT_SHA256: ${{ secrets.TAVRO_RELEASE_CERT_SHA256 }}
+          # Legacy, diagnostic-only — never gates the build:
           TAVRO_RELEASE_CERT_SHA1: ${{ secrets.TAVRO_RELEASE_CERT_SHA1 }}
         run: python3 .github/scripts/verify_release_signing.py app/build/outputs/apk/release
 

@@ -108,14 +108,24 @@ configuration:
 - release packaging **fails fast** when they are missing — never a debug
   fallback, never a silent unsigned artifact;
 - every release build is verified with `apksigner` and must not carry the
-  debug certificate before it can be uploaded/attached.
+  debug certificate before it can be uploaded/attached;
+- **certificate pinning is SHA-256-primary**: the release gate requires the
+  secret `TAVRO_RELEASE_CERT_SHA256` to equal the production certificate's
+  SHA-256 — missing, malformed, or mismatched pins hard-fail with distinct
+  errors and **never fall back to SHA-1**. The legacy
+  `TAVRO_RELEASE_CERT_SHA1` secret is diagnostic-only (reported as
+  notice/warning, never gates).
 
-**Owner action:** the keystore and four secrets are now provisioned and
-verified (TAVRO Release run `48631949434`: production SHA-1
-`026787B9883764FDA17A3FFC0D4F4D667C16864A` — see `RELEASE_SIGNING.md` §3/§5;
-the optional pin `TAVRO_RELEASE_CERT_SHA1` is still to be set). The
-published `v1.0.0` remains **debug-signed** with a per-run ephemeral debug
-key (tool-verified; documented consequences in `RELEASE_SIGNING.md` §4).
+**Owner action:** the keystore and four signing secrets are now provisioned
+and verified (TAVRO Release run `48631949434`: production SHA-1
+`026787B9883764FDA17A3FFC0D4F4D667C16864A`, SHA-256
+`025ED88B707C68F674AC2C9232B1BBF3347566082C2093A7C7D4CCDD1C2E47AA` — see
+`RELEASE_SIGNING.md` §3/§5). **Still required:** set the pin secret
+`TAVRO_RELEASE_CERT_SHA256` = `025ED88B…47AA` (releases fail preflight
+without it); optionally keep `TAVRO_RELEASE_CERT_SHA1` = `026787B9…864A`
+for diagnostics only. The published `v1.0.0` remains **debug-signed** with a
+per-run ephemeral debug key (tool-verified; documented consequences in
+`RELEASE_SIGNING.md` §4).
 
 ## §8 Known upstream defects (inherited, not regressions)
 
