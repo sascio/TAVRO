@@ -95,14 +95,24 @@ def run(cmd: list[str]) -> str:
 
 
 def inspect_cert(apk_path: str) -> tuple[str, str, str]:
-    """Return (dn, sha1_hex, sha256_hex)."""
+    """Return (dn, sha1_hex, sha256_hex); tool + scheme evidence annotated."""
+    base = os.path.basename(apk_path)
+    try:
+        with zipfile.ZipFile(apk_path) as zf:
+            v1 = [n for n in zf.namelist()
+                  if n.startswith("META-INF/") and (n.endswith(".RSA") or n.endswith(".DSA") or n.endswith(".EC"))]
+    except Exception:  # noqa: BLE001
+        v1 = ["<unreadable>"]
     apksigner = find_apksigner()
+    annotate("notice", "APK inspection",
+             f"{base}: apksigner={'yes' if apksigner else 'NO'} v1_jar_signer={'yes' if v1 else 'no'}")
     if apksigner:
         out = run([apksigner, "verify", "--print-certs", apk_path])
         sha1 = re.search(r"certificate SHA-1:\s*([0-9A-Fa-f:]+)", out)
         sha256 = re.search(r"certificate SHA-256:\s*([0-9A-Fa-f:]+)", out)
         dn = re.search(r"certificate DN:\s*(.+)", out)
         if sha1 and sha256:
+            annotate("notice", "APK inspection", f"{base}: verdict from apksigner")
             return (
                 dn.group(1).strip() if dn else "?",
                 sha1.group(1).replace(":", "").upper(),
@@ -110,8 +120,9 @@ def inspect_cert(apk_path: str) -> tuple[str, str, str]:
             )
     out = run(["keytool", "-printcert", "-jarfile", apk_path])
     if "Not a signed jar file" in out:
-        # unsigned APK — that IS evidence (CI debug artifacts are unsigned);
-        # report it instead of crashing the audit
+        # no v1 jar signature (and apksigner found no v2/v3 block either, when
+        # available) — report UNSIGNED as evidence instead of crashing
+        annotate("notice", "APK inspection", f"{base}: verdict from keytool (no signature found)")
         return ("UNSIGNED", "", "")
     sha1 = re.search(r"SHA1:\s*([0-9A-Fa-f:]+)", out)
     sha256 = re.search(r"SHA256:\s*([0-9A-Fa-f:]+)", out)
@@ -181,7 +192,9 @@ def audit_latest_ci_debug_apk(tmp: str) -> tuple[str, str, str] | None:
         )
         if not art:
             continue
-        zip_bytes = download(f"{API}/repos/sascio/TAVRO/actions/artifacts/{art['id']}/zipball")
+        # Actions artifacts download from .../artifacts/{id}/zip (NOT /zipball,
+        # which is the git-archive endpoint and answers 404 for artifact ids)
+        zip_bytes = download(art.get("archive_download_url") or f"{API}/repos/sascio/TAVRO/actions/artifacts/{art['id']}/zip")
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
             apk_names = [n for n in zf.namelist() if n.endswith(".apk")]
             if not apk_names:
