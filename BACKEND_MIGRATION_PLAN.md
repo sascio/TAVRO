@@ -167,10 +167,11 @@ Google login is only used to mint an ID token for Supabase — a **web** OAuth c
    - Package name: `com.tavro.app`
    - SHA-1 (register both): (a) your local debug keystore →
      `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android`;
-     (b) the **production release** SHA-1 printed by the release workflow's
-     `Production release certificate` notice after the first provisioned build
-     (recorded in `RELEASE_SIGNING.md` §5). CI debug APKs are unsigned
-     (observed) and cannot be registered.
+     (b) the **production release** SHA-1
+     `026787B9883764FDA17A3FFC0D4F4D667C16864A` (verified by release run
+     `48631949434`, recorded in `RELEASE_SIGNING.md` §5). CI debug APKs use
+     a per-run ephemeral debug key (changes every run) and cannot be
+     registered.
 5. Put values in `local.properties` **and** Supabase (§S1 step 4):
    ```
    GOOGLE_WEB_CLIENT_ID=<client-id>.apps.googleusercontent.com
