@@ -60,6 +60,26 @@ jobs:
             echo "::error::test-results dirs:"
             find app/build/test-results core/build/test-results -maxdepth 2 -type d 2>/dev/null | sed 's/^/::error:: /' || true
             find app/build/reports/tests -name "index.html" 2>/dev/null | sed 's/^/::error::report /' || true
+            grep -Ei "^e: |^w: .*compile|internal error|java\.lang\..*Error" gradle-test.log | head -40 | sed 's/^/::error:: /' || true
+            python3 - <<'PYSUM' || true
+          import os
+          try:
+              log = open("gradle-test.log", encoding="utf-8", errors="replace").read()
+          except Exception as exc:
+              log = "(no gradle-test.log: %s)" % exc
+          lines = log.splitlines()
+          fail_idx = next((i for i, l in enumerate(lines) if "FAILED" in l), max(0, len(lines) - 120))
+          start = max(0, fail_idx - 120)
+          chunk = lines[start:fail_idx + 40]
+          diag = [l for l in lines if l.startswith("e: ") or "error:" in l.lower()
+                  or "exception" in l.lower() or "internal error" in l.lower()]
+          with open(os.environ.get("GITHUB_STEP_SUMMARY", "/dev/null"), "a") as fh:
+              fh.write("### Gradle failure diagnostics\n\n")
+              fh.write("Diagnostics (first 200 matches):\n\n```\n")
+              fh.write(("\n".join(diag[:200]) if diag else "(no e:/error/exception lines in log)") + "\n")
+              fh.write("```\n\nContext around first FAILED (log lines %d-%d):\n\n```\n" % (start + 1, fail_idx + 40))
+              fh.write("\n".join(chunk) + "\n```\n")
+          PYSUM
           fi
           exit $rc
 
