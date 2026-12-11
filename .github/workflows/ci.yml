@@ -54,7 +54,7 @@ jobs:
             echo "::error::Failing tests:"
             grep -E "FAILED$|> Task .*FAILED" gradle-test.log | head -40 | sed 's/^/::error:: /' || true
             echo "::error::Exceptions:"
-            grep -E "Exception|Caused by:|error:" gradle-test.log | head -40 | sed 's/^/::error:: /' || true
+            grep -E "e: file://|e: file:|Exception|Caused by:|error:" gradle-test.log | head -60 | sed 's/^/::error:: /' || true
             echo "::error::Log tail:"
             tail -50 gradle-test.log | sed 's/^/::error:: /' || true
             echo "::error::test-results dirs:"
