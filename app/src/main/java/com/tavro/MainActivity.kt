@@ -417,7 +417,6 @@ class MainActivity : ComponentActivity() {
                         val syncVerifier = simklPrefs.getString("pending_code_verifier", null)
                         val pendingState = simklPrefs.getString("pending_state", null)
                         val prefs = PreferencesRepository.getInstance(applicationContext)
-                        val storedVerifier = prefs.simklCodeVerifier.firstOrNull()?.ifBlank { null }
                         if (!com.tavro.core.sync.oauth.OAuthCallback.stateMatches(pendingState, callback.state)) {
                             simklPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
                             android.util.Log.w("MainActivity", "Simkl OAuth state mismatch — rejecting stale callback")
@@ -429,9 +428,10 @@ class MainActivity : ComponentActivity() {
                             // One-shot: consume the pending request before the exchange so
                             // a replayed callback cannot re-use it.
                             simklPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
-                            val verifier = syncVerifier ?: storedVerifier ?: SimklClient.getInstance().pendingCodeVerifier
                             lifecycleScope.launch(Dispatchers.IO) {
                                 try {
+                                    val storedVerifier = prefs.simklCodeVerifier.firstOrNull()?.ifBlank { null }
+                                    val verifier = syncVerifier ?: storedVerifier ?: SimklClient.getInstance().pendingCodeVerifier
                                     val result = SimklClient.getInstance().exchangeCodeForToken(code, codeVerifier = verifier)
                                     result.fold(
                                         onSuccess = { tokenResp ->
@@ -497,7 +497,6 @@ class MainActivity : ComponentActivity() {
                         val syncVerifier = traktPrefs.getString("pending_code_verifier", null)
                         val pendingState = traktPrefs.getString("pending_state", null)
                         val prefs = PreferencesRepository.getInstance(applicationContext)
-                        val storedVerifier = prefs.traktCodeVerifier.firstOrNull()?.ifBlank { null }
                         if (!com.tavro.core.sync.oauth.OAuthCallback.stateMatches(pendingState, callback.state)) {
                             traktPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
                             android.util.Log.w("MainActivity", "Trakt OAuth state mismatch — rejecting stale callback")
@@ -509,9 +508,10 @@ class MainActivity : ComponentActivity() {
                             // One-shot: consume the pending request before the exchange so
                             // a replayed callback cannot re-use it.
                             traktPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
-                            val verifier = syncVerifier ?: storedVerifier ?: com.tavro.core.sync.trakt.TraktClient.getInstance().pendingCodeVerifier
                             lifecycleScope.launch(Dispatchers.IO) {
                                 try {
+                                    val storedVerifier = prefs.traktCodeVerifier.firstOrNull()?.ifBlank { null }
+                                    val verifier = syncVerifier ?: storedVerifier ?: com.tavro.core.sync.trakt.TraktClient.getInstance().pendingCodeVerifier
                                     val result = com.tavro.core.sync.trakt.TraktClient.getInstance().exchangeCodeForToken(code, codeVerifier = verifier)
                                     result.fold(
                                         onSuccess = { tokenResp ->

@@ -26,7 +26,7 @@ object OAuthBrowser {
     /** Returns true when a browser was launched; false when none could handle it. */
     fun launch(context: android.content.Context, url: String): Boolean {
         val uri = Uri.parse(url)
-        val customTabsPackage = CustomTabsClient.getPackageName(context.packageManager, null)
+        val customTabsPackage = CustomTabsClient.getPackageName(context, null)
         return if (customTabsPackage != null) {
             val tabsIntent = CustomTabsIntent.Builder().build()
             tabsIntent.intent.setPackage(customTabsPackage)
