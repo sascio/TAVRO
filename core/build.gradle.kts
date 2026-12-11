@@ -113,3 +113,25 @@ dependencies {
     compileOnly("androidx.compose.runtime:runtime")
     testImplementation("junit:junit:4.13.2")
 }
+
+// ---------------------------------------------------------------------------
+// Production-release integrity: a release APK must never bake blank OAuth or
+// TMDB identifiers (they are injected at the release Assemble step only).
+// Fail fast during release assembly when any required credential is missing.
+// The message lists credential NAMES only — never values.
+// ---------------------------------------------------------------------------
+val releaseAssemblySuffixes = listOf("assembleRelease", "bundleRelease")
+if (gradle.startParameter.taskNames.any { task ->
+        releaseAssemblySuffixes.any { suffix -> task.endsWith(suffix) }
+    }
+) {
+    val requiredReleaseCredentials = listOf("TRAKT_CLIENT_ID", "SIMKL_CLIENT_ID", "TMDB_API_KEY")
+    val missingReleaseCredentials = requiredReleaseCredentials.filter { name -> credentialValue(name).isBlank() }
+    if (missingReleaseCredentials.isNotEmpty()) {
+        throw GradleException(
+            "Release build blocked: missing non-blank credentials (names only): " +
+                missingReleaseCredentials.joinToString(", ") +
+                ". Provide them via the release workflow secrets (Assemble step) or local.properties.",
+        )
+    }
+}

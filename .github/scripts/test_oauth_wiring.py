@@ -161,6 +161,78 @@ class InfraVerifyWiringTests(unittest.TestCase):
         self.assertIn("TRAKT_CLIENT_ID", env_names)
         self.assertIn("SIMKL_CLIENT_ID", env_names)
 
+    # --- OAuth UX: Custom Tabs launch, callback parsing, state persistence ---
+
+    @staticmethod
+    def read(path: str) -> str:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_release_credential_guard_present(self):
+        """Release assembly fails fast (names only) on blank credentials."""
+        build = self.read("core/build.gradle.kts")
+        self.assertIn("Release build blocked", build)
+        self.assertIn("assembleRelease", build)
+        self.assertIn("bundleRelease", build)
+        for name in ("TRAKT_CLIENT_ID", "SIMKL_CLIENT_ID", "TMDB_API_KEY"):
+            self.assertIn(name, build)
+
+    def test_dialogs_launch_via_browser_never_webview(self):
+        """Auth URLs open through OAuthBrowser (Custom Tabs), not uriHandler."""
+        dialogs = self.read(
+            "app/src/main/java/com/tavro/ui/settings/components/"
+            "IntegrationConnectDialogs.kt"
+        )
+        self.assertIn("OAuthBrowser.launch(", dialogs)
+        self.assertNotIn("uriHandler.openUri(authUrl)", dialogs)
+        browser = self.read(
+            "app/src/main/java/com/tavro/ui/browser/OAuthBrowser.kt"
+        )
+        self.assertIn("CustomTabsIntent", browser)
+        self.assertIn("CATEGORY_BROWSABLE", browser)
+
+    def test_custom_tabs_dependency_declared(self):
+        toml = self.read("gradle/libs.versions.toml")
+        self.assertIn("androidx-browser", toml)
+        app_gradle = self.read("app/build.gradle.kts")
+        self.assertIn("libs.androidx.browser", app_gradle)
+
+    def test_callback_parsing_state_and_bus_wiring(self):
+        """Pure callback parser + event bus wired into MainActivity."""
+        parser = self.read(
+            "core/src/main/java/com/tavro/core/sync/oauth/OAuthCallback.kt"
+        )
+        for symbol in ("fun parse(", "fun stateMatches(",
+                       "fun isExpiredError(", "fun userMessage("):
+            self.assertIn(symbol, parser)
+        bus = self.read(
+            "app/src/main/java/com/tavro/ui/settings/components/"
+            "OAuthCallbackBus.kt"
+        )
+        self.assertIn("object OAuthCallbackBus", bus)
+        main = self.read("app/src/main/java/com/tavro/MainActivity.kt")
+        self.assertIn("OAuthCallback.parse(", main)
+        self.assertIn("publishOAuthFailure(", main)
+        self.assertIn("stateMatches(", main)
+
+    def test_pending_state_persisted_with_verifier(self):
+        """State is persisted beside the PKCE verifier on both launches."""
+        dialogs = self.read(
+            "app/src/main/java/com/tavro/ui/settings/components/"
+            "IntegrationConnectDialogs.kt"
+        )
+        self.assertGreaterEqual(dialogs.count('putString("pending_state"'), 2)
+        main = self.read("app/src/main/java/com/tavro/MainActivity.kt")
+        self.assertGreaterEqual(main.count('getString("pending_state", null)'), 2)
+
+    def test_oauth_regression_tests_present(self):
+        import os
+        path = ("core/src/test/java/com/tavro/core/sync/oauth/"
+                "OAuthCallbackTest.kt")
+        self.assertTrue(os.path.exists(path), "OAuthCallbackTest.kt must exist")
+        body = self.read(path)
+        self.assertGreaterEqual(body.count("@Test"), 10)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
