@@ -30,6 +30,9 @@ jobs:
       - name: Release-pin verification script tests
         run: python3 .github/scripts/test_verify_release_signing.py -v
 
+      - name: OAuth client wiring tests
+        run: python3 .github/scripts/test_oauth_wiring.py -v
+
       - name: Provide non-secret CI config placeholders
         # The upstream test suite requires TRAKT_CLIENT_ID to be present in
         # local.properties (assertTrue(isNotBlank)). These are placeholders, not

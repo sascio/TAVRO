@@ -17,14 +17,20 @@ val localProperties = Properties().apply {
 
 /**
  * Credential resolution for BuildConfig fields:
- *   1. git-ignored `local.properties` (developer machines / release builds)
- *   2. process environment (CI secrets such as GitHub Actions `TMDB_API_KEY`)
+ *   1. process environment (CI secrets such as GitHub Actions `TMDB_API_KEY`,
+ *      `TRAKT_CLIENT_ID`, `SIMKL_CLIENT_ID`) — CI secrets MUST win over the
+ *      keyless-test placeholder file, otherwise release APKs bake
+ *      `ci-placeholder-client-id` / an empty Simkl id (device OAuth failure:
+ *      Trakt `invalid_client`, Simkl `Your client_id is wrong.`)
+ *   2. git-ignored `local.properties` (developer machines; also supplies the
+ *      placeholder that keeps keyless CI tests green)
  *   3. supplied default (empty unless noted)
+ * Blank/missing values fall through to the next source.
  * Secrets are never hardcoded in this file or anywhere in the repository.
  */
 fun credentialValue(name: String, default: String = ""): String =
-    localProperties.getProperty(name)?.takeIf { it.isNotBlank() }
-        ?: System.getenv(name)?.takeIf { it.isNotBlank() }
+    System.getenv(name)?.takeIf { it.isNotBlank() }
+        ?: localProperties.getProperty(name)?.takeIf { it.isNotBlank() }
         ?: default
 
 android {
