@@ -2820,6 +2820,7 @@ object TmdbBridge {
         }
         // Stale-on-failure: an API outage must never make previously cached
         // details unusable — serve the expired snapshot rather than nothing.
+        StaleDataTracker.mark("details")
         readDiskEnrichedSnapshot(endpointPrefix, numericTmdbId, nowMs, maxAgeMs = Long.MAX_VALUE)
             ?.let { stale ->
                 hydrateMemoryFromEnriched(endpointPrefix, endpointPrefix, numericTmdbId, cleanBase, stale)
@@ -2936,6 +2937,7 @@ object TmdbBridge {
                             inspectResponseForQuotaLimit(lastFailedUrl, lastFailedStatus, lastFailedBody)
                         }
                         // Stale-on-failure: keep previously cached episodes usable.
+                        StaleDataTracker.mark("seasons")
                         readDiskSeasonSnapshot(cleanId, sNum, nowMs, maxAgeMs = Long.MAX_VALUE)
                             ?: emptyMap()
                     }
@@ -3696,6 +3698,7 @@ object TmdbBridge {
                 if (!resp.isSuccessful) {
                     inspectResponseForQuotaLimit(url, resp.code, body)
                     // Stale-on-failure: keep serving the last search results.
+                    StaleDataTracker.mark("search")
                     return@withContext readDiskSearchSnapshot(normKey, nowMs, maxAgeMs = Long.MAX_VALUE)
                         ?: emptyList()
                 }
@@ -3763,6 +3766,7 @@ object TmdbBridge {
             }
         } catch (_: Exception) {
             // Stale-on-failure: network errors fall back to the last results.
+            StaleDataTracker.mark("search")
             readDiskSearchSnapshot(normKey, nowMs, maxAgeMs = Long.MAX_VALUE) ?: emptyList()
         }
     }

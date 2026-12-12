@@ -71,6 +71,7 @@ import com.tavro.core.model.MediaItem
 import com.tavro.core.model.MediaType
 import com.tavro.ui.components.AnchoredInWindowGlassPopup
 import com.tavro.ui.components.OfflineBanner
+import com.tavro.ui.components.StaleResultsNotice
 import com.tavro.ui.components.tvFocusable
 import com.tavro.ui.longpress.LocalLongPressHazeState
 import com.tavro.ui.navigation.LocalTabReselection
@@ -94,6 +95,7 @@ import com.tavro.ui.theme.gpuStaggeredEntrance
 import com.tavro.ui.theme.pressable
 import com.tavro.ui.theme.rememberWindowDimensions
 import com.tavro.ui.theme.tabularNumbers
+import com.tavro.ui.util.ConnectivityObserver
 import com.tavro.ui.util.UserError
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
@@ -132,6 +134,7 @@ fun SearchScreen(
     val localMatches by viewModel.localMatches.collectAsState()
     val submittedQuery by viewModel.submittedQuery.collectAsState()
     val isRefining by viewModel.isRefining.collectAsState()
+    val staleResults by viewModel.staleResults.collectAsState()
 
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -614,6 +617,25 @@ fun SearchScreen(
 
                     // Offline Awareness Banner
                     OfflineBanner()
+
+                    // Stale-cache notice (P3): shown when a failed fetch was
+                    // served from disk; tap retries immediately.
+                    StaleResultsNotice(
+                        stale = staleResults,
+                        onRetry = { viewModel.retrySearch() }
+                    )
+
+                    // Auto-retry once per reconnect while results are stale.
+                    val isOnline by remember(context) {
+                        ConnectivityObserver.getInstance(context).isConnected
+                    }.collectAsState(initial = true)
+                    var wasOffline by remember { mutableStateOf(!isOnline) }
+                    LaunchedEffect(isOnline) {
+                        if (isOnline && wasOffline && staleResults) {
+                            viewModel.retrySearch()
+                        }
+                        wasOffline = !isOnline
+                    }
 
                     // MAIN CONTENT CONTAINER: Smooth transition between Search screen and Results screen
                     AnimatedContent(

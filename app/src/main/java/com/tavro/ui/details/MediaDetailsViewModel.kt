@@ -8,6 +8,7 @@ import com.tavro.core.model.EpisodeItem
 import com.tavro.core.model.MediaDetail
 import com.tavro.core.model.MediaType
 import com.tavro.core.repository.ProviderRepository
+import com.tavro.core.util.StaleDataTracker
 import com.tavro.data.local.PlaybackHistoryEntity
 import com.tavro.data.repository.LibraryRepository
 import com.tavro.ui.details.downloads.BatchDownloadCoordinator
@@ -63,6 +64,11 @@ class MediaDetailsViewModel(
 
     private val _uiState = MutableStateFlow<MediaDetailsUiState>(MediaDetailsUiState.Loading())
     val uiState: StateFlow<MediaDetailsUiState> = _uiState.asStateFlow()
+
+    // True when details/seasons were served stale after a network failure —
+    // surfaced as a "cached data" notice with a retry action.
+    private val _staleResults = MutableStateFlow(false)
+    val staleResults: StateFlow<Boolean> = _staleResults.asStateFlow()
 
     private val _selectedSeason = MutableStateFlow(1)
     val selectedSeason: StateFlow<Int> = _selectedSeason.asStateFlow()
@@ -217,6 +223,8 @@ class MediaDetailsViewModel(
                     }.getOrNull()?.takeIf { it > 0 }
                 val initialPreferredSeason = if (isTv) (hintSeason ?: lastPlayedSeason) else null
 
+                val staleBaselineDetails = StaleDataTracker.lastMarkMs("details") ?: 0L
+                val staleBaselineSeasons = StaleDataTracker.lastMarkMs("seasons") ?: 0L
                 val detail = repository.getDetails(
                     mediaId = mediaId,
                     type = type ?: MediaType.MOVIE,
@@ -225,6 +233,9 @@ class MediaDetailsViewModel(
                     fallbackPosterUrl = fallbackPosterUrl,
                     preferredSeason = initialPreferredSeason
                 )
+                _staleResults.value =
+                    StaleDataTracker.servedStaleSince("details", staleBaselineDetails) ||
+                    StaleDataTracker.servedStaleSince("seasons", staleBaselineSeasons)
 
                 if ((detail.type == MediaType.TV_SERIES || detail.type == MediaType.ANIME) && detail.episodes.isNotEmpty()) {
                     val availableSeasons = detail.episodes.map { it.seasonNumber }.distinct().sorted()
@@ -276,6 +287,7 @@ class MediaDetailsViewModel(
                 }
             } catch (t: Throwable) {
                 android.util.Log.w("MediaDetailsViewModel", "Failed to load media details for $mediaId", t)
+                _staleResults.value = false
                 _uiState.value = MediaDetailsUiState.Error(
                     error = t.toUserError()
                 )
@@ -301,7 +313,11 @@ class MediaDetailsViewModel(
 
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                val staleBaselineSeasons = StaleDataTracker.lastMarkMs("seasons") ?: 0L
                 val enriched = repository.loadSeasonEpisodes(detail, season)
+                if (StaleDataTracker.servedStaleSince("seasons", staleBaselineSeasons)) {
+                    _staleResults.value = true
+                }
                 val loadedSeasonEps = enriched.episodes.filter { it.seasonNumber == season }
                 if (loadedSeasonEps.isNotEmpty()) {
                     val latest = _uiState.value

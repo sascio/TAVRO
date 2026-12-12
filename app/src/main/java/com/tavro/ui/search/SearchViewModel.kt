@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.tavro.core.model.MediaItem
 import com.tavro.core.model.MediaType
 import com.tavro.core.repository.ProviderRepository
+import com.tavro.core.util.StaleDataTracker
 import com.tavro.data.preferences.PreferencesRepository
 import com.tavro.data.profile.ProfileManager
 import com.tavro.ui.util.UserError
@@ -109,6 +110,11 @@ class SearchViewModel(
 
     private val _submittedQuery = MutableStateFlow("")
     val submittedQuery: StateFlow<String> = _submittedQuery.asStateFlow()
+
+    // True when the last search served stale (disk) data after a network
+    // failure — surfaced as a "cached results" notice with a retry action.
+    private val _staleResults = MutableStateFlow(false)
+    val staleResults: StateFlow<Boolean> = _staleResults.asStateFlow()
 
     private var searchJob: Job? = null
 
@@ -281,6 +287,7 @@ class SearchViewModel(
         if (!hasExistingResults && _uiState.value !is SearchUiState.Results) {
             _uiState.value = SearchUiState.Searching
         }
+        val staleBaseline = StaleDataTracker.lastMarkMs("search") ?: 0L
         try {
             repository.searchGlobalProgressive(query).collect { snapshot ->
                 isRefining.value = snapshot.isRefining
@@ -293,9 +300,11 @@ class SearchViewModel(
                     }
                 }
             }
+            _staleResults.value = StaleDataTracker.servedStaleSince("search", staleBaseline)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             isRefining.value = false
+            _staleResults.value = false
             android.util.Log.w("SearchViewModel", "Search failed for query '$query'", e)
             _uiState.value = SearchUiState.Error(
                 error = e.toUserError(),

@@ -195,6 +195,8 @@ import com.tavro.ui.components.HeaderGlassActionButton
 import com.tavro.ui.components.LocalSnackbarController
 import com.tavro.ui.components.ContentRatingBadge
 import com.tavro.ui.components.ErrorState
+import com.tavro.ui.components.OfflineBanner
+import com.tavro.ui.components.StaleResultsNotice
 import com.tavro.ui.components.MetaLine
 import com.tavro.ui.components.PosterCard
 import com.tavro.ui.components.PrimaryButton
@@ -352,6 +354,7 @@ fun MediaDetailsScreen(
     val selectedSeason by viewModel.selectedSeason.collectAsState()
     val isWatchlist by viewModel.isWatchlist.collectAsState()
     val watchlistStatus by viewModel.watchlistStatus.collectAsState()
+    val staleResults by viewModel.staleResults.collectAsState()
     val latestPlayback by viewModel.latestPlayback.collectAsState()
     val episodePlaybackMap by viewModel.episodePlaybackMap.collectAsState()
     val castMembers by viewModel.cast.collectAsState()
@@ -363,6 +366,18 @@ fun MediaDetailsScreen(
         viewModel.batchNotices.collect { msg ->
             snackbarController.show(msg)
         }
+    }
+
+    // P3: auto-retry once per reconnect while details/seasons are stale.
+    val isOnline by remember(context) {
+        com.tavro.ui.util.ConnectivityObserver.getInstance(context).isConnected
+    }.collectAsState(initial = true)
+    var wasOffline by remember { mutableStateOf(!isOnline) }
+    LaunchedEffect(isOnline) {
+        if (isOnline && wasOffline && staleResults) {
+            viewModel.retry()
+        }
+        wasOffline = !isOnline
     }
     val downloadRepository = remember { DownloadRepository.getInstance(context) }
     val downloads by downloadRepository.downloads.collectAsState()
@@ -1366,6 +1381,21 @@ fun MediaDetailsScreen(
                     }
                 }
             }
+        }
+
+        // P3 offline + stale-cache overlays: float above all detail content
+        // (Loading/Error/Success alike) so seasons browsing is covered too.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .zIndex(20f)
+                .align(Alignment.TopCenter)
+        ) {
+            OfflineBanner()
+            StaleResultsNotice(
+                stale = staleResults,
+                onRetry = { viewModel.retry() }
+            )
         }
 
         val successDetail = (uiState as? MediaDetailsUiState.Success)?.detail
@@ -4269,7 +4299,6 @@ private fun EpisodeRowItem(
     }
 }
 
-@Composable
 /**
  * TMDB recommendations first (existing behavior), then AniList relations +
  * recommendations appended with an `anilist:<id>` MediaItem. getDetails
@@ -4299,6 +4328,7 @@ internal fun buildDetailRecommendations(detail: MediaDetail): List<MediaItem> {
     return tmdbRecs + anilistRecs
 }
 
+@Composable
 private fun RecommendationsTabContent(
     recommendations: List<MediaItem>,
     onNavigateToMedia: ((MediaItem) -> Unit)?,

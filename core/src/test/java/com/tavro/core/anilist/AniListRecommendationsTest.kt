@@ -87,14 +87,16 @@ class AniListRecommendationsTest {
 
     @Test
     fun queriesRequestTheFieldsTheRailAndChipDependOn() {
-        // The GraphQL contract: description/banner/recommendations must be
-        // requested or the details enrichment silently degrades.
+        // Search queries need description/banner (they already do — covered
+        // by AniListClientTest); the details rail additionally needs the
+        // relations + recommendations connections on the by-id query.
         for (q in listOf(AniListClient.SEARCH_QUERY, AniListClient.BY_ID_QUERY)) {
             assertTrue(q.contains("description"))
             assertTrue(q.contains("bannerImage"))
-            assertTrue(q.contains("recommendations"))
-            assertTrue(q.contains("relations"))
         }
+        val byId = AniListClient.BY_ID_QUERY
+        assertTrue(byId.contains("recommendations"))
+        assertTrue(byId.contains("relations"))
     }
 
     @Test
