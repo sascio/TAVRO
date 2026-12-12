@@ -320,12 +320,16 @@ class AniListClientTest {
 
     @Test
     fun retryDelayHonorsRetryAfterAndCaps() {
-        assertEquals(5_000L, AniListClient.retryDelayMs(attempt = 1, retryAfterSeconds = null))
-        assertEquals(10_000L, AniListClient.retryDelayMs(attempt = 1, retryAfterSeconds = 10))
-        assertEquals(30_000L, AniListClient.retryDelayMs(attempt = 2, retryAfterSeconds = 3600))
-        assertEquals(0L, AniListClient.retryDelayMs(attempt = 1, retryAfterSeconds = 0))
+        // No Retry-After: exponential backoff 400ms * attempt, capped at 5s
+        // (same cadence TmdbBridge uses for TMDB 429 retries).
+        assertEquals(400L, AniListClient.retryDelayMs(attempt = 1, retryAfterSeconds = null))
         assertEquals(800L, AniListClient.retryDelayMs(attempt = 2, retryAfterSeconds = null))
         assertEquals(5_000L, AniListClient.retryDelayMs(attempt = 99, retryAfterSeconds = null))
+        // Retry-After header wins (and is capped at 30s)
+        assertEquals(10_000L, AniListClient.retryDelayMs(attempt = 1, retryAfterSeconds = 10))
+        assertEquals(30_000L, AniListClient.retryDelayMs(attempt = 2, retryAfterSeconds = 3600))
+        // Absent/zero header falls back to backoff, never a zero-delay hot loop
+        assertEquals(400L, AniListClient.retryDelayMs(attempt = 1, retryAfterSeconds = 0))
     }
 
     @Test
