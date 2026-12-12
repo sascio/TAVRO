@@ -1571,8 +1571,7 @@ object TmdbBridge {
                 items
             }
         } catch (_: Exception) {
-            // Stale-on-failure: network errors fall back to the last results.
-            readDiskSearchSnapshot(normKey, nowMs, maxAgeMs = Long.MAX_VALUE) ?: emptyList()
+            emptyList()
         }
     }
 
@@ -1870,7 +1869,7 @@ object TmdbBridge {
         // target and converts the result into AnimeEnrichmentResult.
         // Title searches are confidence-gated so an unrelated first hit is
         // never silently adopted (mission safeguard).
-        val media: com.tavro.core.anilist.AniListMedia? = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
+        val media: com.tavro.core.anilist.AniListMedia = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
             when {
                 (anilistId != null && anilistId > 0) || (malId != null && malId > 0) ->
                     com.tavro.core.anilist.AniListClient.getByIds(
@@ -3740,7 +3739,8 @@ object TmdbBridge {
                 items
             }
         } catch (_: Exception) {
-            emptyList()
+            // Stale-on-failure: network errors fall back to the last results.
+            readDiskSearchSnapshot(normKey, nowMs, maxAgeMs = Long.MAX_VALUE) ?: emptyList()
         }
     }
 
