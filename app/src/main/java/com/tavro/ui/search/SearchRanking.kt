@@ -27,10 +27,20 @@ internal fun normalizeSearchText(input: String): String =
         .replace(MULTI_SPACE_REGEX, " ")
         .trim()
 
-internal fun matchesSearchTokens(title: String, query: String): Boolean {
+internal fun matchesSearchTokens(
+    title: String,
+    query: String,
+    altTitles: List<String> = emptyList(),
+): Boolean {
     val rawQuery = query.trim().lowercase(Locale.US)
     val normQuery = normalizeSearchText(query)
     if (normQuery.length < 2 && rawQuery.length < 2) return false
+    if (titleMatchesQuery(title, rawQuery, normQuery)) return true
+    // Alternate/original/romaji/synonym titles count as matches too.
+    return altTitles.any { titleMatchesQuery(it, rawQuery, normQuery) }
+}
+
+private fun titleMatchesQuery(title: String, rawQuery: String, normQuery: String): Boolean {
     val rawTitle = title.trim().lowercase(Locale.US)
     val normTitle = normalizeSearchText(title)
     if (normQuery.isNotBlank() && normTitle.contains(normQuery)) return true
@@ -67,17 +77,27 @@ fun rankSearchResultsBestMatch(items: List<MediaItem>, query: String): List<Medi
     }
     val queryTokens = normQuery.split(' ').filter { it.isNotBlank() }
 
+    fun tierFor(normTitle: String, rawTitle: String): Int = when {
+        normTitle == normQuery -> 4
+        normTitle.startsWith("$normQuery ") -> 3
+        normTitle.startsWith(normQuery) -> 2
+        (queryTokens.isNotEmpty() && queryTokens.all { normTitle.contains(it) }) ||
+            (rawQuery.isNotBlank() && rawTitle.contains(rawQuery)) -> 1
+        else -> 0
+    }
+
     fun matchTier(item: MediaItem): Int {
-        val rawTitle = item.title.trim().lowercase(Locale.US)
-        val normTitle = normalizeSearchText(item.title)
-        return when {
-            normTitle == normQuery -> 4
-            normTitle.startsWith("$normQuery ") -> 3
-            normTitle.startsWith(normQuery) -> 2
-            (queryTokens.isNotEmpty() && queryTokens.all { normTitle.contains(it) }) ||
-                (rawQuery.isNotBlank() && rawTitle.contains(rawQuery)) -> 1
-            else -> 0
-        }
+        val ownTier = tierFor(
+            normalizeSearchText(item.title),
+            item.title.trim().lowercase(Locale.US),
+        )
+        if (ownTier >= 4) return ownTier
+        // Alternate/original/romaji/synonym titles compete at one tier lower
+        // so canonical-title matches still win deterministically.
+        val altTier = item.altTitles.maxOfOrNull { alt ->
+            tierFor(normalizeSearchText(alt), alt.trim().lowercase(Locale.US))
+        } ?: 0
+        return maxOf(ownTier, if (altTier > 0) altTier - 1 else 0)
     }
 
     return items.sortedWith(

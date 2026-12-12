@@ -32,6 +32,13 @@ data class MediaItem(
     val genres: List<String> = emptyList(),
     val releaseDate: String? = null,
     val releaseStatus: ReleaseStatus? = null,
+    /**
+     * Known alternate/original titles for this item (TMDB original_title /
+     * original_name, AniList synonyms when attached). Used by search ranking
+     * and token matching so romaji/native/synonym queries find the right
+     * entry. Additive with a default — cached snapshots stay decodable.
+     */
+    val altTitles: List<String> = emptyList(),
 ) {
     fun withEnrichment(
         logoUrl: String? = this.logoUrl,

@@ -391,6 +391,96 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun matchesSearchTokensFindsAlternateTitles() {
+        val withAlt = listOf("Hagane no Renkinjutsushi")
+        // canonical title miss, alternate title hit
+        org.junit.Assert.assertFalse(matchesSearchTokens("Fullmetal Alchemist", "Hagane"))
+        org.junit.Assert.assertTrue(
+            matchesSearchTokens("Fullmetal Alchemist", "Hagane", withAlt),
+        )
+        // original title hit for anime queries
+        org.junit.Assert.assertTrue(
+            matchesSearchTokens("Frieren: Beyond Journey's End", "sousou", listOf("Sousou no Frieren")),
+        )
+        // empty alts behave exactly as before
+        org.junit.Assert.assertTrue(matchesSearchTokens("The Matrix", "matrix"))
+        org.junit.Assert.assertFalse(matchesSearchTokens("The Matrix", "inception"))
+    }
+
+    @Test
+    fun rankSearchResultsUsesAltTitlesWithoutBeatingCanonicalMatches() {
+        val canonical = MediaItem(
+            id = "canonical",
+            title = "Naruto",
+            url = "tmdb://1",
+            posterUrl = null,
+            type = MediaType.TV_SERIES,
+            year = 2002,
+        )
+        val altOnly = MediaItem(
+            id = "alt_only",
+            title = "Boruto",
+            url = "tmdb://2",
+            posterUrl = null,
+            type = MediaType.TV_SERIES,
+            year = 2017,
+            altTitles = listOf("Naruto Gaiden"),
+        )
+        val ranked = rankSearchResultsBestMatch(listOf(altOnly, canonical), "Naruto")
+        // canonical exact match still wins over an alternate-title match
+        assertEquals("canonical", ranked.first().id)
+
+        // but an alternate title CAN surface a result that would rank 0 otherwise
+        val rankedAlts = rankSearchResultsBestMatch(listOf(altOnly), "Naruto Gaiden")
+        assertEquals("alt_only", rankedAlts.first().id)
+        assertEquals(1, rankedAlts.size)
+    }
+
+    @Test
+    fun recentSearchesDeduplicateCaseInsensitivelyAndRespectCap() = runBlocking {
+        prefsRepo.clearRecentSearches()
+        prefsRepo.addRecentSearch("Dune")
+        prefsRepo.addRecentSearch("dune") // duplicate — case-insensitive
+        prefsRepo.addRecentSearch("DUNE")
+        val afterDupes = prefsRepo.recentSearches.first()
+        assertEquals(listOf("DUNE"), afterDupes)
+
+        // Cap: newest first, maximum 10 entries
+        for (i in 1..12) {
+            prefsRepo.addRecentSearch("Query $i")
+        }
+        val capped = prefsRepo.recentSearches.first()
+        assertEquals(10, capped.size)
+        assertEquals("Query 12", capped.first())
+        assertTrue("older entries must age out: $capped", !capped.contains("Query 1"))
+
+        prefsRepo.clearRecentSearches()
+    }
+
+    @Test
+    fun recentSearchesAreStoredPerProfile() = runBlocking {
+        prefsRepo.clearRecentSearchesForProfile("profile_a")
+        prefsRepo.clearRecentSearchesForProfile("profile_b")
+        prefsRepo.addRecentSearchForProfile("profile_a", "Alpha Query")
+        prefsRepo.addRecentSearchForProfile("profile_b", "Beta Query")
+
+        val a = prefsRepo.recentSearchesForProfile("profile_a").first()
+        val b = prefsRepo.recentSearchesForProfile("profile_b").first()
+        assertTrue(a.contains("Alpha Query"))
+        assertTrue(!a.contains("Beta Query"))
+        assertTrue(b.contains("Beta Query"))
+        assertTrue(!b.contains("Alpha Query"))
+
+        // Removing from one profile must not touch the other
+        prefsRepo.removeRecentSearchForProfile("profile_a", "Alpha Query")
+        assertTrue(prefsRepo.recentSearchesForProfile("profile_a").first().isEmpty())
+        assertTrue(prefsRepo.recentSearchesForProfile("profile_b").first().contains("Beta Query"))
+
+        prefsRepo.clearRecentSearchesForProfile("profile_a")
+        prefsRepo.clearRecentSearchesForProfile("profile_b")
+    }
+
+    @Test
     fun rankSearchResultsMatchesAccentedQueryToAsciiTitles() {
         val items = listOf(
             MediaItem(

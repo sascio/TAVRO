@@ -260,7 +260,9 @@ class SearchViewModel(
 
         if (clean.length >= 2 && !isResultsActive.value) {
             val catalogHits = com.tavro.core.util.TmdbBridge.searchLocalCachedCatalogs(clean, limit = 24)
-            val trendingHits = _cachedTrendingItems.value.filter { matchesSearchTokens(it.title, clean) }
+            val trendingHits = _cachedTrendingItems.value.filter {
+                matchesSearchTokens(it.title, clean, it.altTitles)
+            }
             val deduped = (catalogHits + trendingHits).distinctBy { it.type to it.id }
             _localMatches.value = rankSearchResultsBestMatch(deduped, clean).take(8)
         } else {
