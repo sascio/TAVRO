@@ -760,6 +760,10 @@ object TmdbBridge {
         val runtimeMinutes: Int? = null,
         val malId: Int? = null,
         val anilistId: Int? = null,
+        val anilistScore: Double? = null,
+        val anilistBanner: String? = null,
+        val anilistDescription: String? = null,
+        val anilistRecommendations: List<com.tavro.core.anilist.AniListRecommendationEntry> = emptyList(),
         /**
          * Provenance of [anilistId]: "anilist-title-match" when filled by
          * [com.tavro.core.anilist.AniListEnricher] via confidence-scored
@@ -1730,7 +1734,15 @@ object TmdbBridge {
         val englishTitle: String? = null,
         val nativeTitle: String? = null,
         val synonyms: List<String> = emptyList(),
-        val seasonSpecificTitles: Map<Int, List<String>> = emptyMap()
+        val seasonSpecificTitles: Map<Int, List<String>> = emptyMap(),
+        /** AniList average score (0-100) for the details rating chip. */
+        val averageScore: Double? = null,
+        /** AniList banner artwork - used as backdrop fallback. */
+        val bannerImage: String? = null,
+        /** AniList description - synopsis fallback when TMDB has none. */
+        val description: String? = null,
+        /** Relations + recommendations projected for the details rec-rail. */
+        val relatedEntries: List<com.tavro.core.anilist.AniListRecommendationEntry> = emptyList()
     )
 
     private val aniZipCache = ConcurrentHashMap<String, AniZipData>()
@@ -1931,6 +1943,10 @@ object TmdbBridge {
             romajiTitle = media.title?.romaji,
             englishTitle = media.title?.english,
             nativeTitle = media.title?.native,
+            averageScore = media.scorePercent,
+            bannerImage = media.bannerImage,
+            description = media.description,
+            relatedEntries = media.relatedAndRecommendedEntries(),
             synonyms = media.synonyms.filter { it.isNotBlank() },
             seasonSpecificTitles = seasonSpecific.mapValues { it.value.distinct() }
         )
@@ -2666,6 +2682,9 @@ object TmdbBridge {
                 }
 
                 var anilistIdSourceLocal: String? = null
+                // Hoisted so the EnrichedMetadata built below (same function
+                // scope) can carry AniList score/banner/description/recs.
+                var animeEnrich: AnimeEnrichmentResult? = null
                 if (isContentAnime) {
                     val anilistBeforeAniZip = anilistId
                     val aniZip = preResolvedAniZip ?: fetchAniZipMappings(
@@ -2687,7 +2706,7 @@ object TmdbBridge {
                         animeSynonymsList.addAll(aniZip.synonyms)
                     }
 
-                    val animeEnrich = fetchAniListGraphQL(client, anilistId = anilistId, malId = malId, searchTitle = title)
+                    animeEnrich = fetchAniListGraphQL(client, anilistId = anilistId, malId = malId, searchTitle = title)
                         ?: malId?.let { fetchJikanDetails(client, it) }
 
                     if (animeEnrich != null) {
@@ -2756,6 +2775,10 @@ object TmdbBridge {
                     malId = malId,
                     anilistId = anilistId,
                     anilistIdSource = anilistIdSourceLocal,
+                    anilistScore = animeEnrich?.averageScore,
+                    anilistBanner = animeEnrich?.bannerImage,
+                    anilistDescription = animeEnrich?.description,
+                    anilistRecommendations = animeEnrich?.relatedEntries ?: emptyList(),
                     romajiTitle = romajiTitle,
                     englishTitle = englishTitle,
                     nativeTitle = nativeTitle,

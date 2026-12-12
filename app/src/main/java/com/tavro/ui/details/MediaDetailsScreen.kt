@@ -2489,6 +2489,12 @@ private fun DetailsMetaBlock(
                     hazeState = hazeState
                 )
             }
+            detail.anilistScore?.takeIf { it > 0.0 }?.let { score ->
+                MediaDetailsGlassChip(
+                    text = "AniList ${score.toInt()}%",
+                    hazeState = hazeState
+                )
+            }
         }
     }
 }
@@ -3261,7 +3267,7 @@ private fun DetailsTabsContent(
                 }
                 "More like this" -> {
                     RecommendationsTabContent(
-                        recommendations = detail.recommendations,
+                        recommendations = remember(detail) { buildDetailRecommendations(detail) },
                         onNavigateToMedia = onNavigateToMedia,
                         onAddToPlaylistMedia = onAddToPlaylistMedia
                     )
@@ -4264,6 +4270,35 @@ private fun EpisodeRowItem(
 }
 
 @Composable
+/**
+ * TMDB recommendations first (existing behavior), then AniList relations +
+ * recommendations appended with an `anilist:<id>` MediaItem. getDetails
+ * resolves that id through AniZip → TMDB — a missing mapping surfaces the
+ * AniList detail honestly instead of a fabricated id. Title-deduped so the
+ * rail never shows the same title twice.
+ */
+internal fun buildDetailRecommendations(detail: MediaDetail): List<MediaItem> {
+    val tmdbRecs = detail.recommendations
+    val seenTitles = tmdbRecs
+        .mapNotNull { it.title.trim().lowercase().takeIf { t -> t.isNotEmpty() } }
+        .toSet()
+    val anilistRecs = detail.anilistRecommendations.mapNotNull { rec ->
+        val key = rec.title.trim().lowercase()
+        if (key.isEmpty() || key in seenTitles) return@mapNotNull null
+        MediaItem(
+            id = "anilist:${rec.anilistId}",
+            title = rec.title,
+            url = "https://anilist.co/anime/${rec.anilistId}",
+            posterUrl = rec.posterUrl,
+            backdropUrl = rec.bannerUrl,
+            type = MediaType.ANIME,
+            year = rec.year,
+            provider = "anilist"
+        )
+    }
+    return tmdbRecs + anilistRecs
+}
+
 private fun RecommendationsTabContent(
     recommendations: List<MediaItem>,
     onNavigateToMedia: ((MediaItem) -> Unit)?,

@@ -3,6 +3,21 @@ package com.tavro.core.anilist
 import kotlinx.serialization.Serializable
 
 /**
+ * One related/recommended title as shown in the details rec-rail: AniList's
+ * own id (resolved to TMDB at click time — never a fabricated id), display
+ * title, year, format and artwork.
+ */
+@Serializable
+data class AniListRecommendationEntry(
+    val anilistId: Int,
+    val title: String,
+    val year: Int? = null,
+    val format: String? = null,
+    val posterUrl: String? = null,
+    val bannerUrl: String? = null,
+)
+
+/**
  * Parsed AniList GraphQL media node.
  *
  * Every field is optional except the stable AniList `id` — AniList returns
@@ -65,6 +80,26 @@ data class AniListMedia(
     /** AniList average score is 0–100; null when unrated. */
     val scorePercent: Double?
         get() = averageScore ?: meanScore
+
+    /**
+     * Relations (sequel/prequel/…) first, then recommendations, flattened to
+     * display entries. Blank titles skipped; deduplicated by AniList id.
+     */
+    fun relatedAndRecommendedEntries(): List<AniListRecommendationEntry> {
+        val rel = relations?.mediaNodes().orEmpty()
+        val rec = recommendations?.mediaNodes().orEmpty()
+        return (rel + rec).mapNotNull { node ->
+            val title = node.primaryTitle() ?: return@mapNotNull null
+            AniListRecommendationEntry(
+                anilistId = node.id,
+                title = title,
+                year = node.year,
+                format = node.format,
+                posterUrl = node.coverUrl,
+                bannerUrl = node.bannerImage,
+            )
+        }.distinctBy { it.anilistId }
+    }
 
     private fun firstNotBlank(vararg values: String?): String? =
         values.firstOrNull { !it.isNullOrBlank() }
