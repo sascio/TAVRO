@@ -565,33 +565,44 @@ class PreferencesRepository private constructor(private val context: Context) {
         }
         .map { preferences ->
             val profileKey = stringPreferencesKey("recent_searches_csv_$profileId")
-            val raw = preferences[profileKey] ?: preferences[PreferencesKeys.RECENT_SEARCHES] ?: ""
+            val raw = preferences[profileKey] ?: legacyRecentSearchesForUnclaimedProfiles(preferences)
             if (raw.isBlank()) emptyList()
             else raw.split("\u001F").filter { it.isNotBlank() }
         }
+
+    /**
+     * Legacy `recent_searches_csv` seeds ONLY the first profile that touches
+     * search history (one-time migration). Once any profile-specific key
+     * exists, other profiles must never inherit entries through the shared
+     * legacy key — that was a cross-profile leak.
+     */
+    private fun legacyRecentSearchesForUnclaimedProfiles(
+        preferences: androidx.datastore.preferences.core.Preferences
+    ): String {
+        val profileKeysClaimed = preferences.asMap().keys.any { it.name.startsWith("recent_searches_csv_") }
+        return if (profileKeysClaimed) "" else preferences[PreferencesKeys.RECENT_SEARCHES] ?: ""
+    }
 
     suspend fun addRecentSearchForProfile(profileId: String, query: String) {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return
         context.preferencesDataStore.edit { preferences ->
             val profileKey = stringPreferencesKey("recent_searches_csv_$profileId")
-            val raw = preferences[profileKey] ?: preferences[PreferencesKeys.RECENT_SEARCHES] ?: ""
+            val raw = preferences[profileKey] ?: legacyRecentSearchesForUnclaimedProfiles(preferences)
             val current = raw.split("\u001F").filter { it.isNotBlank() && !it.equals(trimmed, ignoreCase = true) }
             val updated = listOf(trimmed) + current.take(9)
-            val joined = updated.joinToString("\u001F")
-            preferences[profileKey] = joined
-            preferences[PreferencesKeys.RECENT_SEARCHES] = joined
+            // Profile-scoped write only — mirroring into the legacy shared key
+            // let later profiles inherit earlier profiles' entries.
+            preferences[profileKey] = updated.joinToString("\u001F")
         }
     }
 
     suspend fun removeRecentSearchForProfile(profileId: String, query: String) {
         context.preferencesDataStore.edit { preferences ->
             val profileKey = stringPreferencesKey("recent_searches_csv_$profileId")
-            val raw = preferences[profileKey] ?: preferences[PreferencesKeys.RECENT_SEARCHES] ?: ""
+            val raw = preferences[profileKey] ?: legacyRecentSearchesForUnclaimedProfiles(preferences)
             val current = raw.split("\u001F").filter { it.isNotBlank() && !it.equals(query.trim(), ignoreCase = true) }
-            val joined = current.joinToString("\u001F")
-            preferences[profileKey] = joined
-            preferences[PreferencesKeys.RECENT_SEARCHES] = joined
+            preferences[profileKey] = current.joinToString("\u001F")
         }
     }
 
@@ -599,16 +610,13 @@ class PreferencesRepository private constructor(private val context: Context) {
         context.preferencesDataStore.edit { preferences ->
             val profileKey = stringPreferencesKey("recent_searches_csv_$profileId")
             preferences[profileKey] = ""
-            preferences[PreferencesKeys.RECENT_SEARCHES] = ""
         }
     }
 
     suspend fun restoreRecentSearchesForProfile(profileId: String, items: List<String>) {
         context.preferencesDataStore.edit { preferences ->
             val profileKey = stringPreferencesKey("recent_searches_csv_$profileId")
-            val joined = items.joinToString("\u001F")
-            preferences[profileKey] = joined
-            preferences[PreferencesKeys.RECENT_SEARCHES] = joined
+            preferences[profileKey] = items.joinToString("\u001F")
         }
     }
 
