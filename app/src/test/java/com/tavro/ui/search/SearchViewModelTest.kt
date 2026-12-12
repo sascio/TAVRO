@@ -516,4 +516,81 @@ class SearchViewModelTest {
         assertTrue(matchesSearchTokens("Amelie", "Amélie"))
     }
 
+    // ---------------------------------------------------------------
+    // Stale-query overwrite protection: a superseded in-flight search
+    // must never clobber results that a newer query already produced.
+    // Runs fully inline on Robolectric's main thread (Main.immediate);
+    // looper pumping previously deadlocked CI, so there is none here.
+    // ---------------------------------------------------------------
+
+    private class ScriptedSearchRepository(
+        private val responses: Map<String, List<MediaItem>>
+    ) : com.tavro.data.repository.SearchRepository {
+        val slowGate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        override suspend fun globalSearch(query: String, mediaTypes: List<MediaItem.MediaType>): List<MediaItem> {
+            if (query.startsWith("slow")) slowGate.await()
+            return responses[query] ?: emptyList()
+        }
+
+        override suspend fun searchByAniListId(
+            id: String,
+            mediaType: MediaItem.MediaType,
+            title: String
+        ): MediaItem? = responses[id]?.firstOrNull()
+
+        override suspend fun getDetails(id: String, provider: String): MediaDetails? = null
+        override suspend fun getHomeCatalog(): List<com.tavro.data.models.CatalogRow> = emptyList()
+        override suspend fun getTrending(): List<MediaItem> = emptyList()
+        override suspend fun getPopularMovies(): List<MediaItem> = emptyList()
+        override suspend fun getPopularTv(): List<MediaItem> = emptyList()
+        override suspend fun getTopRatedMovies(): List<MediaItem> = emptyList()
+        override suspend fun getUpcomingMovies(): List<MediaItem> = emptyList()
+        override suspend fun getAiringTodayTv(): List<MediaItem> = emptyList()
+        override suspend fun getOnTheAirTv(): List<MediaItem> = emptyList()
+        override suspend fun getAnimeTrending(): List<MediaItem> = emptyList()
+        override suspend fun getAnimePopular(): List<MediaItem> = emptyList()
+        override suspend fun getAnimeTopRated(): List<MediaItem> = emptyList()
+        override suspend fun getAnimeUpcoming(): List<MediaItem> = emptyList()
+        override suspend fun getMovieProviders(): List<com.tavro.data.models.ProviderItem> = emptyList()
+        override suspend fun getTvProviders(): List<com.tavro.data.models.ProviderItem> = emptyList()
+        override suspend fun getAnimeProviders(): List<com.tavro.data.models.ProviderItem> = emptyList()
+        override suspend fun getHomeProviders(): List<com.tavro.data.models.ProviderItem> = emptyList()
+        override suspend fun getAllProviders(): List<com.tavro.data.models.ProviderItem> = emptyList()
+        override suspend fun discoverMedia(id: String, provider: String): com.tavro.data.models.DiscoverMediaResult? = null
+        override suspend fun findMatchingProvider(
+            id: String,
+            mediaType: MediaItem.MediaType,
+            title: String,
+            year: Int?
+        ): com.tavro.data.models.ProviderItem? = null
+        override suspend fun getProvidersForMediaType(mediaType: MediaItem.MediaType): List<com.tavro.data.models.ProviderItem> = emptyList()
+    }
+
+    @Test
+    fun staleQueryDoesNotOverwriteNewerResults() = runBlocking {
+        val fastResult = MediaItem(
+            id = "tmdb:fast", title = "Fast Result",
+            mediaType = MediaItem.MediaType.TV_SERIES, year = 2024
+        )
+        val slowResult = MediaItem(
+            id = "tmdb:slow", title = "Slow Result",
+            mediaType = MediaItem.MediaType.TV_SERIES, year = 2024
+        )
+        val repository = ScriptedSearchRepository(
+            mapOf("slowquery" to listOf(slowResult), "fastquery" to listOf(fastResult))
+        )
+        val vm = SearchViewModel(application, repository)
+
+        vm.submitImmediateSearch("slowquery")
+        vm.submitImmediateSearch("fastquery")
+        repository.slowGate.complete(Unit) // released AFTER the newer query finished
+
+        val state = vm.uiState.value
+        assertTrue(
+            "superseded slow query must not overwrite newer results: $state",
+            state is SearchViewModel.SearchUiState.Results &&
+                state.query == "fastquery" &&
+                state.items.map { it.id } == listOf("tmdb:fast")
+        )
+    }
 }
