@@ -64,7 +64,7 @@ object MatchScorer {
             .replace('Ð', 'D')
             .replace('þ', 't')
             .replace('Þ', 'T')
-            .replace('ß', "ss")
+            .replace("ß", "ss")
     }
 
     /**

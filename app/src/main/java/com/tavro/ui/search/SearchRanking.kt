@@ -17,7 +17,7 @@ internal fun foldDiacritics(input: String): String =
         .replace('Ø', 'O')
         .replace('ł', 'l')
         .replace('Ł', 'L')
-        .replace('ß', "ss")
+        .replace("ß", "ss")
 
 internal fun normalizeSearchText(input: String): String =
     input.trim()
