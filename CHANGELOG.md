@@ -1,5 +1,33 @@
 ## Unreleased
 
+**Advanced metadata, AniList & discovery**
+
+- **Real AniList integration:** new official GraphQL client
+  (`https://graphql.anilist.co`) with title search across romaji/English/
+  native/synonym titles, AniList- and MAL-ID lookups, full metadata retrieval
+  (format, status, season, year, episode count, genres, description, average
+  score, cover/banner artwork, recommendations, relations), single-flight
+  request deduplication, ~650ms request spacing for AniList's rate budget,
+  Retry-After-aware 429 retries, disk persistence, and stale-cache-on-failure
+  offline behavior. `TmdbBridge` now routes all AniList traffic through this
+  single layer, and title-based lookups are confidence-gated so an unrelated
+  first hit is never silently adopted; AniZip-provided identifiers are never
+  overwritten (fill-nulls only), with provenance recorded
+  (`anilistIdSource`: `anizip` / `anilist-gated`).
+- **Cross-source matching & search:** search results now carry alternate
+  titles (`original_title`/`original_name`) used by ranking and token
+  matching (canonical matches still win deterministically); TV-shaped anime
+  (animation genre + Japanese origin) is typed `ANIME` in search so filters,
+  details navigation, and matching agree with the Home anime catalogs —
+  anime movies keep movie-endpoint resolution and Western animation is never
+  retyped.
+- **Offline resilience:** details, seasons, and search disk caches now serve
+  their last snapshot when the network or API fails (stale-on-failure);
+  fresh-TTL behavior is unchanged.
+- **Search history:** verified and regression-tested — per-profile local
+  persistence, case-insensitive dedupe, cap of 10, rerun/remove/clear-all
+  with undo, across restarts.
+
 **Upstream synchronization — Euthopiar v1.8.1** (authorized import baseline:
 Euthopiar v1.8.0; ported from upstream `release: v1.8.1`,19 files)
 
