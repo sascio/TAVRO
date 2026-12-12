@@ -546,8 +546,8 @@ open class ProviderRepository(
             baseId.startsWith("tt") ||
             isStremioAddon ||
             (baseId.all { it.isDigit() } && baseId.isNotEmpty() && (targetName.isNullOrBlank() || targetName.equals("No Provider", ignoreCase = true))) ||
-            baseId.startsWith("anilist:") ||
-            baseId.startsWith("mal:")
+            cleanId.startsWith("anilist:") ||
+            cleanId.startsWith("mal:")
 
         if (isTmdbTarget) {
             val isTv = mediaItem.type == MediaType.TV_SERIES || mediaItem.type == MediaType.ANIME
@@ -558,7 +558,7 @@ open class ProviderRepository(
                     imdbId = baseId,
                     isTv = isTv
                 ) ?: baseId
-            } else if (baseId.startsWith("anilist:") || baseId.startsWith("mal:")) {
+            } else if (cleanId.startsWith("anilist:") || cleanId.startsWith("mal:")) {
                 val animeProbe = runCatching {
                     TmdbBridge.fetchEnrichedDetails(
                         client = metadataClient,
@@ -579,15 +579,15 @@ open class ProviderRepository(
                             ?: mediaItem.title.ifBlank { "Anime Details" },
                         url = mediaItem.url.ifBlank { "https://anilist.co" },
                         posterUrl = mediaItem.posterUrl ?: fallbackPosterUrl,
-                        backdropUrl = animeProbe?.bannerImage,
+                        backdropUrl = animeProbe?.anilistBanner,
                         type = mediaItem.type,
                         year = mediaItem.year,
-                        synopsis = animeProbe?.description ?: "No synopsis available.",
+                        synopsis = animeProbe?.anilistDescription ?: "No synopsis available.",
                         provider = "tmdb",
-                        anilistScore = animeProbe?.averageScore,
-                        anilistBanner = animeProbe?.bannerImage,
-                        anilistDescription = animeProbe?.description,
-                        anilistRecommendations = animeProbe?.relatedEntries ?: emptyList()
+                        anilistScore = animeProbe?.anilistScore,
+                        anilistBanner = animeProbe?.anilistBanner,
+                        anilistDescription = animeProbe?.anilistDescription,
+                        anilistRecommendations = animeProbe?.anilistRecommendations ?: emptyList()
                     )
                 }
                 animeTmdbId
