@@ -2138,7 +2138,7 @@ object TmdbBridge {
                 return@coalesceInFlight if (cached == NO_LOGO_SENTINEL) null else cached
             }
 
-            val url = appendApiKey("$BASE_URL/$typeStr/$clean/images?include_image_language=en,null", apiKey)
+            val url = appendApiKey("$BASE_URL/$typeStr/$clean/images?include_image_language=en,ja,null", apiKey)
             if (isQuotaLimited() && isVaultUrl(url)) {
                 return@coalesceInFlight null
             }
@@ -2279,7 +2279,7 @@ object TmdbBridge {
                     var endpoint = if (isTv) "tv" else "movie"
                     val append = "credits,external_ids,videos,recommendations,images,alternative_titles,translations," +
                             if (isTv) "content_ratings" else "release_dates"
-                    var activeUrl = appendApiKey("$BASE_URL/$endpoint/$numericTmdbId?append_to_response=$append&include_image_language=en,null", apiKey)
+                    var activeUrl = appendApiKey("$BASE_URL/$endpoint/$numericTmdbId?append_to_response=$append&include_image_language=en,ja,null", apiKey)
 
                     val req = Request.Builder().url(activeUrl).header("User-Agent", DEFAULT_USER_AGENT).build()
                     var (statusCode, body) = client.newCall(req).execute().use { resp ->
@@ -2297,7 +2297,7 @@ object TmdbBridge {
                         val altEndpoint = if (endpoint == "tv") "movie" else "tv"
                         val altAppend = "credits,external_ids,videos,recommendations,images,alternative_titles,translations," +
                                 if (altEndpoint == "tv") "content_ratings" else "release_dates"
-                        val altUrl = appendApiKey("$BASE_URL/$altEndpoint/$numericTmdbId?append_to_response=$altAppend&include_image_language=en,null", apiKey)
+                        val altUrl = appendApiKey("$BASE_URL/$altEndpoint/$numericTmdbId?append_to_response=$altAppend&include_image_language=en,ja,null", apiKey)
                         val altReq = Request.Builder().url(altUrl).header("User-Agent", DEFAULT_USER_AGENT).build()
                         val (altStatus, altBody) = client.newCall(altReq).execute().use { resp ->
                             resp.code to (resp.body?.string() ?: "")

@@ -93,7 +93,8 @@ class TmdbQuotaOptimizationTest {
         val first = TmdbBridge.resolveLogo(mockClient, tmdbId = "550", isTv = false, imdbId = null, apiKey = "")
         assertNull(first)
         assertEquals(1, requestUrls.size)
-        assertTrue(requestUrls[0].contains("/3/movie/550/images?include_image_language=en,null"))
+        // Language-aware logo selection: en preferred, ja kept for anime/JP titles (owner-authorized fixture update).
+        assertTrue(requestUrls[0].contains("/3/movie/550/images?include_image_language=en,ja,null"))
 
         val second = TmdbBridge.resolveLogo(mockClient, tmdbId = "550", isTv = false, imdbId = null, apiKey = "")
         assertNull(second)
