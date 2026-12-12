@@ -4359,6 +4359,14 @@ private fun RecommendationsTabContent(
             PosterCard(
                 posterUrl = item.posterUrl ?: item.backdropUrl,
                 title = item.title,
+                year = item.year,
+                type = when (item.type) {
+                    MediaType.MOVIE -> "Movie"
+                    MediaType.TV_SERIES -> "TV"
+                    MediaType.ANIME -> "Anime"
+                    MediaType.LIVE_TV -> "Live"
+                },
+                showMetaLine = true,
                 onClick = { onNavigateToMedia?.invoke(item) },
                 onLongClick = onAddToPlaylistMedia?.let { cb -> { cb(item) } }
             )

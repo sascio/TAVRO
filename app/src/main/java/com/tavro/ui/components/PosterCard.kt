@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -27,9 +28,11 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tavro.ui.library.sanitizeTitle
+import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
 import com.tavro.ui.theme.SurfaceLow
@@ -54,6 +57,8 @@ fun PosterCard(
     id: String? = null,
     releaseStatus: com.tavro.core.model.ReleaseStatus? = null,
     releaseDate: String? = null,
+    /** Opt-in "2009 · Anime" line under the title (details rec-rail). */
+    showMetaLine: Boolean = false,
     onLongClick: (() -> Unit)? = null
 ) {
     val scaleMode = LocalCardScaleMode.current
@@ -144,6 +149,22 @@ fun PosterCard(
                 rawRating = rating,
                 scaleMode = scaleMode
             )
+            if (showMetaLine) {
+                val metaLine = listOfNotNull(
+                    year?.toString(),
+                    type?.takeIf { it.isNotBlank() }
+                ).joinToString(" \u00b7 ")
+                if (metaLine.isNotEmpty()) {
+                    Text(
+                        text = metaLine,
+                        style = AppTypography.labelSmall,
+                        color = TavroColors.TextWhite72,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+            }
         }
     }
 }
