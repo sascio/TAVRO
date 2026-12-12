@@ -559,7 +559,7 @@ class SearchViewModelTest {
         val gate = CompletableDeferred<Unit>()
         val vm = SearchViewModel(app, ScriptedSearchRepository(gate))
 
-        fun pumpBriefly() {
+        suspend fun pumpBriefly() {
             val deadline = System.currentTimeMillis() + 500L
             while (System.currentTimeMillis() < deadline) {
                 org.robolectric.shadows.ShadowLooper.idleMainLooper()
