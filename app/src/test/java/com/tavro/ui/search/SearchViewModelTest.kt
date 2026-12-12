@@ -524,14 +524,14 @@ class SearchViewModelTest {
     // Robolectric idleFor() deadlocked CI.
     // ---------------------------------------------------------------
 
-    private class ScriptedSearchRepository(
-        private val slowGate: CompletableDeferred<Unit>
-    ) : ProviderRepository(PluginRegistry()) {
+    private class ScriptedSearchRepository : ProviderRepository(PluginRegistry()) {
         override suspend fun getHomeCatalog(): List<CatalogRow> = emptyList()
 
+        // The slow query emits only after a real delay — a late emission
+        // that arrives after supersession would overwrite newer results.
         override fun searchGlobalProgressive(query: String): Flow<GlobalSearchSnapshot> = when (query) {
             "slowquery" -> flow {
-                slowGate.await()
+                kotlinx.coroutines.delay(1_500L)
                 emit(
                     GlobalSearchSnapshot(
                         items = listOf(
@@ -556,29 +556,25 @@ class SearchViewModelTest {
 
     @Test
     fun staleQueryDoesNotOverwriteNewerResults() = runBlocking {
-        val gate = CompletableDeferred<Unit>()
-        val vm = SearchViewModel(app, ScriptedSearchRepository(gate))
+        val vm = SearchViewModel(app, ScriptedSearchRepository())
 
-        suspend fun pumpBriefly() {
-            val deadline = System.currentTimeMillis() + 500L
+        suspend fun pumpFor(ms: Long) {
+            val deadline = System.currentTimeMillis() + ms
             while (System.currentTimeMillis() < deadline) {
                 org.robolectric.shadows.ShadowLooper.idleMainLooper()
                 kotlinx.coroutines.delay(10L)
             }
         }
 
-        // Start the slow search — its flow parks on the gate.
+        // Start the slow search (emits at +1500ms), then supersede it.
         vm.submitImmediateSearch("slowquery")
-        pumpBriefly()
-
-        // Supersede it while parked; the fast query must win.
+        pumpFor(300L)
         vm.submitImmediateSearch("fastquery")
-        pumpBriefly()
+        pumpFor(300L)
 
-        // Release the slow flow — if cancellation failed it would emit now
-        // and overwrite the newer results.
-        gate.complete(Unit)
-        pumpBriefly()
+        // Wait past the slow emission window: if cancellation failed, the
+        // late slow emission would arrive and overwrite the fast results.
+        pumpFor(2_000L)
 
         val state = vm.uiState.value
         assertTrue("expected Results state, got $state", state is SearchUiState.Results)
