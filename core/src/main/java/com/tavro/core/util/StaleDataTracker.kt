@@ -26,8 +26,10 @@ object StaleDataTracker {
     fun lastMarkMs(surface: String): Long? = marks[surface]
 
     /** True when [surface] served stale data after [baselineMs]. */
-    fun servedStaleSince(surface: String, baselineMs: Long): Boolean =
-        (marks[surface] ?: 0L) > baselineMs
+    fun servedStaleSince(surface: String, baselineMs: Long): Boolean {
+        val mark = marks[surface] ?: return false
+        return mark > baselineMs
+    }
 
     fun clear(surface: String) {
         marks.remove(surface)
