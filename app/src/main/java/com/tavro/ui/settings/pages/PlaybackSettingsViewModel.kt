@@ -66,6 +66,15 @@ class PlaybackSettingsViewModel(application: Application) : AndroidViewModel(app
     private val _p2pStreamsEnabled = MutableStateFlow(com.tavro.core.p2p.P2pSettingsRepository.isP2pEnabled())
     val p2pStreamsEnabled: StateFlow<Boolean> = _p2pStreamsEnabled.asStateFlow()
 
+    private val _preferredAudioLanguage = MutableStateFlow("")
+    val preferredAudioLanguage: StateFlow<String> = _preferredAudioLanguage.asStateFlow()
+
+    private val _preferredSubtitleLanguage = MutableStateFlow("")
+    val preferredSubtitleLanguage: StateFlow<String> = _preferredSubtitleLanguage.asStateFlow()
+
+    private val _subtitleMode = MutableStateFlow("OFF")
+    val subtitleMode: StateFlow<String> = _subtitleMode.asStateFlow()
+
     init {
         viewModelScope.launch { prefs.defaultQuality.collect { _defaultQuality.value = it } }
         viewModelScope.launch { prefs.autoPlayNextEpisode.collect { _autoPlayNext.value = it } }
@@ -84,6 +93,24 @@ class PlaybackSettingsViewModel(application: Application) : AndroidViewModel(app
         viewModelScope.launch { prefs.smartFailoverEnabled.collect { _smartFailover.value = it } }
         viewModelScope.launch { prefs.audioPassthroughEnabled.collect { _audioPassthrough.value = it } }
         viewModelScope.launch { prefs.p2pStreamsEnabled.collect { _p2pStreamsEnabled.value = it } }
+        viewModelScope.launch { prefs.preferredAudioLanguage.collect { _preferredAudioLanguage.value = it } }
+        viewModelScope.launch { prefs.preferredSubtitleLanguage.collect { _preferredSubtitleLanguage.value = it } }
+        viewModelScope.launch { prefs.subtitleMode.collect { _subtitleMode.value = it } }
+    }
+
+    fun setPreferredAudioLanguage(code: String) {
+        _preferredAudioLanguage.value = code
+        viewModelScope.launch { prefs.setPreferredAudioLanguage(code) }
+    }
+
+    fun setPreferredSubtitleLanguage(code: String) {
+        _preferredSubtitleLanguage.value = code
+        viewModelScope.launch { prefs.setPreferredSubtitleLanguage(code) }
+    }
+
+    fun setSubtitleMode(mode: String) {
+        _subtitleMode.value = mode
+        viewModelScope.launch { prefs.setSubtitleMode(mode) }
     }
 
     fun setDefaultQuality(quality: String) {

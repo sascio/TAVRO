@@ -379,6 +379,11 @@ class PlayerViewModel(
     private var playbackStartTimestampMs: Long = 0L
     private var autoUpgradedOnce: Boolean = false
     private var userPreferredAudioLanguage: String? = null
+    // Persisted language preferences (Playback settings → Languages)
+    private var preferredAudioLanguagePref: String = ""
+    private var preferredSubtitleLanguagePref: String = ""
+    private var subtitleModePref: String = "FIRST_AVAILABLE"
+    private var subtitleUserChosen = false
     private val audioDspManager by lazy { AudioDspManager(application) }
     private var loudnessEnhancer: android.media.audiofx.LoudnessEnhancer? = null
     private var dynamicsProcessing: android.media.audiofx.DynamicsProcessing? = null
@@ -501,6 +506,21 @@ class PlayerViewModel(
     }
 
     private fun observeUserPreferences() {
+        viewModelScope.launch {
+            preferencesRepository.preferredAudioLanguage.collect { code ->
+                preferredAudioLanguagePref = code
+            }
+        }
+        viewModelScope.launch {
+            preferencesRepository.preferredSubtitleLanguage.collect { code ->
+                preferredSubtitleLanguagePref = code
+            }
+        }
+        viewModelScope.launch {
+            preferencesRepository.subtitleMode.collect { mode ->
+                subtitleModePref = mode.ifBlank { "OFF" }
+            }
+        }
         viewModelScope.launch {
             preferencesRepository.subtitleSizeSp.collect { size ->
                 _uiState.update { it.copy(subtitleSizeSp = size) }
@@ -1762,6 +1782,7 @@ class PlayerViewModel(
         pre2xSpeed = nextSessionSpeed
         activeSubtitleCues = emptyList()
         _currentSubtitleCue.value = null
+        subtitleUserChosen = false
         _uiState.update {
             it.copy(
                 playbackSpeed = nextSessionSpeed,
@@ -3316,7 +3337,11 @@ class PlayerViewModel(
                 ?: subtitleOptions.find { it.label.equals(prevSelectedSubtitle.label, ignoreCase = true) }
                 ?: prevSelectedSubtitle
         } else {
-            defaultSubtitle ?: SubtitleOption("off", "Off")
+            // Honor the persisted subtitle mode (Off / Preferred language /
+            // Original language / First available) for provider sidecar subs.
+            resolveSubtitleModeSelection(subtitleOptions.filter { it.id != "off" })
+                ?: defaultSubtitle
+                ?: SubtitleOption("off", "Off")
         }
         if (initialSubtitle.url != null) {
             loadSubtitleCues(initialSubtitle.url, initialSubtitle.headers)
@@ -3546,14 +3571,18 @@ class PlayerViewModel(
         rebuildUnifiedQualityOptions(tracks)
 
         if (detectedAudio.size > 1) {
+            // Manual in-playback choice wins for this session; otherwise apply
+            // the persisted preferred audio language with regional-variant
+            // matching (exact > primary subtag) and a predictable fallback.
             val prefLang = userPreferredAudioLanguage
+                ?: preferredAudioLanguagePref.takeIf { it.isNotBlank() }
             val preferredTrack = if (prefLang != null) {
-                detectedAudio.firstOrNull { opt ->
-                    !opt.isAuto && (
-                        opt.language?.equals(prefLang, ignoreCase = true) == true ||
-                        opt.isoCode.equals(prefLang, ignoreCase = true)
-                    )
-                }
+                val eligible = detectedAudio.filter { !it.isAuto }
+                val bestIdx = com.tavro.core.util.LanguageMatching.bestIndex(
+                    prefLang,
+                    eligible.map { it.language ?: it.isoCode },
+                )
+                if (bestIdx >= 0) eligible[bestIdx] else null
             } else null
 
             val activeSelected = preferredTrack ?: _uiState.value.selectedAudioTrack
@@ -3576,11 +3605,13 @@ class PlayerViewModel(
         }
 
         if (detectedSubs.isNotEmpty()) {
+            var mergedSubs: List<SubtitleOption> = emptyList()
             _uiState.update { state ->
                 val existing = state.availableSubtitles
-                val merged = (existing + detectedSubs).distinctBy { it.label }
-                state.copy(availableSubtitles = merged)
+                mergedSubs = (existing + detectedSubs).distinctBy { it.label }
+                state.copy(availableSubtitles = mergedSubs)
             }
+            applySubtitlePreference(mergedSubs)
         }
 
         // Video track validation: ensure at least one video track is selected if video tracks exist
@@ -4703,7 +4734,13 @@ class PlayerViewModel(
         showToast("Audio: Auto (Default)")
     }
 
-    fun selectSubtitle(option: SubtitleOption) {
+    fun selectSubtitle(option: SubtitleOption, silent: Boolean = false) {
+        // Any explicit selection (including Off) is a manual choice that the
+        // automatic subtitle-mode preference must not override later.
+        subtitleUserChosen = true
+        fun notify(message: String) {
+            if (!silent) showToast(message)
+        }
         try {
             _uiState.update { it.copy(selectedSubtitle = option) }
             val player = exoPlayer ?: return
@@ -4719,7 +4756,7 @@ class PlayerViewModel(
                         .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                         .build()
                 } catch (_: Throwable) {}
-                showToast("Subtitles turned off")
+                notify("Subtitles turned off")
             } else if (option.url.isNullOrBlank()) {
                 // Embedded Track via ExoPlayer native text renderer
                 activeSubtitleCues = emptyList()
@@ -4737,7 +4774,7 @@ class PlayerViewModel(
                         val format = group.getTrackFormat(tIdx)
                         val mime = format.sampleMimeType ?: ""
                         if (!group.isTrackSupported(tIdx) || mime.contains("pgs", ignoreCase = true) || mime.contains("vobsub", ignoreCase = true)) {
-                            showToast("Embedded subtitle format (${mime.substringAfterLast("/")}) not supported by player")
+                            notify("Embedded subtitle format (${mime.substringAfterLast("/")}) not supported by player")
                             return
                         }
                         try {
@@ -4747,7 +4784,7 @@ class PlayerViewModel(
                                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                                 .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, listOf(tIdx)))
                                 .build()
-                            showToast("Subtitles: ${option.label}")
+                            notify("Subtitles: ${option.label}")
                             return
                         } catch (t: Throwable) {
                             android.util.Log.e("PlayerViewModel", "Error applying track override: ${t.message}", t)
@@ -4765,7 +4802,7 @@ class PlayerViewModel(
                         }
                         .build()
                 } catch (_: Throwable) {}
-                showToast("Subtitles: ${option.label}")
+                notify("Subtitles: ${option.label}")
             } else {
                 // External sidecar track (.srt, .vtt, .ass)
                 loadSubtitleCues(option.url, option.headers)
@@ -4777,12 +4814,54 @@ class PlayerViewModel(
                         .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                         .build()
                 } catch (_: Throwable) {}
-                showToast("Subtitles: ${option.label}")
+                notify("Subtitles: ${option.label}")
             }
         } catch (t: Throwable) {
             android.util.Log.e("PlayerViewModel", "selectSubtitle failed: ${t.message}", t)
-            showToast("Failed to enable subtitle")
+            notify("Failed to enable subtitle")
         }
+    }
+
+    /**
+     * Resolves the subtitle that the persisted subtitle mode wants, or null
+     * when the mode is OFF (or nothing matches a language preference).
+     * Never throws; predictable fallback: preferred → original → first.
+     */
+    private fun resolveSubtitleModeSelection(candidates: List<SubtitleOption>): SubtitleOption? {
+        val usable = candidates.filter { it.id != "off" }
+        if (usable.isEmpty()) return null
+        return when (subtitleModePref) {
+            "OFF" -> null
+            "PREFERRED_LANGUAGE" -> {
+                val pref = preferredSubtitleLanguagePref
+                if (pref.isBlank()) {
+                    usable.firstOrNull()
+                } else {
+                    val idx = com.tavro.core.util.LanguageMatching.bestIndex(pref, usable.map { it.language })
+                    if (idx >= 0) usable[idx] else usable.firstOrNull()
+                }
+            }
+            "ORIGINAL_LANGUAGE" -> {
+                val audio = _uiState.value.selectedAudioTrack
+                val original = audio.language?.takeIf { it.isNotBlank() && it != "und" }
+                    ?: audio.isoCode.takeIf { it.isNotBlank() && it != "und" && it != "auto" }
+                if (original.isNullOrBlank()) {
+                    usable.firstOrNull()
+                } else {
+                    val idx = com.tavro.core.util.LanguageMatching.bestIndex(original, usable.map { it.language })
+                    if (idx >= 0) usable[idx] else usable.firstOrNull()
+                }
+            }
+            else -> usable.firstOrNull() // FIRST_AVAILABLE
+        }
+    }
+
+    /** Applies the subtitle mode to freshly detected embedded tracks. */
+    private fun applySubtitlePreference(available: List<SubtitleOption>) {
+        if (subtitleUserChosen) return
+        if (_uiState.value.selectedSubtitle.id != "off") return
+        val target = resolveSubtitleModeSelection(available) ?: return
+        selectSubtitle(target, silent = true)
     }
 
     private fun loadSubtitleCues(url: String, headers: Map<String, String> = emptyMap()) {

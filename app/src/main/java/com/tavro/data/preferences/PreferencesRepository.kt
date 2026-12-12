@@ -153,6 +153,9 @@ class PreferencesRepository private constructor(private val context: Context) {
         val SKIP_OUTRO_DURATION_SECONDS = intPreferencesKey("skip_outro_duration_seconds")
         val COUNTDOWN_NEXT_EPISODE_SECONDS = intPreferencesKey("countdown_next_episode_seconds")
         val EXTERNAL_SUBTITLES_ENABLED = booleanPreferencesKey("external_subtitles_enabled")
+        val PREFERRED_AUDIO_LANGUAGE = stringPreferencesKey("preferred_audio_language")
+        val PREFERRED_SUBTITLE_LANGUAGE = stringPreferencesKey("preferred_subtitle_language")
+        val SUBTITLE_MODE = stringPreferencesKey("subtitle_mode")
         val TOP_10_STYLE = stringPreferencesKey("top_10_style")
         val SECTION_LABEL_STYLE = stringPreferencesKey("section_label_style")
         val LONG_PRESS_STYLE = stringPreferencesKey("long_press_style")
@@ -905,6 +908,42 @@ class PreferencesRepository private constructor(private val context: Context) {
 
     suspend fun setExternalSubtitlesEnabled(enabled: Boolean) {
         context.preferencesDataStore.edit { it[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED] = enabled }
+    }
+
+    /** Preferred audio language code ("" = automatic/system default). */
+    val preferredAudioLanguage: Flow<String> = context.preferencesDataStore.data
+        .map { it[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] ?: "" }
+        .distinctUntilChanged()
+
+    suspend fun setPreferredAudioLanguage(code: String) {
+        context.preferencesDataStore.edit { it[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] = code.trim() }
+    }
+
+    /** Preferred subtitle language code ("" = automatic per subtitle mode). */
+    val preferredSubtitleLanguage: Flow<String> = context.preferencesDataStore.data
+        .map { it[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE] ?: "" }
+        .distinctUntilChanged()
+
+    suspend fun setPreferredSubtitleLanguage(code: String) {
+        context.preferencesDataStore.edit { it[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE] = code.trim() }
+    }
+
+    /**
+     * Subtitle selection mode: OFF | PREFERRED_LANGUAGE | ORIGINAL_LANGUAGE |
+     * FIRST_AVAILABLE ("" treated as OFF for backward compatibility).
+     */
+    val subtitleMode: Flow<String> = context.preferencesDataStore.data
+        // FIRST_AVAILABLE preserves the pre-existing provider-subs default
+        // (English/first sidecar was auto-enabled); OFF is one tap away.
+        .map { it[PreferencesKeys.SUBTITLE_MODE] ?: "FIRST_AVAILABLE" }
+        .distinctUntilChanged()
+
+    suspend fun setSubtitleMode(mode: String) {
+        val normalized = mode.trim().uppercase(java.util.Locale.US)
+        val valid = normalized in setOf("OFF", "PREFERRED_LANGUAGE", "ORIGINAL_LANGUAGE", "FIRST_AVAILABLE")
+        context.preferencesDataStore.edit {
+            it[PreferencesKeys.SUBTITLE_MODE] = if (valid) normalized else "OFF"
+        }
     }
 
     val navbarStyle: Flow<NavbarStyle> = context.preferencesDataStore.data
@@ -1778,6 +1817,9 @@ class PreferencesRepository private constructor(private val context: Context) {
         prefs[PreferencesKeys.SUBTITLE_OUTLINE]?.let { result["subtitle_outline"] = it.toString() }
         prefs[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED]?.let { result["subtitle_background_enabled"] = it.toString() }
         prefs[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED]?.let { result["external_subtitles_enabled"] = it.toString() }
+        prefs[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE]?.let { result["preferred_audio_language"] = it }
+        prefs[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE]?.let { result["preferred_subtitle_language"] = it }
+        prefs[PreferencesKeys.SUBTITLE_MODE]?.let { result["subtitle_mode"] = it }
         prefs[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED]?.let { result["hardware_acceleration_enabled"] = it.toString() }
         prefs[PreferencesKeys.SMART_FAILOVER_ENABLED]?.let { result["smart_failover_enabled"] = it.toString() }
         prefs[PreferencesKeys.AUDIO_PASSTHROUGH_ENABLED]?.let { result["audio_passthrough_enabled"] = it.toString() }
@@ -1841,6 +1883,9 @@ class PreferencesRepository private constructor(private val context: Context) {
             settings["skip_intro_duration_seconds"]?.toIntOrNull()?.let { prefs[PreferencesKeys.SKIP_INTRO_DURATION_SECONDS] = it }
             settings["skip_outro_duration_seconds"]?.toIntOrNull()?.let { prefs[PreferencesKeys.SKIP_OUTRO_DURATION_SECONDS] = it }
             settings["countdown_next_episode_seconds"]?.toIntOrNull()?.let { prefs[PreferencesKeys.COUNTDOWN_NEXT_EPISODE_SECONDS] = it }
+            settings["preferred_audio_language"]?.let { prefs[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] = it }
+            settings["preferred_subtitle_language"]?.let { prefs[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE] = it }
+            settings["subtitle_mode"]?.let { prefs[PreferencesKeys.SUBTITLE_MODE] = it }
             settings["subtitle_size_sp"]?.toIntOrNull()?.let { prefs[PreferencesKeys.SUBTITLE_SIZE_SP] = it }
             settings["subtitle_color"]?.let { prefs[PreferencesKeys.SUBTITLE_COLOR] = it }
             settings["subtitle_outline"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.SUBTITLE_OUTLINE] = it }
