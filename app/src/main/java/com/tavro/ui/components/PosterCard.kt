@@ -153,7 +153,7 @@ fun PosterCard(
                 val metaLine = listOfNotNull(
                     year?.toString(),
                     type?.takeIf { it.isNotBlank() }
-                ).joinToString(" \u00b7 ")
+                ).joinToString(" · ")
                 if (metaLine.isNotEmpty()) {
                     Text(
                         text = metaLine,
