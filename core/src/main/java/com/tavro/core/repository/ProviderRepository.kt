@@ -70,7 +70,7 @@ open class ProviderRepository(
      * Fetches the home catalog rows. Fetches canonical TMDB core rows first (Trending, Popular),
      * then dynamically fetches and appends enabled Stremio addon catalog rails.
      */
-    suspend fun getHomeCatalog(): List<CatalogRow> = withContext(Dispatchers.IO) {
+    open suspend fun getHomeCatalog(): List<CatalogRow> = withContext(Dispatchers.IO) {
         coroutineScope {
             val tmdbDeferred = async {
                 try {

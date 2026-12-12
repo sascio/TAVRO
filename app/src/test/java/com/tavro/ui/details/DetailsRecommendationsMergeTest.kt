@@ -26,6 +26,7 @@ class DetailsRecommendationsMergeTest {
     ) = MediaDetail(
         id = "42", title = "Main", url = "tmdb://42",
         posterUrl = null, backdropUrl = null, type = MediaType.TV_SERIES,
+        year = null, synopsis = null,
         recommendations = tmdb,
         anilistRecommendations = anilist,
     )

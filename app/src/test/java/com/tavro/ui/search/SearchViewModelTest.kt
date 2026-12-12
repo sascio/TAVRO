@@ -1,12 +1,21 @@
 package com.tavro.ui.search
 
 import android.app.Application
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import com.tavro.core.model.CatalogRow
 import com.tavro.core.model.MediaItem
 import com.tavro.core.model.MediaType
+import com.tavro.core.registry.PluginRegistry
+import com.tavro.core.repository.GlobalSearchSnapshot
+import com.tavro.core.repository.ProviderRepository
 import com.tavro.data.local.PlaybackHistoryEntity
 import com.tavro.data.preferences.PreferencesRepository
+import java.time.Duration
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,6 +24,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -504,5 +514,65 @@ class SearchViewModelTest {
         assertEquals("accented_hit", ranked.first().id)
         assertTrue(matchesSearchTokens("Amélie", "amelie"))
         assertTrue(matchesSearchTokens("Amelie", "Amélie"))
+    }
+
+    // ---------------------------------------------------------------
+    // Stale-query overwrite protection (P7): a superseded search's late
+    // emissions must never replace the newer query's results.
+    // ---------------------------------------------------------------
+
+    private class ScriptedSearchRepository(
+        private val slowGate: CompletableDeferred<Unit>
+    ) : ProviderRepository(PluginRegistry()) {
+        override suspend fun getHomeCatalog(): List<CatalogRow> = emptyList()
+
+        override fun searchGlobalProgressive(query: String): Flow<GlobalSearchSnapshot> = when (query) {
+            "slowquery" -> flow {
+                slowGate.await()
+                emit(
+                    GlobalSearchSnapshot(
+                        items = listOf(
+                            MediaItem(id = "slow-item", title = "Slow Result", url = "s://1", posterUrl = null, type = MediaType.MOVIE)
+                        ),
+                        isRefining = false
+                    )
+                )
+            }
+            else -> flow {
+                emit(
+                    GlobalSearchSnapshot(
+                        items = listOf(
+                            MediaItem(id = "fast-item", title = "Fast Result", url = "f://1", posterUrl = null, type = MediaType.MOVIE)
+                        ),
+                        isRefining = false
+                    )
+                )
+            }
+        }
+    }
+
+    @Test
+    fun staleQueryDoesNotOverwriteNewerResults() {
+        val gate = CompletableDeferred<Unit>()
+        val vm = SearchViewModel(app, ScriptedSearchRepository(gate))
+        val mainLooper = shadowOf(Looper.getMainLooper())
+
+        vm.submitImmediateSearch("slowquery")
+        mainLooper.idle()
+
+        // Supersede the slow query while its flow is parked on the gate.
+        vm.submitImmediateSearch("fastquery")
+        mainLooper.idle()
+
+        // Release the slow flow — if cancellation failed, it would emit now
+        // and overwrite the newer results.
+        gate.complete(Unit)
+        mainLooper.idleFor(Duration.ofMillis(300))
+
+        val state = vm.uiState.value
+        assertTrue("expected Results state, got $state", state is SearchUiState.Results)
+        state as SearchUiState.Results
+        assertEquals("fastquery", state.query)
+        assertEquals(listOf("fast-item"), state.items.map { it.id })
     }
 }
