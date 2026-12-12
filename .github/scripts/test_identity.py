@@ -51,13 +51,20 @@ class IdentityTests(unittest.TestCase):
 
     def test_version_identity_not_imported_from_upstream(self):
         """Upstream v1.8.1 ships versionCode20 / versionName1.8.1 — TAVRO
-        keeps its own release lineage (versionCode1 / versionName1.0.0)."""
+        keeps its own release lineage. Future TAVRO bumps are fine; adopting
+        upstream's numbers silently is not."""
         with open("app/build.gradle.kts", encoding="utf-8") as fh:
             gradle = fh.read()
-        self.assertIn("versionCode = 1\n", gradle)
-        self.assertIn('versionName = "1.0.0"', gradle)
-        self.assertNotIn("versionCode = 20", gradle)
-        self.assertNotIn('versionName = "1.8.1"', gradle)
+        vc = re.search(r"versionCode = (\d+)", gradle)
+        vn = re.search(r'versionName = "([^"]+)"', gradle)
+        self.assertIsNotNone(vc, "versionCode missing")
+        self.assertIsNotNone(vn, "versionName missing")
+        self.assertGreaterEqual(int(vc.group(1)), 1)
+        self.assertNotEqual(vc.group(1), "20", "upstream versionCode adopted")
+        self.assertFalse(
+            vn.group(1).startswith("1.8"),
+            f"upstream versionName lineage adopted: {vn.group(1)}",
+        )
 
     def test_tmdb_base_url_neutralizes_upstream_vault(self):
         with open("core/src/main/java/com/tavro/core/util/TmdbBridge.kt",
