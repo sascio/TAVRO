@@ -71,6 +71,7 @@ import com.tavro.core.model.MediaItem
 import com.tavro.core.model.MediaType
 import com.tavro.ui.components.AnchoredInWindowGlassPopup
 import com.tavro.ui.components.OfflineBanner
+import com.tavro.ui.components.StaleResultsNotice
 import com.tavro.ui.components.tvFocusable
 import com.tavro.ui.longpress.LocalLongPressHazeState
 import com.tavro.ui.navigation.LocalTabReselection
@@ -94,7 +95,9 @@ import com.tavro.ui.theme.gpuStaggeredEntrance
 import com.tavro.ui.theme.pressable
 import com.tavro.ui.theme.rememberWindowDimensions
 import com.tavro.ui.theme.tabularNumbers
+import com.tavro.ui.util.ConnectivityObserver
 import com.tavro.ui.util.UserError
+import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
@@ -128,7 +131,10 @@ fun SearchScreen(
     val selectedYear by viewModel.selectedYearFilter.collectAsState()
     val selectedSort by viewModel.selectedSort.collectAsState()
     val cachedTrending by viewModel.cachedTrendingItems.collectAsState()
+    val localMatches by viewModel.localMatches.collectAsState()
+    val submittedQuery by viewModel.submittedQuery.collectAsState()
     val isRefining by viewModel.isRefining.collectAsState()
+    val staleResults by viewModel.staleResults.collectAsState()
 
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
@@ -612,6 +618,25 @@ fun SearchScreen(
                     // Offline Awareness Banner
                     OfflineBanner()
 
+                    // Stale-cache notice (P3): shown when a failed fetch was
+                    // served from disk; tap retries immediately.
+                    StaleResultsNotice(
+                        stale = staleResults,
+                        onRetry = { viewModel.retrySearch() }
+                    )
+
+                    // Auto-retry once per reconnect while results are stale.
+                    val isOnline by remember(context) {
+                        ConnectivityObserver.getInstance(context).isConnected
+                    }.collectAsState(initial = true)
+                    var wasOffline by remember { mutableStateOf(!isOnline) }
+                    LaunchedEffect(isOnline) {
+                        if (isOnline && wasOffline && staleResults) {
+                            viewModel.retrySearch()
+                        }
+                        wasOffline = !isOnline
+                    }
+
                     // MAIN CONTENT CONTAINER: Smooth transition between Search screen and Results screen
                     AnimatedContent(
                         targetState = isResultsActive,
@@ -637,7 +662,60 @@ fun SearchScreen(
                                 contentPadding = PaddingValues(bottom = listBottomClearance, top = Dimens.spacing8),
                                 modifier = Modifier.fillMaxSize()
                             ) {
-                                // 1. Recent Searches Section (always anchored at index 0 so async history emits never shift scroll index)
+                                val trimmedQuery = query.trim()
+                                if (trimmedQuery.isNotEmpty()) {
+                                    item(key = "submit_search_row") {
+                                        SearchSubmitActionRow(
+                                            queryText = trimmedQuery,
+                                            hazeState = searchHazeState,
+                                            onClick = {
+                                                keyboardController?.hide()
+                                                focusManager.clearFocus()
+                                                viewModel.submitImmediateSearch(query)
+                                            },
+                                            modifier = Modifier.padding(top = Dimens.spacing4, bottom = Dimens.spacing12)
+                                        )
+                                    }
+                                }
+
+                                if (localMatches.isNotEmpty()) {
+                                    item(key = "instant_matches_header") {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = Dimens.spacing4, bottom = Dimens.spacing4)
+                                        ) {
+                                            Text(
+                                                text = "Instant matches",
+                                                style = SearchTokens.SectionLabel
+                                            )
+                                            Spacer(modifier = Modifier.height(Dimens.spacing8))
+                                            SearchHairlineDivider()
+                                        }
+                                    }
+
+                                    itemsIndexed(
+                                        items = localMatches,
+                                        key = { _, item -> "instant_${item.type.name}_${item.id}" }
+                                    ) { index, item ->
+                                        TrendingRankedRow(
+                                            rank = index + 1,
+                                            item = item,
+                                            onClick = {
+                                                keyboardController?.hide()
+                                                focusManager.clearFocus()
+                                                onMediaClick(item)
+                                            },
+                                            modifier = Modifier.animateItem()
+                                        )
+                                    }
+
+                                    item(key = "instant_matches_spacer") {
+                                        Spacer(modifier = Modifier.height(Dimens.spacing16))
+                                    }
+                                }
+
+                                // 1. Recent Searches Section (always anchored at index 0 when query is empty)
                                 item(key = "recent_section") {
                                     AnimatedVisibility(
                                         visible = !isClearingRecents && recentSearches.isNotEmpty(),
@@ -773,8 +851,11 @@ fun SearchScreen(
                             // ----------------------------------------------------
                             // PART 3: RESULTS SCREEN (After query submitted)
                             // ----------------------------------------------------
+                            val activeQuery = (uiState as? SearchUiState.Results)?.query?.takeIf { it.isNotBlank() }
+                                ?: (uiState as? SearchUiState.Empty)?.query?.takeIf { it.isNotBlank() }
+                                ?: submittedQuery.ifBlank { query }
                             val resultsHeadlineAnim = remember { Animatable(if (reduceMotion) 1f else 0f) }
-                            LaunchedEffect(query) {
+                            LaunchedEffect(activeQuery) {
                                 if (!reduceMotion) {
                                     resultsHeadlineAnim.snapTo(0f)
                                     resultsHeadlineAnim.animateTo(1f, animationSpec = TavroMotionTokens.SpringSheet)
@@ -788,7 +869,7 @@ fun SearchScreen(
 
                             // Compute filtered and sorted results
                             val rawResults = (uiState as? SearchUiState.Results)?.items ?: emptyList()
-                            val filteredResults = remember(rawResults, selectedType, selectedGenre, selectedYear, selectedSort, query) {
+                            val filteredResults = remember(rawResults, selectedType, selectedGenre, selectedYear, selectedSort, activeQuery) {
                                 var list = rawResults
 
                                 // Type filter
@@ -828,14 +909,7 @@ fun SearchScreen(
 
                                 // Sort
                                 when (selectedSort) {
-                                    SearchSortOption.BEST_MATCH -> {
-                                        val q = query.trim().lowercase()
-                                        list.sortedWith(
-                                            compareByDescending<MediaItem> { it.title.trim().lowercase() == q }
-                                                .thenByDescending { it.title.trim().lowercase().startsWith(q) }
-                                                .thenByDescending { it.rating?.toFloatOrNull() ?: 0f }
-                                        )
-                                    }
+                                    SearchSortOption.BEST_MATCH -> rankSearchResultsBestMatch(list, activeQuery)
                                     SearchSortOption.RATING -> {
                                         list.sortedByDescending { it.rating?.toFloatOrNull() ?: 0f }
                                     }
@@ -861,6 +935,22 @@ fun SearchScreen(
                                     .fillMaxSize()
                                     .graphicsLayer { alpha = listAlpha }
                             ) {
+                                val editedDraft = query.trim()
+                                if (editedDraft.isNotEmpty() && !editedDraft.equals(activeQuery.trim(), ignoreCase = true)) {
+                                    item(key = "results_submit_search_row") {
+                                        SearchSubmitActionRow(
+                                            queryText = editedDraft,
+                                            hazeState = searchHazeState,
+                                            onClick = {
+                                                keyboardController?.hide()
+                                                focusManager.clearFocus()
+                                                viewModel.submitImmediateSearch(query)
+                                            },
+                                            modifier = Modifier.padding(top = Dimens.spacing4, bottom = Dimens.spacing8)
+                                        )
+                                    }
+                                }
+
                                 // 1. Query Headline & Count / Sort Bar
                                 item(key = "query_headline_section") {
                                     Column(
@@ -874,7 +964,7 @@ fun SearchScreen(
                                     ) {
                                         // Large Searched Query Headline
                                         Text(
-                                            text = query.ifBlank { "Search" },
+                                            text = activeQuery.ifBlank { "Search" },
                                             style = SearchTokens.QueryHeadline,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
@@ -1114,7 +1204,7 @@ fun SearchScreen(
                                                 horizontalAlignment = Alignment.CenterHorizontally
                                             ) {
                                                 Text(
-                                                    text = "No results for \"$query\"",
+                                                    text = "No results for \"$activeQuery\"",
                                                     style = AppTypography.titleMedium.copy(fontWeight = FontWeight.Medium, color = TextPrimary),
                                                     maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis
@@ -1239,17 +1329,17 @@ fun SearchScreen(
                                                     horizontalAlignment = Alignment.CenterHorizontally
                                                 ) {
                                                     Text(
-                                                        text = if (query.isBlank()) "Type to search" else "No matching results",
+                                                        text = if (activeQuery.isBlank()) "Type to search" else "No matching results",
                                                         style = AppTypography.titleSmall.copy(fontWeight = FontWeight.Medium, fontSize = 17.sp, color = TextPrimary)
                                                     )
                                                     Spacer(modifier = Modifier.height(Dimens.spacing8))
                                                     Text(
-                                                        text = if (query.isBlank()) "Enter a title or keyword above." else "Try clearing or relaxing your filters.",
+                                                        text = if (activeQuery.isBlank()) "Enter a title or keyword above." else "Try clearing or relaxing your filters.",
                                                         style = AppTypography.bodyMedium.copy(fontSize = 13.sp, color = SearchTokens.TextMuted)
                                                     )
 
                                                     val hasActiveFilter = selectedType != null || !selectedGenre.isNullOrBlank() || !selectedYear.isNullOrBlank()
-                                                    if (hasActiveFilter && query.isNotBlank()) {
+                                                    if (hasActiveFilter && activeQuery.isNotBlank()) {
                                                         Spacer(modifier = Modifier.height(Dimens.spacing16))
                                                         Box(
                                                             modifier = Modifier
@@ -1305,11 +1395,11 @@ fun SearchScreen(
                                                 items = filteredResults,
                                                 key = { _, item -> "${item.id}_${item.provider ?: "item"}" }
                                             ) { index, item ->
-                                                val isInitialBatch = remember(query) {
+                                                val isInitialBatch = remember(activeQuery) {
                                                     !resultsListState.isScrollInProgress && resultsListState.firstVisibleItemIndex == 0 && index < 5
                                                 }
-                                                val rowAnim = remember(item.id, query) { Animatable(if (reduceMotion || !isInitialBatch) 1f else 0f) }
-                                                LaunchedEffect(item.id, query) {
+                                                val rowAnim = remember(item.id, activeQuery) { Animatable(if (reduceMotion || !isInitialBatch) 1f else 0f) }
+                                                LaunchedEffect(item.id, activeQuery) {
                                                     if (!reduceMotion && isInitialBatch) {
                                                         val staggerDelay = index * Motion.DurationStaggerStep
                                                         delay(staggerDelay.toLong())
@@ -1337,7 +1427,7 @@ fun SearchScreen(
                                                             }
                                                         },
                                                         onClick = {
-                                                            viewModel.commitSearch(query)
+                                                            viewModel.commitSearch(activeQuery)
                                                             onMediaClick(item)
                                                         },
                                                         modifier = rowModifier
@@ -1347,7 +1437,7 @@ fun SearchScreen(
                                                     CompactResultRow(
                                                         item = item,
                                                         onClick = {
-                                                            viewModel.commitSearch(query)
+                                                            viewModel.commitSearch(activeQuery)
                                                             onMediaClick(item)
                                                         },
                                                         modifier = rowModifier
@@ -1390,5 +1480,54 @@ fun SearchScreen(
             }
         }
     }
+    }
+}
+
+@Composable
+private fun SearchSubmitActionRow(
+    queryText: String,
+    hazeState: HazeState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = Dimens.minTouchTarget)
+            .searchGlassSurface(
+                shape = ShapeM,
+                hazeState = hazeState
+            )
+            .tvFocusable(shape = ShapeM)
+            .pressable(
+                role = Role.Button,
+                onClickLabel = "Search $queryText",
+                onClick = onClick
+            )
+            .padding(horizontal = Dimens.spacing16, vertical = Dimens.spacing12),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.Search,
+            contentDescription = null,
+            tint = TextPrimary,
+            modifier = Modifier.size(Dimens.iconS)
+        )
+        Text(
+            text = "Search \"$queryText\"",
+            style = AppTypography.bodyMedium.copy(
+                fontWeight = FontWeight.Medium,
+                color = TextPrimary
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = "Enter",
+            style = AppTypography.bodySmall.copy(color = SearchTokens.TextMuted),
+            maxLines = 1
+        )
     }
 }

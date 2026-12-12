@@ -106,6 +106,10 @@ are untouched — only the signer changes.
 
 **Local release builds** use the same four environment variables:
 `TAVRO_KEYSTORE_PATH=/abs/path/tavro-release.jks TAVRO_KEYSTORE_PASSWORD=… TAVRO_KEY_ALIAS=… TAVRO_KEY_PASSWORD=… ./gradlew assembleRelease`.
+Release assembly additionally requires non-blank `TRAKT_CLIENT_ID`,
+`SIMKL_CLIENT_ID` and `TMDB_API_KEY` (process env or `local.properties`);
+a missing credential fails the build listing only the missing names —
+never values.
 
 ## 4. Published v1.0.0 — findings & consequences
 

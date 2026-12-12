@@ -76,7 +76,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -236,7 +235,6 @@ fun TraktConnectDialog(
     onClearError: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val coroutineScope = rememberCoroutineScope()
 
     val spec = remember {
@@ -263,12 +261,14 @@ fun TraktConnectDialog(
                 context.getSharedPreferences("trakt_auth_prefs", Context.MODE_PRIVATE)
                     .edit()
                     .putString("pending_code_verifier", verifier)
+                    .putString("pending_state", TraktClient.getInstance().pendingState)
                     .commit()
                 coroutineScope.launch {
                     PreferencesRepository.getInstance(context).setTraktCodeVerifier(verifier)
                 }
             }
-            uriHandler.openUri(authUrl)
+            // Real browser surface (Custom Tabs) — never an embedded WebView.
+            com.tavro.ui.browser.OAuthBrowser.launch(context, authUrl)
         },
         onDismiss = onDismiss,
         onConnect = onConnect,
@@ -286,7 +286,6 @@ fun SimklConnectDialog(
     onClearError: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val uriHandler = LocalUriHandler.current
     val coroutineScope = rememberCoroutineScope()
 
     val spec = remember {
@@ -313,12 +312,14 @@ fun SimklConnectDialog(
                 context.getSharedPreferences("simkl_auth_prefs", Context.MODE_PRIVATE)
                     .edit()
                     .putString("pending_code_verifier", verifier)
+                    .putString("pending_state", SimklClient.getInstance().pendingState)
                     .commit()
                 coroutineScope.launch {
                     PreferencesRepository.getInstance(context).setSimklCodeVerifier(verifier)
                 }
             }
-            uriHandler.openUri(authUrl)
+            // Real browser surface (Custom Tabs) — never an embedded WebView.
+            com.tavro.ui.browser.OAuthBrowser.launch(context, authUrl)
         },
         onDismiss = onDismiss,
         onConnect = onConnect,

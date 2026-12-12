@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+  pull-requests: write
+
 jobs:
   build-and-test:
     name: Build & Test
@@ -30,6 +34,12 @@ jobs:
       - name: Release-pin verification script tests
         run: python3 .github/scripts/test_verify_release_signing.py -v
 
+      - name: OAuth client wiring tests
+        run: python3 .github/scripts/test_oauth_wiring.py -v
+
+      - name: Identity & upstream-port regression tests
+        run: python3 .github/scripts/test_identity.py -v
+
       - name: Provide non-secret CI config placeholders
         # The upstream test suite requires TRAKT_CLIENT_ID to be present in
         # local.properties (assertTrue(isNotBlank)). These are placeholders, not
@@ -39,6 +49,9 @@ jobs:
           echo "local.properties written (placeholder values)"
 
       - name: Run Unit Tests
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -o pipefail
           set +e
@@ -51,17 +64,113 @@ jobs:
             echo "::error::Failing tests:"
             grep -E "FAILED$|> Task .*FAILED" gradle-test.log | head -40 | sed 's/^/::error:: /' || true
             echo "::error::Exceptions:"
-            grep -E "Exception|Caused by:|error:" gradle-test.log | head -40 | sed 's/^/::error:: /' || true
+            grep -E "e: file://|e: file:|Exception|Caused by:|error:" gradle-test.log | head -60 | sed 's/^/::error:: /' || true
             echo "::error::Log tail:"
             tail -50 gradle-test.log | sed 's/^/::error:: /' || true
             echo "::error::test-results dirs:"
             find app/build/test-results core/build/test-results -maxdepth 2 -type d 2>/dev/null | sed 's/^/::error:: /' || true
             find app/build/reports/tests -name "index.html" 2>/dev/null | sed 's/^/::error::report /' || true
+            grep -Ei "^e: |^w: .*compile|internal error|java\.lang\..*Error" gradle-test.log | head -40 | sed 's/^/::error:: /' || true
+            python3 - <<'PYCMT' || true
+          import os, subprocess
+          try:
+              log = open("gradle-test.log", encoding="utf-8", errors="replace").read()
+          except Exception as exc:
+              log = "(no gradle-test.log: %s)" % exc
+          lines = log.splitlines()
+          fail_idx = next((i for i, l in enumerate(lines) if "FAILED" in l), max(0, len(lines) - 120))
+          start = max(0, fail_idx - 150)
+          context = lines[start:fail_idx + 60]
+          diag = [l for l in lines
+                  if l.startswith("e: ") or "exception" in l.lower()
+                  or "error:" in l.lower() or "internal error" in l.lower()]
+          body = ["<!-- tavro-ci-diagnostics -->",
+                  "### CI failure diagnostics (automated)",
+                  "",
+                  "**Compiler/error lines (first 150):**", "", "```"]
+          body += (diag[:150] or ["(no e:/error lines found in gradle-test.log)"])
+          body += ["```", "",
+                   "**Context around first FAILED (log lines %d-%d):**" % (start + 1, fail_idx + 60),
+                   "", "```"]
+          body += context
+          body += ["```"]
+          text = "\n".join(body)
+          if len(text) > 60000:
+              text = text[:60000] + "\n...(truncated)"
+          try:
+              with open(os.environ.get("GITHUB_STEP_SUMMARY", "/dev/null"), "a") as fh:
+                  fh.write(text + "\n")
+          except Exception:
+              pass
+          pr = os.environ.get("PR_NUMBER", "")
+          if pr:
+              subprocess.run(
+                  ["gh", "pr", "comment", pr, "--body", text],
+                  env={**os.environ, "GH_TOKEN": os.environ.get("GH_TOKEN", "")},
+                  check=False,
+              )
+          PYCMT
           fi
           exit $rc
 
       - name: Assemble Debug APK
         run: ./gradlew assembleDebug --no-daemon
+
+      - name: Lint (static analysis)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set +e
+          ./gradlew lintDebug --no-daemon 2>&1 | tee lint.log
+          rc=$?
+          set -e
+          if [ $rc -ne 0 ]; then
+            echo "::error::lintDebug failed (exit $rc)"
+            grep -E "Lint found|error:|Warning:" lint.log | head -40 | sed 's/^/::error:: /' || true
+            python3 - <<'PYLINT' || true
+          import os, subprocess, glob
+          import xml.etree.ElementTree as ET
+          rows = []
+          for f in (glob.glob("app/build/reports/lint-results*.xml")
+                    + glob.glob("core/build/reports/lint-results*.xml")):
+              try:
+                  root = ET.parse(f).getroot()
+              except Exception:
+                  continue
+              for issue in root.iter("issue"):
+                  sev = issue.get("severity") or ""
+                  if sev not in ("Fatal", "Error"):
+                      continue
+                  loc = issue.find("location")
+                  fn = (loc.get("file") if loc is not None else "") or ""
+                  ln = (loc.get("line") if loc is not None else "") or ""
+                  rows.append("%s [%s] %s:%s — %s" % (
+                      issue.get("id"), sev, fn, ln,
+                      (issue.get("message") or "")[:300]))
+          body = ["<!-- tavro-ci-lint -->",
+                  "### Lint failure diagnostics (automated)", "",
+                  "**Fatal/Error issues (%d):**" % len(rows), "", "```"]
+          body += rows[:200] or ["(lint failed without XML issues parsed)"]
+          body += ["```"]
+          text = "\n".join(body)
+          if len(text) > 60000:
+              text = text[:60000] + "\n...(truncated)"
+          try:
+              with open(os.environ.get("GITHUB_STEP_SUMMARY", "/dev/null"), "a") as fh:
+                  fh.write(text + "\n")
+          except Exception:
+              pass
+          pr = os.environ.get("PR_NUMBER", "")
+          if pr:
+              subprocess.run(
+                  ["gh", "pr", "comment", pr, "--body", text],
+                  env={**os.environ, "GH_TOKEN": os.environ.get("GH_TOKEN", "")},
+                  check=False,
+              )
+          PYLINT
+          fi
+          exit $rc
 
       - name: Test summary (evidence)
         if: always()

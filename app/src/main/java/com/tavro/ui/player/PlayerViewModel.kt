@@ -379,6 +379,11 @@ class PlayerViewModel(
     private var playbackStartTimestampMs: Long = 0L
     private var autoUpgradedOnce: Boolean = false
     private var userPreferredAudioLanguage: String? = null
+    // Persisted language preferences (Playback settings → Languages)
+    private var preferredAudioLanguagePref: String = ""
+    private var preferredSubtitleLanguagePref: String = ""
+    private var subtitleModePref: String = "FIRST_AVAILABLE"
+    private var subtitleUserChosen = false
     private val audioDspManager by lazy { AudioDspManager(application) }
     private var loudnessEnhancer: android.media.audiofx.LoudnessEnhancer? = null
     private var dynamicsProcessing: android.media.audiofx.DynamicsProcessing? = null
@@ -501,6 +506,21 @@ class PlayerViewModel(
     }
 
     private fun observeUserPreferences() {
+        viewModelScope.launch {
+            preferencesRepository.preferredAudioLanguage.collect { code ->
+                preferredAudioLanguagePref = code
+            }
+        }
+        viewModelScope.launch {
+            preferencesRepository.preferredSubtitleLanguage.collect { code ->
+                preferredSubtitleLanguagePref = code
+            }
+        }
+        viewModelScope.launch {
+            preferencesRepository.subtitleMode.collect { mode ->
+                subtitleModePref = mode.ifBlank { "OFF" }
+            }
+        }
         viewModelScope.launch {
             preferencesRepository.subtitleSizeSp.collect { size ->
                 _uiState.update { it.copy(subtitleSizeSp = size) }
@@ -733,9 +753,9 @@ class PlayerViewModel(
                         ChannelMixingMatrix(
                             3, 2,
                             floatArrayOf(
-                                1.0f, 0.0f,
-                                0.0f, 1.0f,
-                                0.7071f, 0.7071f
+                                0.7071f, 0.0f,
+                                0.0f, 0.7071f,
+                                0.5f, 0.5f
                             )
                         )
                     )
@@ -743,10 +763,10 @@ class PlayerViewModel(
                         ChannelMixingMatrix(
                             4, 2,
                             floatArrayOf(
-                                1.0f, 0.0f,
-                                0.0f, 1.0f,
                                 0.7071f, 0.0f,
-                                0.0f, 0.7071f
+                                0.0f, 0.7071f,
+                                0.5f, 0.0f,
+                                0.0f, 0.5f
                             )
                         )
                     )
@@ -754,11 +774,11 @@ class PlayerViewModel(
                         ChannelMixingMatrix(
                             5, 2,
                             floatArrayOf(
-                                1.0f, 0.0f,
-                                0.0f, 1.0f,
-                                0.7071f, 0.7071f,
-                                0.7071f, 0.0f,
-                                0.0f, 0.7071f
+                                0.5858f, 0.0f,
+                                0.0f, 0.5858f,
+                                0.4142f, 0.4142f,
+                                0.4142f, 0.0f,
+                                0.0f, 0.4142f
                             )
                         )
                     )
@@ -766,12 +786,12 @@ class PlayerViewModel(
                         ChannelMixingMatrix(
                             6, 2,
                             floatArrayOf(
-                                1.0f, 0.0f,
-                                0.0f, 1.0f,
-                                0.7071f, 0.7071f,
+                                0.5858f, 0.0f,
+                                0.0f, 0.5858f,
+                                0.4142f, 0.4142f,
                                 0.0f, 0.0f,
-                                0.7071f, 0.0f,
-                                0.0f, 0.7071f
+                                0.4142f, 0.0f,
+                                0.0f, 0.4142f
                             )
                         )
                     )
@@ -779,13 +799,13 @@ class PlayerViewModel(
                         ChannelMixingMatrix(
                             7, 2,
                             floatArrayOf(
-                                1.0f, 0.0f,
-                                0.0f, 1.0f,
-                                0.7071f, 0.7071f,
+                                0.55f, 0.0f,
+                                0.0f, 0.55f,
+                                0.3889f, 0.3889f,
                                 0.0f, 0.0f,
-                                0.5f, 0.5f,
-                                0.7071f, 0.0f,
-                                0.0f, 0.7071f
+                                0.275f, 0.275f,
+                                0.3889f, 0.0f,
+                                0.0f, 0.3889f
                             )
                         )
                     )
@@ -793,14 +813,14 @@ class PlayerViewModel(
                         ChannelMixingMatrix(
                             8, 2,
                             floatArrayOf(
-                                1.0f, 0.0f,
-                                0.0f, 1.0f,
-                                0.7071f, 0.7071f,
+                                0.55f, 0.0f,
+                                0.0f, 0.55f,
+                                0.3889f, 0.3889f,
                                 0.0f, 0.0f,
-                                0.5f, 0.0f,
-                                0.0f, 0.5f,
-                                0.7071f, 0.0f,
-                                0.0f, 0.7071f
+                                0.275f, 0.0f,
+                                0.0f, 0.275f,
+                                0.3889f, 0.0f,
+                                0.0f, 0.3889f
                             )
                         )
                     )
@@ -989,8 +1009,10 @@ class PlayerViewModel(
                         probeAllPendingServers()
                         updateMediaFormatInfo()
                         resetAutoHideTimer()
-                        applyDialogueBoost()
-                        applyNightModeDrc()
+                        if (_uiState.value.dialogueBoostLevel != DialogueBoostLevel.OFF || _uiState.value.isNightModeDrcEnabled) {
+                            applyDialogueBoost()
+                            applyNightModeDrc()
+                        }
                     }
                     Player.STATE_ENDED -> {
                         _uiState.update { it.copy(isBuffering = false, isPlaying = false) }
@@ -1025,8 +1047,10 @@ class PlayerViewModel(
                 _uiState.update { it.copy(isPlaying = isPlaying) }
                 if (isPlaying) {
                     resetAutoHideTimer()
-                    applyDialogueBoost()
-                    applyNightModeDrc()
+                    if (_uiState.value.dialogueBoostLevel != DialogueBoostLevel.OFF || _uiState.value.isNightModeDrcEnabled) {
+                        applyDialogueBoost()
+                        applyNightModeDrc()
+                    }
                     playbackSyncCoordinator.onPlaybackResumed()
                     val pos = exoPlayer?.currentPosition ?: _uiState.value.currentPositionMs
                     val dur = exoPlayer?.duration?.takeIf { it > 0L } ?: _uiState.value.durationMs
@@ -1696,10 +1720,17 @@ class PlayerViewModel(
         currentAniSkipTimestamps = null
         currentImdbId = Regex("""tt\d+""").find("$mediaId $targetEpisodeData")?.value
 
-        // Check in-memory TMDB enriched cache (0ms lookup, 0 network bytes)
+        // Check in-memory TMDB enriched & catalog caches (0ms lookup, 0 network bytes)
         val cachedEnriched = com.tavro.core.util.TmdbBridge.getCachedEnrichedDetails(mediaId, isTv)
+        val cachedCatalogItem = com.tavro.core.util.TmdbBridge.getCachedCatalogItem(mediaId, isTv)
+        val cachedLogo = cachedEnriched?.logoUrl?.takeIf { it.isNotBlank() }
+            ?: cachedCatalogItem?.logoUrl?.takeIf { it.isNotBlank() }
+            ?: com.tavro.core.util.TmdbBridge.getCachedLogo(mediaId, isTv)
         currentPosterUrl = cachedEnriched?.posterUrl?.takeIf { it.isNotBlank() }
-        currentBackdropUrl = cachedEnriched?.backdropUrl?.takeIf { it.isNotBlank() } ?: currentPosterUrl
+            ?: cachedCatalogItem?.posterUrl?.takeIf { it.isNotBlank() }
+        currentBackdropUrl = cachedEnriched?.backdropUrl?.takeIf { it.isNotBlank() }
+            ?: cachedCatalogItem?.backdropUrl?.takeIf { it.isNotBlank() }
+            ?: currentPosterUrl
         if (cachedEnriched != null) {
             if (currentImdbId == null && !cachedEnriched.imdbId.isNullOrBlank()) {
                 currentImdbId = cachedEnriched.imdbId
@@ -1710,6 +1741,8 @@ class PlayerViewModel(
             if (currentYear == null && (cachedEnriched.premiereYear != null || cachedEnriched.year != null)) {
                 currentYear = cachedEnriched.premiereYear ?: cachedEnriched.year
             }
+        } else if (currentYear == null && cachedCatalogItem?.year != null) {
+            currentYear = cachedCatalogItem.year
         }
 
         if (isTv && episode != null) {
@@ -1749,6 +1782,7 @@ class PlayerViewModel(
         pre2xSpeed = nextSessionSpeed
         activeSubtitleCues = emptyList()
         _currentSubtitleCue.value = null
+        subtitleUserChosen = false
         _uiState.update {
             it.copy(
                 playbackSpeed = nextSessionSpeed,
@@ -1758,12 +1792,12 @@ class PlayerViewModel(
                 errorMessage = null,
                 mediaType = type,
                 isLiveStream = (type == MediaType.LIVE_TV),
-                mediaTitle = title ?: cachedEnriched?.title ?: mediaId,
-                backdropUrl = currentBackdropUrl ?: cachedEnriched?.backdropUrl,
-                logoUrl = cachedEnriched?.logoUrl,
-                genres = cachedEnriched?.genres ?: emptyList(),
-                rating = cachedEnriched?.rating,
-                contentRating = cachedEnriched?.contentRating,
+                mediaTitle = title ?: cachedEnriched?.title ?: cachedCatalogItem?.title ?: mediaId,
+                backdropUrl = currentBackdropUrl ?: cachedEnriched?.backdropUrl ?: cachedCatalogItem?.backdropUrl,
+                logoUrl = cachedLogo,
+                genres = cachedEnriched?.genres?.takeIf { it.isNotEmpty() } ?: cachedCatalogItem?.genres ?: emptyList(),
+                rating = cachedEnriched?.rating ?: cachedCatalogItem?.rating,
+                contentRating = cachedEnriched?.contentRating ?: cachedCatalogItem?.contentRating,
                 episodeTitle = if (isTv) epTitle else null,
                 seasonNumber = if (isTv) season else null,
                 episodeNumber = if (isTv) episode else null,
@@ -1810,6 +1844,34 @@ class PlayerViewModel(
                 null
             }
 
+            val effectiveEnriched = cachedEnriched
+                ?: com.tavro.core.util.TmdbBridge.loadCachedEnrichedDetails(mediaId, isTv)
+            if (cachedEnriched == null && effectiveEnriched != null) {
+                if (currentImdbId == null && !effectiveEnriched.imdbId.isNullOrBlank()) {
+                    currentImdbId = effectiveEnriched.imdbId
+                }
+                if (currentOriginalLanguage == null && !effectiveEnriched.originalLanguage.isNullOrBlank()) {
+                    currentOriginalLanguage = effectiveEnriched.originalLanguage
+                }
+                if (currentYear == null && (effectiveEnriched.premiereYear != null || effectiveEnriched.year != null)) {
+                    currentYear = effectiveEnriched.premiereYear ?: effectiveEnriched.year
+                }
+                currentPosterUrl = effectiveEnriched.posterUrl?.takeIf { it.isNotBlank() } ?: currentPosterUrl
+                currentBackdropUrl = effectiveEnriched.backdropUrl?.takeIf { it.isNotBlank() }
+                    ?: currentBackdropUrl
+                    ?: currentPosterUrl
+                _uiState.update {
+                    it.copy(
+                        mediaTitle = title ?: effectiveEnriched.title.ifBlank { it.mediaTitle },
+                        backdropUrl = currentBackdropUrl ?: it.backdropUrl,
+                        logoUrl = effectiveEnriched.logoUrl?.takeIf { l -> l.isNotBlank() } ?: it.logoUrl,
+                        genres = effectiveEnriched.genres.ifEmpty { it.genres },
+                        rating = effectiveEnriched.rating ?: it.rating,
+                        contentRating = effectiveEnriched.contentRating ?: it.contentRating
+                    )
+                }
+            }
+
             if (isTv) {
                 _uiState.update { it.copy(isEpisodesLoading = true) }
                 launch {
@@ -1833,10 +1895,10 @@ class PlayerViewModel(
                             it.copy(
                                 mediaTitle = detail.title.ifBlank { it.mediaTitle },
                                 episodeTitle = currentEpItem?.title ?: it.episodeTitle,
-                                logoUrl = detail.logoUrl ?: cachedEnriched?.logoUrl ?: it.logoUrl,
-                                genres = if (detail.genres.isNotEmpty()) detail.genres else (cachedEnriched?.genres ?: it.genres),
-                                rating = detail.rating ?: cachedEnriched?.rating ?: it.rating,
-                                contentRating = detail.contentRating ?: cachedEnriched?.contentRating ?: it.contentRating,
+                                logoUrl = detail.logoUrl ?: effectiveEnriched?.logoUrl ?: it.logoUrl,
+                                genres = if (detail.genres.isNotEmpty()) detail.genres else (effectiveEnriched?.genres ?: it.genres),
+                                rating = detail.rating ?: effectiveEnriched?.rating ?: it.rating,
+                                contentRating = detail.contentRating ?: effectiveEnriched?.contentRating ?: it.contentRating,
                                 hasNextEpisode = nextEp != null,
                                 upNextEpisode = nextEp,
                                 hasPrevEpisode = prevEp != null,
@@ -1861,30 +1923,49 @@ class PlayerViewModel(
                     }
                 }
             } else {
-                launch {
-                    try {
-                        val detail = repository.getDetails(mediaId, type, provider)
-                        currentPosterUrl = detail.posterUrl?.takeIf { it.isNotBlank() } ?: currentPosterUrl
-                        currentBackdropUrl = (detail.backdropUrl ?: detail.posterUrl)?.takeIf { it.isNotBlank() } ?: currentBackdropUrl
-                        _uiState.update {
-                            it.copy(
-                                mediaTitle = detail.title.ifBlank { it.mediaTitle },
-                                episodeTitle = null,
-                                logoUrl = detail.logoUrl ?: cachedEnriched?.logoUrl ?: it.logoUrl,
-                                genres = if (detail.genres.isNotEmpty()) detail.genres else (cachedEnriched?.genres ?: it.genres),
-                                rating = detail.rating ?: cachedEnriched?.rating ?: it.rating,
-                                contentRating = detail.contentRating ?: cachedEnriched?.contentRating ?: it.contentRating,
-                                seasonNumber = null,
-                                episodeNumber = null,
-                                hasNextEpisode = false,
-                                hasPrevEpisode = false,
-                                availableEpisodes = emptyList(),
-                                availableSeasons = emptyList(),
-                                isEpisodesLoading = false,
-                                backdropUrl = currentBackdropUrl
-                            )
-                        }
-                    } catch (_: Exception) {}
+                val hasCachedMovieMeta = effectiveEnriched != null ||
+                    (cachedCatalogItem != null && !cachedLogo.isNullOrBlank() &&
+                        !cachedCatalogItem.rating.isNullOrBlank() && cachedCatalogItem.genres.isNotEmpty())
+                if (hasCachedMovieMeta) {
+                    _uiState.update {
+                        it.copy(
+                            episodeTitle = null,
+                            seasonNumber = null,
+                            episodeNumber = null,
+                            hasNextEpisode = false,
+                            hasPrevEpisode = false,
+                            availableEpisodes = emptyList(),
+                            availableSeasons = emptyList(),
+                            isEpisodesLoading = false,
+                            backdropUrl = currentBackdropUrl
+                        )
+                    }
+                } else {
+                    launch {
+                        try {
+                            val detail = repository.getDetails(mediaId, type, provider)
+                            currentPosterUrl = detail.posterUrl?.takeIf { it.isNotBlank() } ?: currentPosterUrl
+                            currentBackdropUrl = (detail.backdropUrl ?: detail.posterUrl)?.takeIf { it.isNotBlank() } ?: currentBackdropUrl
+                            _uiState.update {
+                                it.copy(
+                                    mediaTitle = detail.title.ifBlank { it.mediaTitle },
+                                    episodeTitle = null,
+                                    logoUrl = detail.logoUrl ?: effectiveEnriched?.logoUrl ?: it.logoUrl,
+                                    genres = if (detail.genres.isNotEmpty()) detail.genres else (effectiveEnriched?.genres ?: it.genres),
+                                    rating = detail.rating ?: effectiveEnriched?.rating ?: it.rating,
+                                    contentRating = detail.contentRating ?: effectiveEnriched?.contentRating ?: it.contentRating,
+                                    seasonNumber = null,
+                                    episodeNumber = null,
+                                    hasNextEpisode = false,
+                                    hasPrevEpisode = false,
+                                    availableEpisodes = emptyList(),
+                                    availableSeasons = emptyList(),
+                                    isEpisodesLoading = false,
+                                    backdropUrl = currentBackdropUrl
+                                )
+                            }
+                        } catch (_: Exception) {}
+                    }
                 }
             }
 
@@ -3256,7 +3337,11 @@ class PlayerViewModel(
                 ?: subtitleOptions.find { it.label.equals(prevSelectedSubtitle.label, ignoreCase = true) }
                 ?: prevSelectedSubtitle
         } else {
-            defaultSubtitle ?: SubtitleOption("off", "Off")
+            // Honor the persisted subtitle mode (Off / Preferred language /
+            // Original language / First available) for provider sidecar subs.
+            resolveSubtitleModeSelection(subtitleOptions.filter { it.id != "off" })
+                ?: defaultSubtitle
+                ?: SubtitleOption("off", "Off")
         }
         if (initialSubtitle.url != null) {
             loadSubtitleCues(initialSubtitle.url, initialSubtitle.headers)
@@ -3486,14 +3571,18 @@ class PlayerViewModel(
         rebuildUnifiedQualityOptions(tracks)
 
         if (detectedAudio.size > 1) {
+            // Manual in-playback choice wins for this session; otherwise apply
+            // the persisted preferred audio language with regional-variant
+            // matching (exact > primary subtag) and a predictable fallback.
             val prefLang = userPreferredAudioLanguage
+                ?: preferredAudioLanguagePref.takeIf { it.isNotBlank() }
             val preferredTrack = if (prefLang != null) {
-                detectedAudio.firstOrNull { opt ->
-                    !opt.isAuto && (
-                        opt.language?.equals(prefLang, ignoreCase = true) == true ||
-                        opt.isoCode.equals(prefLang, ignoreCase = true)
-                    )
-                }
+                val eligible = detectedAudio.filter { !it.isAuto }
+                val bestIdx = com.tavro.core.util.LanguageMatching.bestIndex(
+                    prefLang,
+                    eligible.map { it.language ?: it.isoCode },
+                )
+                if (bestIdx >= 0) eligible[bestIdx] else null
             } else null
 
             val activeSelected = preferredTrack ?: _uiState.value.selectedAudioTrack
@@ -3516,11 +3605,13 @@ class PlayerViewModel(
         }
 
         if (detectedSubs.isNotEmpty()) {
+            var mergedSubs: List<SubtitleOption> = emptyList()
             _uiState.update { state ->
                 val existing = state.availableSubtitles
-                val merged = (existing + detectedSubs).distinctBy { it.label }
-                state.copy(availableSubtitles = merged)
+                mergedSubs = (existing + detectedSubs).distinctBy { it.label }
+                state.copy(availableSubtitles = mergedSubs)
             }
+            applySubtitlePreference(mergedSubs)
         }
 
         // Video track validation: ensure at least one video track is selected if video tracks exist
@@ -4643,7 +4734,13 @@ class PlayerViewModel(
         showToast("Audio: Auto (Default)")
     }
 
-    fun selectSubtitle(option: SubtitleOption) {
+    fun selectSubtitle(option: SubtitleOption, silent: Boolean = false) {
+        // Any explicit selection (including Off) is a manual choice that the
+        // automatic subtitle-mode preference must not override later.
+        subtitleUserChosen = true
+        fun notify(message: String) {
+            if (!silent) showToast(message)
+        }
         try {
             _uiState.update { it.copy(selectedSubtitle = option) }
             val player = exoPlayer ?: return
@@ -4659,7 +4756,7 @@ class PlayerViewModel(
                         .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                         .build()
                 } catch (_: Throwable) {}
-                showToast("Subtitles turned off")
+                notify("Subtitles turned off")
             } else if (option.url.isNullOrBlank()) {
                 // Embedded Track via ExoPlayer native text renderer
                 activeSubtitleCues = emptyList()
@@ -4677,7 +4774,7 @@ class PlayerViewModel(
                         val format = group.getTrackFormat(tIdx)
                         val mime = format.sampleMimeType ?: ""
                         if (!group.isTrackSupported(tIdx) || mime.contains("pgs", ignoreCase = true) || mime.contains("vobsub", ignoreCase = true)) {
-                            showToast("Embedded subtitle format (${mime.substringAfterLast("/")}) not supported by player")
+                            notify("Embedded subtitle format (${mime.substringAfterLast("/")}) not supported by player")
                             return
                         }
                         try {
@@ -4687,7 +4784,7 @@ class PlayerViewModel(
                                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                                 .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, listOf(tIdx)))
                                 .build()
-                            showToast("Subtitles: ${option.label}")
+                            notify("Subtitles: ${option.label}")
                             return
                         } catch (t: Throwable) {
                             android.util.Log.e("PlayerViewModel", "Error applying track override: ${t.message}", t)
@@ -4705,7 +4802,7 @@ class PlayerViewModel(
                         }
                         .build()
                 } catch (_: Throwable) {}
-                showToast("Subtitles: ${option.label}")
+                notify("Subtitles: ${option.label}")
             } else {
                 // External sidecar track (.srt, .vtt, .ass)
                 loadSubtitleCues(option.url, option.headers)
@@ -4717,12 +4814,54 @@ class PlayerViewModel(
                         .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                         .build()
                 } catch (_: Throwable) {}
-                showToast("Subtitles: ${option.label}")
+                notify("Subtitles: ${option.label}")
             }
         } catch (t: Throwable) {
             android.util.Log.e("PlayerViewModel", "selectSubtitle failed: ${t.message}", t)
-            showToast("Failed to enable subtitle")
+            notify("Failed to enable subtitle")
         }
+    }
+
+    /**
+     * Resolves the subtitle that the persisted subtitle mode wants, or null
+     * when the mode is OFF (or nothing matches a language preference).
+     * Never throws; predictable fallback: preferred → original → first.
+     */
+    private fun resolveSubtitleModeSelection(candidates: List<SubtitleOption>): SubtitleOption? {
+        val usable = candidates.filter { it.id != "off" }
+        if (usable.isEmpty()) return null
+        return when (subtitleModePref) {
+            "OFF" -> null
+            "PREFERRED_LANGUAGE" -> {
+                val pref = preferredSubtitleLanguagePref
+                if (pref.isBlank()) {
+                    usable.firstOrNull()
+                } else {
+                    val idx = com.tavro.core.util.LanguageMatching.bestIndex(pref, usable.map { it.language })
+                    if (idx >= 0) usable[idx] else usable.firstOrNull()
+                }
+            }
+            "ORIGINAL_LANGUAGE" -> {
+                val audio = _uiState.value.selectedAudioTrack
+                val original = audio.language?.takeIf { it.isNotBlank() && it != "und" }
+                    ?: audio.isoCode.takeIf { it.isNotBlank() && it != "und" && it != "auto" }
+                if (original.isNullOrBlank()) {
+                    usable.firstOrNull()
+                } else {
+                    val idx = com.tavro.core.util.LanguageMatching.bestIndex(original, usable.map { it.language })
+                    if (idx >= 0) usable[idx] else usable.firstOrNull()
+                }
+            }
+            else -> usable.firstOrNull() // FIRST_AVAILABLE
+        }
+    }
+
+    /** Applies the subtitle mode to freshly detected embedded tracks. */
+    private fun applySubtitlePreference(available: List<SubtitleOption>) {
+        if (subtitleUserChosen) return
+        if (_uiState.value.selectedSubtitle.id != "off") return
+        val target = resolveSubtitleModeSelection(available) ?: return
+        selectSubtitle(target, silent = true)
     }
 
     private fun loadSubtitleCues(url: String, headers: Map<String, String> = emptyMap()) {

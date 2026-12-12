@@ -70,7 +70,7 @@ open class ProviderRepository(
      * Fetches the home catalog rows. Fetches canonical TMDB core rows first (Trending, Popular),
      * then dynamically fetches and appends enabled Stremio addon catalog rails.
      */
-    suspend fun getHomeCatalog(): List<CatalogRow> = withContext(Dispatchers.IO) {
+    open suspend fun getHomeCatalog(): List<CatalogRow> = withContext(Dispatchers.IO) {
         coroutineScope {
             val tmdbDeferred = async {
                 try {
@@ -477,7 +477,7 @@ open class ProviderRepository(
                                 parsed.recommendations.isEmpty()
                             if (needsTmdbSupplement) {
                                 runCatching {
-                                    val cached = TmdbBridge.getCachedEnrichedDetails(effectiveImdb, isTv)
+                                    val cached = TmdbBridge.loadCachedEnrichedDetails(effectiveImdb, isTv)
                                     val enriched = cached ?: if (!TmdbBridge.isQuotaLimited()) {
                                         val client = metadataClientFactory()
                                         val tmdbId = TmdbBridge.findTmdbIdByImdb(client, effectiveImdb, isTv) ?: effectiveImdb
@@ -545,7 +545,9 @@ open class ProviderRepository(
             mediaItem.provider.equals("tmdb", ignoreCase = true) ||
             baseId.startsWith("tt") ||
             isStremioAddon ||
-            (baseId.all { it.isDigit() } && baseId.isNotEmpty() && (targetName.isNullOrBlank() || targetName.equals("No Provider", ignoreCase = true)))
+            (baseId.all { it.isDigit() } && baseId.isNotEmpty() && (targetName.isNullOrBlank() || targetName.equals("No Provider", ignoreCase = true))) ||
+            cleanId.startsWith("anilist:") ||
+            cleanId.startsWith("mal:")
 
         if (isTmdbTarget) {
             val isTv = mediaItem.type == MediaType.TV_SERIES || mediaItem.type == MediaType.ANIME
@@ -556,6 +558,39 @@ open class ProviderRepository(
                     imdbId = baseId,
                     isTv = isTv
                 ) ?: baseId
+            } else if (cleanId.startsWith("anilist:") || cleanId.startsWith("mal:")) {
+                val animeProbe = runCatching {
+                    TmdbBridge.fetchEnrichedDetails(
+                        client = metadataClient,
+                        tmdbId = mediaItem.id,
+                        isTv = isTv,
+                        providerName = "tmdb"
+                    )
+                }.getOrNull()
+                val animeTmdbId = animeProbe?.tmdbId
+                    ?.takeIf { t -> t.isNotBlank() && t.all { c -> c.isDigit() } }
+                if (animeTmdbId == null) {
+                    // No TMDB mapping exists for this AniList/MAL id — surface
+                    // the AniList data honestly instead of inventing an id or
+                    // showing a wrong title.
+                    return@withContext MediaDetail(
+                        id = mediaItem.id,
+                        title = animeProbe?.englishTitle ?: animeProbe?.romajiTitle
+                            ?: mediaItem.title.ifBlank { "Anime Details" },
+                        url = mediaItem.url.ifBlank { "https://anilist.co" },
+                        posterUrl = mediaItem.posterUrl ?: fallbackPosterUrl,
+                        backdropUrl = animeProbe?.anilistBanner,
+                        type = mediaItem.type,
+                        year = mediaItem.year,
+                        synopsis = animeProbe?.anilistDescription ?: "No synopsis available.",
+                        provider = "tmdb",
+                        anilistScore = animeProbe?.anilistScore,
+                        anilistBanner = animeProbe?.anilistBanner,
+                        anilistDescription = animeProbe?.anilistDescription,
+                        anilistRecommendations = animeProbe?.anilistRecommendations ?: emptyList()
+                    )
+                }
+                animeTmdbId
             } else {
                 baseId
             }
@@ -669,10 +704,11 @@ open class ProviderRepository(
                     title = enriched.title,
                     url = mediaItem.url,
                     posterUrl = enriched.posterUrl,
-                    backdropUrl = enriched.backdropUrl,
+                    backdropUrl = enriched.backdropUrl ?: enriched.anilistBanner,
                     type = mediaItem.type,
                     year = enriched.year,
-                    synopsis = enriched.synopsis,
+                    synopsis = enriched.synopsis?.takeIf { it.isNotBlank() }
+                        ?: enriched.anilistDescription,
                     genres = enriched.genres,
                     duration = enriched.duration,
                     episodes = episodes,
@@ -684,6 +720,10 @@ open class ProviderRepository(
                     imdbId = enriched.imdbId,
                     rottenTomatoesRating = enriched.rottenTomatoesRating,
                     recommendations = enriched.recommendations,
+                    anilistScore = enriched.anilistScore,
+                    anilistBanner = enriched.anilistBanner,
+                    anilistDescription = enriched.anilistDescription,
+                    anilistRecommendations = enriched.anilistRecommendations,
                     trailerUrl = enriched.trailerUrl,
                     directors = enriched.directors
                 )
@@ -885,6 +925,10 @@ open class ProviderRepository(
                         year = rawDetail.year ?: enriched.year,
                         imdbId = rawDetail.imdbId ?: enriched.imdbId,
                         recommendations = if (rawDetail.recommendations.isNotEmpty()) rawDetail.recommendations else enriched.recommendations,
+                        anilistScore = enriched.anilistScore,
+                        anilistBanner = enriched.anilistBanner,
+                        anilistDescription = enriched.anilistDescription,
+                        anilistRecommendations = enriched.anilistRecommendations,
                         episodes = episodes
                     )
                 }

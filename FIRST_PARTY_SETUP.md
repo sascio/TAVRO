@@ -129,7 +129,7 @@ Then per `BACKEND_VERIFICATION_EVIDENCE.md` §5 device checklist (Trakt connect,
 | `STATIC_CATALOG_BASE_URL` | optional (default off) | static catalog CDN |
 | `GIFT_WORKER_BASE_URL` | unused at runtime (legacy) | — |
 
-Resolution order: `local.properties` → environment variable → default (`core/build.gradle.kts`). `local.properties` is git-ignored; Actions secrets are masked in logs; **never commit any of these values.**
+Resolution order: environment variable (CI secrets) → `local.properties` → default (`core/build.gradle.kts`) — env-first so test placeholders can never shadow CI secrets in release APKs. `local.properties` is git-ignored; Actions secrets are masked in logs; **never commit any of these values.**
 
 ## Automated verification runs (TAVRO Infrastructure Verify)
 

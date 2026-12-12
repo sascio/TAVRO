@@ -195,6 +195,8 @@ import com.tavro.ui.components.HeaderGlassActionButton
 import com.tavro.ui.components.LocalSnackbarController
 import com.tavro.ui.components.ContentRatingBadge
 import com.tavro.ui.components.ErrorState
+import com.tavro.ui.components.OfflineBanner
+import com.tavro.ui.components.StaleResultsNotice
 import com.tavro.ui.components.MetaLine
 import com.tavro.ui.components.PosterCard
 import com.tavro.ui.components.PrimaryButton
@@ -352,6 +354,7 @@ fun MediaDetailsScreen(
     val selectedSeason by viewModel.selectedSeason.collectAsState()
     val isWatchlist by viewModel.isWatchlist.collectAsState()
     val watchlistStatus by viewModel.watchlistStatus.collectAsState()
+    val staleResults by viewModel.staleResults.collectAsState()
     val latestPlayback by viewModel.latestPlayback.collectAsState()
     val episodePlaybackMap by viewModel.episodePlaybackMap.collectAsState()
     val castMembers by viewModel.cast.collectAsState()
@@ -363,6 +366,18 @@ fun MediaDetailsScreen(
         viewModel.batchNotices.collect { msg ->
             snackbarController.show(msg)
         }
+    }
+
+    // P3: auto-retry once per reconnect while details/seasons are stale.
+    val isOnline by remember(context) {
+        com.tavro.ui.util.ConnectivityObserver.getInstance(context).isConnected
+    }.collectAsState(initial = true)
+    var wasOffline by remember { mutableStateOf(!isOnline) }
+    LaunchedEffect(isOnline) {
+        if (isOnline && wasOffline && staleResults) {
+            viewModel.retry()
+        }
+        wasOffline = !isOnline
     }
     val downloadRepository = remember { DownloadRepository.getInstance(context) }
     val downloads by downloadRepository.downloads.collectAsState()
@@ -1366,6 +1381,21 @@ fun MediaDetailsScreen(
                     }
                 }
             }
+        }
+
+        // P3 offline + stale-cache overlays: float above all detail content
+        // (Loading/Error/Success alike) so seasons browsing is covered too.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .zIndex(20f)
+                .align(Alignment.TopCenter)
+        ) {
+            OfflineBanner()
+            StaleResultsNotice(
+                stale = staleResults,
+                onRetry = { viewModel.retry() }
+            )
         }
 
         val successDetail = (uiState as? MediaDetailsUiState.Success)?.detail
@@ -2489,6 +2519,12 @@ private fun DetailsMetaBlock(
                     hazeState = hazeState
                 )
             }
+            detail.anilistScore?.takeIf { it > 0.0 }?.let { score ->
+                MediaDetailsGlassChip(
+                    text = "AniList ${score.toInt()}%",
+                    hazeState = hazeState
+                )
+            }
         }
     }
 }
@@ -3261,7 +3297,7 @@ private fun DetailsTabsContent(
                 }
                 "More like this" -> {
                     RecommendationsTabContent(
-                        recommendations = detail.recommendations,
+                        recommendations = remember(detail) { buildDetailRecommendations(detail) },
                         onNavigateToMedia = onNavigateToMedia,
                         onAddToPlaylistMedia = onAddToPlaylistMedia
                     )
@@ -4263,6 +4299,35 @@ private fun EpisodeRowItem(
     }
 }
 
+/**
+ * TMDB recommendations first (existing behavior), then AniList relations +
+ * recommendations appended with an `anilist:<id>` MediaItem. getDetails
+ * resolves that id through AniZip → TMDB — a missing mapping surfaces the
+ * AniList detail honestly instead of a fabricated id. Title-deduped so the
+ * rail never shows the same title twice.
+ */
+internal fun buildDetailRecommendations(detail: MediaDetail): List<MediaItem> {
+    val tmdbRecs = detail.recommendations
+    val seenTitles = tmdbRecs
+        .mapNotNull { it.title.trim().lowercase().takeIf { t -> t.isNotEmpty() } }
+        .toSet()
+    val anilistRecs = detail.anilistRecommendations.mapNotNull { rec ->
+        val key = rec.title.trim().lowercase()
+        if (key.isEmpty() || key in seenTitles) return@mapNotNull null
+        MediaItem(
+            id = "anilist:${rec.anilistId}",
+            title = rec.title,
+            url = "https://anilist.co/anime/${rec.anilistId}",
+            posterUrl = rec.posterUrl,
+            backdropUrl = rec.bannerUrl,
+            type = MediaType.ANIME,
+            year = rec.year,
+            provider = "anilist"
+        )
+    }
+    return tmdbRecs + anilistRecs
+}
+
 @Composable
 private fun RecommendationsTabContent(
     recommendations: List<MediaItem>,
@@ -4294,6 +4359,14 @@ private fun RecommendationsTabContent(
             PosterCard(
                 posterUrl = item.posterUrl ?: item.backdropUrl,
                 title = item.title,
+                year = item.year,
+                type = when (item.type) {
+                    MediaType.MOVIE -> "Movie"
+                    MediaType.TV_SERIES -> "TV"
+                    MediaType.ANIME -> "Anime"
+                    MediaType.LIVE_TV -> "Live"
+                },
+                showMetaLine = true,
                 onClick = { onNavigateToMedia?.invoke(item) },
                 onLongClick = onAddToPlaylistMedia?.let { cb -> { cb(item) } }
             )

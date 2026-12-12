@@ -8,8 +8,10 @@ import com.tavro.core.model.StreamResult
 import com.tavro.core.model.UniversalPlugin
 import com.tavro.core.registry.PluginRegistry
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -151,5 +153,40 @@ class GlobalSearchSpeedAndDedupTest {
 
         assertTrue("Expected fast plugin item to survive despite slow peer", results.any { it.id == "fast-1" })
         assertTrue("Expected bounded wait well under 10s, took ${elapsedMs}ms", elapsedMs < 9_500L)
+    }
+
+    @Test
+    fun globalSearch_oneProviderThrowingDoesNotKillTheOthers() = runBlocking {
+        val registry = PluginRegistry()
+        registry.registerPlugin(object : UniversalPlugin {
+            override val name = "BoomPlugin"
+            override val mainUrl = "https://boom.local"
+            override val supportedTypes = setOf(MediaType.MOVIE)
+            override suspend fun getHomeCatalog(): List<CatalogRow> = emptyList()
+            override suspend fun search(query: String): List<MediaItem> =
+                throw IllegalStateException("provider exploded")
+            override suspend fun getDetails(mediaItem: MediaItem): MediaDetail = throw UnsupportedOperationException()
+            override suspend fun getStreamLinks(episodeData: String): StreamResult = throw UnsupportedOperationException()
+        })
+        registry.registerPlugin(object : UniversalPlugin {
+            override val name = "HealthyPlugin"
+            override val mainUrl = "https://healthy.local"
+            override val supportedTypes = setOf(MediaType.MOVIE)
+            override suspend fun getHomeCatalog(): List<CatalogRow> = emptyList()
+            override suspend fun search(query: String): List<MediaItem> = listOf(
+                MediaItem(id = "ok-1", title = "Healthy Hit", url = "https://healthy.local/1", posterUrl = null, type = MediaType.MOVIE)
+            )
+            override suspend fun getDetails(mediaItem: MediaItem): MediaDetail = throw UnsupportedOperationException()
+            override suspend fun getStreamLinks(episodeData: String): StreamResult = throw UnsupportedOperationException()
+        })
+
+        val repo = ProviderRepository(registry)
+        val finalSnapshot = repo.searchGlobalProgressive("anything").last()
+
+        assertTrue(
+            "Healthy provider's item must survive a peer throwing",
+            finalSnapshot.items.any { it.id == "ok-1" }
+        )
+        assertFalse("Flow must complete with isRefining=false", finalSnapshot.isRefining)
     }
 }

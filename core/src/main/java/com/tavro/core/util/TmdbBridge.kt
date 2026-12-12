@@ -25,6 +25,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -71,6 +72,15 @@ object TmdbBridge {
     private const val CATALOG_CACHE_TTL_MS = 6 * 60 * 60 * 1000L
     private const val IMDB_MAP_TTL_MS = 30L * 24 * 60 * 60 * 1000L
     private const val IMDB_MAP_PERSIST_THROTTLE_MS = 500L
+    private const val DETAILS_DISK_TTL_MS = 7L * 24 * 60 * 60 * 1000L
+    private const val SEASON_DISK_TTL_MS = 3L * 24 * 60 * 60 * 1000L
+    private const val LOGO_MAP_TTL_MS = 14L * 24 * 60 * 60 * 1000L
+    private const val SEARCH_DISK_TTL_MS = 12L * 60 * 60 * 1000L
+    private const val LOGO_MAP_PERSIST_THROTTLE_MS = 750L
+    private const val MAX_LOGO_MAP_ENTRIES = 2500
+    private const val MAX_DETAILS_DISK_FILES = 400
+    private const val MAX_SEASONS_DISK_FILES = 300
+    private const val MAX_SEARCH_DISK_FILES = 150
     private const val STATIC_SNAPSHOT_MAX_AGE_MS = 48L * 60 * 60 * 1000L
     private const val STATIC_SNAPSHOT_FUTURE_SKEW_MS = 24L * 60 * 60 * 1000L
     const val DISK_CACHE_DIR_NAME: String = "tmdb_disk_cache"
@@ -88,6 +98,30 @@ object TmdbBridge {
     private data class DiskImdbMapSnapshot(
         val savedAtMs: Long,
         val entries: Map<String, String>
+    )
+
+    @Serializable
+    private data class DiskEnrichedSnapshot(
+        val savedAtMs: Long,
+        val metadata: EnrichedMetadata
+    )
+
+    @Serializable
+    private data class DiskSeasonSnapshot(
+        val savedAtMs: Long,
+        val episodes: Map<Int, EpisodeDetail>
+    )
+
+    @Serializable
+    private data class DiskLogoMapSnapshot(
+        val savedAtMs: Long,
+        val entries: Map<String, String>
+    )
+
+    @Serializable
+    private data class DiskSearchSnapshot(
+        val savedAtMs: Long,
+        val items: List<MediaItem>
     )
 
     @Serializable
@@ -116,6 +150,8 @@ object TmdbBridge {
     private val logoCache = ConcurrentHashMap<String, String>()
     private val enrichedCache = ConcurrentHashMap<String, EnrichedMetadata>()
     private val seasonCache = ConcurrentHashMap<String, Map<Int, EpisodeDetail>>()
+    private val searchCache = ConcurrentHashMap<String, Pair<Long, List<MediaItem>>>()
+    private val catalogItemCache = ConcurrentHashMap<String, MediaItem>()
     private val inFlightRequests = ConcurrentHashMap<String, CompletableDeferred<Any?>>()
     @Volatile var activeRegionPresets: List<ContentRegionPreset> = listOf(ContentRegionPreset.GLOBAL)
 
@@ -147,12 +183,21 @@ object TmdbBridge {
     private var imdbMapDirty: Boolean = false
     @Volatile
     private var imdbMapFlushScheduled: Boolean = false
+    private val logoMapWriteLock = Any()
+    @Volatile
+    private var lastLogoMapPersistMs: Long = 0L
+    @Volatile
+    private var logoMapDirty: Boolean = false
+    @Volatile
+    private var logoMapFlushScheduled: Boolean = false
     private val diskPersistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun configureStaticCatalog(baseUrl: String) {
         staticCatalogBaseUrl = baseUrl.trim().trimEnd('/')
         staticCatalogBackoffUntilMs = 0L
     }
+
+    fun isStaticCatalogReady(): Boolean = isStaticCatalogActive()
 
     private fun isStaticCatalogActive(): Boolean =
         staticCatalogBaseUrl.isNotBlank() && System.currentTimeMillis() >= staticCatalogBackoffUntilMs
@@ -212,23 +257,36 @@ object TmdbBridge {
     }
 
     /**
-     * Initializes persistent disk caching for home/anime catalogs and IMDb-to-TMDB ID mappings.
+     * Initializes persistent disk caching for home/anime catalogs, metadata, seasons, logos, search, and ID mappings.
      */
     fun initDiskCache(cacheRootDir: File) {
         runCatching {
             val dir = File(cacheRootDir, DISK_CACHE_DIR_NAME)
             if (!dir.exists()) dir.mkdirs()
-            val imdbFile = File(dir, "imdb_map.json")
-            if (imdbFile.exists()) {
-                val snapshot = json.decodeFromString(DiskImdbMapSnapshot.serializer(), imdbFile.readText())
-                val ageMs = System.currentTimeMillis() - snapshot.savedAtMs
-                if (ageMs < IMDB_MAP_TTL_MS) {
-                    imdbIdCache.putAll(snapshot.entries)
+            val now = System.currentTimeMillis()
+            runCatching {
+                val imdbFile = File(dir, "imdb_map.json")
+                if (imdbFile.exists()) {
+                    val snapshot = json.decodeFromString(DiskImdbMapSnapshot.serializer(), imdbFile.readText())
+                    if (now - snapshot.savedAtMs < IMDB_MAP_TTL_MS) {
+                        imdbIdCache.putAll(snapshot.entries)
+                    }
+                }
+            }
+            runCatching {
+                val logoFile = File(dir, "logo_map.json")
+                if (logoFile.exists()) {
+                    val snapshot = json.decodeFromString(DiskLogoMapSnapshot.serializer(), logoFile.readText())
+                    if (now - snapshot.savedAtMs < LOGO_MAP_TTL_MS) {
+                        logoCache.putAll(snapshot.entries)
+                    }
                 }
             }
             diskCacheDir = dir
             lastImdbMapPersistMs = 0L
             imdbMapDirty = false
+            lastLogoMapPersistMs = 0L
+            logoMapDirty = false
         }
     }
 
@@ -280,6 +338,172 @@ object TmdbBridge {
                     writeImdbMapNow()
                 }
             }
+        }
+    }
+
+    private fun writeLogoMapNow() {
+        val dir = diskCacheDir ?: return
+        runCatching {
+            synchronized(logoMapWriteLock) {
+                val snapshotEntries: Map<String, String> = if (logoCache.size > MAX_LOGO_MAP_ENTRIES) {
+                    val realEntries = ArrayList<Map.Entry<String, String>>(MAX_LOGO_MAP_ENTRIES)
+                    val sentinelEntries = ArrayList<Map.Entry<String, String>>()
+                    for (entry in logoCache.entries) {
+                        if (entry.value != NO_LOGO_SENTINEL) {
+                            realEntries.add(entry)
+                        } else {
+                            sentinelEntries.add(entry)
+                        }
+                    }
+                    val capped = HashMap<String, String>(MAX_LOGO_MAP_ENTRIES)
+                    for (entry in realEntries) {
+                        if (capped.size >= MAX_LOGO_MAP_ENTRIES) break
+                        capped[entry.key] = entry.value
+                    }
+                    for (entry in sentinelEntries) {
+                        if (capped.size >= MAX_LOGO_MAP_ENTRIES) break
+                        capped[entry.key] = entry.value
+                    }
+                    capped
+                } else {
+                    HashMap(logoCache)
+                }
+                val snapshot = DiskLogoMapSnapshot(
+                    savedAtMs = System.currentTimeMillis(),
+                    entries = snapshotEntries
+                )
+                writeFileAtomically(dir, "logo_map.json", json.encodeToString(DiskLogoMapSnapshot.serializer(), snapshot))
+                lastLogoMapPersistMs = System.currentTimeMillis()
+                logoMapDirty = false
+            }
+        }
+    }
+
+    private fun scheduleLogoMapPersist() {
+        if (diskCacheDir == null) return
+        val now = System.currentTimeMillis()
+        if (now - lastLogoMapPersistMs >= LOGO_MAP_PERSIST_THROTTLE_MS) {
+            writeLogoMapNow()
+            return
+        }
+        logoMapDirty = true
+        if (!logoMapFlushScheduled) {
+            logoMapFlushScheduled = true
+            diskPersistScope.launch {
+                delay(LOGO_MAP_PERSIST_THROTTLE_MS)
+                logoMapFlushScheduled = false
+                if (logoMapDirty && diskCacheDir != null) {
+                    writeLogoMapNow()
+                }
+            }
+        }
+    }
+
+    private fun pruneDirIfNeeded(subDir: File, maxFiles: Int) {
+        runCatching {
+            val files = subDir.listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") } ?: return
+            if (files.size <= maxFiles) return
+            val deleteCount = (files.size - maxFiles + 32).coerceAtMost(files.size)
+            files.sortedBy { it.lastModified() }
+                .take(deleteCount)
+                .forEach { file -> runCatching { file.delete() } }
+        }
+    }
+
+    private fun sanitizeDiskFileToken(raw: String): String =
+        raw.replace(Regex("[^A-Za-z0-9._-]"), "_")
+
+    private fun readDiskEnrichedSnapshot(
+        endpoint: String,
+        numericId: String,
+        now: Long,
+        maxAgeMs: Long = DETAILS_DISK_TTL_MS,
+    ): EnrichedMetadata? {
+        val dir = diskCacheDir ?: return null
+        val safeId = sanitizeDiskFileToken(numericId)
+        if (safeId.isBlank()) return null
+        return runCatching {
+            val file = File(File(dir, "details"), "${endpoint}_${safeId}.json")
+            if (!file.exists()) return null
+            val snapshot = json.decodeFromString(DiskEnrichedSnapshot.serializer(), file.readText())
+            val age = now - snapshot.savedAtMs
+            if (age in 0 until maxAgeMs) snapshot.metadata else null
+        }.getOrNull()
+    }
+
+    private fun writeDiskEnrichedSnapshot(endpoint: String, numericId: String, metadata: EnrichedMetadata) {
+        val dir = diskCacheDir ?: return
+        val safeId = sanitizeDiskFileToken(numericId)
+        if (safeId.isBlank()) return
+        runCatching {
+            val subDir = File(dir, "details")
+            val snapshot = DiskEnrichedSnapshot(savedAtMs = System.currentTimeMillis(), metadata = metadata)
+            writeFileAtomically(subDir, "${endpoint}_${safeId}.json", json.encodeToString(DiskEnrichedSnapshot.serializer(), snapshot))
+            pruneDirIfNeeded(subDir, MAX_DETAILS_DISK_FILES)
+        }
+    }
+
+    private fun readDiskSeasonSnapshot(
+        tmdbId: String,
+        seasonNumber: Int,
+        now: Long,
+        maxAgeMs: Long = SEASON_DISK_TTL_MS,
+    ): Map<Int, EpisodeDetail>? {
+        val dir = diskCacheDir ?: return null
+        val safeId = sanitizeDiskFileToken(tmdbId)
+        if (safeId.isBlank() || seasonNumber <= 0) return null
+        return runCatching {
+            val file = File(File(dir, "seasons"), "${safeId}_s${seasonNumber}.json")
+            if (!file.exists()) return null
+            val snapshot = json.decodeFromString(DiskSeasonSnapshot.serializer(), file.readText())
+            val age = now - snapshot.savedAtMs
+            if (age in 0 until maxAgeMs && snapshot.episodes.isNotEmpty()) snapshot.episodes else null
+        }.getOrNull()
+    }
+
+    private fun writeDiskSeasonSnapshot(tmdbId: String, seasonNumber: Int, episodes: Map<Int, EpisodeDetail>) {
+        val dir = diskCacheDir ?: return
+        val safeId = sanitizeDiskFileToken(tmdbId)
+        if (safeId.isBlank() || seasonNumber <= 0 || episodes.isEmpty()) return
+        runCatching {
+            val subDir = File(dir, "seasons")
+            val snapshot = DiskSeasonSnapshot(savedAtMs = System.currentTimeMillis(), episodes = episodes)
+            writeFileAtomically(subDir, "${safeId}_s${seasonNumber}.json", json.encodeToString(DiskSeasonSnapshot.serializer(), snapshot))
+            pruneDirIfNeeded(subDir, MAX_SEASONS_DISK_FILES)
+        }
+    }
+
+    private fun searchCacheKey(normalizedQuery: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(normalizedQuery.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun readDiskSearchSnapshot(
+        normalizedQuery: String,
+        now: Long,
+        maxAgeMs: Long = SEARCH_DISK_TTL_MS,
+    ): List<MediaItem>? {
+        val dir = diskCacheDir ?: return null
+        if (normalizedQuery.isBlank()) return null
+        return runCatching {
+            val hash = searchCacheKey(normalizedQuery)
+            val file = File(File(dir, "search"), "$hash.json")
+            if (!file.exists()) return null
+            val snapshot = json.decodeFromString(DiskSearchSnapshot.serializer(), file.readText())
+            val age = now - snapshot.savedAtMs
+            if (age in 0 until maxAgeMs && snapshot.items.isNotEmpty()) snapshot.items else null
+        }.getOrNull()
+    }
+
+    private fun writeDiskSearchSnapshot(normalizedQuery: String, items: List<MediaItem>) {
+        val dir = diskCacheDir ?: return
+        if (normalizedQuery.isBlank() || items.isEmpty()) return
+        runCatching {
+            val subDir = File(dir, "search")
+            val hash = searchCacheKey(normalizedQuery)
+            val snapshot = DiskSearchSnapshot(savedAtMs = System.currentTimeMillis(), items = items)
+            writeFileAtomically(subDir, "$hash.json", json.encodeToString(DiskSearchSnapshot.serializer(), snapshot))
+            pruneDirIfNeeded(subDir, MAX_SEARCH_DISK_FILES)
         }
     }
 
@@ -341,11 +565,37 @@ object TmdbBridge {
     }
 
     private fun hydrateLogosFromItems(items: List<MediaItem>) {
+        var addedNewLogo = false
         for (item in items) {
+            val isTv = item.type == MediaType.TV_SERIES || item.type == MediaType.ANIME
+            val cleanId = item.id.trim().removePrefix("tmdb:").removePrefix("tmdb/").substringBefore(':').substringBefore('/')
+            if (cleanId.isNotBlank()) {
+                val cacheKey = "${if (isTv) "tv" else "movie"}:$cleanId"
+                val existing = catalogItemCache[cacheKey]
+                catalogItemCache[cacheKey] = existing?.withEnrichment(
+                    logoUrl = item.logoUrl ?: existing.logoUrl,
+                    backdropUrl = item.backdropUrl ?: existing.backdropUrl,
+                    posterUrl = item.posterUrl ?: existing.posterUrl,
+                    rating = item.rating ?: existing.rating,
+                    year = item.year ?: existing.year,
+                    contentRating = item.contentRating ?: existing.contentRating,
+                    rottenTomatoesRating = item.rottenTomatoesRating ?: existing.rottenTomatoesRating,
+                    genres = if (item.genres.isNotEmpty()) item.genres else existing.genres,
+                    releaseDate = item.releaseDate ?: existing.releaseDate,
+                    releaseStatus = item.releaseStatus ?: existing.releaseStatus
+                ) ?: item
+            }
             val logo = item.logoUrl
             if (!logo.isNullOrBlank()) {
-                logoCache[item.id] = logo
+                val logoKey = cleanId.ifBlank { item.id }
+                val prev = logoCache.put(logoKey, logo)
+                if (prev != logo) {
+                    addedNewLogo = true
+                }
             }
+        }
+        if (addedNewLogo) {
+            scheduleLogoMapPersist()
         }
     }
 
@@ -477,6 +727,7 @@ object TmdbBridge {
         return ReleaseStatus.RELEASED
     }
 
+    @Serializable
     data class EnrichedMetadata(
         val tmdbId: String,
         val title: String,
@@ -509,6 +760,17 @@ object TmdbBridge {
         val runtimeMinutes: Int? = null,
         val malId: Int? = null,
         val anilistId: Int? = null,
+        val anilistScore: Double? = null,
+        val anilistBanner: String? = null,
+        val anilistDescription: String? = null,
+        val anilistRecommendations: List<com.tavro.core.anilist.AniListRecommendationEntry> = emptyList(),
+        /**
+         * Provenance of [anilistId]: "anilist-title-match" when filled by
+         * [com.tavro.core.anilist.AniListEnricher] via confidence-scored
+         * title match; null when the ID came from the trusted AniZip/input
+         * path (or is absent).
+         */
+        val anilistIdSource: String? = null,
         val romajiTitle: String? = null,
         val englishTitle: String? = null,
         val nativeTitle: String? = null,
@@ -557,6 +819,7 @@ object TmdbBridge {
         }
     }
 
+    @Serializable
     data class EpisodeDetail(
         val episodeNumber: Int,
         val name: String,
@@ -564,6 +827,168 @@ object TmdbBridge {
         val stillUrl: String?,
         val duration: String?
     )
+
+    fun getCachedCatalogItem(rawId: String, isTv: Boolean): MediaItem? {
+        val rawClean = rawId.trim().removePrefix("tmdb:").removePrefix("tmdb/")
+        val clean = rawClean.substringBefore(':').substringBefore('/')
+        if (clean.isBlank()) return null
+        val endpoint = if (isTv) "tv" else "movie"
+        val altEndpoint = if (isTv) "movie" else "tv"
+        catalogItemCache["$endpoint:$clean"]?.let { return it }
+        catalogItemCache["$altEndpoint:$clean"]?.let { return it }
+        if (clean.startsWith("tt")) {
+            imdbIdCache[clean]?.let { mapped ->
+                catalogItemCache["$endpoint:$mapped"]?.let { return it }
+                catalogItemCache["$altEndpoint:$mapped"]?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun hydrateMemoryFromEnriched(
+        endpointPrefix: String,
+        resolvedEndpoint: String,
+        numericId: String,
+        cleanInput: String,
+        meta: EnrichedMetadata
+    ) {
+        enrichedCache["$resolvedEndpoint:$numericId"] = meta
+        enrichedCache["$endpointPrefix:$numericId"] = meta
+        if (cleanInput.startsWith("tt")) {
+            enrichedCache["$resolvedEndpoint:$cleanInput"] = meta
+            enrichedCache["$endpointPrefix:$cleanInput"] = meta
+        }
+        val imdbId = meta.imdbId
+        if (!imdbId.isNullOrBlank()) {
+            enrichedCache["$resolvedEndpoint:$imdbId"] = meta
+            enrichedCache["$endpointPrefix:$imdbId"] = meta
+            recordIdMapping(numericId, imdbId, isTv = (resolvedEndpoint == "tv"))
+        }
+        val malId = meta.malId
+        if (malId != null) {
+            enrichedCache["$resolvedEndpoint:mal:$malId"] = meta
+            enrichedCache["$endpointPrefix:mal:$malId"] = meta
+        }
+        val anilistId = meta.anilistId
+        if (anilistId != null) {
+            enrichedCache["$resolvedEndpoint:anilist:$anilistId"] = meta
+            enrichedCache["$endpointPrefix:anilist:$anilistId"] = meta
+        }
+        val logo = meta.logoUrl
+        if (!logo.isNullOrBlank()) {
+            logoCache[numericId] = logo
+        }
+    }
+
+    suspend fun loadCachedEnrichedDetails(tmdbId: String, isTv: Boolean): EnrichedMetadata? = withContext(Dispatchers.IO) {
+        getCachedEnrichedDetails(tmdbId, isTv)?.let { return@withContext it }
+        val rawClean = tmdbId.trim().removePrefix("tmdb:").removePrefix("tmdb/")
+        val clean = if (rawClean.startsWith("mal:", ignoreCase = true) ||
+            rawClean.startsWith("anilist:", ignoreCase = true) ||
+            rawClean.startsWith("jikan:", ignoreCase = true)
+        ) {
+            rawClean.substringAfter(':').substringBefore('/')
+        } else {
+            rawClean.substringBefore(':').substringBefore('/')
+        }
+        if (clean.isBlank()) return@withContext null
+
+        val lookupId = if (clean.startsWith("tt")) {
+            imdbIdCache[clean] ?: clean
+        } else {
+            clean
+        }
+        val endpoint = if (isTv) "tv" else "movie"
+        val altEndpoint = if (isTv) "movie" else "tv"
+        val now = System.currentTimeMillis()
+        val hit = readDiskEnrichedSnapshot(endpoint, lookupId, now)?.let { endpoint to it }
+            ?: readDiskEnrichedSnapshot(altEndpoint, lookupId, now)?.let { altEndpoint to it }
+            ?: return@withContext null
+
+        val (hitEndpoint, meta) = hit
+        hydrateMemoryFromEnriched(endpoint, hitEndpoint, lookupId, clean, meta)
+        meta
+    }
+
+    suspend fun loadCachedSeason(tmdbId: String, seasonNumber: Int): Map<Int, EpisodeDetail>? = withContext(Dispatchers.IO) {
+        getCachedSeason(tmdbId, seasonNumber)?.let { return@withContext it }
+        val clean = tmdbId.trim().removePrefix("tmdb:").removePrefix("tmdb/").substringBefore(':').substringBefore('/')
+        if (clean.isBlank() || seasonNumber <= 0) return@withContext null
+        val diskHit = readDiskSeasonSnapshot(clean, seasonNumber, System.currentTimeMillis()) ?: return@withContext null
+        seasonCache["$clean:$seasonNumber"] = diskHit
+        if (clean != tmdbId) {
+            seasonCache["$tmdbId:$seasonNumber"] = diskHit
+        }
+        diskHit
+    }
+
+    fun searchLocalCachedCatalogs(query: String, limit: Int = 12): List<MediaItem> {
+        if (limit <= 0) return emptyList()
+        val rawQuery = query.trim().lowercase(Locale.US)
+        val normQuery = rawQuery
+            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        if (normQuery.length < 2) return emptyList()
+        val tokens = normQuery.split(' ').filter { it.isNotBlank() }
+
+        val deduped = LinkedHashMap<String, MediaItem>()
+        fun collect(items: Iterable<MediaItem>) {
+            for (item in items) {
+                val key = "${item.type.name}:${item.id}"
+                deduped.putIfAbsent(key, item)
+            }
+        }
+        collect(catalogItemCache.values)
+        cachedHomeCatalog.values.forEach { (_, rows) -> rows.forEach { collect(it.items) } }
+        cachedProgressiveStaticRows?.second?.forEach { collect(it.items) }
+        cachedAnimeCatalog?.second?.forEach { collect(it.items) }
+        cachedStaticTopTen?.second?.let { bundle ->
+            bundle.movieByPreset.values.forEach { collect(it) }
+            bundle.tvByPreset.values.forEach { collect(it) }
+            collect(bundle.anime)
+            collect(bundle.trendingAllDay)
+        }
+
+        fun normalizeTitle(title: String): String =
+            title.trim()
+                .lowercase(Locale.US)
+                .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+
+        data class ScoredMatch(val item: MediaItem, val tier: Int, val hasQuality: Int, val year: Int, val rating: Float)
+
+        val matches = ArrayList<ScoredMatch>()
+        for (item in deduped.values) {
+            val rawTitle = item.title.trim().lowercase(Locale.US)
+            val normTitle = normalizeTitle(item.title)
+            val tier = when {
+                normTitle == normQuery -> 5
+                normTitle.startsWith("$normQuery ") -> 4
+                normTitle.startsWith(normQuery) -> 3
+                normTitle.contains(normQuery) || rawTitle.contains(rawQuery) -> 2
+                tokens.isNotEmpty() && tokens.all { normTitle.contains(it) } -> 1
+                else -> 0
+            }
+            if (tier > 0) {
+                val r = item.rating?.toFloatOrNull() ?: 0f
+                val hasQuality = if (!item.posterUrl.isNullOrBlank() && r > 0f) 1 else 0
+                matches.add(ScoredMatch(item, tier, hasQuality, item.year ?: 0, r))
+            }
+        }
+
+        return matches
+            .sortedWith(
+                compareByDescending<ScoredMatch> { it.tier }
+                    .thenByDescending { it.hasQuality }
+                    .thenByDescending { it.year }
+                    .thenByDescending { it.rating }
+                    .thenBy { it.item.title.length }
+            )
+            .take(limit)
+            .map { it.item }
+    }
 
     fun getCachedEnrichedDetails(tmdbId: String, isTv: Boolean): EnrichedMetadata? {
         val endpoint = if (isTv) "tv" else "movie"
@@ -708,14 +1133,18 @@ object TmdbBridge {
         logoCache.clear()
         enrichedCache.clear()
         seasonCache.clear()
+        searchCache.clear()
+        catalogItemCache.clear()
         rawDetailsJsonCache.clear()
         rawExternalIdsJsonCache.clear()
         lastImdbMapPersistMs = 0L
         imdbMapDirty = false
+        lastLogoMapPersistMs = 0L
+        logoMapDirty = false
         staticCatalogBackoffUntilMs = 0L
         runCatching {
             diskCacheDir?.listFiles()?.forEach { file ->
-                file.delete()
+                file.deleteRecursively()
             }
         }
     }
@@ -725,6 +1154,8 @@ object TmdbBridge {
         logoCache.clear()
         enrichedCache.clear()
         seasonCache.clear()
+        searchCache.clear()
+        catalogItemCache.clear()
         cachedHomeCatalog.clear()
         cachedAnimeCatalog = null
         cachedProgressiveStaticRows = null
@@ -742,6 +1173,9 @@ object TmdbBridge {
         lastImdbMapPersistMs = 0L
         imdbMapDirty = false
         imdbMapFlushScheduled = false
+        lastLogoMapPersistMs = 0L
+        logoMapDirty = false
+        logoMapFlushScheduled = false
     }
 
     private fun buildCanonicalDetailsJson(meta: EnrichedMetadata, isTv: Boolean): String {
@@ -1300,7 +1734,15 @@ object TmdbBridge {
         val englishTitle: String? = null,
         val nativeTitle: String? = null,
         val synonyms: List<String> = emptyList(),
-        val seasonSpecificTitles: Map<Int, List<String>> = emptyMap()
+        val seasonSpecificTitles: Map<Int, List<String>> = emptyMap(),
+        /** AniList average score (0-100) for the details rating chip. */
+        val averageScore: Double? = null,
+        /** AniList banner artwork - used as backdrop fallback. */
+        val bannerImage: String? = null,
+        /** AniList description - synopsis fallback when TMDB has none. */
+        val description: String? = null,
+        /** Relations + recommendations projected for the details rec-rail. */
+        val relatedEntries: List<com.tavro.core.anilist.AniListRecommendationEntry> = emptyList()
     )
 
     private val aniZipCache = ConcurrentHashMap<String, AniZipData>()
@@ -1433,110 +1875,83 @@ object TmdbBridge {
         val cacheKey = "al:${anilistId ?: ""}:${malId ?: ""}:${searchTitle ?: ""}"
         animeEnrichCache[cacheKey]?.let { return@withContext it }
 
-        val query = """
-            query (${'$'}id: Int, ${'$'}idMal: Int, ${'$'}search: String) {
-              Media(id: ${'$'}id, idMal: ${'$'}idMal, search: ${'$'}search, type: ANIME) {
-                id
-                idMal
-                seasonYear
-                title {
-                  romaji
-                  english
-                  native
-                }
-                synonyms
-                relations {
-                  edges {
-                    relationType
-                    node {
-                      id
-                      idMal
-                      title {
-                        romaji
-                        english
-                      }
-                      seasonYear
-                      format
-                    }
-                  }
-                }
-              }
-            }
-        """.trimIndent()
+        // Single AniList networking layer: AniListClient owns GraphQL
+        // transport (rate limiting, Retry-After-aware retries, disk cache,
+        // stale-on-failure offline fallback). This method only selects the
+        // target and converts the result into AnimeEnrichmentResult.
+        // Title searches are confidence-gated so an unrelated first hit is
+        // never silently adopted (mission safeguard).
+        val media: com.tavro.core.anilist.AniListMedia = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
+            when {
+                (anilistId != null && anilistId > 0) || (malId != null && malId > 0) ->
+                    com.tavro.core.anilist.AniListClient.getByIds(
+                        client,
+                        anilistId = anilistId?.takeIf { it > 0 },
+                        malId = malId?.takeIf { it > 0 },
+                    )
 
-        val variables = JSONObject().apply {
-            if (anilistId != null && anilistId > 0) put("id", anilistId)
-            if (malId != null && malId > 0) put("idMal", malId)
-            if (anilistId == null && malId == null && !searchTitle.isNullOrBlank()) put("search", searchTitle)
-        }
-        val jsonBody = JSONObject().apply {
-            put("query", query)
-            put("variables", variables)
-        }
-
-        try {
-            val req = Request.Builder()
-                .url("https://graphql.anilist.co")
-                .post(jsonBody.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .header("Content-Type", "application/json")
-                .header("Accept", "application/json")
-                .header("User-Agent", DEFAULT_USER_AGENT)
-                .build()
-
-            val fastClient = client.newBuilder().callTimeout(java.time.Duration.ofMillis(2500)).build()
-            fastClient.newCall(req).execute().use { resp ->
-                if (resp.isSuccessful) {
-                    val body = resp.body?.string().orEmpty()
-                    if (body.isNotBlank()) {
-                        val root = json.parseToJsonElement(body).jsonObject
-                        val media = root["data"]?.jsonObject?.get("Media")?.jsonObject ?: return@use null
-                        val resAlId = media["id"]?.jsonPrimitive?.intOrNull
-                        val resMalId = media["idMal"]?.jsonPrimitive?.intOrNull
-                        val titleObj = media["title"]?.jsonObject
-                        val romaji = titleObj?.get("romaji")?.jsonPrimitive?.contentOrNull
-                        val english = titleObj?.get("english")?.jsonPrimitive?.contentOrNull
-                        val native = titleObj?.get("native")?.jsonPrimitive?.contentOrNull
-
-                        val synonyms = media["synonyms"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
-
-                        val seasonSpecific = mutableMapOf<Int, MutableList<String>>()
-                        val relations = media["relations"]?.jsonObject?.get("edges")?.jsonArray
-                        relations?.forEach { edgeElem ->
-                            val edge = edgeElem.jsonObject
-                            val relType = edge["relationType"]?.jsonPrimitive?.contentOrNull ?: ""
-                            val node = edge["node"]?.jsonObject ?: return@forEach
-                            val nodeTitle = node["title"]?.jsonObject
-                            val nodeRomaji = nodeTitle?.get("romaji")?.jsonPrimitive?.contentOrNull
-                            val nodeEn = nodeTitle?.get("english")?.jsonPrimitive?.contentOrNull
-                            val titles = listOfNotNull(nodeRomaji, nodeEn)
-
-                            titles.forEach { t ->
-                                val sMatch = Regex("""\b(?:season|s)\s*(\d{1,2})\b""", RegexOption.IGNORE_CASE).find(t)
-                                    ?: Regex("""\b(\d{1,2})(?:nd|rd|th)\s+season\b""", RegexOption.IGNORE_CASE).find(t)
-                                val sNum = sMatch?.groupValues?.get(1)?.toIntOrNull()
-                                    ?: if (relType.equals("SEQUEL", ignoreCase = true)) 2 else null
-                                if (sNum != null) {
-                                    seasonSpecific.getOrPut(sNum) { mutableListOf() }.add(t)
-                                }
-                            }
+                !searchTitle.isNullOrBlank() -> {
+                    val candidates = com.tavro.core.anilist.AniListClient.search(
+                        client, searchTitle, limit = 8,
+                    )
+                    val queryNorm = com.tavro.core.matcher.MatchScorer.normalize(searchTitle)
+                    val best = candidates
+                        .filter { com.tavro.core.anilist.AniListClient.gatePasses(searchTitle, it) }
+                        .maxByOrNull { candidate ->
+                            val title = candidate.primaryTitle() ?: return@maxByOrNull -1.0
+                            com.tavro.core.matcher.MatchScorer.jaroWinkler(
+                                queryNorm,
+                                com.tavro.core.matcher.MatchScorer.normalize(title),
+                            )
                         }
+                        ?: return@withTimeoutOrNull null
+                    com.tavro.core.anilist.AniListClient.getByIds(
+                        client, anilistId = best.id, malId = null,
+                    ) ?: best
+                }
 
-                        val enrich = AnimeEnrichmentResult(
-                            malId = resMalId ?: malId,
-                            anilistId = resAlId ?: anilistId,
-                            romajiTitle = romaji,
-                            englishTitle = english,
-                            nativeTitle = native,
-                            synonyms = synonyms,
-                            seasonSpecificTitles = seasonSpecific.mapValues { it.value.distinct() }
-                        )
-                        animeEnrichCache[cacheKey] = enrich
-                        return@withContext enrich
-                    }
+                else -> null
+            }
+        } ?: return@withContext null
+
+        // Preserve SEQUEL/prequel season-title inference from relations.
+        val seasonSpecific = mutableMapOf<Int, MutableList<String>>()
+        media.relations?.edges?.forEach { edge ->
+            val relType = edge.relationType ?: ""
+            val node = edge.node ?: return@forEach
+            val titles = listOfNotNull(node.title?.romaji, node.title?.english)
+            titles.forEach { t ->
+                val sMatch = Regex(
+                    """\b(?:season|s)\s*(\d{1,2})\b""",
+                    RegexOption.IGNORE_CASE,
+                ).find(t)
+                    ?: Regex(
+                        """\b(\d{1,2})(?:nd|rd|th)\s+season\b""",
+                        RegexOption.IGNORE_CASE,
+                    ).find(t)
+                val sNum = sMatch?.groupValues?.get(1)?.toIntOrNull()
+                    ?: if (relType.equals("SEQUEL", ignoreCase = true)) 2 else null
+                if (sNum != null) {
+                    seasonSpecific.getOrPut(sNum) { mutableListOf() }.add(t)
                 }
             }
-        } catch (_: Throwable) {}
-        null
+        }
+
+        val enrich = AnimeEnrichmentResult(
+            malId = media.idMal ?: malId,
+            anilistId = media.id,
+            romajiTitle = media.title?.romaji,
+            englishTitle = media.title?.english,
+            nativeTitle = media.title?.native,
+            averageScore = media.scorePercent,
+            bannerImage = media.bannerImage,
+            description = media.description,
+            relatedEntries = media.relatedAndRecommendedEntries(),
+            synonyms = media.synonyms.filter { it.isNotBlank() },
+            seasonSpecificTitles = seasonSpecific.mapValues { it.value.distinct() }
+        )
+        animeEnrichCache[cacheKey] = enrich
+        enrich
     }
 
     /**
@@ -1739,7 +2154,7 @@ object TmdbBridge {
                 return@coalesceInFlight if (cached == NO_LOGO_SENTINEL) null else cached
             }
 
-            val url = appendApiKey("$BASE_URL/$typeStr/$clean/images?include_image_language=en,null", apiKey)
+            val url = appendApiKey("$BASE_URL/$typeStr/$clean/images?include_image_language=en,ja,null", apiKey)
             if (isQuotaLimited() && isVaultUrl(url)) {
                 return@coalesceInFlight null
             }
@@ -1774,6 +2189,7 @@ object TmdbBridge {
                                 if (bestPath != null) {
                                     val fullUrl = "https://image.tmdb.org/t/p/w500$bestPath"
                                     logoCache[clean] = fullUrl
+                                    scheduleLogoMapPersist()
                                     return@coalesceInFlight fullUrl
                                 }
                             }
@@ -1789,11 +2205,13 @@ object TmdbBridge {
             if (imdbId != null && imdbId.startsWith("tt")) {
                 val metaUrl = "https://images.metahub.space/logo/medium/$imdbId/img.png"
                 logoCache[clean] = metaUrl
+                scheduleLogoMapPersist()
                 return@coalesceInFlight metaUrl
             }
 
             if (sawSuccessfulEmptyResponse) {
                 logoCache[clean] = NO_LOGO_SENTINEL
+                scheduleLogoMapPersist()
             }
             null
         }
@@ -1854,6 +2272,15 @@ object TmdbBridge {
             enrichedCache["$altPrefix:anilist:$inputAnilistId"]?.let { return@withContext it }
         }
 
+        val nowMs = System.currentTimeMillis()
+        val diskHit = readDiskEnrichedSnapshot(endpointPrefix, numericTmdbId, nowMs)?.let { endpointPrefix to it }
+            ?: readDiskEnrichedSnapshot(altPrefix, numericTmdbId, nowMs)?.let { altPrefix to it }
+        if (diskHit != null) {
+            val (hitEndpoint, meta) = diskHit
+            hydrateMemoryFromEnriched(endpointPrefix, hitEndpoint, numericTmdbId, cleanBase, meta)
+            return@withContext meta
+        }
+
         coalesceInFlight("details:$endpointPrefix:$numericTmdbId") {
             enrichedCache["$endpointPrefix:$numericTmdbId"]?.let { return@coalesceInFlight it }
             enrichedCache["$altPrefix:$numericTmdbId"]?.let { return@coalesceInFlight it }
@@ -1868,7 +2295,7 @@ object TmdbBridge {
                     var endpoint = if (isTv) "tv" else "movie"
                     val append = "credits,external_ids,videos,recommendations,images,alternative_titles,translations," +
                             if (isTv) "content_ratings" else "release_dates"
-                    var activeUrl = appendApiKey("$BASE_URL/$endpoint/$numericTmdbId?append_to_response=$append&include_image_language=en,null", apiKey)
+                    var activeUrl = appendApiKey("$BASE_URL/$endpoint/$numericTmdbId?append_to_response=$append&include_image_language=en,ja,null", apiKey)
 
                     val req = Request.Builder().url(activeUrl).header("User-Agent", DEFAULT_USER_AGENT).build()
                     var (statusCode, body) = client.newCall(req).execute().use { resp ->
@@ -1886,7 +2313,7 @@ object TmdbBridge {
                         val altEndpoint = if (endpoint == "tv") "movie" else "tv"
                         val altAppend = "credits,external_ids,videos,recommendations,images,alternative_titles,translations," +
                                 if (altEndpoint == "tv") "content_ratings" else "release_dates"
-                        val altUrl = appendApiKey("$BASE_URL/$altEndpoint/$numericTmdbId?append_to_response=$altAppend&include_image_language=en,null", apiKey)
+                        val altUrl = appendApiKey("$BASE_URL/$altEndpoint/$numericTmdbId?append_to_response=$altAppend&include_image_language=en,ja,null", apiKey)
                         val altReq = Request.Builder().url(altUrl).header("User-Agent", DEFAULT_USER_AGENT).build()
                         val (altStatus, altBody) = client.newCall(altReq).execute().use { resp ->
                             resp.code to (resp.body?.string() ?: "")
@@ -2254,7 +2681,12 @@ object TmdbBridge {
                     seasonSpecificMap.getOrPut(sNum) { mutableListOf() }.add(sName)
                 }
 
+                var anilistIdSourceLocal: String? = null
+                // Hoisted so the EnrichedMetadata built below (same function
+                // scope) can carry AniList score/banner/description/recs.
+                var animeEnrich: AnimeEnrichmentResult? = null
                 if (isContentAnime) {
+                    val anilistBeforeAniZip = anilistId
                     val aniZip = preResolvedAniZip ?: fetchAniZipMappings(
                         client,
                         tmdbId = numericTmdbId,
@@ -2265,18 +2697,24 @@ object TmdbBridge {
                     if (aniZip != null) {
                         malId = aniZip.malId ?: malId
                         anilistId = aniZip.anilistId ?: anilistId
+                        if (anilistId != null && anilistId != anilistBeforeAniZip) {
+                            anilistIdSourceLocal = "anizip"
+                        }
                         romajiTitle = aniZip.romajiTitle
                         englishTitle = aniZip.englishTitle
                         nativeTitle = aniZip.nativeTitle
                         animeSynonymsList.addAll(aniZip.synonyms)
                     }
 
-                    val animeEnrich = fetchAniListGraphQL(client, anilistId = anilistId, malId = malId, searchTitle = title)
+                    animeEnrich = fetchAniListGraphQL(client, anilistId = anilistId, malId = malId, searchTitle = title)
                         ?: malId?.let { fetchJikanDetails(client, it) }
 
                     if (animeEnrich != null) {
                         if (malId == null) malId = animeEnrich.malId
-                        if (anilistId == null) anilistId = animeEnrich.anilistId
+                        if (anilistId == null) {
+                            anilistId = animeEnrich.anilistId
+                            anilistIdSourceLocal = "anilist-gated"
+                        }
                         if (romajiTitle == null) romajiTitle = animeEnrich.romajiTitle
                         if (englishTitle == null) englishTitle = animeEnrich.englishTitle
                         if (nativeTitle == null) nativeTitle = animeEnrich.nativeTitle
@@ -2336,6 +2774,11 @@ object TmdbBridge {
                     runtimeMinutes = runtimeMins,
                     malId = malId,
                     anilistId = anilistId,
+                    anilistIdSource = anilistIdSourceLocal,
+                    anilistScore = animeEnrich?.averageScore,
+                    anilistBanner = animeEnrich?.bannerImage,
+                    anilistDescription = animeEnrich?.description,
+                    anilistRecommendations = animeEnrich?.relatedEntries ?: emptyList(),
                     romajiTitle = romajiTitle,
                     englishTitle = englishTitle,
                     nativeTitle = nativeTitle,
@@ -2362,6 +2805,11 @@ object TmdbBridge {
                     enrichedCache["$endpoint:anilist:$finalAl"] = enriched
                     enrichedCache["$endpointPrefix:anilist:$finalAl"] = enriched
                 }
+                writeDiskEnrichedSnapshot(endpoint, numericTmdbId, enriched)
+                if (!logoUrl.isNullOrBlank()) {
+                    logoCache[numericTmdbId] = logoUrl
+                    scheduleLogoMapPersist()
+                }
                 return@coalesceInFlight enriched
             } catch (_: Exception) {
                 if (attempt < 3) delay(250L * attempt)
@@ -2370,6 +2818,14 @@ object TmdbBridge {
         if (lastFailedUrl != null) {
             inspectResponseForQuotaLimit(lastFailedUrl, lastFailedStatus, lastFailedBody)
         }
+        // Stale-on-failure: an API outage must never make previously cached
+        // details unusable — serve the expired snapshot rather than nothing.
+        StaleDataTracker.mark("details")
+        readDiskEnrichedSnapshot(endpointPrefix, numericTmdbId, nowMs, maxAgeMs = Long.MAX_VALUE)
+            ?.let { stale ->
+                hydrateMemoryFromEnriched(endpointPrefix, endpointPrefix, numericTmdbId, cleanBase, stale)
+                return@coalesceInFlight stale
+            }
         null
         }
     }
@@ -2384,14 +2840,25 @@ object TmdbBridge {
         seasons: List<Int>,
         apiKey: String = DEFAULT_API_KEY
     ): Map<Int, Map<Int, EpisodeDetail>> = withContext(Dispatchers.IO) {
+        val cleanId = tmdbId.trim().removePrefix("tmdb:").removePrefix("tmdb/").substringBefore(':').substringBefore('/')
+        val nowMs = System.currentTimeMillis()
         val result = mutableMapOf<Int, Map<Int, EpisodeDetail>>()
         val uncachedSeasons = mutableListOf<Int>()
         for (sNum in seasons.distinct().filter { it > 0 }) {
-            val cached = seasonCache["$tmdbId:$sNum"]
+            val cached = seasonCache["$tmdbId:$sNum"] ?: seasonCache["$cleanId:$sNum"]
             if (cached != null) {
                 result[sNum] = cached
             } else {
-                uncachedSeasons.add(sNum)
+                val diskSeason = readDiskSeasonSnapshot(cleanId, sNum, nowMs)
+                if (diskSeason != null) {
+                    seasonCache["$cleanId:$sNum"] = diskSeason
+                    if (cleanId != tmdbId) {
+                        seasonCache["$tmdbId:$sNum"] = diskSeason
+                    }
+                    result[sNum] = diskSeason
+                } else {
+                    uncachedSeasons.add(sNum)
+                }
             }
         }
         if (uncachedSeasons.isEmpty()) return@withContext result
@@ -2457,6 +2924,10 @@ object TmdbBridge {
                                 }
                                 val resultMap = epMap as Map<Int, EpisodeDetail>
                                 seasonCache["$tmdbId:$sNum"] = resultMap
+                                if (cleanId != tmdbId) {
+                                    seasonCache["$cleanId:$sNum"] = resultMap
+                                }
+                                writeDiskSeasonSnapshot(cleanId, sNum, resultMap)
                                 return@coalesceInFlight resultMap
                             } catch (_: Exception) {
                                 if (attempt < 3) delay(250L * attempt)
@@ -2465,7 +2936,10 @@ object TmdbBridge {
                         if (lastFailedUrl != null) {
                             inspectResponseForQuotaLimit(lastFailedUrl, lastFailedStatus, lastFailedBody)
                         }
-                        emptyMap()
+                        // Stale-on-failure: keep previously cached episodes usable.
+                        StaleDataTracker.mark("seasons")
+                        readDiskSeasonSnapshot(cleanId, sNum, nowMs, maxAgeMs = Long.MAX_VALUE)
+                            ?: emptyMap()
                     }
                     sNum to seasonEpisodes
                 }
@@ -3172,6 +3646,28 @@ object TmdbBridge {
     /**
      * Searches TMDB across both Movies and TV Shows, returning rich MediaItems for Search Cards.
      */
+    /**
+     * Classifies a `/search/multi` hit. TV-shaped anime (animation genre16 +
+     * Japanese original language on a TV result) is typed [MediaType.ANIME]
+     * so anime rows, filters, and matching treat it consistently with the
+     * Home anime catalogs. Anime movies keep [MediaType.MOVIE] — details
+     * enrichment resolves movie IDs on the movie endpoint. Western
+     * animation (non-ja) is never retyped.
+     */
+    internal fun classifySearchMediaType(
+        mediaTypeStr: String?,
+        hasTvShape: Boolean,
+        genreIds: List<Int>,
+        originalLanguage: String?,
+    ): MediaType = when {
+        (mediaTypeStr == "tv" || hasTvShape) &&
+            genreIds.contains(16) &&
+            originalLanguage.equals("ja", ignoreCase = true) -> MediaType.ANIME
+
+        mediaTypeStr == "tv" || hasTvShape -> MediaType.TV_SERIES
+        else -> MediaType.MOVIE
+    }
+
     suspend fun searchMulti(
         client: OkHttpClient,
         query: String,
@@ -3179,6 +3675,18 @@ object TmdbBridge {
     ): List<MediaItem> = withContext(Dispatchers.IO) {
         val clean = query.trim()
         if (clean.isBlank()) return@withContext emptyList()
+        val normKey = clean.lowercase(Locale.US).replace(Regex("\\s+"), " ")
+        val nowMs = System.currentTimeMillis()
+        searchCache[normKey]?.let { (savedAt, cachedItems) ->
+            if (nowMs - savedAt < SEARCH_DISK_TTL_MS) {
+                return@withContext cachedItems
+            }
+        }
+        readDiskSearchSnapshot(normKey, nowMs)?.let { diskItems ->
+            searchCache[normKey] = nowMs to diskItems
+            return@withContext diskItems
+        }
+
         val encoded = URLEncoder.encode(clean, "UTF-8")
         val url = appendApiKey("$BASE_URL/search/multi?query=$encoded&include_adult=false", apiKey)
         if (isQuotaLimited() && isVaultUrl(url)) return@withContext emptyList()
@@ -3189,7 +3697,10 @@ object TmdbBridge {
                 val body = resp.body?.string() ?: ""
                 if (!resp.isSuccessful) {
                     inspectResponseForQuotaLimit(url, resp.code, body)
-                    return@withContext emptyList()
+                    // Stale-on-failure: keep serving the last search results.
+                    StaleDataTracker.mark("search")
+                    return@withContext readDiskSearchSnapshot(normKey, nowMs, maxAgeMs = Long.MAX_VALUE)
+                        ?: emptyList()
                 }
                 if (body.isBlank()) return@withContext emptyList()
                 val root = json.parseToJsonElement(body).jsonObject
@@ -3202,10 +3713,20 @@ object TmdbBridge {
                     if (mediaTypeStr == "person") continue
 
                     val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: continue
-                    val isTv = mediaTypeStr == "tv" || obj.containsKey("first_air_date") || obj.containsKey("name")
+                    val hasTvShape = mediaTypeStr == "tv" || obj.containsKey("first_air_date") || obj.containsKey("name")
+                    val genreIds = obj["genre_ids"]?.jsonArray
+                        ?.mapNotNull { it.jsonPrimitive.intOrNull } ?: emptyList()
+                    val originalLanguage = obj["original_language"]?.jsonPrimitive?.contentOrNull
+                    val mediaType = classifySearchMediaType(mediaTypeStr, hasTvShape, genreIds, originalLanguage)
+                    val isTv = mediaType == MediaType.TV_SERIES || mediaType == MediaType.ANIME
                     val itemTitle = obj["title"]?.jsonPrimitive?.contentOrNull
                         ?: obj["name"]?.jsonPrimitive?.contentOrNull
                         ?: continue
+                    val originalTitle = obj["original_title"]?.jsonPrimitive?.contentOrNull
+                        ?: obj["original_name"]?.jsonPrimitive?.contentOrNull
+                    val altTitles = listOfNotNull(
+                        originalTitle?.takeIf { it.isNotBlank() && !it.equals(itemTitle, ignoreCase = true) }
+                    )
 
                     val posterPath = obj["poster_path"]?.jsonPrimitive?.contentOrNull
                     val posterUrl = posterPath?.let { "https://image.tmdb.org/t/p/w780$it" }
@@ -3225,20 +3746,28 @@ object TmdbBridge {
                             url = "tmdb://$id",
                             posterUrl = posterUrl,
                             backdropUrl = backdropUrl,
-                            type = if (isTv) MediaType.TV_SERIES else MediaType.MOVIE,
+                            type = mediaType,
                             year = year,
                             rating = vote?.let { String.format(Locale.US, "%.1f", it) },
                             quality = "1080p",
                             provider = "tmdb",
                             releaseDate = dateStr,
-                            releaseStatus = relStatus
+                            releaseStatus = relStatus,
+                            altTitles = altTitles
                         )
                     )
+                }
+                if (items.isNotEmpty()) {
+                    val savedAt = System.currentTimeMillis()
+                    searchCache[normKey] = savedAt to items
+                    writeDiskSearchSnapshot(normKey, items)
                 }
                 items
             }
         } catch (_: Exception) {
-            emptyList()
+            // Stale-on-failure: network errors fall back to the last results.
+            StaleDataTracker.mark("search")
+            readDiskSearchSnapshot(normKey, nowMs, maxAgeMs = Long.MAX_VALUE) ?: emptyList()
         }
     }
 

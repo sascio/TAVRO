@@ -133,7 +133,8 @@ class ConfigurationBackupManager(private val context: Context) {
 
             // Long preferences
             "last_update_check_timestamp" to KeyType.LONG,
-            "last_donation_prompt_timestamp" to KeyType.LONG,
+            // last_donation_prompt_timestamp removed with the BMC reminder
+            // popup (P4): legacy backups import via the dynamic fallback.
 
             // StringSet preferences
             "repository_urls" to KeyType.STRING_SET,

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.tavro.core.model.MediaItem
 import com.tavro.core.model.MediaType
 import com.tavro.core.repository.ProviderRepository
+import com.tavro.core.util.StaleDataTracker
 import com.tavro.data.preferences.PreferencesRepository
 import com.tavro.data.profile.ProfileManager
 import com.tavro.ui.util.UserError
@@ -103,6 +104,17 @@ class SearchViewModel(
     // Cached trending items for suggestions during No Results
     private val _cachedTrendingItems = MutableStateFlow<List<MediaItem>>(emptyList())
     val cachedTrendingItems: StateFlow<List<MediaItem>> = _cachedTrendingItems.asStateFlow()
+
+    private val _localMatches = MutableStateFlow<List<MediaItem>>(emptyList())
+    val localMatches: StateFlow<List<MediaItem>> = _localMatches.asStateFlow()
+
+    private val _submittedQuery = MutableStateFlow("")
+    val submittedQuery: StateFlow<String> = _submittedQuery.asStateFlow()
+
+    // True when the last search served stale (disk) data after a network
+    // failure — surfaced as a "cached results" notice with a retry action.
+    private val _staleResults = MutableStateFlow(false)
+    val staleResults: StateFlow<Boolean> = _staleResults.asStateFlow()
 
     private var searchJob: Job? = null
 
@@ -227,6 +239,8 @@ class SearchViewModel(
             clearQueryAndBack()
             return
         }
+        _localMatches.value = emptyList()
+        _submittedQuery.value = trimmed
         currentQuery.value = trimmed
         isResultsActive.value = true
         searchJob?.cancel()
@@ -241,6 +255,7 @@ class SearchViewModel(
         val clean = newQuery.trim()
         if (clean.isBlank()) {
             isRefining.value = false
+            _localMatches.value = emptyList()
             if (isResultsActive.value) {
                 _uiState.value = SearchUiState.Results("", emptyList())
             } else {
@@ -249,10 +264,15 @@ class SearchViewModel(
             return
         }
 
-        // Live discovery: if query length >= 3, automatically activate Results screen with debounce
-        if (clean.length >= 3) {
-            isResultsActive.value = true
-            searchJob = launchGlobalSearch(query = clean, debounceMs = 600L)
+        if (clean.length >= 2 && !isResultsActive.value) {
+            val catalogHits = com.tavro.core.util.TmdbBridge.searchLocalCachedCatalogs(clean, limit = 24)
+            val trendingHits = _cachedTrendingItems.value.filter {
+                matchesSearchTokens(it.title, clean, it.altTitles)
+            }
+            val deduped = (catalogHits + trendingHits).distinctBy { it.type to it.id }
+            _localMatches.value = rankSearchResultsBestMatch(deduped, clean).take(8)
+        } else {
+            _localMatches.value = emptyList()
         }
     }
 
@@ -267,6 +287,7 @@ class SearchViewModel(
         if (!hasExistingResults && _uiState.value !is SearchUiState.Results) {
             _uiState.value = SearchUiState.Searching
         }
+        val staleBaseline = StaleDataTracker.lastMarkMs("search") ?: 0L
         try {
             repository.searchGlobalProgressive(query).collect { snapshot ->
                 isRefining.value = snapshot.isRefining
@@ -279,9 +300,11 @@ class SearchViewModel(
                     }
                 }
             }
+            _staleResults.value = StaleDataTracker.servedStaleSince("search", staleBaseline)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             isRefining.value = false
+            _staleResults.value = false
             android.util.Log.w("SearchViewModel", "Search failed for query '$query'", e)
             _uiState.value = SearchUiState.Error(
                 error = e.toUserError(),
@@ -293,6 +316,7 @@ class SearchViewModel(
     fun backToSearch() {
         searchJob?.cancel()
         isRefining.value = false
+        _localMatches.value = emptyList()
         isResultsActive.value = false
         if (currentQuery.value.isBlank()) {
             loadTrending()
@@ -302,6 +326,8 @@ class SearchViewModel(
     fun clearQueryAndBack() {
         searchJob?.cancel()
         isRefining.value = false
+        _localMatches.value = emptyList()
+        _submittedQuery.value = ""
         currentQuery.value = ""
         isResultsActive.value = false
         loadTrending()
@@ -319,6 +345,8 @@ class SearchViewModel(
     fun clearQuery() {
         searchJob?.cancel()
         isRefining.value = false
+        _localMatches.value = emptyList()
+        _submittedQuery.value = ""
         currentQuery.value = ""
         if (isResultsActive.value) {
             _uiState.value = SearchUiState.Results("", emptyList())

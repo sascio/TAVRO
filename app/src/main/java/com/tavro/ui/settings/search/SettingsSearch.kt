@@ -105,6 +105,33 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         keywords = listOf("audio", "sound", "passthrough", "surround", "dolby", "atmos", "dts", "receiver", "bitstream"),
         icon = Icons.Outlined.Cable
     ),
+    SettingsSearchEntry(
+        id = "preferred_audio_language",
+        title = "Preferred Audio Language",
+        description = "Auto-select this language for audio tracks whenever the source provides it",
+        category = SettingsCategory.General,
+        page = SettingsPage.Playback,
+        keywords = listOf("audio language", "audio track", "dub", "preferred audio", "japanese", "hindi", "tamil", "language"),
+        icon = Icons.Outlined.GraphicEq
+    ),
+    SettingsSearchEntry(
+        id = "preferred_subtitle_language",
+        title = "Preferred Subtitle Language",
+        description = "Auto-select this language for subtitles whenever the source provides it",
+        category = SettingsCategory.General,
+        page = SettingsPage.Playback,
+        keywords = listOf("subtitle language", "subtitles", "captions", "preferred subtitle", "language"),
+        icon = Icons.Outlined.Subtitles
+    ),
+    SettingsSearchEntry(
+        id = "subtitle_mode",
+        title = "Subtitle Mode",
+        description = "Off, preferred language, original language, or first available",
+        category = SettingsCategory.General,
+        page = SettingsPage.Playback,
+        keywords = listOf("subtitle mode", "subtitles off", "first available", "original language", "auto subtitles"),
+        icon = Icons.Outlined.Tune
+    ),
 
     // Appearance
     SettingsSearchEntry(

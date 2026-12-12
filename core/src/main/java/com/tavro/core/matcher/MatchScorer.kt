@@ -42,6 +42,32 @@ object MatchScorer {
     }
 
     /**
+     * Locale-independent diacritic fold: NFD decomposition + combining-mark
+     * removal, plus letters NFD does not decompose. Makes accented and ASCII
+     * titles compare equal ("Amélie" ≈ "amelie", "Pokémon" ≈ "pokemon",
+     * "Björk" ≈ "bjork") for localization- and alternate-title matching.
+     */
+    fun foldDiacritics(input: String): String {
+        val decomposed = java.text.Normalizer.normalize(
+            input,
+            java.text.Normalizer.Form.NFD,
+        )
+        return decomposed
+            .replace(Regex("""\p{M}+"""), "")
+            .replace('ø', 'o')
+            .replace('Ø', 'O')
+            .replace('đ', 'd')
+            .replace('Đ', 'D')
+            .replace('ł', 'l')
+            .replace('Ł', 'L')
+            .replace('ð', 'd')
+            .replace('Ð', 'D')
+            .replace('þ', 't')
+            .replace('Þ', 'T')
+            .replace("ß", "ss")
+    }
+
+    /**
      * Normalizes a title for robust comparison:
      * - Strips technical tokens (5.1, 10bit, x265, 1080p) before punctuation
      * - Lowercases and trims
@@ -53,6 +79,10 @@ object MatchScorer {
      */
     fun normalize(title: String): String {
         var s = title.lowercase().trim()
+
+        // Fold diacritics first so accented and ASCII forms converge
+        // ("Amélie" ≈ "amelie") regardless of NFC/NFD input encoding.
+        s = foldDiacritics(s)
 
         // Replace ampersand with 'and' for consistency between releases and canonical titles
         s = s.replace("&", " and ")
