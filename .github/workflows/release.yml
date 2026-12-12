@@ -76,6 +76,9 @@ jobs:
       - name: OAuth client wiring tests
         run: python3 .github/scripts/test_oauth_wiring.py -v
 
+      - name: Identity & upstream-port regression tests
+        run: python3 .github/scripts/test_identity.py -v
+
       - name: Provide non-secret CI config placeholders
         # IDENTICAL to ci.yml: only the fields the test suite requires
         # (TRAKT_CLIENT_ID isNotBlank). Writing TMDB_API_KEY/SUPABASE/etc.
