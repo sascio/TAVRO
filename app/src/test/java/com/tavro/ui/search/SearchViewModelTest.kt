@@ -557,12 +557,14 @@ class SearchViewModelTest {
         val vm = SearchViewModel(app, ScriptedSearchRepository(gate))
         val mainLooper = shadowOf(Looper.getMainLooper())
 
+        // Bounded idling only: an unbounded idle() never returns while any
+        // coroutine keeps re-posting delayed work to the main looper.
         vm.submitImmediateSearch("slowquery")
-        mainLooper.idle()
+        mainLooper.idleFor(Duration.ofMillis(150))
 
         // Supersede the slow query while its flow is parked on the gate.
         vm.submitImmediateSearch("fastquery")
-        mainLooper.idle()
+        mainLooper.idleFor(Duration.ofMillis(150))
 
         // Release the slow flow — if cancellation failed, it would emit now
         // and overwrite the newer results.
