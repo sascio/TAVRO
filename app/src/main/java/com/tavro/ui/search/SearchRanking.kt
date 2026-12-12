@@ -6,9 +6,23 @@ import java.util.Locale
 private val NON_ALNUM_REGEX = Regex("[^\\p{L}\\p{N}\\s]")
 private val MULTI_SPACE_REGEX = Regex("\\s+")
 
+/**
+ * Locale-independent diacritic fold (NFD + combining-mark removal) so
+ * accented and ASCII query/title forms compare equal ("Amélie" ≈ "amelie").
+ */
+internal fun foldDiacritics(input: String): String =
+    java.text.Normalizer.normalize(input, java.text.Normalizer.Form.NFD)
+        .replace(Regex("""\p{M}+"""), "")
+        .replace('ø', 'o')
+        .replace('Ø', 'O')
+        .replace('ł', 'l')
+        .replace('Ł', 'L')
+        .replace('ß', "ss")
+
 internal fun normalizeSearchText(input: String): String =
     input.trim()
         .lowercase(Locale.US)
+        .let { foldDiacritics(it) }
         .replace(NON_ALNUM_REGEX, " ")
         .replace(MULTI_SPACE_REGEX, " ")
         .trim()

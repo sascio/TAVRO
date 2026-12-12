@@ -375,4 +375,44 @@ class SearchViewModelTest {
             ranked.map { it.id }
         )
     }
+
+    @Test
+    fun normalizeSearchTextFoldsDiacritics() {
+        assertEquals("amelie", normalizeSearchText("Amélie"))
+        assertEquals("pokemon", normalizeSearchText("Pokémon!!"))
+        // Decomposed (NFD) input folds identically to precomposed (NFC).
+        val nfd = java.text.Normalizer.normalize(
+            "Amélie",
+            java.text.Normalizer.Form.NFD,
+        )
+        assertEquals("amelie", normalizeSearchText(nfd))
+        // ASCII behavior is unchanged.
+        assertEquals("the matrix", normalizeSearchText("  The Matrix  "))
+    }
+
+    @Test
+    fun rankSearchResultsMatchesAccentedQueryToAsciiTitles() {
+        val items = listOf(
+            MediaItem(
+                id = "accented_hit",
+                title = "Amelie",
+                url = "tmdb://19404",
+                posterUrl = null,
+                type = MediaType.MOVIE,
+                year = 2001,
+            ),
+            MediaItem(
+                id = "other",
+                title = "Zodiac",
+                url = "tmdb://z",
+                posterUrl = null,
+                type = MediaType.MOVIE,
+                year = 2007,
+            ),
+        )
+        val ranked = rankSearchResultsBestMatch(items, "Amélie")
+        assertEquals("accented_hit", ranked.first().id)
+        assertTrue(matchesSearchTokens("Amélie", "amelie"))
+        assertTrue(matchesSearchTokens("Amelie", "Amélie"))
+    }
 }
