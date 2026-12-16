@@ -118,4 +118,4 @@ jobs:
           print(body[:1500])
           PYEOF
 
-          gh api "repos/${REPO}/issues/22/comments" -F body_file=@/tmp/comment.md --jq .html_url
+          gh api "repos/${REPO}/issues/22/comments" -F body=@/tmp/comment.md --jq .html_url
