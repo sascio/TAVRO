@@ -75,6 +75,8 @@ class GiftManager private constructor(private val context: Context) {
         val ANCHOR_SERVER_MS = longPreferencesKey("clock_anchor_server_ms")
         val ANCHOR_WALL_MS = longPreferencesKey("clock_anchor_wall_ms")
         val ANCHOR_ELAPSED_MS = longPreferencesKey("clock_anchor_elapsed_ms")
+        val PREVIEW_SCENE_KEY = stringPreferencesKey("preview_scene_key")
+        val PREVIEW_AVATAR_KEY = stringPreferencesKey("preview_avatar_key")
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -92,7 +94,7 @@ class GiftManager private constructor(private val context: Context) {
         json = json,
     )
 
-    private val _entitlements = MutableStateFlow(EntitlementSnapshot.EMPTY)
+    private val _entitlements = MutableStateFlow(fullVault(EntitlementSnapshot.EMPTY))
     val entitlements: StateFlow<EntitlementSnapshot> = _entitlements.asStateFlow()
 
     private val _grants = MutableStateFlow<List<GiftGrantRecord>>(emptyList())
@@ -148,6 +150,47 @@ class GiftManager private constructor(private val context: Context) {
         }
     }
 
+    /**
+     * TAVRO free-tier policy: every install holds the Full Vault. Server receipts may add
+     * badges/features on top, but bundled scenes and collector avatars are never gated by
+     * payment, donation, tier, or account state. Applied to EVERY entitlement emission so
+     * all UI surfaces (Gift Box, profile studio, header backdrop, settings) agree.
+     */
+    private fun fullVault(base: EntitlementSnapshot): EntitlementSnapshot {
+        val withFeature = if (base.hasAllCosmeticsAccess) {
+            base
+        } else {
+            base.copy(unlockedFeatures = base.unlockedFeatures + EntitlementSnapshot.ALL_COSMETICS_ACCESS_FEATURE)
+        }
+        return withFeature.withBundledCatalogIfAllAccess(PixelArtCatalog.allBundledCosmeticDescriptors())
+    }
+
+    private val _previewSceneKey = MutableStateFlow<String?>(null)
+    /** Last scene shown in the Gift Box live preview (restored across restarts). */
+    val previewSceneKey: StateFlow<String?> = _previewSceneKey.asStateFlow()
+
+    private val _previewAvatarKey = MutableStateFlow<String?>(null)
+    /** Last collector avatar shown in the Gift Box live preview (restored across restarts). */
+    val previewAvatarKey: StateFlow<String?> = _previewAvatarKey.asStateFlow()
+
+    suspend fun setPreviewScene(key: String?) {
+        val clean = key?.trim()?.takeIf { it.isNotEmpty() }
+        if (_previewSceneKey.value == clean) return
+        _previewSceneKey.value = clean
+        context.giftsDataStore.edit { prefs ->
+            if (clean == null) prefs.remove(Keys.PREVIEW_SCENE_KEY) else prefs[Keys.PREVIEW_SCENE_KEY] = clean
+        }
+    }
+
+    suspend fun setPreviewAvatar(key: String?) {
+        val clean = key?.trim()?.takeIf { it.isNotEmpty() }
+        if (_previewAvatarKey.value == clean) return
+        _previewAvatarKey.value = clean
+        context.giftsDataStore.edit { prefs ->
+            if (clean == null) prefs.remove(Keys.PREVIEW_AVATAR_KEY) else prefs[Keys.PREVIEW_AVATAR_KEY] = clean
+        }
+    }
+
     suspend fun hydrateFromDisk(currentUserId: String?): Boolean {
         val prefs = context.giftsDataStore.data
             .catch { ex -> if (ex is IOException) emit(emptyPreferences()) else throw ex }
@@ -158,17 +201,26 @@ class GiftManager private constructor(private val context: Context) {
             _pendingGiftCode.value = diskPending
         }
 
+        // Preview state is local-only and account-independent: restore it before any
+        // receipt/user early-return so the Live Preview survives restarts and sign-out.
+        if (_previewSceneKey.value == null) {
+            _previewSceneKey.value = prefs[Keys.PREVIEW_SCENE_KEY]?.takeIf { it.isNotBlank() }
+        }
+        if (_previewAvatarKey.value == null) {
+            _previewAvatarKey.value = prefs[Keys.PREVIEW_AVATAR_KEY]?.takeIf { it.isNotBlank() }
+        }
+
         val storedUser = prefs[Keys.RECEIPT_USER_ID]?.takeIf { it.isNotBlank() } ?: run {
             _grants.value = emptyList()
             _unopenedGiftsCount.value = 0
-            _entitlements.value = EntitlementSnapshot.EMPTY
+            _entitlements.value = fullVault(EntitlementSnapshot.EMPTY)
             return false
         }
 
         if (!currentUserId.isNullOrBlank() && storedUser != currentUserId) {
             _grants.value = emptyList()
             _unopenedGiftsCount.value = 0
-            _entitlements.value = EntitlementSnapshot.EMPTY
+            _entitlements.value = fullVault(EntitlementSnapshot.EMPTY)
             return false
         }
 
@@ -217,30 +269,36 @@ class GiftManager private constructor(private val context: Context) {
                 )
                 _clockTamperDetected.value = fullEval.isClockTampered
                 if (fullEval.isClockTampered || fullEval.isOfflineGraceExpired) {
-                    _entitlements.value = EntitlementSnapshot.EMPTY.copy(
-                        userId = storedUser,
-                        entitlementVersion = receipt.ver,
-                        unopenedCount = unopenedCount,
-                        isOfflineDegraded = true,
+                    _entitlements.value = fullVault(
+                        EntitlementSnapshot.EMPTY.copy(
+                            userId = storedUser,
+                            entitlementVersion = receipt.ver,
+                            unopenedCount = unopenedCount,
+                            isOfflineDegraded = true,
+                        )
                     )
                     true
                 } else {
-                    _entitlements.value = GiftEntitlementResolver.resolveFromReceipt(
-                        receipt = receipt,
-                        currentAppBuild = currentAppBuildCode,
-                        nowMs = fullEval.effectiveNowMs,
-                        grantMetadataById = cachedGrants.associateBy { it.id },
-                        unopenedCount = unopenedCount,
-                        isOfflineDegraded = false,
-                    ).withBundledCatalogIfAllAccess(PixelArtCatalog.allBundledCosmeticDescriptors())
+                    _entitlements.value = fullVault(
+                        GiftEntitlementResolver.resolveFromReceipt(
+                            receipt = receipt,
+                            currentAppBuild = currentAppBuildCode,
+                            nowMs = fullEval.effectiveNowMs,
+                            grantMetadataById = cachedGrants.associateBy { it.id },
+                            unopenedCount = unopenedCount,
+                            isOfflineDegraded = false,
+                        )
+                    )
                     fullEval.needsServerRefresh
                 }
             }
             is ReceiptVerificationResult.Rejected -> {
-                _entitlements.value = EntitlementSnapshot.EMPTY.copy(
-                    userId = storedUser,
-                    unopenedCount = unopenedCount,
-                    isOfflineDegraded = true,
+                _entitlements.value = fullVault(
+                    EntitlementSnapshot.EMPTY.copy(
+                        userId = storedUser,
+                        unopenedCount = unopenedCount,
+                        isOfflineDegraded = true,
+                    )
                 )
                 true
             }
@@ -311,8 +369,8 @@ class GiftManager private constructor(private val context: Context) {
                         unopenedCount = unopenedCount,
                         isOfflineDegraded = false,
                     ).withBundledCatalogIfAllAccess(PixelArtCatalog.allBundledCosmeticDescriptors())
-                    _entitlements.value = resolved
-                    Result.success(resolved)
+                    _entitlements.value = fullVault(resolved)
+                    Result.success(fullVault(resolved))
                 }
                 is ReceiptVerificationResult.Rejected -> {
                     _lastSyncError.value = verified.reason
@@ -443,7 +501,7 @@ class GiftManager private constructor(private val context: Context) {
         lastEntitlementCheckAtMs = 0L
         _grants.value = emptyList()
         _unopenedGiftsCount.value = 0
-        _entitlements.value = EntitlementSnapshot.EMPTY
+        _entitlements.value = fullVault(EntitlementSnapshot.EMPTY)
         _pendingEquipPromptGrant.value = null
         _clockTamperDetected.value = false
         _lastSyncError.value = null

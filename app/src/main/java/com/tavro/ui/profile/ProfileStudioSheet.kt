@@ -1625,20 +1625,6 @@ fun ProfileStudioSheet(
                                 }
                             }
 
-                            if (!entitlements.hasAnyCosmetics && com.tavro.core.BuildConfig.IS_SIDELOAD_BUILD) {
-                                Spacer(modifier = Modifier.height(Dimens.spacing16))
-                                com.tavro.ui.gifts.ProfileCosmeticsTeaseBanner(
-                                    previewProfileName = name.ifBlank { existingProfile?.name ?: "Your Profile" },
-                                    onExploreGiftBox = {
-                                        animateDismiss {
-                                            com.tavro.data.gifts.GiftManager
-                                                .getInstance(context)
-                                                .requestOpenGiftBox(null)
-                                        }
-                                    }
-                                )
-                            }
-
                             Spacer(modifier = Modifier.height(Dimens.spacing16))
                         }
 
