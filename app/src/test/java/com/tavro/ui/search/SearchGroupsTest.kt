@@ -46,14 +46,14 @@ class SearchGroupsTest {
                 item("a1", MediaType.ANIME),   // rank 3
             ),
         )
-        val keys = rows.map { it.key }
+        val rendered = rows.map { if (it.isHeader) it.key else it.item!!.id }
         assertEquals(
             listOf(
                 "group_header_MOVIE", "m1", "m2",
                 "group_header_TV_SERIES", "t1",
                 "group_header_ANIME", "a1",
             ),
-            keys,
+            rendered,
         )
         // Hero entry stays the global best match.
         val entries = rows.filter { !it.isHeader }
