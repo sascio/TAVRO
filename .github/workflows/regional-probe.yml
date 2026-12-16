@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       issues: write
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -28,7 +28,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
-          python3 - <<'PYEOF'
+          rc=0
+          python3 - <<'PYEOF' || rc=$?
           import json, os, urllib.parse, urllib.request, time
 
           KEY = os.environ["TMDB_API_KEY"]
@@ -115,7 +116,44 @@ jobs:
 
           body = "\n".join(lines)
           open("/tmp/comment.md", "w").write(body)
-          print(body[:1500])
+          print(body[:1200])
+
+          # Post the comment directly with urllib (no gh CLI dependency).
+          import urllib.error
+          payload = json.dumps({"body": body}).encode("utf-8")
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{os.environ['REPO']}/issues/22/comments",
+              data=payload,
+              headers={
+                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                  "Accept": "application/vnd.github+json",
+                  "User-Agent": "tavro-regional-probe",
+              },
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  print("posted:", json.load(resp).get("html_url"))
+          except urllib.error.HTTPError as he:
+              detail = he.read().decode("utf-8", "replace")[:500]
+              print("POST failed:", he.code, detail)
+              open("/tmp/probe_debug.txt", "w").write(f"HTTP {he.code}\n{detail}\n")
+              raise SystemExit(1)
+          except Exception as ex:
+              print("POST failed:", ex)
+              open("/tmp/probe_debug.txt", "w").write(str(ex))
+              raise SystemExit(1)
           PYEOF
 
-          gh api "repos/${REPO}/issues/22/comments" -F body=@/tmp/comment.md --jq .html_url
+          if [ "$rc" -ne 0 ] && [ -f /tmp/probe_debug.txt ]; then
+            # Evidence fallback: commit the failure detail so it is readable locally
+            # (GITHUB_TOKEN pushes do not re-trigger workflows).
+            mkdir -p .probe-debug
+            cp /tmp/probe_debug.txt .probe-debug/failure.txt
+            git config user.name "tavro-probe"
+            git config user.email "probe@tavro.local"
+            git add .probe-debug
+            git commit -m "probe: capture failure detail" || true
+            git push origin HEAD:arena/262be263-tavro || true
+          fi
+          exit $rc
