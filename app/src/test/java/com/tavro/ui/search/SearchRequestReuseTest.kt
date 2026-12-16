@@ -60,7 +60,7 @@ class SearchRequestReuseTest {
         provider = "tmdb",
     )
 
-    private fun pumpFor(ms: Long) {
+    private suspend fun pumpFor(ms: Long) {
         val deadline = System.currentTimeMillis() + ms
         while (System.currentTimeMillis() < deadline) {
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
@@ -69,7 +69,7 @@ class SearchRequestReuseTest {
     }
 
     @Test
-    fun identicalCompletedQueryIsNotRefetched() {
+    fun identicalCompletedQueryIsNotRefetched() = runBlocking {
         val repo = CountingSearchRepository().apply {
             script = { flow { emit(GlobalSearchSnapshot(items = listOf(leoItem()), isRefining = false)) } }
         }
@@ -88,7 +88,7 @@ class SearchRequestReuseTest {
     }
 
     @Test
-    fun emptyStateRefetchesOnRepeatSubmit() {
+    fun emptyStateRefetchesOnRepeatSubmit() = runBlocking {
         val repo = CountingSearchRepository() // emits genuine empty
         val vm = SearchViewModel(app, repo)
 
@@ -104,7 +104,7 @@ class SearchRequestReuseTest {
     }
 
     @Test
-    fun errorStateRefetchesOnRetry() {
+    fun errorStateRefetchesOnRetry() = runBlocking {
         val repo = CountingSearchRepository().apply {
             script = {
                 flow {
@@ -132,7 +132,7 @@ class SearchRequestReuseTest {
     }
 
     @Test
-    fun differentQueryAlwaysFetches() {
+    fun differentQueryAlwaysFetches() = runBlocking {
         val repo = CountingSearchRepository().apply {
             script = { q -> flow { emit(GlobalSearchSnapshot(items = listOf(leoItem().copy(id = q)), isRefining = false)) } }
         }
