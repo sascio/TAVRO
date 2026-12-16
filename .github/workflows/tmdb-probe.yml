@@ -1,0 +1,114 @@
+name: TMDB Search Probe
+
+# One-off diagnostic: inspects RAW TMDB search responses for the reported
+# "Leo"/"Beast" Tamil-movie failures using the configured repo secret, and
+# posts a SANITIZED summary (public metadata only — never the API key, never
+# full response bodies) to PR #22 as evidence. Dispatch manually; not part of
+# any push/PR trigger.
+
+on:
+  workflow_dispatch
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  probe:
+    name: Probe TMDB raw search
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe configured TMDB integration (sanitized)
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, urllib.request, urllib.parse, urllib.error
+
+          key = (os.environ.get("TMDB_API_KEY") or "").strip()
+          lines = []
+          lines.append(f"- Secret `TMDB_API_KEY` provisioned: **{'YES' if key else 'NO (empty/missing)'}**")
+          lines.append("- Auth style: v3 `api_key` query parameter (value never printed)")
+          lines.append("")
+
+          def get(url, authed):
+              req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "tavro-probe"})
+              try:
+                  with urllib.request.urlopen(req, timeout=25) as r:
+                      return r.status, r.read().decode("utf-8", "replace")
+              except urllib.error.HTTPError as e:
+                  try:
+                      body = e.read().decode("utf-8", "replace")
+                  except Exception:
+                      body = ""
+                  return e.code, body
+              except Exception as e:
+                  return None, type(e).__name__
+
+          def probe(query, authed=True):
+              params = {"query": query, "include_adult": "false"}
+              if authed and key:
+                  params["api_key"] = key
+              url = "https://api.themoviedb.org/3/search/multi?" + urllib.parse.urlencode(params)
+              code, body = get(url, authed)
+              if code is None:
+                  return f"- `{query}`: transport failure ({body})"
+              if code != 200:
+                  try:
+                      data = json.loads(body)
+                      msg = str(data.get("status_message", ""))[:90]
+                      sc = data.get("status_code")
+                  except Exception:
+                      msg, sc = "", None
+                  return f"- `{query}`: HTTP {code} (status_code={sc}) {msg}"
+              try:
+                  data = json.loads(body)
+              except Exception:
+                  return f"- `{query}`: HTTP 200 but unparseable body"
+              results = data.get("results") or []
+              hits = []
+              for x in results:
+                  mt = x.get("media_type")
+                  if mt not in ("movie", "tv"):
+                      continue
+                  title = x.get("title") or x.get("name") or ""
+                  orig = x.get("original_title") or x.get("original_name") or ""
+                  date = x.get("release_date") or x.get("first_air_date") or ""
+                  tl, ol = title.lower(), orig.lower()
+                  if ("leo" in tl or "leo" in ol or "லியோ" in orig
+                          or "beast" in tl or "beast" in ol or "பீஸ்ட்" in orig):
+                      hits.append({
+                          "id": x.get("id"), "media_type": mt, "title": title,
+                          "original_title": orig, "date": date,
+                          "original_language": x.get("original_language"),
+                          "popularity": x.get("popularity"),
+                      })
+              line = f"- `{query}`: HTTP 200, total_results={data.get('total_results')}, page1 movie/tv results={sum(1 for x in results if x.get('media_type') in ('movie','tv'))}"
+              if not hits:
+                  line += " → **no leo/beast matches on page 1**"
+              else:
+                  line += " → matches:"
+                  for h in hits[:6]:
+                      line += (f"\n  - id={h['id']} type={h['media_type']} title=`{h['title']}` "
+                              f"original=`{h['original_title']}` date={h['date']} "
+                              f"lang={h['original_language']} pop={h['popularity']}")
+              return line
+
+          out = ["### TMDB raw search probe (sanitized)", ""]
+          out.append("Configured integration (repo secret):")
+          for q in ["Leo", "Beast", "Leo 2023", "Beast 2022", "Thalapathy Leo", "Tamil Leo", "லியோ"]:
+              out.append(probe(q, authed=True))
+          out.append("")
+          out.append("Keyless behavior (mirrors stale v1.0.0 APK with empty BuildConfig key):")
+          out.append(probe("Leo", authed=False))
+
+          report = "\n".join(out) + "\n"
+          print(report)
+          with open("probe-report.md", "w", encoding="utf-8") as f:
+              f.write(report)
+          PYEOF
+
+      - name: Post sanitized report to PR #22
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment 22 --body-file probe-report.md
