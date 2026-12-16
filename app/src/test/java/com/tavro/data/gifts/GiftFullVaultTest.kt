@@ -34,12 +34,12 @@ class GiftFullVaultTest {
         assertEquals(
             "all 18 collector avatars unlocked",
             18,
-            snap.unlockedAvatars.size,
+            snap.unlockedAvatars().size,
         )
         assertEquals(
             "all 9 pixel scenes unlocked",
             9,
-            snap.unlockedPixelBanners.size,
+            snap.unlockedPixelBanners().size,
         )
     }
 
@@ -53,14 +53,14 @@ class GiftFullVaultTest {
             "sign-out must never drop the free Full Vault",
             snap.hasAllCosmeticsAccess,
         )
-        assertEquals(18, snap.unlockedAvatars.size)
-        assertEquals(9, snap.unlockedPixelBanners.size)
+        assertEquals(18, snap.unlockedAvatars().size)
+        assertEquals(9, snap.unlockedPixelBanners().size)
 
         // Account switch path (hydrate with a different user than stored) re-emits full vault.
         giftManager.hydrateFromDisk("user-b")
         val switched = giftManager.entitlements.value
         assertTrue(switched.hasAllCosmeticsAccess)
-        assertEquals(18, switched.unlockedAvatars.size)
+        assertEquals(18, switched.unlockedAvatars().size)
     }
 
     @Test
@@ -73,8 +73,8 @@ class GiftFullVaultTest {
         ).withBundledCatalogIfAllAccess(PixelArtCatalog.allBundledCosmeticDescriptors())
 
         assertTrue(snap.hasAllCosmeticsAccess)
-        assertEquals(18, snap.unlockedAvatars.size)
-        assertEquals(9, snap.unlockedPixelBanners.size)
+        assertEquals(18, snap.unlockedAvatars().size)
+        assertEquals(9, snap.unlockedPixelBanners().size)
     }
 
     @Test
