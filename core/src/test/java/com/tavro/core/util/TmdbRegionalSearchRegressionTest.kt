@@ -1,0 +1,497 @@
+package com.tavro.core.util
+
+import com.tavro.core.model.CatalogRow
+import com.tavro.core.model.MediaDetail
+import com.tavro.core.model.MediaItem
+import com.tavro.core.model.MediaType
+import com.tavro.core.model.StreamResult
+import com.tavro.core.model.UniversalPlugin
+import com.tavro.core.registry.PluginRegistry
+import com.tavro.core.repository.ProviderRepository
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Regression tests for the reported production failure: popular Tamil movies
+ * ("Leo" 2023, "Beast" 2022) returned no search results.
+ *
+ * Fixtures are DETERMINISTIC and based on verified raw TMDB `/search/multi`
+ * responses captured from the configured integration (sanitized probe posted
+ * as PR #22 comment): Leo (2023) = id 949229, original_title "லியோ"
+ * (U+0BB2 U+0BBF U+0BAF U+0BCB), original_language ta, release 2023-09-18;
+ * Beast (2022) = id 760741, release 2022-08-11. No live network in unit tests.
+ *
+ * Root cause covered here: a keyless/failed TMDB leg used to degrade to a
+ * silent empty list (indistinguishable from "no matches"). The pipeline now
+ * reports failure explicitly ([TmdbBridge.TmdbSearchResult.failed] /
+ * [com.tavro.core.repository.GlobalSearchSnapshot.tmdbFailed]), retries with a
+ * simplified query on genuine empty answers, and preserves original-language
+ * titles as alternate titles.
+ */
+class TmdbRegionalSearchRegressionTest {
+
+    @Before
+    fun setUp() {
+        TmdbBridge.clearCachesForTesting()
+    }
+
+    // ── Probe-verified raw TMDB payloads (public metadata only) ──────────────
+
+    private val leoPage = """
+        {"page":1,"results":[
+          {"adult":false,"backdrop_path":"/leo_bd.jpg","genre_ids":[28,80,12],"id":949229,
+           "original_language":"ta","original_title":"லியோ",
+           "overview":"Leo is on the run from a dangerous gang.","popularity":3.5333,
+           "poster_path":"/leo_p.jpg","release_date":"2023-09-18","title":"Leo",
+           "video":false,"vote_average":7.0,"vote_count":100,"media_type":"movie"},
+          {"adult":false,"backdrop_path":"/leoa_bd.jpg","genre_ids":[16,35],"id":1075794,
+           "original_language":"en","original_title":"Leo",
+           "overview":"Animated coming-of-age.","popularity":5.3622,
+           "poster_path":"/leoa_p.jpg","release_date":"2023-11-17","title":"Leo",
+           "video":false,"vote_average":7.4,"vote_count":50,"media_type":"movie"},
+          {"id":5157,"media_type":"tv","name":"Ultraman Leo",
+           "original_name":"ウルトラマンレオ","original_language":"ja",
+           "first_air_date":"1974-04-12","genre_ids":[10759,18],
+           "vote_average":8.0,"poster_path":"/ultra_p.jpg","popularity":11.4672,
+           "overview":"Ultraman series."},
+          {"id":900001,"media_type":"person","name":"Leo","profile_path":"/person.jpg",
+           "known_for_department":"Acting","popularity":2.1}
+        ],"total_results":10000}
+    """.trimIndent()
+
+    private val beastPage = """
+        {"page":1,"results":[
+          {"adult":false,"backdrop_path":"/beast_bd.jpg","genre_ids":[28,35,12],"id":760741,
+           "original_language":"en","original_title":"Beast",
+           "overview":"A lone former RAW agent fights a group of armed mercenaries.",
+           "popularity":5.5742,"poster_path":"/beast_p.jpg","release_date":"2022-08-11",
+           "title":"Beast","video":false,"vote_average":6.4,"vote_count":80,"media_type":"movie"},
+          {"id":249522,"media_type":"tv","name":"Beast Games","original_name":"Beast Games",
+           "original_language":"en","first_air_date":"2024-12-19","genre_ids":[10764],
+           "vote_average":7.1,"poster_path":"/bg_p.jpg","popularity":14.7495,"overview":"Games."}
+        ],"total_results":1484}
+    """.trimIndent()
+
+    private val animeTvPage = """
+        {"page":1,"results":[
+          {"id":999001,"media_type":"tv","name":"Nihon Anime Show",
+           "original_name":"日本アニメ","original_language":"ja",
+           "first_air_date":"2020-04-05","genre_ids":[16,35],
+           "vote_average":8.2,"poster_path":"/anime_p.jpg","popularity":42.0,
+           "overview":"Animated series."}
+        ],"total_results":1}
+    """.trimIndent()
+
+    private val emptyPage = """{"page":1,"results":[],"total_results":0}"""
+
+    private val invalidKeyBody =
+        """{"success":false,"status_code":7,"status_message":"Invalid API key: You must be granted a valid key."}"""
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+
+    private fun jsonResponse(request: Request, code: Int, body: String): Response =
+        Response.Builder()
+            .request(request)
+            .protocol(Protocol.HTTP_1_1)
+            .code(code)
+            .message(if (code in 200..299) "OK" else "Error")
+            .body(body.toResponseBody("application/json".toMediaType()))
+            .build()
+
+    /** Client whose responder is chosen from the decoded `query` parameter. */
+    private fun clientResponding(responder: (String) -> Pair<Int, String>): OkHttpClient =
+        OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val q = chain.request().url.queryParameter("query") ?: ""
+                val (code, body) = responder(q)
+                jsonResponse(chain.request(), code, body)
+            }
+            .build()
+
+    private fun leoPluginItem(id: String = "tmdb:949229", title: String = "Leo"): MediaItem =
+        MediaItem(
+            id = id,
+            title = title,
+            url = "plugin://$id",
+            posterUrl = null,
+            type = MediaType.MOVIE,
+            year = 2023,
+            provider = "FixturePlugin",
+        )
+
+    private fun pluginRegistryReturning(items: List<MediaItem>): PluginRegistry {
+        val registry = PluginRegistry()
+        registry.registerPlugin(
+            object : UniversalPlugin {
+                override val name = "FixturePlugin"
+                override val mainUrl = "https://fixture.local"
+                override val supportedTypes = setOf(MediaType.MOVIE)
+
+                override suspend fun getHomeCatalog(): List<CatalogRow> = emptyList()
+
+                override suspend fun search(query: String): List<MediaItem> = items
+
+                override suspend fun getDetails(mediaItem: MediaItem): MediaDetail =
+                    throw UnsupportedOperationException("not used")
+
+                override suspend fun getStreamLinks(episodeData: String): StreamResult =
+                    throw UnsupportedOperationException("not used")
+            }
+        )
+        return registry
+    }
+
+    // ── 1. Leo / Beast: raw-response parse + classification ──────────────────
+
+    @Test
+    fun leoTamilMovieReturnsAsMoviePreservingTamilOriginalTitle() = runBlocking {
+        val items = TmdbBridge.searchMultiDetailed(
+            clientResponding { 200 to leoPage },
+            "Leo",
+        )
+
+        assertFalse("a healthy TMDB answer must not be flagged failed", items.failed)
+        val leo = items.items.firstOrNull { it.id == "949229" }
+        assertNotNull("Leo (2023) id 949229 must be present in results", leo)
+        leo!!
+        assertEquals(MediaType.MOVIE, leo.type)
+        assertEquals("Leo", leo.title)
+        assertEquals(2023, leo.year)
+        assertEquals("2023-09-18", leo.releaseDate)
+        assertEquals("tmdb", leo.provider)
+        assertEquals("https://image.tmdb.org/t/p/w780/leo_p.jpg", leo.posterUrl)
+        // Original-language (Tamil) title preserved as an alternate title.
+        assertTrue(
+            "Tamil original_title must be preserved in altTitles, got ${leo.altTitles}",
+            leo.altTitles.any { it.codePoints().toArray().contentEquals(intArrayOf(0xBB2, 0xBBF, 0xBAF, 0xBCB)) },
+        )
+        // Same-title animated movie must ALSO survive (no title-based filtering).
+        assertTrue(items.items.any { it.id == "1075794" && it.type == MediaType.MOVIE })
+        // TV and person entries classified/skipped correctly.
+        val ultraman = items.items.firstOrNull { it.id == "5157" }
+        assertNotNull("TV entry must be parsed", ultraman)
+        assertEquals(MediaType.TV_SERIES, ultraman!!.type)
+        assertTrue("person results must be skipped", items.items.none { it.id == "900001" })
+    }
+
+    @Test
+    fun beast2022ReturnsAsMovieAndBeastGamesAsTv() = runBlocking {
+        val result = TmdbBridge.searchMultiDetailed(
+            clientResponding { 200 to beastPage },
+            "Beast",
+        )
+
+        assertFalse(result.failed)
+        val beast = result.items.firstOrNull { it.id == "760741" }
+        assertNotNull("Beast (2022) id 760741 must be present", beast)
+        beast!!
+        assertEquals(MediaType.MOVIE, beast.type)
+        assertEquals("Beast", beast.title)
+        assertEquals(2022, beast.year)
+        assertEquals("2022-08-11", beast.releaseDate)
+
+        val games = result.items.firstOrNull { it.id == "249522" }
+        assertNotNull(games)
+        assertEquals("TV series must stay TV, not MOVIE/ANIME", MediaType.TV_SERIES, games!!.type)
+    }
+
+    @Test
+    fun tamilMovieWithActionGenresNeverClassifiedAsTvOrAnime() = runBlocking {
+        val result = TmdbBridge.searchMultiDetailed(
+            clientResponding { 200 to leoPage },
+            "Leo",
+        )
+        // Only the anime rule can produce ANIME (tv + genre 16 + ja); a ta-language
+        // movie must be MOVIE even with action/crime/adventure genre ids.
+        assertTrue(result.items.filter { it.id == "949229" }.all { it.type == MediaType.MOVIE })
+        assertTrue(result.items.none { it.type == MediaType.ANIME })
+    }
+
+    @Test
+    fun japaneseAnimatedTvStillClassifiedAsAnimeRegressionGuard() = runBlocking {
+        val result = TmdbBridge.searchMultiDetailed(
+            clientResponding { 200 to animeTvPage },
+            "anime show",
+        )
+        val anime = result.items.firstOrNull { it.id == "999001" }
+        assertNotNull(anime)
+        assertEquals(MediaType.ANIME, anime!!.type)
+    }
+
+    // ── 2. Correct TMDB request parameters ───────────────────────────────────
+
+    @Test
+    fun searchRequestUsesMultiEndpointAdultFilterAndLanguage() = runBlocking {
+        val requested = CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                requested.add(chain.request().url.toString())
+                jsonResponse(chain.request(), 200, leoPage)
+            }
+            .build()
+
+        TmdbBridge.searchMultiDetailed(client, "Leo", apiKey = "test-key")
+
+        assertEquals(1, requested.size)
+        val url = requested.first()
+        assertTrue("must hit /search/multi: $url", url.contains("/search/multi?"))
+        assertTrue("query must be URL-encoded: $url", url.contains("query=Leo"))
+        assertTrue("include_adult=false required: $url", url.contains("include_adult=false"))
+        assertTrue("explicit language=en-US required: $url", url.contains("language=en-US"))
+        assertTrue("configured API key must be sent: $url", url.contains("api_key=test-key"))
+    }
+
+    @Test
+    fun titlePlusYearQueryIsForwardedVerbatim() = runBlocking {
+        val requested = CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                requested.add(chain.request().url.queryParameter("query") ?: "")
+                jsonResponse(chain.request(), 200, leoPage)
+            }
+            .build()
+
+        val result = TmdbBridge.searchMultiDetailed(client, "Leo 2023")
+        assertFalse(result.failed)
+        assertTrue(result.items.any { it.id == "949229" })
+        assertEquals(listOf("Leo 2023"), requested.toList())
+    }
+
+    // ── 3. Failure signaling (root cause: keyless 401 used to look like Empty) ─
+
+    @Test
+    fun http401ReportsFailureInsteadOfGenuineEmpty() = runBlocking {
+        val client = clientResponding { 401 to invalidKeyBody }
+
+        val detailed = TmdbBridge.searchMultiDetailed(client, "Leo", apiKey = "")
+        assertTrue("HTTP 401 must be flagged failed", detailed.failed)
+        assertTrue("no items on failure without cache", detailed.items.isEmpty())
+
+        // Back-compat wrapper keeps returning a plain (empty) list.
+        val legacy = TmdbBridge.searchMulti(client, "Leo", apiKey = "")
+        assertTrue(legacy.isEmpty())
+    }
+
+    @Test
+    fun http500ReportsFailureAndDoesNotTriggerQueryFallback() = runBlocking {
+        val requested = CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                requested.add(chain.request().url.queryParameter("query") ?: "")
+                jsonResponse(chain.request(), 500, "Internal Server Error")
+            }
+            .build()
+
+        val result = TmdbBridge.searchMultiDetailed(client, "Leo (2023)")
+        assertTrue(result.failed)
+        assertTrue(result.items.isEmpty())
+        assertEquals(
+            "HTTP failures must not retry with a rewritten query",
+            listOf("Leo (2023)"),
+            requested.toList(),
+        )
+    }
+
+    @Test
+    fun genuineEmptyAnswerStaysEmptyWithFailedFalse() = runBlocking {
+        val requested = CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                requested.add(chain.request().url.queryParameter("query") ?: "")
+                jsonResponse(chain.request(), 200, emptyPage)
+            }
+            .build()
+
+        // Multi-word query without year/parentheses noise → no fallback rewrite.
+        val result = TmdbBridge.searchMultiDetailed(client, "Thalapathy Leo")
+        assertFalse("200 + empty results is a genuine no-match, not a failure", result.failed)
+        assertTrue(result.items.isEmpty())
+        assertEquals(listOf("Thalapathy Leo"), requested.toList())
+    }
+
+    // ── 4. Sensible fallback query ───────────────────────────────────────────
+
+    @Test
+    fun simplifySearchQueryStripsParentheticalsAndYears() {
+        assertEquals("Leo", TmdbBridge.simplifySearchQuery("Leo (2023)"))
+        assertEquals("Beast", TmdbBridge.simplifySearchQuery("Beast 2022"))
+        assertEquals("Thalapathy Leo", TmdbBridge.simplifySearchQuery("Thalapathy Leo (2023)"))
+        // No noise to strip → null (caller must not retry).
+        assertEquals(null, TmdbBridge.simplifySearchQuery("Thalapathy Leo"))
+        assertEquals(null, TmdbBridge.simplifySearchQuery("Leo"))
+        // Never simplify into a too-short or empty query.
+        assertEquals(null, TmdbBridge.simplifySearchQuery("(2023)"))
+    }
+
+    @Test
+    fun noisyQueryFallsBackToSimplifiedQueryAndFindsLeo() = runBlocking {
+        val requested = CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val q = chain.request().url.queryParameter("query") ?: ""
+                requested.add(q)
+                val body = if (q == "Leo (2023)") emptyPage else leoPage
+                jsonResponse(chain.request(), 200, body)
+            }
+            .build()
+
+        val result = TmdbBridge.searchMultiDetailed(client, "Leo (2023)")
+        assertFalse(result.failed)
+        assertTrue("fallback must find Leo id 949229", result.items.any { it.id == "949229" })
+        assertEquals(listOf("Leo (2023)", "Leo"), requested.toList())
+    }
+
+    @Test
+    fun noisyYearQueryFallsBackAndFindsBeast() = runBlocking {
+        val requested = CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val q = chain.request().url.queryParameter("query") ?: ""
+                requested.add(q)
+                val body = if (q == "Beast 2022") emptyPage else beastPage
+                jsonResponse(chain.request(), 200, body)
+            }
+            .build()
+
+        val result = TmdbBridge.searchMultiDetailed(client, "Beast 2022")
+        assertFalse(result.failed)
+        assertTrue(result.items.any { it.id == "760741" })
+        assertEquals(listOf("Beast 2022", "Beast"), requested.toList())
+    }
+
+    // ── 5. Empty-cache recovery (empty answers are never cached) ─────────────
+
+    @Test
+    fun emptyAnswerIsNotCachedAndNextSuccessRecovers() = runBlocking {
+        val calls = AtomicInteger(0)
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val attempt = calls.incrementAndGet()
+                // "Thalapathy Leo" has no simplifiable noise → no fallback rewrite,
+                // so each call is exactly one HTTP attempt.
+                val body = if (attempt == 1) emptyPage else leoPage
+                jsonResponse(chain.request(), 200, body)
+            }
+            .build()
+
+        val first = TmdbBridge.searchMultiDetailed(client, "Thalapathy Leo")
+        assertTrue(first.items.isEmpty())
+        assertFalse(first.failed)
+
+        val second = TmdbBridge.searchMultiDetailed(client, "Thalapathy Leo")
+        assertTrue(
+            "a previously-empty query must re-request and recover when TMDB has results",
+            second.items.any { it.id == "949229" },
+        )
+        assertEquals("empty answers must never be cached", 2, calls.get())
+    }
+
+    @Test
+    fun healthyAnswerIsServedFromCacheWithoutRepeatingTheRequest() = runBlocking {
+        val calls = AtomicInteger(0)
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                calls.incrementAndGet()
+                jsonResponse(chain.request(), 200, leoPage)
+            }
+            .build()
+
+        val first = TmdbBridge.searchMultiDetailed(client, "Leo")
+        val second = TmdbBridge.searchMultiDetailed(client, "Leo")
+        assertTrue(first.items.isNotEmpty())
+        assertTrue(second.items.isNotEmpty())
+        assertEquals("fresh results must be served from cache", 1, calls.get())
+    }
+
+    // ── 6. Global pipeline: failure vs partial success vs dedup ──────────────
+
+    @Test
+    fun progressiveSearchKeepsPluginResultsWhenTmdbFails() = runBlocking {
+        val failingTmdb = OkHttpClient.Builder()
+            .addInterceptor { chain -> jsonResponse(chain.request(), 401, invalidKeyBody) }
+            .build()
+        val repo = ProviderRepository(pluginRegistryReturning(listOf(leoPluginItem()))).apply {
+            metadataClientFactory = { failingTmdb }
+        }
+
+        val snapshots = repo.searchGlobalProgressive("Leo").toList()
+        val last = snapshots.last()
+        assertTrue("TMDB failure must be flagged", last.tmdbFailed)
+        assertTrue(
+            "provider results must survive a failed TMDB leg",
+            last.items.any { it.id == "tmdb:949229" },
+        )
+        assertFalse(last.isRefining)
+    }
+
+    @Test
+    fun progressiveSearchFlagsFailureWhenEverySourceComesUpEmpty() = runBlocking {
+        val failingTmdb = OkHttpClient.Builder()
+            .addInterceptor { chain -> jsonResponse(chain.request(), 500, "boom") }
+            .build()
+        val repo = ProviderRepository(pluginRegistryReturning(emptyList())).apply {
+            metadataClientFactory = { failingTmdb }
+        }
+
+        val snapshots = repo.searchGlobalProgressive("Leo").toList()
+        val last = snapshots.last()
+        assertTrue(last.tmdbFailed)
+        assertTrue(last.items.isEmpty())
+        assertFalse("failure must reach the consumer as a final snapshot", last.isRefining)
+    }
+
+    @Test
+    fun progressiveSearchSuccessIsNotFlaggedFailed() = runBlocking {
+        val healthy = OkHttpClient.Builder()
+            .addInterceptor { chain -> jsonResponse(chain.request(), 200, leoPage) }
+            .build()
+        val repo = ProviderRepository(pluginRegistryReturning(emptyList())).apply {
+            metadataClientFactory = { healthy }
+        }
+
+        val snapshots = repo.searchGlobalProgressive("Leo").toList()
+        val last = snapshots.last()
+        assertFalse(last.tmdbFailed)
+        assertTrue(last.items.any { it.id == "949229" })
+    }
+
+    @Test
+    fun deduplicationKeepsTmdbMovieAndDropsPluginDuplicate() = runBlocking {
+        val healthy = OkHttpClient.Builder()
+            .addInterceptor { chain -> jsonResponse(chain.request(), 200, leoPage) }
+            .build()
+        // Plugin echoes the same TMDB id (different providers must not double-list).
+        val repo = ProviderRepository(pluginRegistryReturning(listOf(leoPluginItem()))).apply {
+            metadataClientFactory = { healthy }
+        }
+
+        val items = repo.search("Leo", isGlobal = true)
+        val leoCopies = items.filter {
+            it.id.removePrefix("tmdb:").removePrefix("tmdb/") == "949229"
+        }
+        assertEquals("exactly one Leo entry after dedup", 1, leoCopies.size)
+        assertEquals("canonical TMDB entry must win", "tmdb", leoCopies.first().provider)
+    }
+
+    @Test
+    fun nonGlobalSearchStaysScopedToActivePlugin() = runBlocking {
+        val repo = ProviderRepository(pluginRegistryReturning(listOf(leoPluginItem())))
+        val items = repo.search("Leo", isGlobal = false)
+        assertEquals(listOf("tmdb:949229"), items.map { it.id })
+        assertEquals(listOf("FixturePlugin"), items.map { it.provider })
+    }
+}

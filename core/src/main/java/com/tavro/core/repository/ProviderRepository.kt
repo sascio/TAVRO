@@ -26,7 +26,14 @@ private val MULTI_SPACE_REGEX = Regex("""\s+""")
 
 data class GlobalSearchSnapshot(
     val items: List<MediaItem>,
-    val isRefining: Boolean
+    val isRefining: Boolean,
+    /**
+     * True when the canonical TMDB leg FAILED (HTTP/parse error). Distinct from a
+     * genuine no-match answer: consumers must surface this as a retryable error
+     * when [items] is empty, never as a bare "No results" state. When [items] is
+     * non-empty (partial success from plugins/addons), results render normally.
+     */
+    val tmdbFailed: Boolean = false
 )
 
 internal fun normalizeSearchTitle(title: String): String = title
@@ -258,11 +265,11 @@ open class ProviderRepository(
         coroutineScope {
             val tmdbDeferred = launchTmdbGlobalSearch(query)
             val secondaryDeferred = launchSecondaryGlobalSearches(query)
-            val tmdbItems = tmdbDeferred.await()
+            val tmdbLeg = tmdbDeferred.await()
             val secondaryItems = withTimeoutOrNull(GLOBAL_SECONDARY_SEARCH_CAP_MS) {
                 secondaryDeferred.await()
             } ?: emptyList()
-            deduplicateSearchResults(tmdbItems + secondaryItems)
+            deduplicateSearchResults(tmdbLeg.items + secondaryItems)
         }
     }
 
@@ -274,12 +281,13 @@ open class ProviderRepository(
         val tmdbDeferred = launchTmdbGlobalSearch(query)
         val secondaryDeferred = launchSecondaryGlobalSearches(query)
 
-        val tmdbItems = tmdbDeferred.await()
-        if (tmdbItems.isNotEmpty() && !secondaryDeferred.isCompleted) {
+        val tmdbLeg = tmdbDeferred.await()
+        if (tmdbLeg.items.isNotEmpty() && !secondaryDeferred.isCompleted) {
             send(
                 GlobalSearchSnapshot(
-                    items = deduplicateSearchResults(tmdbItems),
-                    isRefining = true
+                    items = deduplicateSearchResults(tmdbLeg.items),
+                    isRefining = true,
+                    tmdbFailed = tmdbLeg.failed,
                 )
             )
         }
@@ -290,21 +298,22 @@ open class ProviderRepository(
 
         send(
             GlobalSearchSnapshot(
-                items = deduplicateSearchResults(tmdbItems + secondaryItems),
-                isRefining = false
+                items = deduplicateSearchResults(tmdbLeg.items + secondaryItems),
+                isRefining = false,
+                tmdbFailed = tmdbLeg.failed,
             )
         )
     }
 
-    private fun CoroutineScope.launchTmdbGlobalSearch(query: String): Deferred<List<MediaItem>> =
+    private fun CoroutineScope.launchTmdbGlobalSearch(query: String): Deferred<TmdbBridge.TmdbSearchResult> =
         async(Dispatchers.IO) {
             try {
                 withTimeoutOrNull(GLOBAL_TMDB_SEARCH_TIMEOUT_MS) {
-                    TmdbBridge.searchMulti(metadataClientFactory(), query)
-                } ?: emptyList()
+                    TmdbBridge.searchMultiDetailed(metadataClientFactory(), query)
+                } ?: TmdbBridge.TmdbSearchResult(emptyList(), failed = true)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                emptyList()
+                TmdbBridge.TmdbSearchResult(emptyList(), failed = true)
             }
         }
 

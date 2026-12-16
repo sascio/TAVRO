@@ -3674,28 +3674,115 @@ object TmdbBridge {
         else -> MediaType.MOVIE
     }
 
+    /**
+     * Result of a TMDB multi-search attempt.
+     *
+     * @param items Parsed results (possibly stale-on-failure disk results).
+     * @param failed True when the underlying HTTP/parse attempt failed — callers must NOT
+     *   confuse this with a genuine "TMDB answered and found nothing" empty result, which
+     *   is `failed = false`. Failure + empty items should surface as a retryable error,
+     *   never as a bare "No results" state.
+     */
+    data class TmdbSearchResult(val items: List<MediaItem>, val failed: Boolean)
+
     suspend fun searchMulti(
         client: OkHttpClient,
         query: String,
         apiKey: String = DEFAULT_API_KEY
-    ): List<MediaItem> = withContext(Dispatchers.IO) {
+    ): List<MediaItem> = searchMultiDetailed(client, query, apiKey).items
+
+    /**
+     * TMDB `/search/multi` with failure signaling and a sensible fallback query.
+     *
+     * Multilingual behavior: no `language`/`region` filter is applied beyond the
+     * explicit `language=en-US` translation preference for the `title` field, so
+     * original-language titles (e.g. Tamil `original_title`) are always returned
+     * and preserved on [MediaItem.altTitles].
+     *
+     * Fallback: when TMDB genuinely answers with zero results and the query carries
+     * noise (parentheticals / a trailing release year, e.g. "Leo (2023)"), the search
+     * retries once with the simplified query. HTTP failures never trigger the
+     * fallback (a query tweak cannot fix them) and instead serve stale-on-failure
+     * disk results with `failed = true`.
+     */
+    suspend fun searchMultiDetailed(
+        client: OkHttpClient,
+        query: String,
+        apiKey: String = DEFAULT_API_KEY
+    ): TmdbSearchResult = withContext(Dispatchers.IO) {
         val clean = query.trim()
-        if (clean.isBlank()) return@withContext emptyList()
+        if (clean.isBlank()) return@withContext TmdbSearchResult(emptyList(), failed = false)
         val normKey = clean.lowercase(Locale.US).replace(Regex("\\s+"), " ")
         val nowMs = System.currentTimeMillis()
         searchCache[normKey]?.let { (savedAt, cachedItems) ->
             if (nowMs - savedAt < SEARCH_DISK_TTL_MS) {
-                return@withContext cachedItems
+                return@withContext TmdbSearchResult(cachedItems, failed = false)
             }
         }
         readDiskSearchSnapshot(normKey, nowMs)?.let { diskItems ->
             searchCache[normKey] = nowMs to diskItems
-            return@withContext diskItems
+            return@withContext TmdbSearchResult(diskItems, failed = false)
         }
 
-        val encoded = URLEncoder.encode(clean, "UTF-8")
-        val url = appendApiKey("$BASE_URL/search/multi?query=$encoded&include_adult=false", apiKey)
-        if (isQuotaLimited() && isVaultUrl(url)) return@withContext emptyList()
+        val primary = executeSearchOnce(client, clean, apiKey)
+        if (primary.failed) {
+            StaleDataTracker.mark("search")
+            val stale = readDiskSearchSnapshot(normKey, nowMs, maxAgeMs = Long.MAX_VALUE)
+                ?: emptyList()
+            return@withContext TmdbSearchResult(stale, failed = true)
+        }
+        if (primary.items.isEmpty()) {
+            // Genuine empty answer → one simplified-query retry (strip parentheticals
+            // and trailing release years: "Leo (2023)" / "Beast 2022" → "Leo" / "Beast").
+            val simplified = simplifySearchQuery(clean)
+            if (simplified != null) {
+                val retry = executeSearchOnce(client, simplified, apiKey)
+                if (retry.failed) {
+                    StaleDataTracker.mark("search")
+                    val stale = readDiskSearchSnapshot(normKey, nowMs, maxAgeMs = Long.MAX_VALUE)
+                        ?: emptyList()
+                    return@withContext TmdbSearchResult(stale, failed = true)
+                }
+                if (retry.items.isNotEmpty()) {
+                    rememberSearchResults(normKey, retry.items)
+                    return@withContext TmdbSearchResult(retry.items, failed = false)
+                }
+            }
+            return@withContext TmdbSearchResult(emptyList(), failed = false)
+        }
+        rememberSearchResults(normKey, primary.items)
+        TmdbSearchResult(primary.items, failed = false)
+    }
+
+    private fun rememberSearchResults(normKey: String, items: List<MediaItem>) {
+        if (items.isEmpty()) return
+        val savedAt = System.currentTimeMillis()
+        searchCache[normKey] = savedAt to items
+        writeDiskSearchSnapshot(normKey, items)
+    }
+
+    /**
+     * Removes parenthetical groups and four-digit years from [raw] for the fallback
+     * search attempt. Returns null when nothing sensible remains to retry with.
+     */
+    internal fun simplifySearchQuery(raw: String): String? {
+        var q = raw.replace(Regex("""\([^)]*\)"""), " ")
+        q = q.replace(Regex("""\b(?:19|20)\d{2}\b"""), " ")
+        q = q.replace(Regex("""\s+"""), " ").trim()
+        if (q.isBlank() || q.length < 2) return null
+        if (q.equals(raw.trim(), ignoreCase = true)) return null
+        return q
+    }
+
+    /** One HTTP attempt against TMDB `/search/multi`. Never throws. */
+    private suspend fun executeSearchOnce(
+        client: OkHttpClient,
+        q: String,
+        apiKey: String,
+    ): TmdbSearchResult = withContext(Dispatchers.IO) {
+        val encoded = URLEncoder.encode(q, "UTF-8")
+        val url = appendApiKey("$BASE_URL/search/multi?query=$encoded&include_adult=false&language=en-US", apiKey)
+        if (isQuotaLimited() && isVaultUrl(url)) return@withContext TmdbSearchResult(emptyList(), failed = true)
 
         try {
             val req = Request.Builder().url(url).header("User-Agent", DEFAULT_USER_AGENT).build()
@@ -3703,14 +3790,12 @@ object TmdbBridge {
                 val body = resp.body?.string() ?: ""
                 if (!resp.isSuccessful) {
                     inspectResponseForQuotaLimit(url, resp.code, body)
-                    // Stale-on-failure: keep serving the last search results.
-                    StaleDataTracker.mark("search")
-                    return@withContext readDiskSearchSnapshot(normKey, nowMs, maxAgeMs = Long.MAX_VALUE)
-                        ?: emptyList()
+                    return@withContext TmdbSearchResult(emptyList(), failed = true)
                 }
-                if (body.isBlank()) return@withContext emptyList()
+                if (body.isBlank()) return@withContext TmdbSearchResult(emptyList(), failed = true)
                 val root = json.parseToJsonElement(body).jsonObject
-                val resultsArr = root["results"]?.jsonArray ?: return@withContext emptyList()
+                val resultsArr = root["results"]?.jsonArray
+                    ?: return@withContext TmdbSearchResult(emptyList(), failed = true)
 
                 val items = mutableListOf<MediaItem>()
                 for (elem in resultsArr) {
@@ -3763,17 +3848,10 @@ object TmdbBridge {
                         )
                     )
                 }
-                if (items.isNotEmpty()) {
-                    val savedAt = System.currentTimeMillis()
-                    searchCache[normKey] = savedAt to items
-                    writeDiskSearchSnapshot(normKey, items)
-                }
-                items
+                TmdbSearchResult(items, failed = false)
             }
         } catch (_: Exception) {
-            // Stale-on-failure: network errors fall back to the last results.
-            StaleDataTracker.mark("search")
-            readDiskSearchSnapshot(normKey, nowMs, maxAgeMs = Long.MAX_VALUE) ?: emptyList()
+            TmdbSearchResult(emptyList(), failed = true)
         }
     }
 

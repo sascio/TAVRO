@@ -295,6 +295,14 @@ class SearchViewModel(
                     snapshot.items.isNotEmpty() -> {
                         _uiState.value = SearchUiState.Results(query, snapshot.items)
                     }
+                    // TMDB leg failed (HTTP/parse) and no provider filled the gap:
+                    // surface a retryable error instead of a misleading "No results".
+                    snapshot.tmdbFailed && !snapshot.isRefining -> {
+                        _uiState.value = SearchUiState.Error(
+                            error = com.tavro.ui.util.UserError.SourceUnavailable,
+                            message = "",
+                        )
+                    }
                     !snapshot.isRefining -> {
                         _uiState.value = SearchUiState.Empty(query)
                     }
