@@ -753,6 +753,32 @@ class TmdbRegionalSearchRegressionTest {
     }
 
     @Test
+    fun progressiveLeoProbeOrderKeepsBothLeosInFinalSnapshot() = runBlocking {
+        val healthy = OkHttpClient.Builder()
+            .addInterceptor { chain -> jsonResponse(chain.request(), 200, leoProbeOrderPage) }
+            .build()
+        val repo = ProviderRepository(pluginRegistryReturning(emptyList())).apply {
+            metadataClientFactory = { healthy }
+        }
+
+        val snapshots = repo.searchGlobalProgressive("Leo").toList()
+        val last = snapshots.last()
+
+        assertFalse(last.tmdbFailed)
+        assertFalse(last.isRefining)
+        assertTrue(
+            "progressive final snapshot must keep Vijay's Leo (949229)",
+            last.items.any { it.id == "949229" },
+        )
+        assertTrue(
+            "progressive final snapshot must keep the earlier same-title film (1075794)",
+            last.items.any { it.id == "1075794" },
+        )
+        // Every progressive emission must already respect the rule (first + final send).
+        assertTrue(snapshots.all { snap -> snap.items.count { it.id == "949229" } <= 1 })
+    }
+
+    @Test
     fun beastProbeOrderKeepsVijayBeastThroughTheGlobalPipeline() = runBlocking {
         val healthy = OkHttpClient.Builder()
             .addInterceptor { chain -> jsonResponse(chain.request(), 200, beastProbeOrderPage) }
