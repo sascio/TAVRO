@@ -356,26 +356,17 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         description = "Unwrap creator gifts, redeem gift codes, supporter perks, custom avatars and pixel art scenes",
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.Gifts,
-        keywords = listOf("gift", "gifts", "code", "redeem", "avatar", "pixel", "supporter", "coffee", "bmac"),
+        keywords = listOf("gift", "gifts", "code", "redeem", "avatar", "pixel", "supporter"),
         icon = Icons.Outlined.CardGiftcard
     ),
     SettingsSearchEntry(
-        id = "bmac_supporters_wall",
-        title = "BMAC Supporters Wall",
-        description = "View Buy Me a Coffee members and donators supporting TAVRO",
+        id = "supporters_wall",
+        title = "Supporters Wall",
+        description = "View recognized supporters of TAVRO",
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.Supporters,
-        keywords = listOf("members", "donators", "supporters", "wall", "bmac", "buy me a coffee"),
-        icon = Icons.Outlined.Coffee
-    ),
-    SettingsSearchEntry(
-        id = "support_tavro",
-        title = "Support TAVRO",
-        description = "Buy me a coffee and help keep the application free",
-        category = SettingsCategory.About,
-        page = SettingsPage.About,
-        keywords = listOf("donate", "coffee", "support", "sponsor", "contribution", "tip"),
-        icon = Icons.Outlined.Coffee
+        keywords = listOf("members", "donators", "supporters", "wall", "community"),
+        icon = Icons.Outlined.Favorite
     )
 )
 

@@ -82,8 +82,6 @@ fun AboutSettingsPage(
     val reduceMotion = LocalReduceMotion.current
     var showLicensesDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
-    var showSupportSheet by remember { mutableStateOf(false) }
-
     val versionName = remember(context) {
         try {
             val name = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.0"
@@ -103,12 +101,6 @@ fun AboutSettingsPage(
         onBack = onBack,
         modifier = modifier,
         overlay = { hazeState ->
-            if (showSupportSheet) {
-                SupportTavroSheet(
-                    onDismiss = { showSupportSheet = false },
-                    hazeState = hazeState
-                )
-            }
         }
     ) { hazeState ->
 
@@ -197,24 +189,10 @@ fun AboutSettingsPage(
         // Section 1: Community & Source
         OpenSettingsSectionHeader(title = "Community & Source")
 
-        OpenSettingsRow(
-            title = "Support TAVRO",
-            subtitle = "Buy me a coffee and help keep the application free",
-            onClick = { showSupportSheet = true },
-            trailingContent = {
-                Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
-                    contentDescription = null,
-                    tint = SettingsTokens.TextWhite42,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        )
-
         if (onNavigateToSupporters != null) {
             OpenSettingsRow(
-                title = "BMAC Supporters Wall",
-                subtitle = "Members and donators supporting TAVRO",
+                title = "Supporters Wall",
+                subtitle = "Recognized supporters of TAVRO",
                 onClick = onNavigateToSupporters,
                 trailingContent = {
                     Icon(

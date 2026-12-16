@@ -430,25 +430,6 @@ class GiftManager private constructor(private val context: Context) {
         return res
     }
 
-    suspend fun claimBmacSupport(
-        giftClient: SupabaseGiftClient,
-        bmacEmail: String,
-        supportId: String,
-        currentUserId: String,
-        confirmTransfer: Boolean = false,
-        offerGlobalEquipPrompt: Boolean = true,
-    ): Result<GiftGrantRecord> {
-        val res = giftClient.claimBmacSupport(bmacEmail, supportId, confirmTransfer = confirmTransfer)
-        if (res.isSuccess) {
-            val claimed = res.getOrThrow()
-            syncWithServer(giftClient, currentUserId, forceRefresh = true)
-            if (offerGlobalEquipPrompt && !claimed.hasPendingChoices) {
-                maybeOfferEquipPrompt(claimed)
-            }
-        }
-        return res
-    }
-
     suspend fun finalizeGrantChoices(
         giftClient: SupabaseGiftClient,
         grantId: String,
@@ -578,10 +559,10 @@ class GiftManager private constructor(private val context: Context) {
             "ALREADY_REDEEMED", "ALREADY_REDEEMED_BY_YOU", "CAMPAIGN_ALREADY_CLAIMED" -> "You have already redeemed this gift on this Google account."
             "LIFETIME_GIFT_ALREADY_OWNED" -> "You already have everything in this gift unlocked on your account — no code was consumed."
             "GIFT_REVOKED" -> "This gift is no longer active."
-            "INVALID_OR_UNAVAILABLE_CLAIM" -> "No matching supporter receipt found. Double-check your Buy Me a Coffee email and Receipt ID."
+            "INVALID_OR_UNAVAILABLE_CLAIM" -> "No matching supporter receipt found. Double-check your supporter email and Receipt ID."
             "CLAIM_ALREADY_USED" -> "That supporter receipt has already been linked to an account."
-            "ALREADY_CLAIMED_ON_THIS_ACCOUNT" -> "This Buy Me a Coffee perk is already active on your current Google account."
-            "CLAIM_OWNED_BY_OTHER_ACCOUNT" -> "This Buy Me a Coffee perk is active on another Google account. Confirm transfer to move perks here and remove them from the old account."
+            "ALREADY_CLAIMED_ON_THIS_ACCOUNT" -> "This supporter perk is already active on your current Google account."
+            "CLAIM_OWNED_BY_OTHER_ACCOUNT" -> "This supporter perk is active on another Google account. Confirm transfer to move perks here and remove them from the old account."
             "TRANSFER_COOLDOWN_ACTIVE" -> "Supporter perks can only be shifted between accounts once every 7 days."
             "CHOICES_REQUIRED" -> "Choose your Tier 2 supporter rewards before unlocking this pack."
             "INVALID_CHOICE_COUNT" -> "Please select the required number of unowned rewards for every category."
