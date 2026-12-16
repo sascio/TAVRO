@@ -1,0 +1,191 @@
+name: Search Page Probe
+
+# One-off evidence for PR #22 Vijay-movie investigation: dumps the EXACT page-1
+# ordering TMDB returns for "Leo"/"Beast" (same params as executeSearchOnce:
+# query, include_adult=false, language=en-US, page=N), then replays TAVRO's
+# deduplicateSearchResults over that order to show precisely which ids the
+# current title+year rule discards — and what a provider-aware rule keeps.
+# Sanitized: api_key never printed. Marker-gated on [page-probe]; removed after
+# evidence capture. ci.yml stays keyless.
+
+on:
+  push:
+    branches: [arena/262be263-tavro]
+
+jobs:
+  probe:
+    if: contains(github.event.head_commit.message, '[page-probe]')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dump page order + dedup replay
+        env:
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          rc=0
+          python3 - <<'PYEOF' || rc=$?
+          import json, os, re, urllib.parse, urllib.request, urllib.error
+
+          KEY = os.environ["TMDB_API_KEY"]
+          BASE = "https://api.themoviedb.org/3"
+
+          def get(path, **params):
+              params["api_key"] = KEY
+              url = f"{BASE}{path}?{urllib.parse.urlencode(params)}"
+              req = urllib.request.Request(url, headers={"User-Agent": "tavro-page-probe"})
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return json.load(r)
+
+          PUNCT = re.compile(r"[:'’\-.,!?/]+")
+          SPACE = re.compile(r"\s+")
+
+          def norm(title):
+              t = PUNCT.sub(" ", title).strip()
+              t = SPACE.sub(" ", t)
+              return t.lower()
+
+          def classify(mt, obj):
+              # mirror classifySearchMediaType for the shapes present here
+              if mt == "movie":
+                  return "movie"
+              if mt == "tv":
+                  gids = obj.get("genre_ids") or []
+                  if 16 in gids and obj.get("original_language") == "ja":
+                      return "anime"
+                  return "tv"
+              # missing media_type
+              if "first_air_date" in obj or "name" in obj:
+                  return "tv"
+              return "movie"
+
+          def replay_dedup(rows, provider_aware):
+              """rows: parsed (skipping persons) in response order."""
+              seen_ids, seen_ty, kept, dropped = set(), set(), [], []
+              first_provider = {}
+              for obj in rows:
+                  typ = classify(obj.get("media_type"), obj)
+                  oid = str(obj.get("id"))
+                  kkey = f"{typ}|{oid.lower().strip()}"
+                  if kkey in seen_ids:
+                      dropped.append((oid, typ, "duplicate-id"))
+                      continue
+                  seen_ids.add(kkey)
+                  date = obj.get("release_date") or obj.get("first_air_date") or ""
+                  year = int(date[:4]) if len(date) >= 4 and date[:4].isdigit() else None
+                  title = obj.get("title") or obj.get("name") or ""
+                  nt = norm(title)
+                  if year and year > 1900 and nt:
+                      tkey = f"{typ}|{nt}|{year}"
+                      provider = "tmdb"  # TMDB leg only
+                      if tkey not in first_provider:
+                          first_provider[tkey] = provider
+                          kept.append(oid)
+                      elif provider_aware:
+                          if first_provider[tkey] != provider:
+                              dropped.append((oid, typ, "cross-source-title+year"))
+                          else:
+                              kept.append(oid)  # same source, distinct work
+                      else:
+                          dropped.append((oid, typ, "title+year"))
+                  else:
+                      kept.append(oid)
+              return kept, dropped
+
+          def fetch(query, page):
+              data = get("/search/multi", query=query, include_adult="false",
+                         language="en-US", page=page)
+              return data.get("results", [])
+
+          lines = ["## 🎬 Search page-order probe — Vijay Leo/Beast investigation", ""]
+          lines.append(f"Secret provisioned: **{'yes' if KEY else 'no'}** · `api_key=REDACTED` · "
+                       "params identical to `executeSearchOnce` (`include_adult=false`, `language=en-US`).")
+          lines.append("")
+
+          plans = [("Leo", 1), ("Leo 2023", 1), ("Beast", 1), ("Beast", 2), ("Beast 2022", 1)]
+          parsed_by_query = {}
+          for query, page in plans:
+              results = fetch(query, page)
+              parsed = [o for o in results if o.get("media_type") != "person"]
+              parsed_by_query[(query, page)] = parsed
+              lines.append(f"### `{query}` page {page} — exact response order "
+                           f"({len(results)} results, {len(parsed)} after person-skip)")
+              lines.append("")
+              lines.append("| # | id | media_type | title | date | pop |")
+              lines.append("|---|---|---|---|---|---|")
+              for i, o in enumerate(results):
+                  if o.get("media_type") == "person":
+                      lines.append(f"| {i} | {o.get('id')} | person | {o.get('name','')} | — | {o.get('popularity','')} |")
+                      continue
+                  title = o.get("title") or o.get("name") or ""
+                  date = o.get("release_date") or o.get("first_air_date") or ""
+                  lines.append(f"| {i} | {o.get('id')} | {o.get('media_type','?')} | {title} | {date} | {o.get('popularity','')} |")
+              lines.append("")
+
+              kept_cur, drop_cur = replay_dedup(parsed, provider_aware=False)
+              kept_fix, drop_fix = replay_dedup(parsed, provider_aware=True)
+              if drop_cur:
+                  lines.append(f"- **Current dedup DROPS**: {', '.join(f'{i} ({r})' for i, _, r in drop_cur)}")
+              else:
+                  lines.append("- Current dedup drops: none")
+              if drop_fix:
+                  lines.append(f"- Provider-aware dedup drops: {', '.join(f'{i} ({r})' for i, _, r in drop_fix)}")
+              else:
+                  lines.append("- Provider-aware dedup drops: none")
+              lines.append("")
+
+          # Verdicts for the two Vijay targets
+          def find(query, page, tid):
+              rows = parsed_by_query[(query, page)]
+              for i, o in enumerate(rows):
+                  if str(o.get("id")) == str(tid):
+                      date = o.get("release_date") or ""
+                      return f"position {i} (date={date}, pop={o.get('popularity')})"
+              return "NOT on this page"
+
+          lines.append("### Verdicts")
+          lines.append("")
+          lines.append(f"- **Leo id 949229** on `Leo` p1: {find('Leo', 1, 949229)}")
+          kept_cur, drop_cur = replay_dedup(parsed_by_query[('Leo', 1)], provider_aware=False)
+          lines.append(f"  - survives current dedup: **{'yes' if '949229' in kept_cur else 'NO — DISCARDED'}**"
+                       f" (dropped ids: {[d[0] for d in drop_cur]})")
+          lines.append(f"  - survives provider-aware dedup: "
+                       f"**{'yes' if '949229' in replay_dedup(parsed_by_query[('Leo', 1)], True)[0] else 'no'}**")
+          lines.append(f"- **Beast id 760741** on `Beast` p1: {find('Beast', 1, 760741)}")
+          lines.append(f"  - on `Beast` p2: {find('Beast', 2, 760741)}")
+          kept_cur, drop_cur = replay_dedup(parsed_by_query[('Beast', 1)], provider_aware=False)
+          lines.append(f"  - p1 survives current dedup: **{'yes' if '760741' in kept_cur else ('NO — DISCARDED' if any(d[0]=='760741' for d in drop_cur) else 'absent from p1')}**"
+                       f" (dropped ids: {[d[0] for d in drop_cur]})")
+          lines.append("")
+          lines.append("_Replay mirrors `deduplicateSearchResults` exactly (person skip, "
+                       "`type|id` keys, `[:'’\\-.,!?/]`+whitespace title normalization, "
+                       "year>1900 guard); provider-aware = proposed fix (title+year rule only "
+                       "across different providers)._")
+
+          body = "\n".join(lines)
+          print(body[:1200])
+          payload = json.dumps({"body": body}).encode("utf-8")
+          req = urllib.request.Request(
+              f"https://api.github.com/repos/{os.environ['REPO']}/issues/22/comments",
+              data=payload,
+              headers={
+                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                  "Accept": "application/vnd.github+json",
+                  "User-Agent": "tavro-page-probe",
+              },
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  print("posted:", json.load(resp).get("html_url"))
+          except urllib.error.HTTPError as he:
+              print("POST failed:", he.code, he.read().decode("utf-8", "replace")[:400])
+              raise SystemExit(1)
+          PYEOF
+          exit $rc
