@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -239,18 +240,29 @@ class PreferencesKeyMappingTest {
 
 
     @Test
-    fun testSupportTavroSettingsSearchIndexing() {
+    fun testDonationSearchEntryRemovedAndWallEntryIndexed() {
         val entries = com.tavro.ui.settings.search.getAllSettingsSearchEntries()
-        val supportEntry = entries.firstOrNull { it.id == "support_tavro" }
-        assertNotNull("support_tavro search entry must be present", supportEntry)
-        assertEquals("Support TAVRO", supportEntry!!.title)
-        assertEquals(com.tavro.ui.settings.models.SettingsCategory.About, supportEntry.category)
-        assertEquals(com.tavro.ui.settings.models.SettingsPage.About, supportEntry.page)
 
-        val requiredKeywords = listOf("donate", "coffee", "support", "sponsor", "contribution", "tip")
-        for (kw in requiredKeywords) {
-            assertTrue("Keywords must include '$kw'", supportEntry.keywords.contains(kw))
+        // Free-everywhere policy: the donation/payment search entry is fully removed.
+        assertNull(
+            "support_tavro donation entry must be removed",
+            entries.firstOrNull { it.id == "support_tavro" },
+        )
+        val paymentKeywords = listOf("donate", "donation", "coffee", "bmac", "buy me a coffee")
+        for (entry in entries) {
+            for (kw in paymentKeywords) {
+                assertFalse(
+                    "entry '${entry.id}' must not advertise payment keyword '$kw'",
+                    entry.keywords.any { it.contains(kw) },
+                )
+            }
         }
+
+        // Retained: neutral Supporters Wall entry (non-gating recognition).
+        val wallEntry = entries.firstOrNull { it.id == "supporters_wall" }
+        assertNotNull("supporters_wall search entry must be present", wallEntry)
+        assertEquals("Supporters Wall", wallEntry!!.title)
+        assertEquals(com.tavro.ui.settings.models.SettingsPage.Supporters, wallEntry.page)
     }
 
 }
