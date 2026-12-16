@@ -95,6 +95,6 @@ class LanguageMatchingTest {
         assertEquals(0, LanguageMatching.matchRank("ml", "ta"))
         // bestIndex picks the Malayalam track out of mixed metadata
         assertEquals(1, LanguageMatching.bestIndex("ml", listOf("en", "mal", "ta")))
-        assertEquals(2, LanguageMatching.bestIndex("kn", listOf("ta", "kan", "ml")))
+        assertEquals(1, LanguageMatching.bestIndex("kn", listOf("ta", "kan", "ml")))
     }
 }
