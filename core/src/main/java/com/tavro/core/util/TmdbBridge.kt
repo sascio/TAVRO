@@ -76,6 +76,19 @@ object TmdbBridge {
     private const val SEASON_DISK_TTL_MS = 3L * 24 * 60 * 60 * 1000L
     private const val LOGO_MAP_TTL_MS = 14L * 24 * 60 * 60 * 1000L
     private const val SEARCH_DISK_TTL_MS = 12L * 60 * 60 * 1000L
+
+    /**
+     * Schema version mixed into every on-disk search snapshot filename.
+     *
+     * The title+year dedup rule previously discarded distinct same-provider
+     * films that share a name and release year (e.g. TMDB's page-1 order for
+     * "Leo" put the animated 2023 "Leo" before Vijay's 2023 "Leo", so the
+     * latter was dropped and the incomplete set was cached disk-first for 12h).
+     * Bumping this constant invalidates every snapshot written by older builds
+     * so a poisoned cache can never keep hiding a legitimately distinct film
+     * after the dedup fix ships.
+     */
+    private const val SEARCH_CACHE_SCHEMA = 2
     private const val LOGO_MAP_PERSIST_THROTTLE_MS = 750L
     private const val MAX_LOGO_MAP_ENTRIES = 2500
     private const val MAX_DETAILS_DISK_FILES = 400
@@ -474,7 +487,10 @@ object TmdbBridge {
     }
 
     private fun searchCacheKey(normalizedQuery: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(normalizedQuery.toByteArray(Charsets.UTF_8))
+        // Schema prefix changes the filename for the same query, which orphans
+        // snapshots written by builds that ran an older (lossy) dedup rule.
+        val payload = "$SEARCH_CACHE_SCHEMA\n$normalizedQuery"
+        val digest = MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
     }
 

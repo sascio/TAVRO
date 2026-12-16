@@ -120,6 +120,38 @@ class GlobalSearchSpeedAndDedupTest {
     }
 
     @Test
+    fun deduplicateSearchResults_keepsDistinctSameProviderFilmsSharingTitleAndYear() {
+        // Exact TMDB /search/multi page-1 order for query "Leo" (page-probe,
+        // PR #22 comment 7777943420): the animated "Leo" (1075794, 2023-11-17)
+        // precedes Vijay's "Leo" (949229, 2023-09-18). Both are distinct movies
+        // from the SAME provider — the title+year rule must only collapse
+        // cross-source duplicates, never silently discard one of them.
+        fun tmdbItem(id: String, title: String, year: Int?, type: MediaType) = MediaItem(
+            id = id,
+            title = title,
+            url = "tmdb://$id",
+            posterUrl = null,
+            type = type,
+            year = year,
+            provider = "tmdb",
+        )
+        val ultramanLeo = tmdbItem("5157", "Ultraman Leo", 1974, MediaType.TV_SERIES)
+        val animatedLeo = tmdbItem("1075794", "Leo", 2023, MediaType.MOVIE)
+        val georgeAndLeo = tmdbItem("16913", "George & Leo", 1997, MediaType.TV_SERIES)
+        val vijayLeo = tmdbItem("949229", "Leo", 2023, MediaType.MOVIE)
+
+        val deduped = deduplicateSearchResults(
+            listOf(ultramanLeo, animatedLeo, georgeAndLeo, vijayLeo),
+        )
+
+        assertEquals(
+            "every distinct work in the probe order must survive dedup",
+            listOf("5157", "1075794", "16913", "949229"),
+            deduped.map { it.id },
+        )
+    }
+
+    @Test
     fun globalSearch_doesNotHangPastSecondaryCap_whenPluginStalls() = runBlocking {
         val registry = PluginRegistry()
         registry.registerPlugin(object : UniversalPlugin {

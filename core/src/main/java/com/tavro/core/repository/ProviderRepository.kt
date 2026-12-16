@@ -44,7 +44,10 @@ internal fun normalizeSearchTitle(title: String): String = title
 
 internal fun deduplicateSearchResults(items: List<MediaItem>): List<MediaItem> {
     val seenIds = HashSet<String>(items.size * 2)
-    val seenTitleYears = HashSet<String>(items.size * 2)
+    // type|title|year -> provider of the first source that claimed it. The
+    // title+year rule exists to collapse CROSS-SOURCE duplicates of the same
+    // work (different id schemes, e.g. TMDB "603" vs Cinemeta "tt0133093").
+    val seenTitleYears = HashMap<String, String>(items.size * 2)
     return items.filter { item ->
         val normalizedId = item.id
             .lowercase(java.util.Locale.US)
@@ -56,7 +59,16 @@ internal fun deduplicateSearchResults(items: List<MediaItem>): List<MediaItem> {
         val year = item.year
         val normTitle = normalizeSearchTitle(item.title)
         if (year != null && year > 1900 && normTitle.isNotEmpty()) {
-            if (!seenTitleYears.add("${item.type.name}|$normTitle|$year")) return@filter false
+            val titleYearKey = "${item.type.name}|$normTitle|$year"
+            val provider = item.provider ?: ""
+            val firstProvider = seenTitleYears[titleYearKey]
+            when {
+                firstProvider == null -> seenTitleYears[titleYearKey] = provider
+                firstProvider != provider -> return@filter false // cross-source duplicate
+                // Same provider, different id = genuinely distinct works that
+                // share a name (e.g. two different movies titled "Leo" released
+                // in 2023 — TMDB ids 1075794 and 949229): keep BOTH.
+            }
         }
         true
     }

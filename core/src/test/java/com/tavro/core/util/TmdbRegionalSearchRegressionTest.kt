@@ -22,6 +22,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -144,6 +147,95 @@ class TmdbRegionalSearchRegressionTest {
            "original_language":"ja","first_air_date":"1974-04-12","genre_ids":[10759,18],
            "vote_average":8.0,"poster_path":"/ultra_p.jpg","popularity":11.4,"overview":"Ultraman series."}
         ],"total_results":7}
+    """.trimIndent()
+
+    /**
+     * Exact TMDB `/search/multi` page-1 ORDER for query "Leo" (page-probe,
+     * PR #22 comment 7777943420): the animated "Leo" (1075794, 2023-11-17)
+     * precedes Vijay's "Leo" (949229, 2023-09-18) at index 4. The lossy
+     * title+year dedup used to discard 949229 here; both must now survive.
+     */
+    private val leoProbeOrderPage = """
+        {"page":1,"results":[
+          {"id":5157,"media_type":"tv","name":"Ultraman Leo",
+           "original_name":"ウルトラマンレオ","original_language":"ja",
+           "first_air_date":"1974-04-12","genre_ids":[10759,18],
+           "vote_average":8.0,"poster_path":"/ultra_p.jpg","popularity":11.4672,
+           "overview":"Ultraman series."},
+          {"adult":false,"backdrop_path":"/leoa_bd.jpg","genre_ids":[16,35],"id":1075794,
+           "original_language":"en","original_title":"Leo",
+           "overview":"Animated coming-of-age.","popularity":5.3622,
+           "poster_path":"/leoa_p.jpg","release_date":"2023-11-17","title":"Leo",
+           "video":false,"vote_average":7.4,"vote_count":50,"media_type":"movie"},
+          {"id":81840,"media_type":"tv","name":"Léo",
+           "original_name":"Léo","original_language":"fr",
+           "first_air_date":"2018-11-15","genre_ids":[35],
+           "vote_average":7.0,"poster_path":"/leo_fr.jpg","popularity":8.4254,
+           "overview":"French series."},
+          {"id":16913,"media_type":"tv","name":"George & Leo",
+           "original_name":"George & Leo","original_language":"en",
+           "first_air_date":"1997-09-15","genre_ids":[35],
+           "vote_average":6.5,"poster_path":"/gl.jpg","popularity":9.5282,
+           "overview":"Sitcom."},
+          {"adult":false,"backdrop_path":"/leo_bd.jpg","genre_ids":[28,80,12],"id":949229,
+           "original_language":"ta","original_title":"\u0BB2\u0BBF\u0BAF\u0BCB",
+           "overview":"Leo is on the run from a dangerous gang.","popularity":3.5333,
+           "poster_path":"/leo_p.jpg","release_date":"2023-09-18","title":"Leo",
+           "video":false,"vote_average":7.0,"vote_count":100,"media_type":"movie"}
+        ],"total_results":18}
+    """.trimIndent()
+
+    /**
+     * Exact TMDB `/search/multi` page-1 order for query "Beast" (same probe):
+     * Vijay's "Beast" (760741, 2022-08-11) sits at index 7 behind a different
+     * 2026 "Beast", a "The Beast" and TV entries; a person result trails the
+     * page. The whole page must flow through the global pipeline untouched.
+     */
+    private val beastProbeOrderPage = """
+        {"page":1,"results":[
+          {"adult":false,"genre_ids":[28,12,18],"id":1263337,
+           "original_language":"en","original_title":"Heart of the Beast",
+           "popularity":54.446,"poster_path":"/hotb.jpg","release_date":"2026-09-23",
+           "title":"Heart of the Beast","video":false,"vote_average":7.2,
+           "vote_count":120,"media_type":"movie"},
+          {"id":249522,"media_type":"tv","name":"Beast Games","original_name":"Beast Games",
+           "original_language":"en","first_air_date":"2024-12-19","genre_ids":[10764],
+           "vote_average":7.1,"poster_path":"/bg_p.jpg","popularity":14.7495,
+           "overview":"Games."},
+          {"id":44606,"media_type":"tv","name":"Beauty and the Beast",
+           "original_name":"Beauty and the Beast","original_language":"en",
+           "first_air_date":"2012-10-11","genre_ids":[18,10759],
+           "vote_average":8.2,"poster_path":"/batb.jpg","popularity":24.4922,
+           "overview":"Series."},
+          {"id":958,"media_type":"tv","name":"Beast Wars: Transformers",
+           "original_name":"Beast Wars: Transformers","original_language":"en",
+           "first_air_date":"1996-04-22","genre_ids":[16,10759],
+           "vote_average":8.0,"poster_path":"/bw.jpg","popularity":16.2912,
+           "overview":"Animated series."},
+          {"adult":false,"genre_ids":[27,878],"id":1185344,
+           "original_language":"en","original_title":"The Beast",
+           "popularity":13.0067,"poster_path":"/tb26.jpg","release_date":"2026-10-08",
+           "title":"The Beast","video":false,"vote_average":6.9,
+           "vote_count":40,"media_type":"movie"},
+          {"adult":false,"genre_ids":[28,12],"id":1292415,
+           "original_language":"en","original_title":"Beast",
+           "popularity":7.3368,"poster_path":"/beast26.jpg","release_date":"2026-04-10",
+           "title":"Beast","video":false,"vote_average":6.1,
+           "vote_count":30,"media_type":"movie"},
+          {"adult":false,"genre_ids":[10751,18],"id":10020,
+           "original_language":"en","original_title":"Beauty and the Beast",
+           "popularity":17.5898,"poster_path":"/batb91.jpg","release_date":"1991-10-22",
+           "title":"Beauty and the Beast","video":false,"vote_average":7.6,
+           "vote_count":9000,"media_type":"movie"},
+          {"adult":false,"backdrop_path":"/beast_bd.jpg","genre_ids":[28,35,12],"id":760741,
+           "original_language":"en","original_title":"Beast",
+           "overview":"A lone former RAW agent fights a group of armed mercenaries.",
+           "popularity":5.5742,"poster_path":"/beast_p.jpg","release_date":"2022-08-11",
+           "title":"Beast","video":false,"vote_average":6.4,"vote_count":80,
+           "media_type":"movie"},
+          {"id":2995934,"media_type":"person","name":"Beast","profile_path":"/p.jpg",
+           "known_for_department":"Acting","popularity":0.2173}
+        ],"total_results":19}
     """.trimIndent()
 
     // ── Helpers ──────────────────────────────────────────────────────────────
@@ -626,5 +718,148 @@ class TmdbRegionalSearchRegressionTest {
         assertFalse(result.failed)
         assertTrue(result.items.any { it.id == "858485" })
         assertEquals(listOf("Kantara 2022"), requested.toList())
+    }
+
+    // ── 8. Page-order regression (probe 7777943420): the two reported Vijay
+    //       movies must survive the FULL pipeline in TMDB's exact order ─────
+
+    @Test
+    fun leoProbeOrderKeepsBoth2023LeosThroughTheGlobalPipeline() = runBlocking {
+        val healthy = OkHttpClient.Builder()
+            .addInterceptor { chain -> jsonResponse(chain.request(), 200, leoProbeOrderPage) }
+            .build()
+        val repo = ProviderRepository(pluginRegistryReturning(emptyList())).apply {
+            metadataClientFactory = { healthy }
+        }
+
+        val items = repo.search("Leo", isGlobal = true)
+
+        assertTrue(
+            "Vijay's Leo (949229) must survive when the animated Leo (1075794) precedes it",
+            items.any { it.id == "949229" },
+        )
+        assertTrue(
+            "the earlier same-title film must also stay — no title-based filtering",
+            items.any { it.id == "1075794" },
+        )
+        assertEquals(
+            "two distinct 2023 movies titled Leo must both render",
+            2,
+            items.count { it.title == "Leo" && it.type == MediaType.MOVIE },
+        )
+        // Same-title works with different years/types all remain distinct rows.
+        assertTrue(items.any { it.id == "5157" && it.type == MediaType.TV_SERIES })
+        assertTrue(items.any { it.id == "16913" && it.type == MediaType.TV_SERIES })
+    }
+
+    @Test
+    fun beastProbeOrderKeepsVijayBeastThroughTheGlobalPipeline() = runBlocking {
+        val healthy = OkHttpClient.Builder()
+            .addInterceptor { chain -> jsonResponse(chain.request(), 200, beastProbeOrderPage) }
+            .build()
+        val repo = ProviderRepository(pluginRegistryReturning(emptyList())).apply {
+            metadataClientFactory = { healthy }
+        }
+
+        val items = repo.search("Beast", isGlobal = true)
+
+        assertTrue(
+            "Vijay's Beast (760741) must be present for the exact query \"Beast\"",
+            items.any { it.id == "760741" },
+        )
+        assertTrue(
+            "the distinct 2026 Beast (1292415) must also stay",
+            items.any { it.id == "1292415" },
+        )
+        assertEquals(
+            "two distinct movies titled Beast must both render",
+            2,
+            items.count { it.title == "Beast" && it.type == MediaType.MOVIE },
+        )
+        assertTrue("person results must be skipped", items.none { it.id == "2995934" })
+        assertTrue(items.any { it.id == "249522" && it.type == MediaType.TV_SERIES })
+    }
+
+    @Test
+    fun searchRequestHasNoRegionOrOriginalLanguageRestriction() = runBlocking {
+        val requested = CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                requested.add(chain.request().url.toString())
+                jsonResponse(chain.request(), 200, beastPage)
+            }
+            .build()
+
+        TmdbBridge.searchMultiDetailed(client, "Beast", apiKey = "test-key")
+
+        assertEquals(1, requested.size)
+        val url = requested.first()
+        assertFalse("no region filter may be sent: $url", url.contains("region="))
+        assertFalse(
+            "no original-language filter may restrict discovery: $url",
+            url.contains("with_original_language"),
+        )
+        assertEquals(
+            "language=en-US is a translation preference, the only language param allowed",
+            1,
+            Regex("language=").findAll(url).count(),
+        )
+        assertTrue(url.contains("language=en-US"))
+    }
+
+    @Test
+    fun snapshotsFromOlderSchemaVersionsAreIgnoredAndFreshOnesRoundTrip() = runBlocking {
+        val tempDir = Files.createTempDirectory("search_schema_test").toFile()
+        try {
+            TmdbBridge.clearCachesForTesting()
+            TmdbBridge.initDiskCache(tempDir)
+            val calls = AtomicInteger(0)
+            val healthy = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    calls.incrementAndGet()
+                    jsonResponse(chain.request(), 200, leoProbeOrderPage)
+                }
+                .build()
+
+            val first = TmdbBridge.searchMultiDetailed(healthy, "Leo")
+            assertTrue(first.items.any { it.id == "949229" })
+            assertEquals(1, calls.get())
+
+            // Move this build's snapshot to the PRE-SCHEMA filename (plain
+            // SHA-256 of the query) to emulate a file left behind by an older
+            // app version — only the schema prefix distinguishes the two.
+            val searchDir = File(tempDir, "${TmdbBridge.DISK_CACHE_DIR_NAME}/search")
+            val written = searchDir.listFiles()?.singleOrNull()
+            assertNotNull("exactly one snapshot must have been written", written)
+            val oldStyleFile = File(
+                searchDir,
+                MessageDigest.getInstance("SHA-256")
+                    .digest("leo".toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it) } + ".json",
+            )
+            assertTrue("rename must emulate an old-schema file", written!!.renameTo(oldStyleFile))
+            assertTrue(oldStyleFile.exists())
+            assertEquals(1, searchDir.listFiles()!!.size)
+
+            // Simulate process restart: RAM cache gone, disk re-attached.
+            TmdbBridge.clearCachesForTesting()
+            TmdbBridge.initDiskCache(tempDir)
+
+            TmdbBridge.searchMultiDetailed(healthy, "Leo")
+            assertEquals(
+                "an old-schema snapshot must be ignored: the query must hit the network again",
+                2,
+                calls.get(),
+            )
+
+            // The new-schema snapshot written by that fetch round-trips from disk.
+            TmdbBridge.clearCachesForTesting()
+            TmdbBridge.initDiskCache(tempDir)
+            val third = TmdbBridge.searchMultiDetailed(healthy, "Leo")
+            assertEquals("new-schema snapshots must be served from disk", 2, calls.get())
+            assertTrue(third.items.any { it.id == "949229" })
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 }
