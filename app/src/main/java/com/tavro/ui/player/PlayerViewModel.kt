@@ -4857,7 +4857,7 @@ class PlayerViewModel(
     }
 
     /** Applies the subtitle mode to freshly detected embedded tracks. */
-    internal fun applySubtitlePreference(available: List<SubtitleOption]) {
+    internal fun applySubtitlePreference(available: List<SubtitleOption>) {
         if (subtitleUserChosen) return
         if (_uiState.value.selectedSubtitle.id != "off") return
         val target = resolveSubtitleModeSelection(available) ?: return
