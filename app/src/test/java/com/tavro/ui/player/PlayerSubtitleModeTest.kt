@@ -116,4 +116,41 @@ class PlayerSubtitleModeTest {
         assertNull(viewModel.resolveSubtitleModeSelection(listOf(en, ja)))
         assertFalse(viewModel.uiState.value.selectedSubtitle.id != "off")
     }
+
+    // ── Malayalam (preferred-language selection end-to-end) ──────────────────
+
+    @Test
+    fun malayalamPreferred_picksMalayalamTrack() {
+        val ml = SubtitleOption(id = "ml_1", label = "Malayalam", language = "ml")
+        viewModel.subtitleModePref = "PREFERRED_LANGUAGE"
+        viewModel.preferredSubtitleLanguagePref = "ml"
+        viewModel.applySubtitlePreference(listOf(en, ml))
+        assertEquals("ml_1", viewModel.uiState.value.selectedSubtitle.id)
+    }
+
+    @Test
+    fun malayalamPreferred_iso6392TrackMetadataStillMatches() {
+        val mal = SubtitleOption(id = "mal_1", label = "Malayalam", language = "mal")
+        viewModel.subtitleModePref = "PREFERRED_LANGUAGE"
+        viewModel.preferredSubtitleLanguagePref = "ml"
+        viewModel.applySubtitlePreference(listOf(en, mal))
+        assertEquals("mal_1", viewModel.uiState.value.selectedSubtitle.id)
+    }
+
+    @Test
+    fun malayalamPreferred_regionalVariantTrackMatches() {
+        val malIn = SubtitleOption(id = "ml_in_1", label = "Malayalam (India)", language = "mal-IN")
+        viewModel.subtitleModePref = "PREFERRED_LANGUAGE"
+        viewModel.preferredSubtitleLanguagePref = "ml"
+        viewModel.applySubtitlePreference(listOf(en, malIn))
+        assertEquals("ml_in_1", viewModel.uiState.value.selectedSubtitle.id)
+    }
+
+    @Test
+    fun offMode_staysOffEvenWhenMalayalamTrackExists() {
+        val ml = SubtitleOption(id = "ml_1", label = "Malayalam", language = "ml")
+        viewModel.subtitleModePref = "OFF"
+        viewModel.applySubtitlePreference(listOf(ml))
+        assertEquals("off", viewModel.uiState.value.selectedSubtitle.id)
+    }
 }

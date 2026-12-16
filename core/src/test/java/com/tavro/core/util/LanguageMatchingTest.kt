@@ -77,4 +77,24 @@ class LanguageMatchingTest {
         // Unknown three-letter codes stay unmatched (no false positives)
         assertEquals(0, LanguageMatching.matchRank("en", "xyz"))
     }
+
+    @Test
+    fun malayalamAndIndianRegionalVariantCodesMatch() {
+        // ISO 639-2/T "mal" ↔ ISO 639-1 "ml" (both directions)
+        assertEquals(2, LanguageMatching.matchRank("ml", "mal"))
+        assertEquals(2, LanguageMatching.matchRank("mal", "ml"))
+        // Regional variants on either side (mal-IN, ml_IN, kan-IN, ...)
+        assertEquals(1, LanguageMatching.matchRank("ml", "mal-IN"))
+        assertEquals(1, LanguageMatching.matchRank("ml-IN", "mal"))
+        assertEquals(2, LanguageMatching.matchRank("ml-IN", "ml_in"))
+        assertEquals("ml-in", LanguageMatching.normalize("mal-IN"))
+        // Kannada kn/kan added alongside Malayalam
+        assertEquals(2, LanguageMatching.matchRank("kn", "kan"))
+        assertEquals(1, LanguageMatching.matchRank("kn", "kan-IN"))
+        // No false positives
+        assertEquals(0, LanguageMatching.matchRank("ml", "ta"))
+        // bestIndex picks the Malayalam track out of mixed metadata
+        assertEquals(1, LanguageMatching.bestIndex("ml", listOf("en", "mal", "ta")))
+        assertEquals(2, LanguageMatching.bestIndex("kn", listOf("ta", "kan", "ml")))
+    }
 }

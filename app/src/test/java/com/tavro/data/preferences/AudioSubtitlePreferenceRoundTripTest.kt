@@ -130,4 +130,25 @@ class AudioSubtitlePreferenceRoundTripTest {
             mode!!.searchableText.contains("subtitle mode")
         )
     }
+
+    @Test
+    fun malayalamPreferencePersistsAndIsDiscoverable() = runBlocking {
+        repository.setPreferredAudioLanguage("ml")
+        repository.setPreferredSubtitleLanguage("ml")
+        repository.setSubtitleMode("PREFERRED_LANGUAGE")
+        assertEquals("ml", repository.preferredAudioLanguage.first())
+        assertEquals("ml", repository.preferredSubtitleLanguage.first())
+        assertEquals("PREFERRED_LANGUAGE", repository.subtitleMode.first())
+
+        // Discoverable from settings search like every other language entry.
+        val entries = com.tavro.ui.settings.search.getAllSettingsSearchEntries()
+        val ids = entries.map { it.id }
+        assertTrue("preferred audio language entry missing", ids.contains("preferred_audio_language"))
+        assertTrue("preferred subtitle language entry missing", ids.contains("preferred_subtitle_language"))
+
+        // Restore defaults for other tests (shared singleton DataStore).
+        repository.setPreferredAudioLanguage("")
+        repository.setPreferredSubtitleLanguage("")
+        repository.setSubtitleMode("FIRST_AVAILABLE")
+    }
 }

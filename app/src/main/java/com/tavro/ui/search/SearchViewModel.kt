@@ -277,6 +277,17 @@ class SearchViewModel(
     }
 
     private fun launchGlobalSearch(query: String, debounceMs: Long): Job = viewModelScope.launch {
+        // Nuvio-style request reuse: an identical query that already produced
+        // results is not re-fetched (search requests are deduplicated).
+        // Error/Empty/Trending states always re-run, so Retry keeps working.
+        val completed = _uiState.value
+        if (completed is SearchUiState.Results &&
+            completed.query == query &&
+            completed.items.isNotEmpty()
+        ) {
+            isRefining.value = false
+            return@launch
+        }
         val hasExistingResults = _uiState.value is SearchUiState.Results
         if (hasExistingResults) {
             isRefining.value = true

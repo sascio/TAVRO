@@ -101,6 +101,51 @@ class TmdbRegionalSearchRegressionTest {
     private val invalidKeyBody =
         """{"success":false,"status_code":7,"status_message":"Invalid API key: You must be granted a valid key."}"""
 
+    /**
+     * Probe-verified regional fixtures (PR #22 comment "Regional search probe",
+     * captured via the configured integration; public metadata only):
+     * Manjummel Boys (ml), Kantara + K.G.F: Chapter 2 (kn), RRR (te),
+     * Jawan (hi), Jailer 2 (ta), Vikram (ta). Original titles are written as
+     * JSON \\u escapes so the exact codepoints can never drift.
+     */
+    private val regionalPage = """
+        {"page":1,"results":[
+          {"id":1069945,"media_type":"movie","adult":false,"original_language":"ml",
+           "original_title":"\u0D2E\u0D1E\u0D4D\u0D1E\u0D41\u0D2E\u0D4D\u0D2E\u0D32\u0D4D\u200D\u0020\u0042\u004F\u0059\u0053",
+           "title":"Manjummel Boys","release_date":"2024-02-22","genre_ids":[35,27,53],
+           "popularity":18.4,"vote_average":8.1,"poster_path":"/mb.jpg","video":false,
+           "overview":"Six friends on a trek.","backdrop_path":"/mb_bd.jpg"},
+          {"id":858485,"media_type":"movie","adult":false,"original_language":"kn",
+           "original_title":"\u0C95\u0CBE\u0C82\u0CA4\u0CBE\u0CB0",
+           "title":"Kantara","release_date":"2022-09-30","genre_ids":[28,12,14],
+           "popularity":24.9,"vote_average":8.2,"poster_path":"/kantara.jpg","video":false,
+           "overview":"A forest dispute.","backdrop_path":"/kantara_bd.jpg"},
+          {"id":579974,"media_type":"movie","adult":false,"original_language":"te",
+           "original_title":"\u0C30\u0C4C\u0C26\u0C4D\u0C30\u0C02 \u0C30\u0C23\u0C02 \u0C41\u0C27\u0C3F\u0C30\u0C02",
+           "title":"RRR","release_date":"2022-03-24","genre_ids":[28,12,18],
+           "popularity":31.2,"vote_average":7.8,"poster_path":"/rrr.jpg","video":false,
+           "overview":"Two revolutionaries.","backdrop_path":"/rrr_bd.jpg"},
+          {"id":872906,"media_type":"movie","adult":false,"original_language":"hi",
+           "original_title":"\u091C\u0935\u093E\u0928",
+           "title":"Jawan","release_date":"2023-09-07","genre_ids":[28,53,18],
+           "popularity":44.1,"vote_average":7.1,"poster_path":"/jawan.jpg","video":false,
+           "overview":"A man's mission.","backdrop_path":"/jawan_bd.jpg"},
+          {"id":743563,"media_type":"movie","adult":false,"original_language":"ta",
+           "original_title":"\u0BB5\u0BBF\u0B95\u0BCD\u0BB0\u0BAE\u0BCD",
+           "title":"Vikram","release_date":"2022-06-02","genre_ids":[28,80,53],
+           "popularity":27.7,"vote_average":8.0,"poster_path":"/vikram.jpg","video":false,
+           "overview":"A special cell hunts drug networks.","backdrop_path":"/vikram_bd.jpg"},
+          {"id":1234139,"media_type":"movie","adult":false,"original_language":"ta",
+           "original_title":"\u0B9C\u0BC6\u0BAF\u0BBF\u0BB2\u0BB0\u0BCD \u0032",
+           "title":"Jailer 2","release_date":"2026-10-14","genre_ids":[28,35],
+           "popularity":9.9,"vote_average":6.9,"poster_path":"/jailer2.jpg","video":false,
+           "overview":"Sequel.","backdrop_path":"/jailer2_bd.jpg"},
+          {"id":5157,"media_type":"tv","name":"Ultraman Leo","original_name":"\u30A6\u30EB\u30BF\u30E9\u30DE\u30F3\u30EC\u30AA",
+           "original_language":"ja","first_air_date":"1974-04-12","genre_ids":[10759,18],
+           "vote_average":8.0,"poster_path":"/ultra_p.jpg","popularity":11.4,"overview":"Ultraman series."}
+        ],"total_results":7}
+    """.trimIndent()
+
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     private fun jsonResponse(request: Request, code: Int, body: String): Response =
@@ -493,5 +538,93 @@ class TmdbRegionalSearchRegressionTest {
         val items = repo.search("Leo", isGlobal = false)
         assertEquals(listOf("tmdb:949229"), items.map { it.id })
         assertEquals(listOf("FixturePlugin"), items.map { it.provider })
+    }
+
+    // ── Regional-language coverage (probe-verified fixtures) ─────────────────
+
+    @Test
+    fun regionalRomanizedQueriesResolveToCorrectMovies() = runBlocking {
+        val result = TmdbBridge.searchMultiDetailed(
+            clientResponding { 200 to regionalPage },
+            "Manjummel Boys",
+        )
+        assertFalse(result.failed)
+
+        // Malayalam
+        val manjummel = result.items.firstOrNull { it.id == "1069945" }
+        assertNotNull("Manjummel Boys must be present", manjummel)
+        assertEquals(MediaType.MOVIE, manjummel!!.type)
+        assertEquals(2024, manjummel.year)
+        assertEquals("2024-02-22", manjummel.releaseDate)
+        // Original Malayalam title preserved (exact probe codepoints incl. ZWJ).
+        val expectedMalayalam = "\u0D2E\u0D1E\u0D4D\u0D1E\u0D41\u0D2E\u0D4D\u0D2E\u0D32\u0D4D\u200D\u0020\u0042\u004F\u0059\u0053"
+        assertTrue(
+            "Malayalam original title must be preserved as an alternate title",
+            manjummel.altTitles.any {
+                it.codePoints().toArray().contentEquals(expectedMalayalam.codePoints().toArray())
+            },
+        )
+
+        // Kannada, Telugu, Hindi, Tamil — all movie-typed, none dropped.
+        for (id in listOf("858485", "579974", "872906", "743563", "1234139")) {
+            val m = result.items.firstOrNull { it.id == id }
+            assertNotNull("regional movie $id must be present", m)
+            assertEquals(MediaType.MOVIE, m!!.type)
+        }
+        // TV entry still classified as TV inside a mixed regional page.
+        assertEquals(MediaType.TV_SERIES, result.items.first { it.id == "5157" }.type)
+    }
+
+    @Test
+    fun malayalamNativeScriptQueryIsForwardedIntactAndMatches() = runBlocking {
+        // Exact native-script query with the probe's Malayalam codepoints
+        // (U+0D2E…U+200D U+0020 BOYS) — never re-typed glyphs.
+        val nativeQuery = "\u0D2E\u0D1E\u0D4D\u0D1E\u0D41\u0D2E\u0D4D\u0D2E\u0D32\u0D4D\u200D\u0020\u0042\u004F\u0059\u0053"
+        val seenQueries = CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                seenQueries.add(chain.request().url.queryParameter("query") ?: "")
+                jsonResponse(chain.request(), 200, regionalPage)
+            }
+            .build()
+
+        val result = TmdbBridge.searchMultiDetailed(client, nativeQuery)
+        assertFalse(result.failed)
+        assertEquals(listOf(nativeQuery), seenQueries.toList())
+        assertTrue("native-script query must find Manjummel Boys", result.items.any { it.id == "1069945" })
+    }
+
+    @Test
+    fun thalapathyLeoResolvesToLeo2023Movie() = runBlocking {
+        // Probe: "Thalapathy Leo" → total 1 → movie id 949229.
+        val requested = CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                requested.add(chain.request().url.queryParameter("query") ?: "")
+                jsonResponse(chain.request(), 200, leoPage)
+            }
+            .build()
+
+        val result = TmdbBridge.searchMultiDetailed(client, "Thalapathy Leo")
+        assertFalse(result.failed)
+        assertTrue("Thalapathy Leo must resolve to the 2023 movie", result.items.any { it.id == "949229" })
+        assertEquals(listOf("Thalapathy Leo"), requested.toList())
+    }
+
+    @Test
+    fun titlePlusYearQueriesResolveAcrossLanguages() = runBlocking {
+        // "Vikram 2022" style queries keep the year and still hit the fixture.
+        val requested = CopyOnWriteArrayList<String>()
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                requested.add(chain.request().url.queryParameter("query") ?: "")
+                jsonResponse(chain.request(), 200, regionalPage)
+            }
+            .build()
+
+        val result = TmdbBridge.searchMultiDetailed(client, "Kantara 2022")
+        assertFalse(result.failed)
+        assertTrue(result.items.any { it.id == "858485" })
+        assertEquals(listOf("Kantara 2022"), requested.toList())
     }
 }

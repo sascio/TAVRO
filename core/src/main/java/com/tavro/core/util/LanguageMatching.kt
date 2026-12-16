@@ -25,6 +25,7 @@ object LanguageMatching {
         "por" to "pt", "ita" to "it", "rus" to "ru", "ara" to "ar",
         "zho" to "zh", "chi" to "zh", "tam" to "ta", "tel" to "te",
         "ben" to "bn", "mar" to "mr", "urd" to "ur", "nld" to "nl",
+        "mal" to "ml", "kan" to "kn", "asm" to "as", "ori" to "or",
         "dut" to "nl", "tur" to "tr", "hin" to "hi", "urd" to "ur",
         "swe" to "sv", "dan" to "da", "fin" to "fi", "nor" to "no",
         "pol" to "pl", "ces" to "cs", "tha" to "th", "vie" to "vi",
@@ -35,8 +36,19 @@ object LanguageMatching {
     fun normalize(code: String?): String? {
         var trimmed = code?.trim()?.lowercase(Locale.US)?.replace('_', '-') ?: return null
         if (trimmed.isBlank() || trimmed == "und" || trimmed == "unknown") return null
-        if (trimmed.length == 3 && !trimmed.contains('-')) {
-            trimmed = THREE_TO_TWO[trimmed] ?: trimmed
+        if (!trimmed.contains('-')) {
+            if (trimmed.length == 3) {
+                trimmed = THREE_TO_TWO[trimmed] ?: trimmed
+            }
+        } else {
+            // Regional variants of 3-letter codes: "mal-IN" → "ml-IN", so a
+            // two-letter preference ("ml") matches ISO 639-2/T tracks with a
+            // region suffix (and vice versa).
+            val primary = trimmed.substringBefore('-')
+            if (primary.length == 3) {
+                val mapped = THREE_TO_TWO[primary]
+                if (mapped != null) trimmed = mapped + trimmed.substring(primary.length)
+            }
         }
         return trimmed
     }

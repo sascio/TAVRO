@@ -1391,62 +1391,77 @@ fun SearchScreen(
                                                 }
                                             }
                                         } else {
+                                            val resultRows = buildSearchResultRows(filteredResults)
                                             itemsIndexed(
-                                                items = filteredResults,
-                                                key = { _, item -> "${item.id}_${item.provider ?: "item"}" }
-                                            ) { index, item ->
-                                                val isInitialBatch = remember(activeQuery) {
-                                                    !resultsListState.isScrollInProgress && resultsListState.firstVisibleItemIndex == 0 && index < 5
-                                                }
-                                                val rowAnim = remember(item.id, activeQuery) { Animatable(if (reduceMotion || !isInitialBatch) 1f else 0f) }
-                                                LaunchedEffect(item.id, activeQuery) {
-                                                    if (!reduceMotion && isInitialBatch) {
-                                                        val staggerDelay = index * Motion.DurationStaggerStep
-                                                        delay(staggerDelay.toLong())
-                                                        rowAnim.animateTo(1f, animationSpec = TavroMotionTokens.SpringSheet)
-                                                    } else {
-                                                        rowAnim.snapTo(1f)
+                                                items = resultRows,
+                                                key = { _, row -> row.key }
+                                            ) { _, row ->
+                                                if (row.isHeader) {
+                                                    // Grouped section label (Nuvio-style sections,
+                                                    // relevance order preserved within sections).
+                                                    Column(modifier = Modifier.fillMaxWidth().padding(top = Dimens.spacing16, bottom = Dimens.spacing4)) {
+                                                        Text(
+                                                            text = row.title ?: "",
+                                                            style = SearchTokens.SectionLabel
+                                                        )
+                                                        Spacer(modifier = Modifier.height(Dimens.spacing8))
+                                                        SearchHairlineDivider()
                                                     }
-                                                }
-                                                val rowModifier = Modifier
-                                                    .animateItem()
-                                                    .graphicsLayer {
-                                                        alpha = rowAnim.value
-                                                        translationY = (1f - rowAnim.value) * 8.dp.toPx()
-                                                    }
-
-                                                if (index == 0) {
-                                                    // 1. Best match row (larger layout)
-                                                    BestMatchResultRow(
-                                                        item = item,
-                                                        onPlay = {
-                                                            if (onPlayMedia != null) {
-                                                                onPlayMedia(item)
-                                                            } else {
-                                                                onMediaClick(item)
-                                                            }
-                                                        },
-                                                        onClick = {
-                                                            viewModel.commitSearch(activeQuery)
-                                                            onMediaClick(item)
-                                                        },
-                                                        modifier = rowModifier
-                                                    )
                                                 } else {
-                                                    // 2. Compact Result Row
-                                                    CompactResultRow(
-                                                        item = item,
-                                                        onClick = {
-                                                            viewModel.commitSearch(activeQuery)
-                                                            onMediaClick(item)
-                                                        },
-                                                        modifier = rowModifier
-                                                    )
+                                                    val item = row.item ?: return@itemsIndexed
+                                                    val index = row.entryIndex
+                                                    val isInitialBatch = remember(activeQuery) {
+                                                        !resultsListState.isScrollInProgress && resultsListState.firstVisibleItemIndex == 0 && index < 5
+                                                    }
+                                                    val rowAnim = remember(item.id, activeQuery) { Animatable(if (reduceMotion || !isInitialBatch) 1f else 0f) }
+                                                    LaunchedEffect(item.id, activeQuery) {
+                                                        if (!reduceMotion && isInitialBatch) {
+                                                            val staggerDelay = index * Motion.DurationStaggerStep
+                                                            delay(staggerDelay.toLong())
+                                                            rowAnim.animateTo(1f, animationSpec = TavroMotionTokens.SpringSheet)
+                                                        } else {
+                                                            rowAnim.snapTo(1f)
+                                                        }
+                                                    }
+                                                    val rowModifier = Modifier
+                                                        .animateItem()
+                                                        .graphicsLayer {
+                                                            alpha = rowAnim.value
+                                                            translationY = (1f - rowAnim.value) * 8.dp.toPx()
+                                                        }
+
+                                                    if (index == 0) {
+                                                        // 1. Best match row (larger layout)
+                                                        BestMatchResultRow(
+                                                            item = item,
+                                                            onPlay = {
+                                                                if (onPlayMedia != null) {
+                                                                    onPlayMedia(item)
+                                                                } else {
+                                                                    onMediaClick(item)
+                                                                }
+                                                            },
+                                                            onClick = {
+                                                                viewModel.commitSearch(activeQuery)
+                                                                onMediaClick(item)
+                                                            },
+                                                            modifier = rowModifier
+                                                        )
+                                                    } else {
+                                                        // 2. Compact Result Row
+                                                        CompactResultRow(
+                                                            item = item,
+                                                            onClick = {
+                                                                viewModel.commitSearch(activeQuery)
+                                                                onMediaClick(item)
+                                                            },
+                                                            modifier = rowModifier
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
                                     }
-
                                     else -> {}
                                 }
                             }

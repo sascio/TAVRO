@@ -78,7 +78,7 @@ All secrets/keys live in untracked `local.properties` (never committed). The app
 
 | Key | Purpose |
 |---|---|
-| `TMDB_API_KEY` | TMDB metadata (falls back to built-in vault proxy otherwise) |
+| `TMDB_API_KEY` | TMDB metadata & search (no vault proxy — without a key, search reports an unavailable-source error with retry) |
 | `TRAKT_CLIENT_ID` / `TRAKT_CLIENT_SECRET` | Trakt OAuth app credentials |
 | `SIMKL_CLIENT_ID` | Simkl OAuth app credential |
 | `SUBDL_API_KEY` | SubDL external subtitles |

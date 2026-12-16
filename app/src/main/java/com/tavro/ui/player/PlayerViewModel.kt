@@ -3576,14 +3576,9 @@ class PlayerViewModel(
             // matching (exact > primary subtag) and a predictable fallback.
             val prefLang = userPreferredAudioLanguage
                 ?: preferredAudioLanguagePref.takeIf { it.isNotBlank() }
-            val preferredTrack = if (prefLang != null) {
-                val eligible = detectedAudio.filter { !it.isAuto }
-                val bestIdx = com.tavro.core.util.LanguageMatching.bestIndex(
-                    prefLang,
-                    eligible.map { it.language ?: it.isoCode },
-                )
-                if (bestIdx >= 0) eligible[bestIdx] else null
-            } else null
+            // Pure, unit-tested decision (documented fallback: exact > primary
+            // subtag; no match keeps the current/source-default track).
+            val preferredTrack = AudioTrackPreferenceResolver.resolve(prefLang, detectedAudio)
 
             val activeSelected = preferredTrack ?: _uiState.value.selectedAudioTrack
             val effectiveSelected = if (activeSelected.id in detectedAudio.map { a -> a.id }) {
