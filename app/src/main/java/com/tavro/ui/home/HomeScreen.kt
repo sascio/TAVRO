@@ -79,8 +79,6 @@ import com.tavro.ui.components.TopHeaderBar
 import com.tavro.ui.components.TopTenRow
 import com.tavro.ui.components.HomeUpdateBanner
 import com.tavro.ui.components.UpdateInfoDialog
-import com.tavro.ui.components.DonationReminderDialog
-import com.tavro.data.common.DonationConfig
 import com.tavro.data.preferences.PreferencesRepository
 import com.tavro.data.update.AppUpdateManager
 import com.tavro.data.update.UpdateCheckState
@@ -146,7 +144,6 @@ fun HomeScreen(
     val autoCheckUpdates by preferencesRepository.autoCheckUpdates.collectAsState(initial = true)
     val skippedUpdateVersion by preferencesRepository.skippedUpdateVersion.collectAsState(initial = "")
     var showUpdateDialog by remember { mutableStateOf(false) }
-    var showDonationDialog by remember { mutableStateOf(false) }
 
     // Notify AppLaunchCoordinator when Home catalog data is ready for dynamic early release
     LaunchedEffect(uiState) {
@@ -178,68 +175,20 @@ fun HomeScreen(
         }
     }
 
-    // Home Donation Reminder Evaluation (New Install first content load, Post-App Update, 24-Hour Cooldown)
-    var donationEvaluatedThisSession by rememberSaveable { mutableStateOf(false) }
-
+    // Keep the persisted app version in sync (used by the walkthrough coordinator
+    // and update detection). The former donation-reminder popup and its cooldown
+    // triggers were removed as requested.
     LaunchedEffect(uiState) {
-        if (donationEvaluatedThisSession) return@LaunchedEffect
-        // Must wait until home page gets loaded with content for the first time
-        if (uiState !is HomeUiState.Success) return@LaunchedEffect
-
-        // Smooth settling delay after home rails and hero render
-        delay(1800L)
-
         val currentVersion = updateManager.getCurrentVersionName()
         val lastSavedVersion = preferencesRepository.lastAppVersion.first()
-        val lastPrompt = preferencesRepository.lastDonationPromptTimestamp.first()
-        val now = System.currentTimeMillis()
-
-        // If an automatic update check is actively in-flight, give it up to 1.5s to settle
-        var checksRemaining = 15
-        while (updateState is UpdateCheckState.Checking && checksRemaining > 0) {
-            delay(100L)
-            checksRemaining--
-        }
-
-        // Suppress if an app update is checking or available, or an action sheet is active
-        val isUpdateActive = updateState is UpdateCheckState.Checking ||
-            updateState is UpdateCheckState.UpdateAvailable ||
-            showUpdateDialog
-        val isSheetActive = quickActionItem != null ||
-            addToPlaylistMedia != null ||
-            watchlistSheetMedia != null
-
-        if (isUpdateActive || isSheetActive) {
-            return@LaunchedEffect
-        }
-
-        // Trigger conditions:
-        // 1. New installers after onboarding and content loaded for the first time (lastPrompt == 0L)
-        // 2. After application update (lastSavedVersion is set and differs from currentVersion)
-        // 3. 24-hour recurring cooldown expired
-        // 4. System clock skew recovery
-        val isNewInstallFirstContent = (lastPrompt == 0L)
-        val isPostAppUpdate = (lastSavedVersion.isNotBlank() && lastSavedVersion != currentVersion)
-        val isCooldownExpired = (lastPrompt > 0L && (now - lastPrompt >= DonationConfig.COOLDOWN_MS))
-        val isClockSkew = (lastPrompt > now)
-
-        if (isNewInstallFirstContent || isPostAppUpdate || isCooldownExpired || isClockSkew) {
-            preferencesRepository.setLastDonationPromptTimestamp(now)
+        if (lastSavedVersion != currentVersion) {
             preferencesRepository.setLastAppVersion(currentVersion)
-            showDonationDialog = true
-            donationEvaluatedThisSession = true
-        } else {
-            // Keep app version up-to-date even when donation popup is not triggered
-            if (lastSavedVersion != currentVersion) {
-                preferencesRepository.setLastAppVersion(currentVersion)
-            }
-            donationEvaluatedThisSession = true
         }
     }
+
     val lazyListState = rememberLazyListState()
     val navbarVisible = com.tavro.ui.navigation.LocalNavbarVisible.current
     val shouldHideHomeNavbar = showUpdateDialog ||
-        showDonationDialog ||
         quickActionItem != null ||
         addToPlaylistMedia != null ||
         watchlistSheetMedia != null
@@ -1019,16 +968,6 @@ fun HomeScreen(
                 )
             }
         }
-        com.tavro.ui.components.RegisterInWindowGlassOverlay(
-            host = homeOverlayHost,
-            key = "home_donation_reminder_dialog",
-            visible = showDonationDialog && !showUpdateDialog
-        ) { hostHaze ->
-            DonationReminderDialog(
-                hazeState = hostHaze ?: homeHazeState,
-                onDismiss = { showDonationDialog = false }
-            )
-        }
     } else {
         // Application Update Information Popup
         if (showUpdateDialog && availableUpdateRelease != null) {
@@ -1044,14 +983,6 @@ fun HomeScreen(
                     updateManager.skipVersion(version)
                     showUpdateDialog = false
                 }
-            )
-        }
-
-        // Home Donation Reminder Popup
-        if (showDonationDialog && !showUpdateDialog) {
-            DonationReminderDialog(
-                hazeState = homeHazeState,
-                onDismiss = { showDonationDialog = false }
             )
         }
     }

@@ -37,7 +37,7 @@ the app builds and runs without them).
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | account sync, playback sync, gift entitlement backend |
 | `GOOGLE_WEB_CLIENT_ID` | Google Sign-In |
 | `SUBDL_API_KEY` | external subtitle search |
-| `TMDB_API_KEY` | direct TMDB access (default path uses the preserved vault proxy) |
+| `TMDB_API_KEY` | direct TMDB access (required for search/discovery — there is NO vault proxy since `3c0cd19`; a blank key means TMDB search fails with the unavailable-source error) |
 | `TRAKT_*`, `SIMKL_CLIENT_ID` | see §1 |
 | `GIFT_RECEIPT_PUBLIC_KEY`, `GIFT_WORKER_BASE_URL` | gift receipt verification (default worker preserved) |
 | `FREEKZ_KEY_TOKEN` | optional provider |

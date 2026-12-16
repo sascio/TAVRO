@@ -105,34 +105,6 @@ class SupabaseGiftClient(
             buildJsonObject { put("p_grant_id", grantId.trim()) }
         )
 
-    suspend fun claimBmacSupport(
-        bmacEmail: String,
-        supportId: String,
-        confirmTransfer: Boolean = false,
-    ): Result<GiftGrantRecord> {
-        val primary = postRpc<GiftGrantRecord>(
-            "rpc_claim_or_transfer_bmac_support",
-            buildJsonObject {
-                put("p_bmac_email", bmacEmail.trim().lowercase())
-                put("p_support_id", supportId.trim())
-                put("p_confirm_transfer", confirmTransfer)
-            }
-        )
-        if (primary.isFailure && !confirmTransfer) {
-            val err = primary.exceptionOrNull() as? GiftApiException
-            if (err?.code == "PGRST202") {
-                return postRpc(
-                    "rpc_claim_bmac_support",
-                    buildJsonObject {
-                        put("p_bmac_email", bmacEmail.trim().lowercase())
-                        put("p_support_id", supportId.trim())
-                    }
-                )
-            }
-        }
-        return primary
-    }
-
     suspend fun finalizeGrantChoices(
         grantId: String,
         selectedBySlot: Map<String, List<String>>,

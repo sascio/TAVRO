@@ -1,3 +1,56 @@
+## Unreleased
+
+**Advanced metadata, AniList & discovery**
+
+- **Real AniList integration:** new official GraphQL client
+  (`https://graphql.anilist.co`) with title search across romaji/English/
+  native/synonym titles, AniList- and MAL-ID lookups, full metadata retrieval
+  (format, status, season, year, episode count, genres, description, average
+  score, cover/banner artwork, recommendations, relations), single-flight
+  request deduplication, ~650ms request spacing for AniList's rate budget,
+  Retry-After-aware 429 retries, disk persistence, and stale-cache-on-failure
+  offline behavior. `TmdbBridge` now routes all AniList traffic through this
+  single layer, and title-based lookups are confidence-gated so an unrelated
+  first hit is never silently adopted; AniZip-provided identifiers are never
+  overwritten (fill-nulls only), with provenance recorded
+  (`anilistIdSource`: `anizip` / `anilist-gated`).
+- **Cross-source matching & search:** search results now carry alternate
+  titles (`original_title`/`original_name`) used by ranking and token
+  matching (canonical matches still win deterministically); TV-shaped anime
+  (animation genre + Japanese origin) is typed `ANIME` in search so filters,
+  details navigation, and matching agree with the Home anime catalogs —
+  anime movies keep movie-endpoint resolution and Western animation is never
+  retyped.
+- **Offline resilience:** details, seasons, and search disk caches now serve
+  their last snapshot when the network or API fails (stale-on-failure);
+  fresh-TTL behavior is unchanged.
+- **Search history:** verified and regression-tested — per-profile local
+  persistence, case-insensitive dedupe, cap of 10, rerun/remove/clear-all
+  with undo, across restarts.
+
+**Upstream synchronization — Euthopiar v1.8.1** (authorized import baseline:
+Euthopiar v1.8.0; ported from upstream `release: v1.8.1`,19 files)
+
+- **Playback polish:** fixed quiet/non-dialogue scenes fading to near-silence
+  on earphones when audio enhancements were off; balanced surround-to-stereo
+  downmixing; refined Hold-for-2x so slight thumb movement no longer cancels
+  2x speed or opens brightness/volume sliders, with a centered `2x` indicator
+  pill; smoothed Episode Selector opening animation and drag responsiveness
+  (open-progress-driven fade, GPU-driven glide, initial season scroll position).
+- **Faster loading & smarter search:** instant on-device catalog matches while
+  typing, Enter-to-search for full catalog lookup, and smarter ranking that
+  surfaces the closest match and newest releases first; persistent on-device
+  caching for show/movie details, logos, ratings, TV seasons, and searches,
+  with duplicate metadata fetches eliminated across Player, Details, and Home.
+- **Cache policy tuning:** longer DNS metadata TTLs for season (`259200s`) and
+  search (`43200s`) responses.
+- **Identity preserved:** application id, package, credentials, backend, and
+  release lineage unchanged; the upstream private vault endpoint remains
+  neutralized (official TMDB API default); the static catalog CDN stays
+  disabled by default (empty `STATIC_CATALOG_BASE_URL` — enables only when a
+  TAVRO-owned mirror is hosted). Upstream's version bump (1.8.1/vc20) was
+  intentionally not adopted.
+
 ## TAVRO 1.0.0 (2026-12-09)
 
 TAVRO is an independently branded, authorized derivative of Euthopiar v1.8.0.

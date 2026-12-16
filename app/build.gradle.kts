@@ -176,6 +176,10 @@ dependencies {
     implementation(libs.google.id)
     implementation("com.google.android.gms:play-services-auth:20.7.0")
 
+    // Custom Tabs: OAuth authorization pages open in a real browser surface
+    // (full CSS/JS/cookies) instead of any embedded WebView.
+    implementation(libs.androidx.browser)
+
     // Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation(platform(libs.androidx.compose.bom))

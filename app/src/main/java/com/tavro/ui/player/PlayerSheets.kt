@@ -758,12 +758,61 @@ private fun StreamSourceBadgeGroup(
     resolutionBorderAlpha: Float,
     maxAddons: Int
 ) {
+    // Dynamic, config-driven badges (docs/BADGE_CONFIG.md). Strictly evidence
+    // based: only badges whose patterns appear in this source's metadata are
+    // shown; legacy pills below are deduplicated against these labels.
+    val badgeContext = LocalContext.current
+    val badgeConfig = remember { com.tavro.data.badges.BadgeConfigRepository.get(badgeContext) }
+    val dynamicBadges = remember(server, badgeConfig) {
+        com.tavro.core.badges.BadgeMatcher.match(
+            badgeConfig,
+            com.tavro.core.badges.BadgeSource(
+                serverName = server.serverName,
+                resolutionLabel = server.resolutionLabel,
+                quality = server.streamSource.quality,
+                hdrType = server.hdrType,
+                codec = server.codec,
+                audioFormat = server.audioFormat,
+                audioBadge = server.audioBadge,
+                streamTypeBadge = server.streamTypeBadge,
+                sourceType = server.sourceType,
+                technicalTags = server.technicalTags + server.streamSource.tags,
+                description = server.description,
+                language = server.languageBadge,
+            ),
+        ).take(6)
+    }
+    val dynamicLabels = remember(dynamicBadges) {
+        dynamicBadges.map { it.label.lowercase(java.util.Locale.US) }.toSet()
+    }
+    fun alreadyShown(text: String?): Boolean =
+        text != null && dynamicLabels.contains(text.lowercase(java.util.Locale.US))
+
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacing4),
         modifier = Modifier.fillMaxWidth()
     ) {
-        formatResolutionBadge(server)?.let { res ->
+        dynamicBadges.forEach { def ->
+            val isHdrVisual = def.label.contains("HDR", ignoreCase = true) ||
+                def.label.contains("Vision", ignoreCase = true) ||
+                def.label.contains("Atmos", ignoreCase = true)
+            if (isHdrVisual) {
+                StreamBadgePill(
+                    text = def.label,
+                    textColor = GoldAccent,
+                    borderColor = GoldAccent.copy(alpha = 0.35f),
+                )
+            } else {
+                StreamBadgePill(
+                    text = def.label,
+                    textColor = Color.White,
+                    backgroundColor = Color.White.copy(alpha = resolutionAlpha),
+                    borderColor = Color.White.copy(alpha = resolutionBorderAlpha),
+                )
+            }
+        }
+        formatResolutionBadge(server)?.takeIf { !alreadyShown(it) }?.let { res ->
             StreamBadgePill(
                 text = res,
                 textColor = Color.White,
@@ -780,22 +829,22 @@ private fun StreamSourceBadgeGroup(
         server.sourceType?.takeIf { it.isNotBlank() }?.let { srcType ->
             StreamBadgePill(text = srcType)
         }
-        if (!server.hdrType.isNullOrBlank()) {
+        if (!server.hdrType.isNullOrBlank() && !alreadyShown(server.hdrType)) {
             StreamBadgePill(
                 text = server.hdrType,
                 textColor = GoldAccent,
                 borderColor = GoldAccent.copy(alpha = 0.35f)
             )
         }
-        if (!server.codec.isNullOrBlank()) {
+        if (!server.codec.isNullOrBlank() && !alreadyShown(server.codec)) {
             StreamBadgePill(text = server.codec)
         }
         val audioText = server.audioFormat?.takeIf { it.isNotBlank() }
             ?: if (server.languageBadge.isNullOrBlank()) server.audioBadge else null
-        if (!audioText.isNullOrBlank()) {
+        if (!audioText.isNullOrBlank() && !alreadyShown(audioText)) {
             StreamBadgePill(text = audioText)
         }
-        server.technicalTags.take(2).forEach { tag ->
+        server.technicalTags.take(2).filter { !alreadyShown(it) }.forEach { tag ->
             StreamBadgePill(text = tag)
         }
         if (!server.size.isNullOrBlank()) {

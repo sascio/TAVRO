@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -237,61 +238,31 @@ class PreferencesKeyMappingTest {
         assertEquals(null, resetDir)
     }
 
-    @Test
-    fun testDonationReminderCooldownPreferences() = runBlocking {
-        // Initial value should be 0L
-        val initialTimestamp = repository.lastDonationPromptTimestamp.first()
-        assertEquals(0L, initialTimestamp)
-
-        // Update timestamp
-        val testTimestamp = 1729000000000L
-        repository.setLastDonationPromptTimestamp(testTimestamp)
-        val updatedTimestamp = repository.lastDonationPromptTimestamp.first()
-        assertEquals(testTimestamp, updatedTimestamp)
-
-        // Verify DonationConfig
-        assertEquals("https://buymeacoffee.com/TheARCreactorGUY", com.tavro.data.common.DonationConfig.BUY_ME_A_COFFEE_URL)
-        assertEquals(24L * 60L * 60L * 1000L, com.tavro.data.common.DonationConfig.COOLDOWN_MS)
-    }
 
     @Test
-    fun testSupportTavroSettingsSearchIndexing() {
+    fun testDonationSearchEntryRemovedAndWallEntryIndexed() {
         val entries = com.tavro.ui.settings.search.getAllSettingsSearchEntries()
-        val supportEntry = entries.firstOrNull { it.id == "support_tavro" }
-        assertNotNull("support_tavro search entry must be present", supportEntry)
-        assertEquals("Support TAVRO", supportEntry!!.title)
-        assertEquals(com.tavro.ui.settings.models.SettingsCategory.About, supportEntry.category)
-        assertEquals(com.tavro.ui.settings.models.SettingsPage.About, supportEntry.page)
 
-        val requiredKeywords = listOf("donate", "coffee", "support", "sponsor", "contribution", "tip")
-        for (kw in requiredKeywords) {
-            assertTrue("Keywords must include '$kw'", supportEntry.keywords.contains(kw))
+        // Free-everywhere policy: the donation/payment search entry is fully removed.
+        assertNull(
+            "support_tavro donation entry must be removed",
+            entries.firstOrNull { it.id == "support_tavro" },
+        )
+        val paymentKeywords = listOf("donate", "donation", "coffee", "bmac", "buy me a coffee")
+        for (entry in entries) {
+            for (kw in paymentKeywords) {
+                assertFalse(
+                    "entry '${entry.id}' must not advertise payment keyword '$kw'",
+                    entry.keywords.any { it.contains(kw) },
+                )
+            }
         }
+
+        // Retained: neutral Supporters Wall entry (non-gating recognition).
+        val wallEntry = entries.firstOrNull { it.id == "supporters_wall" }
+        assertNotNull("supporters_wall search entry must be present", wallEntry)
+        assertEquals("Supporters Wall", wallEntry!!.title)
+        assertEquals(com.tavro.ui.settings.models.SettingsPage.Supporters, wallEntry.page)
     }
 
-    @Test
-    fun testDonationCooldownWindowCalculations() {
-        val now = 100_000_000L
-        val cooldown = com.tavro.data.common.DonationConfig.COOLDOWN_MS
-
-        // When fresh install (0L) -> should prime with now
-        val freshPrompt = 0L
-        val shouldPrimeFresh = freshPrompt == 0L || freshPrompt > now
-        assertTrue(shouldPrimeFresh)
-
-        // When cooldown not expired -> should NOT prompt
-        val recentPrompt = now - (cooldown - 1000L)
-        val shouldPromptRecent = now - recentPrompt >= cooldown
-        assertFalse(shouldPromptRecent)
-
-        // When cooldown expired -> should prompt
-        val expiredPrompt = now - cooldown
-        val shouldPromptExpired = now - expiredPrompt >= cooldown
-        assertTrue(shouldPromptExpired)
-
-        // Clock skew / forward time -> should prime/reset
-        val futurePrompt = now + 50000L
-        val shouldResetSkew = futurePrompt == 0L || futurePrompt > now
-        assertTrue(shouldResetSkew)
-    }
 }

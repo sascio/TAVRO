@@ -26,7 +26,14 @@ private val MULTI_SPACE_REGEX = Regex("""\s+""")
 
 data class GlobalSearchSnapshot(
     val items: List<MediaItem>,
-    val isRefining: Boolean
+    val isRefining: Boolean,
+    /**
+     * True when the canonical TMDB leg FAILED (HTTP/parse error). Distinct from a
+     * genuine no-match answer: consumers must surface this as a retryable error
+     * when [items] is empty, never as a bare "No results" state. When [items] is
+     * non-empty (partial success from plugins/addons), results render normally.
+     */
+    val tmdbFailed: Boolean = false
 )
 
 internal fun normalizeSearchTitle(title: String): String = title
@@ -37,7 +44,10 @@ internal fun normalizeSearchTitle(title: String): String = title
 
 internal fun deduplicateSearchResults(items: List<MediaItem>): List<MediaItem> {
     val seenIds = HashSet<String>(items.size * 2)
-    val seenTitleYears = HashSet<String>(items.size * 2)
+    // type|title|year -> provider of the first source that claimed it. The
+    // title+year rule exists to collapse CROSS-SOURCE duplicates of the same
+    // work (different id schemes, e.g. TMDB "603" vs Cinemeta "tt0133093").
+    val seenTitleYears = HashMap<String, String>(items.size * 2)
     return items.filter { item ->
         val normalizedId = item.id
             .lowercase(java.util.Locale.US)
@@ -49,7 +59,16 @@ internal fun deduplicateSearchResults(items: List<MediaItem>): List<MediaItem> {
         val year = item.year
         val normTitle = normalizeSearchTitle(item.title)
         if (year != null && year > 1900 && normTitle.isNotEmpty()) {
-            if (!seenTitleYears.add("${item.type.name}|$normTitle|$year")) return@filter false
+            val titleYearKey = "${item.type.name}|$normTitle|$year"
+            val provider = item.provider ?: ""
+            val firstProvider = seenTitleYears[titleYearKey]
+            when {
+                firstProvider == null -> seenTitleYears[titleYearKey] = provider
+                firstProvider != provider -> return@filter false // cross-source duplicate
+                // Same provider, different id = genuinely distinct works that
+                // share a name (e.g. two different movies titled "Leo" released
+                // in 2023 — TMDB ids 1075794 and 949229): keep BOTH.
+            }
         }
         true
     }
@@ -70,7 +89,7 @@ open class ProviderRepository(
      * Fetches the home catalog rows. Fetches canonical TMDB core rows first (Trending, Popular),
      * then dynamically fetches and appends enabled Stremio addon catalog rails.
      */
-    suspend fun getHomeCatalog(): List<CatalogRow> = withContext(Dispatchers.IO) {
+    open suspend fun getHomeCatalog(): List<CatalogRow> = withContext(Dispatchers.IO) {
         coroutineScope {
             val tmdbDeferred = async {
                 try {
@@ -258,11 +277,11 @@ open class ProviderRepository(
         coroutineScope {
             val tmdbDeferred = launchTmdbGlobalSearch(query)
             val secondaryDeferred = launchSecondaryGlobalSearches(query)
-            val tmdbItems = tmdbDeferred.await()
+            val tmdbLeg = tmdbDeferred.await()
             val secondaryItems = withTimeoutOrNull(GLOBAL_SECONDARY_SEARCH_CAP_MS) {
                 secondaryDeferred.await()
             } ?: emptyList()
-            deduplicateSearchResults(tmdbItems + secondaryItems)
+            deduplicateSearchResults(tmdbLeg.items + secondaryItems)
         }
     }
 
@@ -274,12 +293,13 @@ open class ProviderRepository(
         val tmdbDeferred = launchTmdbGlobalSearch(query)
         val secondaryDeferred = launchSecondaryGlobalSearches(query)
 
-        val tmdbItems = tmdbDeferred.await()
-        if (tmdbItems.isNotEmpty() && !secondaryDeferred.isCompleted) {
+        val tmdbLeg = tmdbDeferred.await()
+        if (tmdbLeg.items.isNotEmpty() && !secondaryDeferred.isCompleted) {
             send(
                 GlobalSearchSnapshot(
-                    items = deduplicateSearchResults(tmdbItems),
-                    isRefining = true
+                    items = deduplicateSearchResults(tmdbLeg.items),
+                    isRefining = true,
+                    tmdbFailed = tmdbLeg.failed,
                 )
             )
         }
@@ -290,21 +310,22 @@ open class ProviderRepository(
 
         send(
             GlobalSearchSnapshot(
-                items = deduplicateSearchResults(tmdbItems + secondaryItems),
-                isRefining = false
+                items = deduplicateSearchResults(tmdbLeg.items + secondaryItems),
+                isRefining = false,
+                tmdbFailed = tmdbLeg.failed,
             )
         )
     }
 
-    private fun CoroutineScope.launchTmdbGlobalSearch(query: String): Deferred<List<MediaItem>> =
+    private fun CoroutineScope.launchTmdbGlobalSearch(query: String): Deferred<TmdbBridge.TmdbSearchResult> =
         async(Dispatchers.IO) {
             try {
                 withTimeoutOrNull(GLOBAL_TMDB_SEARCH_TIMEOUT_MS) {
-                    TmdbBridge.searchMulti(metadataClientFactory(), query)
-                } ?: emptyList()
+                    TmdbBridge.searchMultiDetailed(metadataClientFactory(), query)
+                } ?: TmdbBridge.TmdbSearchResult(emptyList(), failed = true)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
-                emptyList()
+                TmdbBridge.TmdbSearchResult(emptyList(), failed = true)
             }
         }
 
@@ -477,7 +498,7 @@ open class ProviderRepository(
                                 parsed.recommendations.isEmpty()
                             if (needsTmdbSupplement) {
                                 runCatching {
-                                    val cached = TmdbBridge.getCachedEnrichedDetails(effectiveImdb, isTv)
+                                    val cached = TmdbBridge.loadCachedEnrichedDetails(effectiveImdb, isTv)
                                     val enriched = cached ?: if (!TmdbBridge.isQuotaLimited()) {
                                         val client = metadataClientFactory()
                                         val tmdbId = TmdbBridge.findTmdbIdByImdb(client, effectiveImdb, isTv) ?: effectiveImdb
@@ -545,7 +566,9 @@ open class ProviderRepository(
             mediaItem.provider.equals("tmdb", ignoreCase = true) ||
             baseId.startsWith("tt") ||
             isStremioAddon ||
-            (baseId.all { it.isDigit() } && baseId.isNotEmpty() && (targetName.isNullOrBlank() || targetName.equals("No Provider", ignoreCase = true)))
+            (baseId.all { it.isDigit() } && baseId.isNotEmpty() && (targetName.isNullOrBlank() || targetName.equals("No Provider", ignoreCase = true))) ||
+            cleanId.startsWith("anilist:") ||
+            cleanId.startsWith("mal:")
 
         if (isTmdbTarget) {
             val isTv = mediaItem.type == MediaType.TV_SERIES || mediaItem.type == MediaType.ANIME
@@ -556,6 +579,39 @@ open class ProviderRepository(
                     imdbId = baseId,
                     isTv = isTv
                 ) ?: baseId
+            } else if (cleanId.startsWith("anilist:") || cleanId.startsWith("mal:")) {
+                val animeProbe = runCatching {
+                    TmdbBridge.fetchEnrichedDetails(
+                        client = metadataClient,
+                        tmdbId = mediaItem.id,
+                        isTv = isTv,
+                        providerName = "tmdb"
+                    )
+                }.getOrNull()
+                val animeTmdbId = animeProbe?.tmdbId
+                    ?.takeIf { t -> t.isNotBlank() && t.all { c -> c.isDigit() } }
+                if (animeTmdbId == null) {
+                    // No TMDB mapping exists for this AniList/MAL id — surface
+                    // the AniList data honestly instead of inventing an id or
+                    // showing a wrong title.
+                    return@withContext MediaDetail(
+                        id = mediaItem.id,
+                        title = animeProbe?.englishTitle ?: animeProbe?.romajiTitle
+                            ?: mediaItem.title.ifBlank { "Anime Details" },
+                        url = mediaItem.url.ifBlank { "https://anilist.co" },
+                        posterUrl = mediaItem.posterUrl ?: fallbackPosterUrl,
+                        backdropUrl = animeProbe?.anilistBanner,
+                        type = mediaItem.type,
+                        year = mediaItem.year,
+                        synopsis = animeProbe?.anilistDescription ?: "No synopsis available.",
+                        provider = "tmdb",
+                        anilistScore = animeProbe?.anilistScore,
+                        anilistBanner = animeProbe?.anilistBanner,
+                        anilistDescription = animeProbe?.anilistDescription,
+                        anilistRecommendations = animeProbe?.anilistRecommendations ?: emptyList()
+                    )
+                }
+                animeTmdbId
             } else {
                 baseId
             }
@@ -669,10 +725,11 @@ open class ProviderRepository(
                     title = enriched.title,
                     url = mediaItem.url,
                     posterUrl = enriched.posterUrl,
-                    backdropUrl = enriched.backdropUrl,
+                    backdropUrl = enriched.backdropUrl ?: enriched.anilistBanner,
                     type = mediaItem.type,
                     year = enriched.year,
-                    synopsis = enriched.synopsis,
+                    synopsis = enriched.synopsis?.takeIf { it.isNotBlank() }
+                        ?: enriched.anilistDescription,
                     genres = enriched.genres,
                     duration = enriched.duration,
                     episodes = episodes,
@@ -684,6 +741,10 @@ open class ProviderRepository(
                     imdbId = enriched.imdbId,
                     rottenTomatoesRating = enriched.rottenTomatoesRating,
                     recommendations = enriched.recommendations,
+                    anilistScore = enriched.anilistScore,
+                    anilistBanner = enriched.anilistBanner,
+                    anilistDescription = enriched.anilistDescription,
+                    anilistRecommendations = enriched.anilistRecommendations,
                     trailerUrl = enriched.trailerUrl,
                     directors = enriched.directors
                 )
@@ -885,6 +946,10 @@ open class ProviderRepository(
                         year = rawDetail.year ?: enriched.year,
                         imdbId = rawDetail.imdbId ?: enriched.imdbId,
                         recommendations = if (rawDetail.recommendations.isNotEmpty()) rawDetail.recommendations else enriched.recommendations,
+                        anilistScore = enriched.anilistScore,
+                        anilistBanner = enriched.anilistBanner,
+                        anilistDescription = enriched.anilistDescription,
+                        anilistRecommendations = enriched.anilistRecommendations,
                         episodes = episodes
                     )
                 }

@@ -182,6 +182,43 @@ fun IntegrationsSettingsPage(
         }
     }
 
+    // OAuth deep-link results published by MainActivity (Trakt/Simkl): surface
+    // failures in the Connect dialogs instead of losing them to logcat.
+    val oauthEvent by com.tavro.ui.settings.components.OAuthCallbackBus.events.collectAsState()
+    LaunchedEffect(oauthEvent) {
+        when (val event = oauthEvent) {
+            null -> Unit
+            is com.tavro.ui.settings.components.OAuthCallbackEvent.Success -> {
+                when (event.tracker) {
+                    "trakt" -> {
+                        showTraktConnectDialog = false
+                        isTraktValidating = false
+                        traktAuthError = null
+                    }
+                    "simkl" -> {
+                        showSimklConnectDialog = false
+                        isSimklValidating = false
+                        simklAuthError = null
+                    }
+                }
+                com.tavro.ui.settings.components.OAuthCallbackBus.consume()
+            }
+            is com.tavro.ui.settings.components.OAuthCallbackEvent.Failure -> {
+                when (event.tracker) {
+                    "trakt" -> {
+                        traktAuthError = event.message
+                        isTraktValidating = false
+                    }
+                    "simkl" -> {
+                        simklAuthError = event.message
+                        isSimklValidating = false
+                    }
+                }
+                com.tavro.ui.settings.components.OAuthCallbackBus.consume()
+            }
+        }
+    }
+
     val debridOptions = remember {
         listOf(
             PopoverOption("realdebrid", "Real-Debrid", "High-speed multi-hoster & cloud cache"),

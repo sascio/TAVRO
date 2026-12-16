@@ -3,9 +3,6 @@ package com.tavro.ui.gifts
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -26,8 +23,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CardGiftcard
-import androidx.compose.material.icons.outlined.Coffee
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,7 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tavro.core.BuildConfig as CoreBuildConfig
 import com.tavro.core.gifts.BmacSupporterEntry
-import com.tavro.data.common.DonationConfig
 import com.tavro.data.gifts.GiftManager
 import com.tavro.data.preferences.GlassStyle
 import com.tavro.data.sync.supabase.SupabaseSyncManager
@@ -132,22 +126,6 @@ fun SupportersWallScreen(
                 if (wall == null) {
                     loadError = "Unable to load the supporters wall right now."
                 }
-            }
-        }
-    }
-
-    fun openSupportLink() {
-        val opened = runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(DonationConfig.BUY_ME_A_COFFEE_URL)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        }.isSuccess
-        if (!opened) {
-            runCatching {
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("Buy Me a Coffee", DonationConfig.BUY_ME_A_COFFEE_URL))
-                Toast.makeText(context, "Support link copied to clipboard", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -262,55 +240,12 @@ fun SupportersWallScreen(
             )
 
             // Action row (Support + Gift Box)
-            if (CoreBuildConfig.IS_SIDELOAD_BUILD || onOpenGiftBox != null) {
+            if (onOpenGiftBox != null) {
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (CoreBuildConfig.IS_SIDELOAD_BUILD) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(46.dp)
-                                .adaptiveGlassPressable(
-                                    liquidSwellScale = 1.03f,
-                                    frostedScaleDown = TavroMotionTokens.PressScaleLarge,
-                                    role = Role.Button,
-                                    onClickLabel = "Support on Buy Me a Coffee",
-                                    onClick = ::openSupportLink,
-                                )
-                                .clip(ShapeFull)
-                                .background(if (isLiquidGlass) Color.White.copy(alpha = 0.96f) else Color.White)
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Coffee,
-                                    contentDescription = null,
-                                    tint = TavroColors.TextDark,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                                Text(
-                                    text = "Buy Me a Coffee",
-                                    style = AppGlassTypography.primaryButton.copy(fontSize = 13.sp),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Icon(
-                                    imageVector = Icons.Outlined.OpenInNew,
-                                    contentDescription = null,
-                                    tint = TavroColors.TextDark.copy(alpha = 0.72f),
-                                    modifier = Modifier.size(12.dp),
-                                )
-                            }
-                        }
-                    }
-
                     if (onOpenGiftBox != null) {
                         val giftPressState = rememberLiquidPressState()
                         val giftPressProgress = animateLiquidPressProgress(
@@ -319,7 +254,7 @@ fun SupportersWallScreen(
                         )
                         Box(
                             modifier = Modifier
-                                .then(if (CoreBuildConfig.IS_SIDELOAD_BUILD) Modifier.weight(0.82f) else Modifier.fillMaxWidth())
+                                .fillMaxWidth()
                                 .height(46.dp)
                                 .adaptiveGlassPressable(
                                     pressState = giftPressState,
@@ -525,7 +460,7 @@ fun SupportersWallScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Verified Buy Me a Coffee members and one-time supporters appear here automatically with their tier badge. Email addresses are never displayed.",
+                        text = "Verified members and one-time supporters appear here automatically with their badge. Email addresses are never displayed.",
                         style = AppGlassTypography.body.copy(
                             fontSize = 13.sp,
                             color = SettingsTokens.TextWhite72,
@@ -576,7 +511,7 @@ fun SupportersWallScreen(
         // Quiet privacy footer
         Spacer(modifier = Modifier.height(24.dp))
         Text(
-            text = "Names and public notes come directly from Buy Me a Coffee. Emails remain strictly private.",
+            text = "Names and public notes come directly from supporters' public profiles. Emails remain strictly private.",
             style = AppGlassTypography.caption.copy(
                 fontSize = 11.sp,
                 color = SettingsTokens.TextWhite42,

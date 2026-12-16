@@ -38,6 +38,10 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
         // Initialize 50MB HTTP disk cache and connection pool immediately
         DohDns.initHttpCache(cacheDir)
         com.tavro.core.util.TmdbBridge.initDiskCache(cacheDir)
+        // AniList official GraphQL client: shared pooled metadata client +
+        // persistent cache (rate-limited, stale-on-failure offline support).
+        com.tavro.core.anilist.AniListClient.setSharedClient(DohDns.metadataClient)
+        com.tavro.core.anilist.AniListClient.initDiskCache(cacheDir)
         com.tavro.core.util.TmdbBridge.configureStaticCatalog(com.tavro.core.BuildConfig.STATIC_CATALOG_BASE_URL)
 
         // Immediately warm DNS in parallel for all critical media, poster CDN, and metadata hosts

@@ -73,6 +73,12 @@ jobs:
       - name: Release-pin verification script tests
         run: python3 .github/scripts/test_verify_release_signing.py -v
 
+      - name: OAuth client wiring tests
+        run: python3 .github/scripts/test_oauth_wiring.py -v
+
+      - name: Identity & upstream-port regression tests
+        run: python3 .github/scripts/test_identity.py -v
+
       - name: Provide non-secret CI config placeholders
         # IDENTICAL to ci.yml: only the fields the test suite requires
         # (TRAKT_CLIENT_ID isNotBlank). Writing TMDB_API_KEY/SUPABASE/etc.
@@ -142,9 +148,13 @@ jobs:
           TAVRO_KEYSTORE_PASSWORD: ${{ secrets.TAVRO_KEYSTORE_PASSWORD }}
           TAVRO_KEY_ALIAS: ${{ secrets.TAVRO_KEY_ALIAS }}
           TAVRO_KEY_PASSWORD: ${{ secrets.TAVRO_KEY_PASSWORD }}
-          # Baked into BuildConfig for production metadata; scoped to THIS step
-          # only — never the test step (PR #15 keyless tests) or workflow env.
+          # Production BuildConfig credentials, scoped to THIS step only —
+          # never the test step (PR #15 keyless tests) or workflow env.
+          # TRAKT_CLIENT_SECRET intentionally absent: Trakt issued none
+          # (PKCE public client; exchange never sends a secret).
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
         run: ./gradlew assembleRelease --no-daemon
 
       - name: Verify release APK signature (SHA-256 pin, never debug)

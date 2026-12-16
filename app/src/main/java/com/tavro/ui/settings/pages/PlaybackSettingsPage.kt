@@ -109,6 +109,9 @@ fun PlaybackSettingsPage(
     val smartFailover by viewModel.smartFailover.collectAsState()
     val audioPassthrough by viewModel.audioPassthrough.collectAsState()
     val p2pStreamsEnabled by viewModel.p2pStreamsEnabled.collectAsState()
+    val preferredAudioLanguage by viewModel.preferredAudioLanguage.collectAsState()
+    val preferredSubtitleLanguage by viewModel.preferredSubtitleLanguage.collectAsState()
+    val subtitleMode by viewModel.subtitleMode.collectAsState()
 
     var showResetDialog by remember { mutableStateOf(false) }
 
@@ -140,6 +143,42 @@ fun PlaybackSettingsPage(
     }
 
     val bufferOptions = remember { listOf(25, 50, 75, 100) }
+
+    val languageOptions = remember {
+        listOf(
+            PopoverOption("", "Auto / Default", "Follow the source and player defaults"),
+            PopoverOption("en", "English", "English (en)"),
+            PopoverOption("hi", "Hindi", "हिन्दी (hi)"),
+            PopoverOption("ja", "Japanese", "日本語 (ja)"),
+            PopoverOption("ko", "Korean", "한국어 (ko)"),
+            PopoverOption("es", "Spanish", "Español (es)"),
+            PopoverOption("fr", "French", "Français (fr)"),
+            PopoverOption("de", "German", "Deutsch (de)"),
+            PopoverOption("pt-BR", "Portuguese (Brazil)", "Português (pt-BR)"),
+            PopoverOption("it", "Italian", "Italiano (it)"),
+            PopoverOption("ru", "Russian", "Русский (ru)"),
+            PopoverOption("ar", "Arabic", "العربية (ar)"),
+            PopoverOption("zh-CN", "Chinese (Simplified)", "中文 (zh-CN)"),
+            PopoverOption("ta", "Tamil", "தமிழ் (ta)"),
+            PopoverOption("ml", "Malayalam", "മലയാളം (ml)"),
+            PopoverOption("te", "Telugu", "తెలుగు (te)"),
+            PopoverOption("kn", "Kannada", "ಕನ್ನಡ (kn)"),
+            PopoverOption("bn", "Bengali", "বাংলা (bn)"),
+            PopoverOption("mr", "Marathi", "मराठी (mr)"),
+            PopoverOption("ur", "Urdu", "اردو (ur)"),
+            PopoverOption("nl", "Dutch", "Nederlands (nl)"),
+            PopoverOption("tr", "Turkish", "Türkçe (tr)")
+        )
+    }
+
+    val subtitleModeOptions = remember {
+        listOf(
+            PopoverOption("FIRST_AVAILABLE", "First available", "Any subtitle when none is chosen (previous default)"),
+            PopoverOption("PREFERRED_LANGUAGE", "Preferred language", "Match my preferred subtitle language"),
+            PopoverOption("ORIGINAL_LANGUAGE", "Original language", "Match the audio/original language"),
+            PopoverOption("OFF", "Off", "Never show subtitles automatically")
+        )
+    }
 
     SettingsScaffold(
         title = "Playback",
@@ -378,6 +417,51 @@ fun PlaybackSettingsPage(
         }
 
         // Section 3: Subtitles & Captions
+        // Section: Languages (preferred audio/subtitle + subtitle mode)
+        OpenSettingsSectionHeader(title = "Languages")
+
+        OpenSettingsRow(
+            title = "Preferred audio language",
+            subtitle = "Auto-selected when a source offers it (regional variants match)",
+            trailingContent = {
+                FrostedGlassDropdown(
+                    options = languageOptions,
+                    selected = preferredAudioLanguage,
+                    onSelected = { viewModel.setPreferredAudioLanguage(it) },
+                    hazeState = hazeState,
+                    popoverWidth = 260.dp
+                )
+            }
+        )
+
+        OpenSettingsRow(
+            title = "Preferred subtitle language",
+            subtitle = "Used by the subtitle mode below when available",
+            trailingContent = {
+                FrostedGlassDropdown(
+                    options = languageOptions,
+                    selected = preferredSubtitleLanguage,
+                    onSelected = { viewModel.setPreferredSubtitleLanguage(it) },
+                    hazeState = hazeState,
+                    popoverWidth = 260.dp
+                )
+            }
+        )
+
+        OpenSettingsRow(
+            title = "Subtitle mode",
+            subtitle = "Automatic caption selection when playback starts",
+            trailingContent = {
+                FrostedGlassDropdown(
+                    options = subtitleModeOptions,
+                    selected = subtitleMode,
+                    onSelected = { viewModel.setSubtitleMode(it) },
+                    hazeState = hazeState,
+                    popoverWidth = 280.dp
+                )
+            }
+        )
+
         OpenSettingsSectionHeader(title = "Subtitles & Captions")
 
         // 1. Caption Font Size Row

@@ -142,7 +142,7 @@ statically; `VERIFIED` = additionally exercised by automated tests or CI;
 | Plugins settings page + repo screen + provider detail + glass components | `pages/PluginsSettingsPage.kt`, `RepoPluginsScreen.kt`, `plugins/*` + crash/redesign tests | same | VERIFIED |
 | Update settings page (check/download/install APK, changelog parsing) | `pages/UpdateSettingsPage.kt`, `ui/components/ReleaseChangelogParserTest.kt` | same | VERIFIED |
 | TV companion settings page + pair sheet + remote pad components | `pages/TvCompanionSettingsPage.kt`, `ui/tv/*` + `TvRemotePadMathTest` | same | VERIFIED |
-| Support sheet (donation link, copy, tiers) | `pages/SupportTavroSheet.kt` (renamed), `DonationReminderDialog.kt` | BMC link to original author preserved | IMPLEMENTED |
+| Support sheet (donation link, copy, tiers) | `pages/SupportTavroSheet.kt` (renamed) | BMC link to original author preserved | IMPLEMENTED (reminder popup removed P4) |
 | About page (version chip, GitHub/license/privacy links, supporters wall entry) | `pages/AboutSettingsPage.kt` | links → `sascio/TAVRO`; `LICENSE` file now exists | IMPLEMENTED |
 | Preferences repository + key mapping + atomic JSON store | `data/preferences/PreferencesRepository.kt`, `data/local/AtomicJsonStore.kt` + tests | same | VERIFIED |
 
@@ -165,7 +165,7 @@ statically; `VERIFIED` = additionally exercised by automated tests or CI;
 | Gift box screen, home gift banner, creator dialogs, tier picker, supporter wall/tease, pixel banner backdrop | `ui/gifts/*.kt` (7 files) | same | IMPLEMENTED |
 | Gift manager, pixel-art catalog | `data/gifts/GiftManager.kt`, `PixelArtCatalog.kt` | same | IMPLEMENTED |
 | Core gift engine: entitlement resolver, receipt verifier (ES256), clock guard, sanitizer, models, Supabase client | `core/gifts/*.kt` (6 files) + `GiftCoreEngineTest`, feature-gate/exclusivity tests | same; art-URL host allowlist + upstream artwork URLs preserved | VERIFIED |
-| Donation config + reminder dialog | `data/common/DonationConfig.kt`, `DonationReminderDialog.kt` | BMC URL preserved (original author) | IMPLEMENTED |
+| Donation config + reminder dialog | `data/common/DonationConfig.kt` (URL only) | BMC URL preserved (original author) | REMOVED in P4 — popup, cooldown, prefs key and dialog deleted; gift/support surfaces keep the link |
 | Gift deep link redemption (custom scheme + verified app link) | `MainActivity` + manifest | `tavro://gift` + legacy `euthopiar://gift` + workers.dev app link | IMPLEMENTED |
 
 ## 14. TV companion
