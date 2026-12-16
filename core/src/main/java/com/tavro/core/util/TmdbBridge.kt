@@ -2248,7 +2248,13 @@ object TmdbBridge {
         }
 
         val numericTmdbId = when {
-            resolvedTmdbFromAnime != null && resolvedTmdbFromAnime.all { it.isDigit() } -> resolvedTmdbFromAnime
+            resolvedTmdbFromAnime != null && resolvedTmdbFromAnime.isNotBlank() && resolvedTmdbFromAnime.all { it.isDigit() } -> resolvedTmdbFromAnime
+            // AniList/MAL source ids live in a different id space than TMDB. With no AniZip
+            // TMDB mapping, never fall through to treating the source id as a TMDB id — that
+            // opens an unrelated details page for rec-rail items. Return null so getDetails
+            // surfaces the honest AniList fallback instead. (The ref never reaches this
+            // branch: it passes no anilist:/mal: ids into this function.)
+            inputMalId != null || inputAnilistId != null -> return@withContext null
             cleanBase.startsWith("tt") -> findTmdbIdByImdb(client, cleanBase, isTv, apiKey) ?: return@withContext null
             cleanBase.all { it.isDigit() } -> cleanBase
             else -> return@withContext null

@@ -4,6 +4,8 @@ Comparison base: `a615dea` (faithful import of upstream `TheARCreactorGUY/Euthop
 
 **461 renamed · 41 modified · 9 added · 3 deleted**
 
+> Counts describe the rebrand operation itself. Row 59's rename target was subsequently deleted in P4 BMC popup cleanup (`4dc0987`) — see Deleted #4.
+
 | Area | Renamed | Modified | Added |
 |---|---:|---:|---:|
 | root | 0 | 2 | 7 |
@@ -79,7 +81,7 @@ Comparison base: `a615dea` (faithful import of upstream `TheARCreactorGUY/Euthop
 | 56 | `app/src/main/java/com/euthopiar/ui/components/CardScale.kt` | `app/src/main/java/com/tavro/ui/components/CardScale.kt` |
 | 57 | `app/src/main/java/com/euthopiar/ui/components/ContentRow.kt` | `app/src/main/java/com/tavro/ui/components/ContentRow.kt` |
 | 58 | `app/src/main/java/com/euthopiar/ui/components/ContinueWatchingRow.kt` | `app/src/main/java/com/tavro/ui/components/ContinueWatchingRow.kt` |
-| 59 | `app/src/main/java/com/euthopiar/ui/components/DonationReminderDialog.kt` | `app/src/main/java/com/tavro/ui/components/DonationReminderDialog.kt` |
+| 59 | `app/src/main/java/com/euthopiar/ui/components/DonationReminderDialog.kt` | ~~`app/src/main/java/com/tavro/ui/components/DonationReminderDialog.kt`~~ — renamed in the rebrand, then **removed in P4 BMC cleanup** (counted in Deleted #4 below) |
 | 60 | `app/src/main/java/com/euthopiar/ui/components/EmptyState.kt` | `app/src/main/java/com/tavro/ui/components/EmptyState.kt` |
 | 61 | `app/src/main/java/com/euthopiar/ui/components/ErrorState.kt` | `app/src/main/java/com/tavro/ui/components/ErrorState.kt` |
 | 62 | `app/src/main/java/com/euthopiar/ui/components/FilterChip.kt` | `app/src/main/java/com/tavro/ui/components/FilterChip.kt` |
@@ -559,3 +561,4 @@ Comparison base: `a615dea` (faithful import of upstream `TheARCreactorGUY/Euthop
 | 1 | `App logo/Official_Application_logo.png` | replaced by generated TAVRO launcher art (see `app/src/main/res/drawable/app_logo.png`) |
 | 2 | `App logo/Official_Application_logo.png_2K_20261015211914.jpg` | replaced by generated TAVRO launcher art |
 | 3 | `core/src/main/java/com/euthopiar/core/plugin/UniversalPlugin.kt` | upstream dead code: zero references in `core`'s sources; never compiled into `core` (moved to history only) |
+| 4 | `app/src/main/java/com/tavro/ui/components/DonationReminderDialog.kt` | renamed from Euthopiar in the rebrand (row 59), then removed in P4 BMC popup cleanup (`4dc0987`) |

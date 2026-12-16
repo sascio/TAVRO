@@ -381,8 +381,8 @@ class PlayerViewModel(
     private var userPreferredAudioLanguage: String? = null
     // Persisted language preferences (Playback settings → Languages)
     private var preferredAudioLanguagePref: String = ""
-    private var preferredSubtitleLanguagePref: String = ""
-    private var subtitleModePref: String = "FIRST_AVAILABLE"
+    internal var preferredSubtitleLanguagePref: String = ""
+    internal var subtitleModePref: String = "FIRST_AVAILABLE"
     private var subtitleUserChosen = false
     private val audioDspManager by lazy { AudioDspManager(application) }
     private var loudnessEnhancer: android.media.audiofx.LoudnessEnhancer? = null
@@ -4827,7 +4827,7 @@ class PlayerViewModel(
      * when the mode is OFF (or nothing matches a language preference).
      * Never throws; predictable fallback: preferred → original → first.
      */
-    private fun resolveSubtitleModeSelection(candidates: List<SubtitleOption>): SubtitleOption? {
+    internal fun resolveSubtitleModeSelection(candidates: List<SubtitleOption>): SubtitleOption? {
         val usable = candidates.filter { it.id != "off" }
         if (usable.isEmpty()) return null
         return when (subtitleModePref) {
@@ -4857,7 +4857,7 @@ class PlayerViewModel(
     }
 
     /** Applies the subtitle mode to freshly detected embedded tracks. */
-    private fun applySubtitlePreference(available: List<SubtitleOption>) {
+    internal fun applySubtitlePreference(available: List<SubtitleOption]) {
         if (subtitleUserChosen) return
         if (_uiState.value.selectedSubtitle.id != "off") return
         val target = resolveSubtitleModeSelection(available) ?: return
