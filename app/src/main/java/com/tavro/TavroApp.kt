@@ -70,8 +70,6 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
             try {
                 DohDns.initHttpCache(cacheDir)
                 DohDns.DEFAULT.prefetch(
-                    "tavro-vault.sehgalvansh716.workers.dev",
-                    "thearcreactorguy.github.io",
                     "image.tmdb.org",
                     "api.themoviedb.org",
                     "graphql.anilist.co"
