@@ -115,10 +115,15 @@ class FloatingNavbarSlideTest {
                 val frac = s / steps.toFloat()
                 moveTo(Offset(start.x + (endX - start.x) * frac, start.y + verticalDriftPx * frac))
                 advanceEventTime(stepDelayMs)
+                // Real devices pump frames while the finger moves; without this the
+                // frozen test clock starves the pill-follow EMA/snap pipeline and the
+                // indicator never tracks the drag.
+                composeTestRule.mainClock.advanceTimeByFrame()
             }
             if (liftJitterPx != 0f) {
                 moveTo(Offset(endX + liftJitterPx, start.y + verticalDriftPx))
                 advanceEventTime(4L)
+                composeTestRule.mainClock.advanceTimeByFrame()
             }
             up()
         }
