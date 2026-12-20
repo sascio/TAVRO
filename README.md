@@ -21,7 +21,7 @@ An independently maintained, open-source Android cinema & tracking client.
 
 ## What is TAVRO?
 
-**TAVRO** is a modern, Netflix-style Android app for discovering and watching **movies, TV series and anime**. It is a fully independent application — its own identity, repository, build, and release lineage — while preserving the complete feature set, screens, and behavior of its authorized source project, [Euthopiar](https://github.com/TheARCreactorGUY/Euthopiar) (v1.8.0).
+**TAVRO** is a modern, Netflix-style Android app for discovering and watching **movies, TV series and anime**. It is a fully independent application — its own identity, repository, build, and release lineage — while preserving the complete feature set, screens, and behavior of its authorized source project, [Euthopiar](https://github.com/TheARCreactorGUY/Euthopiar) (v1.9.2).
 
 Dark cinematic design. Huge posters. Buttery navigation. Plugin-powered sources. Find something to watch in **seconds**, not minutes.
 
@@ -34,12 +34,16 @@ Dark cinematic design. Huge posters. Buttery navigation. Plugin-powered sources.
 - **Debrid** — Real-Debrid, AllDebrid and TorBox integration for premium link resolution.
 - **Downloads & offline** — foreground download service, batch/multi-episode downloads, quality selection, offline badges, storage meter, download ledger.
 - **Sync & tracking** — two-way Trakt and Simkl sync with OAuth 2.0 + PKCE, scrobbling, watchlists, playback progress sync (Supabase-backed where configured).
-- **Search** — unified global search across all active sources with filters.
+- **Search** — unified global search across all active sources with filters, locale-aware catalog routing and provider-aware duplicate collapsing.
+- **Discover (optional)** — AI-powered recommendations using *your own* Google AI Studio key (stored locally, encrypted); no third-party recommender servers.
+- **Caption Style Studio** — caption presets, fonts, colors, edges, backdrops, cue animations and placement zones, with live in-player preview.
+- **Player brightness** — strict system-brightness default with OEM-scale reads, a two-hour manual-adjust window and clean restore (Android 10–16).
+- **Languages** — 8 in-app languages (English, हिन्दी, Español, Português, العربية RTL, Français, Bahasa Indonesia, Türkçe) with per-app locale selection.
 - **Library** — saved wall, playlists (create/add/detail), continue watching, downloads.
 - **Profiles** — multiple profiles with PIN lock, custom & animated pixel avatars, profile studio.
 - **TV companion** — pair your phone with a companion TV app for playback handoff and remote control (mDNS + UDP discovery, QR/IP+PIN pairing).
 - **Cast & external playback** — DLNA/local proxy cast, open-in external players (VLC, MX, mpv, …).
-- **Gifts & supporter cosmetics** — gift code redemption, pixel-art banners/avatars, supporter wall (cosmetic only; no gameplay advantage).
+- **Gifts & supporter cosmetics** — gift code redemption, pixel-art banners/avatars, all-free Full Vault (9 pixel scenes + 18 collector avatars unlocked for every profile), and the redesigned Aurora Supporters Wall with tier-tinted cards, circular avatars and supporter quotes (cosmetic only; no gameplay advantage).
 - **Onboarding, walkthroughs, splash ignition** — cinematic onboarding flow with live appearance preview.
 - **Settings** — appearance (glass/AMOLED/blur/reduce-motion), playback, subtitles, catalog regions, storage, privacy (Secure DNS), integrations, plugins manager, updates, TV companion, About.
 - **Configuration backup/restore** — export & import full app configuration (accepts upstream-format backups too).
@@ -61,7 +65,7 @@ git clone https://github.com/sascio/TAVRO.git
 cd TAVRO
 chmod +x gradlew
 
-./gradlew testDebugUnitTest     # unit tests (112 test classes)
+./gradlew testDebugUnitTest     # unit tests (see test/ sources for the full suite)
 ./gradlew assembleDebug         # debug APK   -> app/build/outputs/apk/debug/
 
 # release APK requires production signing credentials (RELEASE_SIGNING.md):
