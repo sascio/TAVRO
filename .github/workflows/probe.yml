@@ -31,7 +31,7 @@ jobs:
       - name: Run filtered tests
         run: |
           set -o pipefail
-          ./gradlew testDebugUnitTest --no-daemon \
+          ./gradlew :app:testDebugUnitTest --no-daemon \
             --tests "com.tavro.ui.navigation.FloatingNavbarSlideTest" \
             --tests "com.tavro.ui.onboarding.OnboardingScreenTest" \
             2>&1 | tail -60 | tee probe-tail.log || true
