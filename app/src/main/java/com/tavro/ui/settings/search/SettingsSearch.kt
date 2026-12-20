@@ -20,11 +20,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tavro.R
 import com.tavro.ui.icons.LucideIcons
 import com.tavro.ui.settings.models.SettingsCategory
 import com.tavro.ui.settings.models.SettingsPage
@@ -81,10 +83,14 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(
         id = "subtitles",
         title = "Subtitles & Captions Styling",
-        description = "Customize subtitle font size, color, background box and outline",
+        description = "Customize caption presets, font, color, edge outline, backdrop, animation, and placement",
         category = SettingsCategory.General,
         page = SettingsPage.Playback,
-        keywords = listOf("subtitles", "captions", "font", "size", "color", "opensubtitles"),
+        keywords = listOf(
+            "subtitles", "captions", "font", "size", "color", "opensubtitles",
+            "animation", "fade", "slide", "wipe", "placement", "position", "top", "bottom",
+            "align", "height", "offset", "outline", "shadow", "glass", "preset"
+        ),
         icon = Icons.Outlined.Subtitles
     ),
     SettingsSearchEntry(
@@ -134,6 +140,15 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
     ),
 
     // Appearance
+    SettingsSearchEntry(
+        id = "app_language",
+        title = "App Language",
+        description = "Switch display language across English, Hindi, Spanish, Portuguese, Arabic, French, Indonesian, or Turkish",
+        category = SettingsCategory.General,
+        page = SettingsPage.Appearance,
+        keywords = listOf("language", "locale", "hindi", "spanish", "arabic", "french", "portuguese", "indonesian", "turkish", "english", "rtl", "translation"),
+        icon = Icons.Outlined.Language
+    ),
     SettingsSearchEntry(
         id = "catalog_region",
         title = "Catalog Regions",
@@ -419,7 +434,7 @@ fun SettingsSearchBar(
             ) {
                 if (query.isEmpty()) {
                     Text(
-                        text = "Search settings",
+                        text = stringResource(R.string.settings_search_placeholder),
                         style = AppTypography.bodyMedium.copy(color = TavroColors.TextWhite54),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -438,19 +453,20 @@ fun SettingsSearchBar(
             }
 
             if (query.isNotEmpty()) {
+                val clearSearchDesc = stringResource(R.string.settings_search_clear_desc)
                 Box(
                     modifier = Modifier
                         .size(Dimens.minTouchTarget)
                         .pressable(
                             scaleDown = TavroMotionTokens.PressScaleCompact,
-                            onClickLabel = "Clear search",
+                            onClickLabel = clearSearchDesc,
                             onClick = { onQueryChange("") }
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "Clear search",
+                        contentDescription = clearSearchDesc,
                         tint = TavroColors.TextWhite72,
                         modifier = Modifier.size(Dimens.iconS)
                     )

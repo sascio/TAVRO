@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -66,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.tavro.R
 import com.tavro.core.BuildConfig as CoreBuildConfig
 import com.tavro.core.gifts.CosmeticSanitizer
 import com.tavro.core.gifts.CosmeticSlot
@@ -79,9 +81,9 @@ import com.tavro.data.gifts.GiftManager
 import com.tavro.data.gifts.GiftRedeemOutcome
 import com.tavro.data.gifts.LocalEntitlements
 import com.tavro.data.gifts.PixelArtCatalog
+import com.tavro.data.preferences.GlassStyle
 import com.tavro.data.profile.ProfileManager
 import com.tavro.data.profile.ProfileRepository
-import com.tavro.data.preferences.GlassStyle
 import com.tavro.data.sync.supabase.SupabaseSyncManager
 import com.tavro.ui.components.TavroGlassDialog
 import com.tavro.ui.components.IsolateSeparateWindowOverlayLocals
@@ -918,7 +920,13 @@ fun GiftBoxScreen(
                                 ) {
                                     Text(
                                         text = if (hasAllAccessFeature) {
-                                            "All ${unlockedBanners.size} scenes, ${unlockedAvatars.size} avatars & future drops"
+                                            buildString {
+                                                append("All ")
+                                                append(formatCountNoun(unlockedBanners.size, "scene", "scenes"))
+                                                append(", ")
+                                                append(formatCountNoun(unlockedAvatars.size, "avatar", "avatars"))
+                                                append(" & future drops")
+                                            }
                                         } else if (explicitCount == 1) {
                                             "1 cosmetic unlocked"
                                         } else {
@@ -1453,3 +1461,6 @@ private fun GiftMonochromeInputBox(
         )
     }
 }
+
+private fun formatCountNoun(count: Int, singular: String, plural: String): String =
+    if (count == 1) "$count $singular" else "$count $plural"

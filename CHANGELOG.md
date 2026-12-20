@@ -1,5 +1,50 @@
 ## Unreleased
 
+**Euthopiar Mobile v1.9.2 upstream integration (source `c6fccd3`, tag `v1.9.2`, released 2026-12-16; authorized port onto the TAVRO v1.8.1 baseline `e5dbeeb`)**
+
+- **Aurora Supporters Wall:** tier-tinted Aurora Glass stat pills (Members /
+  Supporters), circular profile avatars with gradient monogram fallbacks,
+  left-accented supporter quotes, and the redesigned supporter-card layout —
+  adapted into TAVRO's existing wall with TAVRO copy; no donation sheet or
+  support-provider chooser (TAVRO has none).
+- **Player brightness fix:** new `PlayerBrightnessHelper` defaults the player
+  to Android system brightness, reads Android 11+ float / OEM brightness
+  scales correctly, prevents unexpected dimming on player open and at the
+  start of a left-side swipe, preserves manual adjustments for a sliding
+  two-hour window, and restores system brightness afterwards; wired through
+  `PlayerGestures` / `PlayerScreen` / `PlayerViewModel` with
+  `PlayerBrightnessHelperTest` coverage.
+- **Caption style studio:** `StyledCaptionView` + `CaptionStyleConfig`
+  (presets, fonts, colors, edges, backdrops, cue animations, placement
+  zones), in-player Style & Place tab and Settings → Playback preview,
+  persisted through `PreferencesRepository.captionStyleConfig`.
+- **Discover (AI recommender):** optional recommender tab backed by the
+  user's own Google AI Studio key (local encrypted `GeminiKeyVault`, public
+  `generativelanguage.googleapis.com` endpoint only), organic motion
+  backgrounds and seed picker — no upstream servers or credentials.
+- **Localization:** 8 in-app languages (en, hi, es, pt-BR, ar RTL, fr, id,
+  tr) with `AppLocaleManager`, `AppLanguagePickerDialog`, `locales_config.xml`
+  and per-locale `strings.xml`; share strings localized.
+- **Search & metadata routing:** `CatalogMetadataMediator` primary-addon-first
+  search with locale-aware std/deep caches, explicit `searchGlobalDeep` /
+  `searchPrimaryAddonOnly`, and field-merging duplicate collapse — while
+  preserving TAVRO's provider-aware title+year dedup (Leo/Beast fix),
+  `tmdbFailed` failure signaling and simplified-query fallback.
+- **Player & playback:** v1.9.0/v1.9.1 landscape & immersive fixes,
+  offline seek indexing (local seekable extractors), episode-selector and
+  side-panel updates; Home hero/Top-10/Continue-Watching refinements;
+  5-step onboarding; unified navbar; theme/motion token updates.
+- **Cosmetic asset integrity (TAVRO adaptation):** all 9 pixel scenes and 18
+  collector avatars remain bundled, free and unlocked (`Full Vault` across
+  profiles); upstream's private server-gated delivery is intentionally NOT
+  adopted (no private endpoints/credentials); `OfficialVaultBootstrap` +
+  `SupporterVaultBridge` keep the local free-vault path.
+- **Not adopted (documented):** upstream's donation surfaces (Buy Me a
+  Coffee / Razorpay support sheet, receipt claim dialog), upstream's
+  lossy same-provider title+year dedup, upstream version numbering (TAVRO
+  keeps its own `1.0.0`/versionCode lineage), and upstream test/component
+  deletions that TAVRO still covers.
+
 **Advanced metadata, AniList & discovery**
 
 - **Real AniList integration:** new official GraphQL client

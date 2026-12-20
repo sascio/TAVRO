@@ -27,16 +27,22 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import com.tavro.core.sync.simkl.SimklClient
+import com.tavro.data.preferences.AppLocaleManager
 import com.tavro.data.preferences.PreferencesRepository
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
 import androidx.compose.material3.MaterialTheme
 import com.tavro.core.registry.PluginRegistry
@@ -99,6 +105,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleManager.wrapAttachBaseContext(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -171,36 +181,69 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {}
         }
         setContent {
-            TavroTheme {
-                var showSplash by rememberSaveable { mutableStateOf(!isWarmStart) }
+            val preferencesRepository = remember { PreferencesRepository.getInstance(applicationContext) }
+            val selectedLanguageTag by preferencesRepository.appLanguageTag.collectAsState(
+                initial = AppLocaleManager.readSavedTagSync(this@MainActivity)
+            )
+            androidx.compose.runtime.LaunchedEffect(selectedLanguageTag) {
+                com.tavro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
+                    appLanguageTag = selectedLanguageTag,
+                    regionPresets = com.tavro.core.util.TmdbBridge.activeRegionPresets
+                )
+            }
+            val baseConfig = LocalConfiguration.current
+            val (localizedContext, localizedConfig) = remember(selectedLanguageTag, baseConfig) {
+                AppLocaleManager.createLocalizedContextWrapper(
+                    activityContext = this@MainActivity,
+                    tag = selectedLanguageTag,
+                    baseConfig = baseConfig,
+                )
+            }
+            val resolvedLocale = remember(selectedLanguageTag, baseConfig) {
+                AppLocaleManager.resolveLocale(this@MainActivity, selectedLanguageTag)
+            }
+            val resolvedLayoutDir = if (AppLocaleManager.isRtlLocale(resolvedLocale)) {
+                LayoutDirection.Rtl
+            } else {
+                LayoutDirection.Ltr
+            }
 
-                androidx.compose.runtime.LaunchedEffect(showSplash) {
-                    if (!showSplash) {
-                        hasShownSplashInProcess = true
-                        com.tavro.ui.splash.AppLaunchCoordinator.notifyIgnitionFinished()
-                    } else {
-                        // Safety watchdog prevents any OS frame/animator stall from holding a black splash curtain.
-                        delay(com.tavro.ui.splash.AppIgnitionTokens.OpticalHoldSafetyCeilingMs + 2_500L)
-                        hasShownSplashInProcess = true
-                        com.tavro.ui.splash.AppLaunchCoordinator.notifyIgnitionFinished()
-                        showSplash = false
+            CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalContext provides localizedContext,
+                LocalConfiguration provides localizedConfig,
+                LocalLayoutDirection provides resolvedLayoutDir,
+            ) {
+                TavroTheme {
+                    var showSplash by rememberSaveable { mutableStateOf(!isWarmStart) }
+
+                    androidx.compose.runtime.LaunchedEffect(showSplash) {
+                        if (!showSplash) {
+                            hasShownSplashInProcess = true
+                            com.tavro.ui.splash.AppLaunchCoordinator.notifyIgnitionFinished()
+                        } else {
+                            // Safety watchdog prevents any OS frame/animator stall from holding a black splash curtain.
+                            delay(com.tavro.ui.splash.AppIgnitionTokens.OpticalHoldSafetyCeilingMs + 2_500L)
+                            hasShownSplashInProcess = true
+                            com.tavro.ui.splash.AppLaunchCoordinator.notifyIgnitionFinished()
+                            showSplash = false
+                        }
                     }
-                }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                ) {
-                    AppNavHost(registry = PluginRegistry.Default)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                    ) {
+                        AppNavHost(registry = PluginRegistry.Default)
 
-                    if (showSplash) {
-                        AppIgnitionSequence(
-                            onIgnitionFinished = {
-                                hasShownSplashInProcess = true
-                                showSplash = false
-                            }
-                        )
+                        if (showSplash) {
+                            AppIgnitionSequence(
+                                onIgnitionFinished = {
+                                    hasShownSplashInProcess = true
+                                    showSplash = false
+                                }
+                            )
+                        }
                     }
                 }
             }

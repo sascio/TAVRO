@@ -61,6 +61,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.SwapHoriz
@@ -69,6 +70,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -97,6 +99,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -122,7 +125,10 @@ import coil3.request.fallback
 import com.tavro.R
 import com.tavro.core.model.ContentRegionPreset
 import com.tavro.core.util.TmdbBridge
+import com.tavro.data.preferences.AppLanguage
+import com.tavro.data.preferences.AppLocaleManager
 import com.tavro.data.preferences.CardScaleMode
+import com.tavro.data.preferences.GlassStyle
 import com.tavro.data.preferences.NavbarStyle
 import com.tavro.data.preferences.PreferencesRepository
 import com.tavro.data.profile.CustomAvatarRepository
@@ -132,6 +138,7 @@ import com.tavro.data.profile.defaultAvatarPresets
 import com.tavro.data.profile.hashPin
 import com.tavro.data.sync.supabase.SupabaseSyncManager
 import com.tavro.ui.icons.TavroIcons
+import com.tavro.ui.settings.components.AppLanguagePickerDialog
 import com.tavro.ui.profile.AvatarWithThinRing
 import com.tavro.ui.profile.DashedCircleButton
 import com.tavro.ui.profile.DetroitCircleCropDialog
@@ -151,6 +158,7 @@ import com.tavro.ui.theme.TavroMotionTokens
 import com.tavro.ui.theme.TavroRadii
 import com.tavro.ui.theme.GoldAccent
 import com.tavro.ui.theme.LocalAmoledMode
+import com.tavro.ui.theme.LocalGlassStyle
 import com.tavro.ui.theme.LocalReduceMotion
 import com.tavro.ui.theme.Motion
 import com.tavro.ui.theme.ShapeCard
@@ -168,12 +176,31 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal object OnboardingDefaults {
+    const val TOTAL_STEPS: Int = 5
+    val QUALITY_OPTIONS: List<String> = listOf("Auto", "4K", "1080p", "720p")
+
+    fun normalizeQuality(raw: String?): String =
+        raw?.trim()?.takeIf { it in QUALITY_OPTIONS } ?: "Auto"
+}
+
+private enum class OnboardingRegionTab {
+    POPULAR,
+    INDIA,
+    ASIA,
+    EUROPE,
+    AMERICAS_MENA,
+    ALL,
+}
+
 /**
- * Redesigned 3-Page First-Launch Onboarding Flow for Tavro.
+ * 5-Page First-Launch Onboarding Flow for Tavro.
  *
- * Page 1: Welcome (Edge-to-edge drifting poster collage + manifesto + "Get started" pill)
- * Page 2: Profile Creation (Full-screen Settings profile component)
- * Page 3: Customize (Live preview card + mini navbar + Posters & Appearance segmented controls + "Enter TAVRO" pill)
+ * Page 1: Welcome (Edge-to-edge drifting poster collage + manifesto + Google / Guest actions)
+ * Page 2: Profile Creation (Avatar, Supporter cosmetics, Name, Role, Kids toggle, PIN lock)
+ * Page 3: Content Regions (Focused regional feed selection with category tabs)
+ * Page 4: Look & Feel (Live preview + Posters size, Theme, and Liquid/Frosted glass style)
+ * Page 5: Playback & Ready (Streaming quality, Auto-play, Wi-Fi downloads, interactive summary)
  */
 @Composable
 fun OnboardingScreen(
@@ -193,8 +220,28 @@ fun OnboardingScreen(
 
     val initialCardScale by preferencesRepository.cardScaleMode.collectAsState(initial = CardScaleMode.FLAGSHIP)
     val preferenceAmoled by preferencesRepository.amoledMode.collectAsState(initial = isSystemAmoled)
+    val initialGlassStyle by preferencesRepository.glassStyle.collectAsState(initial = GlassStyle.LIQUID)
+    val initialRegionPresets by preferencesRepository.contentRegionPresets.collectAsState(initial = listOf(ContentRegionPreset.GLOBAL))
+    val initialDefaultQuality by preferencesRepository.defaultQuality.collectAsState(initial = "Auto")
+    val initialAutoPlayNext by preferencesRepository.autoPlayNextEpisode.collectAsState(initial = true)
+    val initialWifiOnlyDownloads by preferencesRepository.wifiOnlyDownloads.collectAsState(initial = false)
+    val selectedLanguageTag by preferencesRepository.appLanguageTag.collectAsState(
+        initial = AppLocaleManager.readSavedTagSync(context)
+    )
+    var showLanguagePicker by remember { mutableStateOf(false) }
+    val activeLanguage = AppLanguage.fromTag(selectedLanguageTag)
+    val languageChipLabel = if (activeLanguage == AppLanguage.SYSTEM) {
+        stringResource(R.string.language_system_short)
+    } else {
+        activeLanguage.nativeName
+    }
+    val languageSummaryLabel = if (activeLanguage == AppLanguage.SYSTEM) {
+        stringResource(R.string.language_system_default)
+    } else {
+        activeLanguage.nativeName
+    }
 
-    // Current page: 0 = Welcome, 1 = Profile, 2 = Customize
+    // Current page: 0 = Welcome, 1 = Profile, 2 = Regions, 3 = Look & Feel, 4 = Playback & Ready
     var currentPage by remember { mutableIntStateOf(0) }
     var previousPage by remember { mutableIntStateOf(0) }
     val syncManager = remember { SupabaseSyncManager.getInstance(context) }
@@ -202,6 +249,9 @@ fun OnboardingScreen(
     val activeSession by syncManager.sessionFlow.collectAsState()
     var isSigningInWithGoogle by remember { mutableStateOf(false) }
     var googleSignInError by remember { mutableStateOf<String?>(null) }
+    val googleSignInFailedMsg = stringResource(R.string.onboarding_google_failed)
+    val googleSignInUnavailableMsg = stringResource(R.string.onboarding_google_unavailable)
+    val defaultCinephileName = stringResource(R.string.onboarding_profile_default_name)
 
     // Page 2: Profile Creation State
     var profileName by remember { mutableStateOf("") }
@@ -230,12 +280,20 @@ fun OnboardingScreen(
         }
     }
 
-    val initialRegionPresets by preferencesRepository.contentRegionPresets.collectAsState(initial = listOf(ContentRegionPreset.GLOBAL))
+    // Page 3: Regions State
     var selectedRegionPresets by remember(initialRegionPresets) { mutableStateOf(initialRegionPresets) }
 
-    // Page 3: Customize State
+    // Page 4: Look & Feel State
     var selectedCardScale by remember(initialCardScale) { mutableStateOf(initialCardScale) }
     var isAmoledActive by remember(preferenceAmoled) { mutableStateOf(preferenceAmoled) }
+    var selectedGlassStyle by remember(initialGlassStyle) { mutableStateOf(initialGlassStyle) }
+
+    // Page 5: Playback & Downloads State
+    var selectedQuality by remember(initialDefaultQuality) {
+        mutableStateOf(OnboardingDefaults.normalizeQuality(initialDefaultQuality))
+    }
+    var autoPlayNext by remember(initialAutoPlayNext) { mutableStateOf(initialAutoPlayNext) }
+    var wifiOnlyDownloads by remember(initialWifiOnlyDownloads) { mutableStateOf(initialWifiOnlyDownloads) }
 
     var isSubmitting by remember { mutableStateOf(false) }
     val hazeState = remember { HazeState() }
@@ -258,7 +316,7 @@ fun OnboardingScreen(
         isSubmitting = true
         coroutineScope.launch {
             profileManager.setInitialPrimaryProfile(
-                name = profileName.trim().ifEmpty { "Cinephile" },
+                name = profileName.trim().ifEmpty { defaultCinephileName },
                 avatarId = profileAvatarId,
                 type = if (isKidsProfile) ProfileType.KIDS else profileRole,
                 isLocked = !profilePinHash.isNullOrBlank() || !profilePlainPin.isNullOrBlank(),
@@ -270,8 +328,16 @@ fun OnboardingScreen(
             preferencesRepository.setNavbarStyle(NavbarStyle.FLOATING)
             preferencesRepository.setCardScaleMode(selectedCardScale)
             preferencesRepository.setAmoledMode(isAmoledActive)
+            preferencesRepository.setGlassStyle(selectedGlassStyle)
             preferencesRepository.setContentRegionPresets(selectedRegionPresets)
             TmdbBridge.activeRegionPresets = selectedRegionPresets
+            com.tavro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
+                appLanguageTag = selectedLanguageTag,
+                regionPresets = selectedRegionPresets
+            )
+            preferencesRepository.setDefaultQuality(selectedQuality)
+            preferencesRepository.setAutoPlayNextEpisode(autoPlayNext)
+            preferencesRepository.setWifiOnlyDownloads(wifiOnlyDownloads)
 
             syncManager.scheduleSync(500L)
 
@@ -291,9 +357,10 @@ fun OnboardingScreen(
     }
 
     fun navigateToPage(page: Int) {
-        if (page != currentPage) {
+        val clamped = page.coerceIn(0, OnboardingDefaults.TOTAL_STEPS - 1)
+        if (clamped != currentPage) {
             previousPage = currentPage
-            currentPage = page
+            currentPage = clamped
         }
     }
 
@@ -304,215 +371,293 @@ fun OnboardingScreen(
         }
     }
 
-    Box(
-        modifier = modifier.fillMaxSize(),
+    CompositionLocalProvider(
+        LocalAmoledMode provides isAmoledActive,
+        LocalGlassStyle provides selectedGlassStyle,
     ) {
-        // Dedicated sibling background source so onboardingGlassSurface controls never self-nest inside their own hazeSource.
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .onboardingBackground(isAmoled = isAmoledActive)
-                .hazeSource(state = hazeState),
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
+            modifier = modifier.fillMaxSize(),
         ) {
-            // SHARED SCAFFOLD TOP: Progress Bar (8 dp below inset, 12 dp above top row)
+            // Dedicated sibling background source so onboardingGlassSurface controls never self-nest inside their own hazeSource.
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Dimens.spacing8, bottom = Dimens.spacing12)
-                    .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing20, baseEnd = Dimens.spacing20, includeRailClearance = false),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(modifier = Modifier.widthIn(max = 480.dp)) {
-                    OnboardingProgressBar(
-                        currentStep = currentPage + 1,
-                        totalSteps = 3,
-                    )
-                }
-            }
-
-            // SHARED SCAFFOLD TOP: Top Row (Back circle & Skip chip)
-            Box(
+                    .fillMaxSize()
+                    .onboardingBackground(isAmoled = isAmoledActive)
+                    .hazeSource(state = hazeState),
+            )
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing20, baseEnd = Dimens.spacing20, includeRailClearance = false),
-                contentAlignment = Alignment.Center,
+                    .fillMaxSize()
+                    .statusBarsPadding(),
             ) {
-                Box(modifier = Modifier.widthIn(max = 480.dp)) {
-                    OnboardingTopRow(
-                        showBackButton = currentPage > 0,
-                        onBack = {
-                            executeDebounced {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                navigateToPage(currentPage - 1)
-                            }
-                        },
-                        onSkip = {
-                            executeDebounced {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                finishOnboarding()
-                            }
-                        },
-                        hazeState = hazeState,
-                        isAmoled = isAmoledActive,
-                    )
-                }
-            }
-
-            // PAGE CONTENT WITH GPU SLIDE & FADE TRANSITION
-            val movingForward = currentPage >= previousPage
-            AnimatedContent(
-                targetState = currentPage,
-                transitionSpec = {
-                    if (reduceMotion) {
-                        fadeIn(animationSpec = snap()) togetherWith fadeOut(animationSpec = snap())
-                    } else {
-                        if (movingForward) {
-                            (fadeIn(animationSpec = tween(Motion.DurationEnter, easing = Motion.EaseOutQuint)) +
-                                slideInHorizontally(animationSpec = TavroMotionTokens.SpringSpatial) { it / 2 })
-                                .togetherWith(
-                                    fadeOut(animationSpec = tween(Motion.DurationExit, easing = Motion.EaseOutQuint)) +
-                                        slideOutHorizontally(animationSpec = TavroMotionTokens.SpringSpatial) {
-                                            -(it * TavroMotionTokens.ExitParallaxFraction).toInt()
-                                        }
-                                )
-                        } else {
-                            (fadeIn(animationSpec = tween(Motion.DurationEnter, easing = Motion.EaseOutQuint)) +
-                                slideInHorizontally(animationSpec = TavroMotionTokens.SpringSpatial) { -it / 2 })
-                                .togetherWith(
-                                    fadeOut(animationSpec = tween(Motion.DurationExit, easing = Motion.EaseOutQuint)) +
-                                        slideOutHorizontally(animationSpec = TavroMotionTokens.SpringSpatial) {
-                                            (it * TavroMotionTokens.ExitParallaxFraction).toInt()
-                                        }
-                                )
-                        }
+                // SHARED SCAFFOLD TOP: Progress Bar (8 dp below inset, 12 dp above top row)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = Dimens.spacing8, bottom = Dimens.spacing12)
+                        .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing20, baseEnd = Dimens.spacing20, includeRailClearance = false),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(modifier = Modifier.widthIn(max = 480.dp)) {
+                        OnboardingProgressBar(
+                            currentStep = currentPage + 1,
+                            totalSteps = OnboardingDefaults.TOTAL_STEPS,
+                        )
                     }
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                label = "onboardingPageTransition",
-            ) { targetPage ->
-                when (targetPage) {
-                    0 -> OnboardingPage1Welcome(
-                        isActive = currentPage == 0,
-                        topRowPosters = postersState.topRowPosters,
-                        bottomRowPosters = postersState.bottomRowPosters,
-                        isLoading = postersState.isLoading,
-                        isSigningIn = isSigningInWithGoogle,
-                        signInError = googleSignInError,
-                        onGoogleSignIn = {
-                            val act = context.findActivity()
-                            if (act != null) {
-                                googleSignInError = null
-                                isSigningInWithGoogle = true
-                                coroutineScope.launch {
-                                    val res = syncManager.signInWithGoogle(act)
-                                    if (res.isSuccess) {
-                                        val session = res.getOrThrow()
-                                        signedInEmail = session.email
-                                        val currentEnt = giftManager.entitlements.value
-                                        if (currentEnt.verifiedAtMs <= 0L || currentEnt.userId != session.userId) {
-                                            runCatching {
-                                                giftManager.syncWithServer(
-                                                    giftClient = syncManager.giftClient,
-                                                    expectedUserId = session.userId,
-                                                    forceRefresh = true
-                                                )
-                                            }
-                                        }
-                                        val restoredPrimary = profileManager.profiles.value.firstOrNull { it.id == "default_user" }
-                                        val restoredName = restoredPrimary?.name?.takeIf { it.isNotBlank() && it != "Primary" }
-                                            ?: session.displayName
-                                            ?: session.email?.substringBefore("@")
-                                            ?: "Primary"
-                                        profileName = restoredName
-                                        if (restoredPrimary != null) {
-                                            profileAvatarId = com.tavro.data.profile.normalizeProfileAvatarId(restoredPrimary.avatarId)
-                                            profileBannerKey = restoredPrimary.equippedPixelBannerKey()
-                                            profileRole = restoredPrimary.type
-                                            isKidsProfile = restoredPrimary.isKidsProfile
-                                            profilePinHash = restoredPrimary.pinHash
-                                        }
-                                        isSigningInWithGoogle = false
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        navigateToPage(1)
-                                    } else {
-                                        isSigningInWithGoogle = false
-                                        googleSignInError = res.exceptionOrNull()?.message ?: "Google sign-in failed"
-                                    }
+                }
+
+                // SHARED SCAFFOLD TOP: Top Row (Back circle & Skip chip)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing20, baseEnd = Dimens.spacing20, includeRailClearance = false),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(modifier = Modifier.widthIn(max = 480.dp)) {
+                        OnboardingTopRow(
+                            showBackButton = currentPage > 0,
+                            onBack = {
+                                executeDebounced {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    navigateToPage(currentPage - 1)
+                                }
+                            },
+                            onSkip = {
+                                executeDebounced {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    finishOnboarding()
+                                }
+                            },
+                            hazeState = hazeState,
+                            isAmoled = isAmoledActive,
+                            leadingContent = if (currentPage == 0) {
+                                {
+                                    OnboardingLanguageChip(
+                                        label = languageChipLabel,
+                                        onClick = { showLanguagePicker = true },
+                                        hazeState = hazeState,
+                                        isAmoled = isAmoledActive,
+                                    )
                                 }
                             } else {
-                                googleSignInError = "Unable to open Google Sign-In from this screen. Continue and sign in via Settings."
-                            }
-                        },
-                        onGetStarted = {
-                            executeDebounced {
-                                googleSignInError = null
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                navigateToPage(1)
-                            }
-                        },
-                    )
-
-                    1 -> OnboardingPage2Profile(
-                        profileName = profileName,
-                        onProfileNameChange = { profileName = it },
-                        avatarId = profileAvatarId,
-                        onAvatarIdChange = { profileAvatarId = it },
-                        pixelBannerKey = profileBannerKey,
-                        onPixelBannerKeyChange = { profileBannerKey = it },
-                        signedInEmail = signedInEmail,
-                        role = profileRole,
-                        onRoleChange = { profileRole = it },
-                        isKids = isKidsProfile,
-                        onKidsChange = { isKidsProfile = it },
-                        pinHash = profilePinHash,
-                        plainPin = profilePlainPin,
-                        onPinChange = { hash, plain ->
-                            profilePinHash = hash
-                            profilePlainPin = plain
-                        },
-                        onContinue = {
-                            executeDebounced {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                navigateToPage(2)
-                            }
-                        },
-                        hazeState = hazeState,
-                        isAmoled = isAmoledActive,
-                    )
-
-                    2 -> OnboardingPage3Customize(
-                        selectedCardScale = selectedCardScale,
-                        onCardScaleChanged = { selectedCardScale = it },
-                        isAmoled = isAmoledActive,
-                        onAmoledChanged = { enabled ->
-                            isAmoledActive = enabled
-                            coroutineScope.launch {
-                                preferencesRepository.setAmoledMode(enabled)
-                            }
-                        },
-                        selectedRegionPresets = selectedRegionPresets,
-                        onToggleRegionPreset = { preset ->
-                            selectedRegionPresets = ContentRegionPreset.toggleSelection(selectedRegionPresets, preset)
-                        },
-                        isSubmitting = isSubmitting,
-                        previewItems = postersState.previewPosters,
-                        isLoadingPosters = postersState.isLoading,
-                        onEnterSanctuary = {
-                            executeDebounced {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                finishOnboarding()
-                            }
-                        },
-                        hazeState = hazeState,
-                    )
+                                null
+                            },
+                        )
+                    }
                 }
+
+                // PAGE CONTENT WITH GPU SLIDE & FADE TRANSITION
+                val movingForward = currentPage >= previousPage
+                AnimatedContent(
+                    targetState = currentPage,
+                    transitionSpec = {
+                        if (reduceMotion) {
+                            fadeIn(animationSpec = snap()) togetherWith fadeOut(animationSpec = snap())
+                        } else {
+                            if (movingForward) {
+                                (fadeIn(animationSpec = tween(Motion.DurationEnter, easing = Motion.EaseOutQuint)) +
+                                    slideInHorizontally(animationSpec = TavroMotionTokens.SpringSpatial) { it / 2 })
+                                    .togetherWith(
+                                        fadeOut(animationSpec = tween(Motion.DurationExit, easing = Motion.EaseOutQuint)) +
+                                            slideOutHorizontally(animationSpec = TavroMotionTokens.SpringSpatial) {
+                                                -(it * TavroMotionTokens.ExitParallaxFraction).toInt()
+                                            }
+                                    )
+                            } else {
+                                (fadeIn(animationSpec = tween(Motion.DurationEnter, easing = Motion.EaseOutQuint)) +
+                                    slideInHorizontally(animationSpec = TavroMotionTokens.SpringSpatial) { -it / 2 })
+                                    .togetherWith(
+                                        fadeOut(animationSpec = tween(Motion.DurationExit, easing = Motion.EaseOutQuint)) +
+                                            slideOutHorizontally(animationSpec = TavroMotionTokens.SpringSpatial) {
+                                                (it * TavroMotionTokens.ExitParallaxFraction).toInt()
+                                            }
+                                    )
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    label = "onboardingPageTransition",
+                ) { targetPage ->
+                    when (targetPage) {
+                        0 -> OnboardingPage1Welcome(
+                            isActive = currentPage == 0,
+                            topRowPosters = postersState.topRowPosters,
+                            bottomRowPosters = postersState.bottomRowPosters,
+                            isLoading = postersState.isLoading,
+                            isSigningIn = isSigningInWithGoogle,
+                            signInError = googleSignInError,
+                            onGoogleSignIn = {
+                                val act = context.findActivity()
+                                if (act != null) {
+                                    googleSignInError = null
+                                    isSigningInWithGoogle = true
+                                    coroutineScope.launch {
+                                        val res = syncManager.signInWithGoogle(act)
+                                        if (res.isSuccess) {
+                                            val session = res.getOrThrow()
+                                            signedInEmail = session.email
+                                            val currentEnt = giftManager.entitlements.value
+                                            if (currentEnt.verifiedAtMs <= 0L || currentEnt.userId != session.userId) {
+                                                runCatching {
+                                                    giftManager.syncWithServer(
+                                                        giftClient = syncManager.giftClient,
+                                                        expectedUserId = session.userId,
+                                                        forceRefresh = true
+                                                    )
+                                                }
+                                            }
+                                            val restoredPrimary = profileManager.profiles.value.firstOrNull { it.id == "default_user" }
+                                            val restoredName = restoredPrimary?.name?.takeIf { it.isNotBlank() && it != "Primary" }
+                                                ?: session.displayName
+                                                ?: session.email?.substringBefore("@")
+                                                ?: "Primary"
+                                            profileName = restoredName
+                                            if (restoredPrimary != null) {
+                                                profileAvatarId = com.tavro.data.profile.normalizeProfileAvatarId(restoredPrimary.avatarId)
+                                                profileBannerKey = restoredPrimary.equippedPixelBannerKey()
+                                                profileRole = restoredPrimary.type
+                                                isKidsProfile = restoredPrimary.isKidsProfile
+                                                profilePinHash = restoredPrimary.pinHash
+                                            }
+                                            isSigningInWithGoogle = false
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            navigateToPage(1)
+                                        } else {
+                                            isSigningInWithGoogle = false
+                                            googleSignInError = res.exceptionOrNull()?.message ?: googleSignInFailedMsg
+                                        }
+                                    }
+                                } else {
+                                    googleSignInError = googleSignInUnavailableMsg
+                                }
+                            },
+                            onGetStarted = {
+                                executeDebounced {
+                                    googleSignInError = null
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    navigateToPage(1)
+                                }
+                            },
+                        )
+
+                        1 -> OnboardingPage2Profile(
+                            profileName = profileName,
+                            onProfileNameChange = { profileName = it },
+                            avatarId = profileAvatarId,
+                            onAvatarIdChange = { profileAvatarId = it },
+                            pixelBannerKey = profileBannerKey,
+                            onPixelBannerKeyChange = { profileBannerKey = it },
+                            signedInEmail = signedInEmail,
+                            role = profileRole,
+                            onRoleChange = { profileRole = it },
+                            isKids = isKidsProfile,
+                            onKidsChange = { isKidsProfile = it },
+                            pinHash = profilePinHash,
+                            plainPin = profilePlainPin,
+                            onPinChange = { hash, plain ->
+                                profilePinHash = hash
+                                profilePlainPin = plain
+                            },
+                            onContinue = {
+                                executeDebounced {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    navigateToPage(2)
+                                }
+                            },
+                            hazeState = hazeState,
+                            isAmoled = isAmoledActive,
+                        )
+
+                        2 -> OnboardingPage3Regions(
+                            selectedRegionPresets = selectedRegionPresets,
+                            onToggleRegionPreset = { preset ->
+                                selectedRegionPresets = ContentRegionPreset.toggleSelection(selectedRegionPresets, preset)
+                            },
+                            isAmoled = isAmoledActive,
+                            onContinue = {
+                                executeDebounced {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    navigateToPage(3)
+                                }
+                            },
+                        )
+
+                        3 -> OnboardingPage4Appearance(
+                            selectedCardScale = selectedCardScale,
+                            onCardScaleChanged = { selectedCardScale = it },
+                            isAmoled = isAmoledActive,
+                            onAmoledChanged = { enabled ->
+                                isAmoledActive = enabled
+                                coroutineScope.launch {
+                                    preferencesRepository.setAmoledMode(enabled)
+                                }
+                            },
+                            selectedGlassStyle = selectedGlassStyle,
+                            onGlassStyleChanged = { style ->
+                                selectedGlassStyle = style
+                                coroutineScope.launch {
+                                    preferencesRepository.setGlassStyle(style)
+                                }
+                            },
+                            selectedRegionPresets = selectedRegionPresets,
+                            previewItems = postersState.previewPosters,
+                            isLoadingPosters = postersState.isLoading,
+                            onContinue = {
+                                executeDebounced {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    navigateToPage(4)
+                                }
+                            },
+                            hazeState = hazeState,
+                        )
+
+                        4 -> OnboardingPage5PlaybackReady(
+                            profileName = profileName,
+                            selectedRegionPresets = selectedRegionPresets,
+                            selectedCardScale = selectedCardScale,
+                            isAmoled = isAmoledActive,
+                            selectedGlassStyle = selectedGlassStyle,
+                            languageSummary = languageSummaryLabel,
+                            selectedQuality = selectedQuality,
+                            onQualityChanged = { selectedQuality = it },
+                            autoPlayNext = autoPlayNext,
+                            onAutoPlayNextChanged = { autoPlayNext = it },
+                            wifiOnlyDownloads = wifiOnlyDownloads,
+                            onWifiOnlyDownloadsChanged = { wifiOnlyDownloads = it },
+                            isSubmitting = isSubmitting,
+                            onEditStep = { page ->
+                                executeDebounced {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    navigateToPage(page)
+                                }
+                            },
+                            onOpenLanguagePicker = { showLanguagePicker = true },
+                            onEnterSanctuary = {
+                                executeDebounced {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    finishOnboarding()
+                                }
+                            },
+                            hazeState = hazeState,
+                        )
+                    }
+                }
+            }
+
+            if (showLanguagePicker) {
+                AppLanguagePickerDialog(
+                    selectedTag = selectedLanguageTag,
+                    onSelect = { chosen ->
+                        showLanguagePicker = false
+                        coroutineScope.launch {
+                            preferencesRepository.setAppLanguageTag(chosen.tag)
+                        }
+                    },
+                    onDismiss = { showLanguagePicker = false },
+                    hazeState = hazeState,
+                )
             }
         }
     }
@@ -583,7 +728,7 @@ private fun OnboardingPage1Welcome(
                         .fillMaxWidth(),
                 ) {
                     Text(
-                        text = "Your private\ncinema.",
+                        text = stringResource(R.string.onboarding_welcome_headline),
                         style = headlineStyle,
                         modifier = Modifier.semantics { heading() },
                     )
@@ -591,7 +736,7 @@ private fun OnboardingPage1Welcome(
                     Spacer(modifier = Modifier.height(if (windowDims.isCompactHeight) Dimens.spacing8 else Dimens.spacing12))
 
                     Text(
-                        text = "Movies, series, and anime from all your sources, with automatic fallback when one goes down.",
+                        text = stringResource(R.string.onboarding_welcome_caption),
                         style = AppGlassTypography.body.copy(color = TavroColors.TextWhite54),
                         modifier = Modifier.widthIn(max = 320.dp),
                     )
@@ -617,7 +762,7 @@ private fun OnboardingPage1Welcome(
                     Spacer(modifier = Modifier.height(Dimens.spacing12))
 
                     OnboardingWhitePillButton(
-                        text = "Continue as Guest",
+                        text = stringResource(R.string.onboarding_continue_guest),
                         onClick = onGetStarted,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -657,7 +802,7 @@ private fun OnboardingPage1Welcome(
                     .padding(bottom = Dimens.spacing24),
             ) {
                 Text(
-                    text = "Your private\ncinema.",
+                    text = stringResource(R.string.onboarding_welcome_headline),
                     style = headlineStyle,
                     modifier = Modifier.semantics { heading() },
                 )
@@ -665,7 +810,7 @@ private fun OnboardingPage1Welcome(
                 Spacer(modifier = Modifier.height(Dimens.spacing12))
 
                 Text(
-                    text = "Movies, series, and anime from all your sources, with automatic fallback when one goes down.",
+                    text = stringResource(R.string.onboarding_welcome_caption),
                     style = AppGlassTypography.body.copy(color = TavroColors.TextWhite54),
                     modifier = Modifier.widthIn(max = 280.dp),
                 )
@@ -691,7 +836,7 @@ private fun OnboardingPage1Welcome(
                 Spacer(modifier = Modifier.height(Dimens.spacing12))
 
                 OnboardingWhitePillButton(
-                    text = "Continue as Guest",
+                    text = stringResource(R.string.onboarding_continue_guest),
                     onClick = onGetStarted,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -748,6 +893,8 @@ private fun OnboardingPage2Profile(
     var roleDropdownExpanded by remember { mutableStateOf(false) }
 
     val isPinSet = !pinHash.isNullOrBlank() || !plainPin.isNullOrBlank()
+    val enterNameError = stringResource(R.string.onboarding_profile_name_error)
+    val loadImageError = stringResource(R.string.onboarding_profile_upload_error)
 
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
@@ -758,7 +905,7 @@ private fun OnboardingPage2Profile(
                 uploadError = null
                 pendingCropBitmap = bitmap
             } else {
-                uploadError = "Could not load selected image"
+                uploadError = loadImageError
             }
         }
     }
@@ -770,7 +917,7 @@ private fun OnboardingPage2Profile(
     fun validateAndProceed() {
         val trimmed = profileName.trim()
         if (trimmed.isEmpty()) {
-            validationError = "Enter a name"
+            validationError = enterNameError
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             if (!reduceMotion) {
                 coroutineScope.launch {
@@ -790,7 +937,6 @@ private fun OnboardingPage2Profile(
         onContinue()
     }
 
-    val pageBgColor = if (isAmoled) TavroColors.AmoledBackground else TavroColors.Background
     val allAvatarItems = defaultAvatarPresets
     val isCustomAvatarSelected = avatarId.startsWith("custom:")
     val headlineStyle = TextStyle(
@@ -866,7 +1012,11 @@ private fun OnboardingPage2Profile(
                         verticalArrangement = Arrangement.Center,
                     ) {
                         Text(
-                            text = if (profileName.isBlank()) "Profile name" else profileName.trim(),
+                            text = if (profileName.isBlank()) {
+                                stringResource(R.string.onboarding_profile_preview_default)
+                            } else {
+                                profileName.trim()
+                            },
                             style = AppTypography.titleLarge.copy(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 19.sp,
@@ -884,7 +1034,11 @@ private fun OnboardingPage2Profile(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             ProfileGlassChip(
-                                text = if (isKids) "Kids" else role.displayName,
+                                text = if (isKids) {
+                                    stringResource(R.string.onboarding_profile_kids_chip)
+                                } else {
+                                    role.displayName
+                                },
                                 showLockIcon = isPinSet,
                             )
                             val activeBannerTitle = remember(pixelBannerKey) {
@@ -926,9 +1080,10 @@ private fun OnboardingPage2Profile(
                             .clip(CircleShape)
                             .background(GoldAccent)
                     )
+                    val supporterReadyPrefix = stringResource(R.string.onboarding_profile_supporter_ready)
                     Text(
                         text = buildString {
-                            append("Supporter cosmetics ready")
+                            append(supporterReadyPrefix)
                             if (!signedInEmail.isNullOrBlank()) {
                                 append(" · ")
                                 append(signedInEmail)
@@ -958,7 +1113,7 @@ private fun OnboardingPage2Profile(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "Avatars",
+                        text = stringResource(R.string.onboarding_profile_avatars),
                         style = AppGlassTypography.sectionLabel,
                     )
                     Text(
@@ -1007,14 +1162,18 @@ private fun OnboardingPage2Profile(
                                 DashedCircleButton(
                                     size = 52.dp,
                                     iconSize = Dimens.iconM,
-                                    contentDescription = "Upload custom photo",
+                                    contentDescription = stringResource(R.string.onboarding_profile_upload_desc),
                                     onClick = { galleryLauncher.launch("image/*") }
                                 )
                             }
                         }
                         Spacer(modifier = Modifier.height(5.dp))
                         Text(
-                            text = if (isCustomAvatarSelected) "Change" else "Photo",
+                            text = if (isCustomAvatarSelected) {
+                                stringResource(R.string.onboarding_profile_photo_change)
+                            } else {
+                                stringResource(R.string.onboarding_profile_photo_add)
+                            },
                             style = AppGlassTypography.caption.copy(
                                 fontSize = 10.sp,
                                 color = if (isCustomAvatarSelected) Color.White else TavroColors.TextWhite54
@@ -1081,7 +1240,7 @@ private fun OnboardingPage2Profile(
                                 .background(GoldAccent.copy(alpha = 0.85f))
                         )
                         Text(
-                            text = "Collector avatars",
+                            text = stringResource(R.string.onboarding_profile_collector_avatars),
                             style = AppGlassTypography.sectionLabel
                         )
                         Text(
@@ -1093,7 +1252,7 @@ private fun OnboardingPage2Profile(
                         )
                     }
                     Text(
-                        text = "1 per profile",
+                        text = stringResource(R.string.onboarding_profile_one_per_profile),
                         style = AppGlassTypography.caption.copy(
                             fontSize = 11.sp,
                             color = TavroColors.TextWhite45
@@ -1152,7 +1311,7 @@ private fun OnboardingPage2Profile(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.SwapHoriz,
-                                            contentDescription = "On ${wornByOther.name}",
+                                            contentDescription = stringResource(R.string.onboarding_profile_worn_by, wornByOther.name),
                                             tint = GoldAccent,
                                             modifier = Modifier.size(11.dp)
                                         )
@@ -1162,7 +1321,7 @@ private fun OnboardingPage2Profile(
                             Spacer(modifier = Modifier.height(5.dp))
                             Text(
                                 text = if (wornByOther != null) {
-                                    "On ${wornByOther.name}"
+                                    stringResource(R.string.onboarding_profile_worn_by, wornByOther.name)
                                 } else {
                                     gifted.label.replace("Premium Avatar ", "Edition ")
                                 },
@@ -1201,7 +1360,7 @@ private fun OnboardingPage2Profile(
                                 .background(GoldAccent.copy(alpha = 0.85f))
                         )
                         Text(
-                            text = "Pixel scenes",
+                            text = stringResource(R.string.onboarding_profile_pixel_scenes),
                             style = AppGlassTypography.sectionLabel
                         )
                         Text(
@@ -1217,7 +1376,7 @@ private fun OnboardingPage2Profile(
                             ?: com.tavro.data.gifts.PixelArtCatalog.resolveBanner(key).title
                     }
                     Text(
-                        text = selectedBannerLabel ?: "None",
+                        text = selectedBannerLabel ?: stringResource(R.string.onboarding_profile_none),
                         style = AppGlassTypography.caption.copy(
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
@@ -1263,7 +1422,7 @@ private fun OnboardingPage2Profile(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "Minimal",
+                                    text = stringResource(R.string.onboarding_profile_minimal),
                                     style = AppGlassTypography.caption.copy(
                                         fontSize = 11.sp,
                                         color = TavroColors.TextWhite45
@@ -1276,7 +1435,7 @@ private fun OnboardingPage2Profile(
                                     .padding(horizontal = 10.dp, vertical = 9.dp)
                             ) {
                                 Text(
-                                    text = "None",
+                                    text = stringResource(R.string.onboarding_profile_none),
                                     style = TextStyle(
                                         fontFamily = AppFontFamily,
                                         fontWeight = FontWeight.SemiBold,
@@ -1287,7 +1446,11 @@ private fun OnboardingPage2Profile(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (noneSelected) "Active" else "Dark chrome",
+                                    text = if (noneSelected) {
+                                        stringResource(R.string.onboarding_profile_active)
+                                    } else {
+                                        stringResource(R.string.onboarding_profile_dark_chrome)
+                                    },
                                     style = AppGlassTypography.caption.copy(
                                         fontSize = 10.sp,
                                         color = if (noneSelected) GoldAccent else TavroColors.TextWhite45
@@ -1351,7 +1514,7 @@ private fun OnboardingPage2Profile(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.Check,
-                                            contentDescription = "Selected scene",
+                                            contentDescription = stringResource(R.string.onboarding_profile_selected_scene_desc),
                                             tint = Color.Black,
                                             modifier = Modifier.size(13.dp)
                                         )
@@ -1376,9 +1539,9 @@ private fun OnboardingPage2Profile(
                                 )
                                 Text(
                                     text = when {
-                                        isBannerSelected -> "Active"
-                                        bannerOwner != null -> "On ${bannerOwner.name}"
-                                        else -> "Panoramic backdrop"
+                                        isBannerSelected -> stringResource(R.string.onboarding_profile_active)
+                                        bannerOwner != null -> stringResource(R.string.onboarding_profile_worn_by, bannerOwner.name)
+                                        else -> stringResource(R.string.onboarding_profile_backdrop)
                                     },
                                     style = AppGlassTypography.caption.copy(
                                         fontSize = 10.sp,
@@ -1419,13 +1582,13 @@ private fun OnboardingPage2Profile(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "Profile name",
+                    text = stringResource(R.string.onboarding_profile_name_label),
                     style = AppGlassTypography.sectionLabel,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 Spacer(modifier = Modifier.width(Dimens.spacing8))
                 Text(
-                    text = "${profileName.length}/20",
+                    text = stringResource(R.string.onboarding_counter_limit, profileName.length, 20),
                     style = AppTypography.labelSmall.tabularNumbers().copy(
                         fontWeight = FontWeight.Normal,
                         color = TavroColors.TextWhite45,
@@ -1467,7 +1630,7 @@ private fun OnboardingPage2Profile(
                     ) {
                         if (profileName.isEmpty()) {
                             Text(
-                                text = "Living Room",
+                                text = stringResource(R.string.onboarding_profile_name_hint),
                                 style = AppTypography.bodyLarge.copy(
                                     fontSize = 15.sp,
                                     color = TavroColors.TextWhite42,
@@ -1505,12 +1668,14 @@ private fun OnboardingPage2Profile(
                             scaleOut(targetScale = 0.92f) + fadeOut(tween(Motion.DurationMicro))
                         }
                     ) {
+                        val clearTextLabel = stringResource(R.string.onboarding_clear_text)
+                        val clearDesc = stringResource(R.string.onboarding_clear_desc)
                         Box(
                             modifier = Modifier
                                 .size(Dimens.minTouchTarget)
                                 .pressable(
                                     scaleDown = 0.92f,
-                                    onClickLabel = "Clear text",
+                                    onClickLabel = clearTextLabel,
                                     onClick = {
                                         onProfileNameChange("")
                                         validationError = null
@@ -1527,7 +1692,7 @@ private fun OnboardingPage2Profile(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Close,
-                                    contentDescription = "Clear",
+                                    contentDescription = clearDesc,
                                     tint = TavroColors.TextWhite72,
                                     modifier = Modifier.size(Dimens.iconS),
                                 )
@@ -1550,7 +1715,7 @@ private fun OnboardingPage2Profile(
 
             // Role Selection Field
             Text(
-                text = "Profile role",
+                text = stringResource(R.string.onboarding_profile_role_label),
                 style = AppGlassTypography.sectionLabel,
             )
 
@@ -1609,7 +1774,7 @@ private fun OnboardingPage2Profile(
 
                     Icon(
                         imageVector = Icons.Outlined.KeyboardArrowDown,
-                        contentDescription = "Select role",
+                        contentDescription = stringResource(R.string.onboarding_profile_select_role_desc),
                         tint = TavroColors.TextWhite72,
                         modifier = Modifier
                             .size(Dimens.iconM)
@@ -1702,7 +1867,7 @@ private fun OnboardingPage2Profile(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Outlined.Check,
-                                                    contentDescription = "Selected",
+                                                    contentDescription = stringResource(R.string.onboarding_selected_desc),
                                                     tint = TavroColors.TextDark,
                                                     modifier = Modifier.size(Dimens.iconXS),
                                                 )
@@ -1752,7 +1917,7 @@ private fun OnboardingPage2Profile(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Kids profile",
+                        text = stringResource(R.string.onboarding_profile_kids_title),
                         style = AppTypography.bodyLarge.copy(
                             fontWeight = FontWeight.Medium,
                             fontSize = 15.sp,
@@ -1764,7 +1929,7 @@ private fun OnboardingPage2Profile(
                     )
                     Spacer(modifier = Modifier.height(Dimens.spacing2))
                     Text(
-                        text = "Curate content for younger viewers",
+                        text = stringResource(R.string.onboarding_profile_kids_subtitle),
                         style = AppGlassTypography.caption,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -1811,7 +1976,7 @@ private fun OnboardingPage2Profile(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "PIN lock",
+                        text = stringResource(R.string.onboarding_profile_pin_title),
                         style = AppTypography.bodyLarge.copy(
                             fontWeight = FontWeight.Medium,
                             fontSize = 15.sp,
@@ -1823,7 +1988,7 @@ private fun OnboardingPage2Profile(
                     )
                     Spacer(modifier = Modifier.height(Dimens.spacing2))
                     Text(
-                        text = "Require a 4-digit PIN to switch in",
+                        text = stringResource(R.string.onboarding_profile_pin_subtitle),
                         style = AppGlassTypography.caption,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -1857,14 +2022,14 @@ private fun OnboardingPage2Profile(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12),
                 ) {
                     ProfileGlassPill(
-                        text = "Change PIN",
+                        text = stringResource(R.string.onboarding_profile_change_pin),
                         onClick = { showPinCreator = true },
                         visualHeight = Dimens.spacing32,
                         fontSize = 12,
                     )
 
                     ProfileGlassPill(
-                        text = "Remove PIN",
+                        text = stringResource(R.string.onboarding_profile_remove_pin),
                         onClick = { onPinChange(null, null) },
                         visualHeight = Dimens.spacing32,
                         fontSize = 12,
@@ -1900,13 +2065,13 @@ private fun OnboardingPage2Profile(
                     ) {
                         Spacer(modifier = Modifier.height(Dimens.spacing12))
                         Text(
-                            text = "Your profile.",
+                            text = stringResource(R.string.onboarding_profile_headline),
                             style = headlineStyle,
                             modifier = Modifier.semantics { heading() },
                         )
                         Spacer(modifier = Modifier.height(Dimens.spacing8))
                         Text(
-                            text = "Pick an avatar and a name for your personal watchlists.",
+                            text = stringResource(R.string.onboarding_profile_caption),
                             style = AppGlassTypography.body.copy(color = TavroColors.TextWhite54),
                         )
                         Spacer(modifier = Modifier.height(Dimens.spacing20))
@@ -1937,13 +2102,13 @@ private fun OnboardingPage2Profile(
                 ) {
                     Spacer(modifier = Modifier.height(Dimens.spacing12))
                     Text(
-                        text = "Your profile.",
+                        text = stringResource(R.string.onboarding_profile_headline),
                         style = headlineStyle,
                         modifier = Modifier.semantics { heading() },
                     )
                     Spacer(modifier = Modifier.height(Dimens.spacing8))
                     Text(
-                        text = "Pick an avatar and a name for your personal watchlists.",
+                        text = stringResource(R.string.onboarding_profile_caption),
                         style = AppGlassTypography.body.copy(color = TavroColors.TextWhite54),
                     )
                     Spacer(modifier = Modifier.height(Dimens.spacing24))
@@ -1956,29 +2121,12 @@ private fun OnboardingPage2Profile(
         }
 
         // Pinned Bottom White Pill Button with background fade scrim
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.4f to pageBgColor.copy(alpha = 0.85f),
-                        1.0f to pageBgColor,
-                    ),
-                )
-                .navigationBarsPadding()
-                .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing20, baseEnd = Dimens.spacing20, includeRailClearance = false)
-                .padding(vertical = Dimens.spacing16),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
-                OnboardingWhitePillButton(
-                    text = "Continue",
-                    onClick = ::validateAndProceed,
-                )
-            }
-        }
+        OnboardingPinnedBottomBar(
+            buttonText = stringResource(R.string.onboarding_continue),
+            isAmoled = isAmoled,
+            onClick = ::validateAndProceed,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 
     if (showPinCreator) {
@@ -2004,379 +2152,543 @@ private fun OnboardingPage2Profile(
     }
 }
 
+@Composable
+private fun rememberOnboardingHeadlineStyle(compactHeight: Boolean): TextStyle = TextStyle(
+    fontFamily = AppFontFamily,
+    fontWeight = FontWeight.Medium,
+    fontSize = if (compactHeight) 32.sp else 40.sp,
+    lineHeight = if (compactHeight) 34.sp else 40.sp,
+    letterSpacing = (-0.03).em,
+    color = Color.White,
+)
+
+@Composable
+private fun cardScaleDisplayLabel(mode: CardScaleMode): String = when (mode) {
+    CardScaleMode.FLAGSHIP -> stringResource(R.string.onboarding_posters_large)
+    CardScaleMode.BALANCED -> stringResource(R.string.onboarding_posters_balanced)
+    CardScaleMode.COMPACT -> stringResource(R.string.onboarding_posters_compact)
+}
+
+@Composable
+private fun glassStyleDisplayLabel(style: GlassStyle): String = when (style) {
+    GlassStyle.LIQUID -> stringResource(R.string.onboarding_glass_liquid)
+    GlassStyle.FROSTED -> stringResource(R.string.onboarding_glass_frosted)
+}
+
+@Composable
+private fun qualityDisplayLabel(quality: String): String = when (quality) {
+    "4K" -> stringResource(R.string.onboarding_quality_4k)
+    "1080p" -> stringResource(R.string.onboarding_quality_1080p)
+    "720p" -> stringResource(R.string.onboarding_quality_720p)
+    else -> stringResource(R.string.onboarding_quality_auto)
+}
+
+@Composable
+private fun RegionSelectionBadges(
+    selectedRegionPresets: List<ContentRegionPreset>,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(TavroColors.SurfaceElevated)
+                .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, CircleShape)
+                .padding(horizontal = 10.dp, vertical = Dimens.spacing4),
+        ) {
+            Text(
+                text = ContentRegionPreset.formatSelectionSummary(selectedRegionPresets),
+                style = AppTypography.labelSmall.copy(
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 150.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(TavroColors.SurfaceSubtle)
+                .border(Dimens.HairlineWidth, TavroColors.HairlineDivider, CircleShape)
+                .padding(horizontal = Dimens.spacing8, vertical = Dimens.spacing4),
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.onboarding_counter_limit,
+                    selectedRegionPresets.size,
+                    ContentRegionPreset.MAX_SELECTED_REGIONS,
+                ),
+                style = AppTypography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    color = TavroColors.TextWhite72,
+                ).tabularNumbers(),
+                maxLines = 1,
+            )
+        }
+    }
+}
+
 /**
- * PAGE 3: CUSTOMIZE ("Craft Your Canvas")
- * - Headline: "Make it" / "yours."
- * - Subtitle: "Change any of this later in Settings."
- * - Live Preview Card (fixed 160 dp area height, animated mini posters, static mini bottom nav bar)
- * - Posters choice block (CardScaleMode segmented control)
- * - Appearance choice block (Dark vs AMOLED segmented control, applies live)
- * - Removed Navigation block
- * - Pinned 52 dp white pill "Enter TAVRO" with spinner on loading
+ * PAGE 3: CONTENT REGIONS
+ * Dedicated step for regional feed curation with category tabs and clean hairline cards.
  */
 @Composable
-private fun OnboardingPage3Customize(
-    selectedCardScale: CardScaleMode,
-    onCardScaleChanged: (CardScaleMode) -> Unit,
-    isAmoled: Boolean,
-    onAmoledChanged: (Boolean) -> Unit,
+private fun OnboardingPage3Regions(
     selectedRegionPresets: List<ContentRegionPreset>,
     onToggleRegionPreset: (ContentRegionPreset) -> Unit,
-    isSubmitting: Boolean,
-    onEnterSanctuary: () -> Unit,
-    hazeState: HazeState,
-    previewItems: List<ShowcasePosterItem> = ShowcaseRowTop.take(5),
-    isLoadingPosters: Boolean = false,
+    isAmoled: Boolean,
+    onContinue: () -> Unit,
 ) {
     val reduceMotion = LocalReduceMotion.current
     val windowDims = rememberWindowDimensions()
-    val pageBgColor = if (isAmoled) TavroColors.AmoledBackground else TavroColors.Background
+    val headlineStyle = rememberOnboardingHeadlineStyle(windowDims.isCompactHeight)
+    val selectedDesc = stringResource(R.string.onboarding_selected_desc)
 
-    val posterDescription = when (selectedCardScale) {
-        CardScaleMode.FLAGSHIP -> "Large posters, two per row"
-        CardScaleMode.BALANCED -> "Balanced posters, three per row"
-        CardScaleMode.COMPACT -> "Compact grid, more per row"
+    var activeTab by remember { mutableStateOf(OnboardingRegionTab.POPULAR) }
+    val displayedPresets = remember(activeTab) {
+        when (activeTab) {
+            OnboardingRegionTab.POPULAR -> listOf(
+                ContentRegionPreset.GLOBAL,
+                ContentRegionPreset.INDIA_ALL,
+                ContentRegionPreset.NORTH_INDIA_HINDI,
+                ContentRegionPreset.SOUTH_INDIA_TELUGU,
+                ContentRegionPreset.UNITED_STATES,
+                ContentRegionPreset.UNITED_KINGDOM,
+                ContentRegionPreset.SOUTH_KOREA,
+                ContentRegionPreset.JAPAN,
+            )
+            OnboardingRegionTab.INDIA -> listOf(
+                ContentRegionPreset.INDIA_ALL,
+                ContentRegionPreset.NORTH_INDIA_HINDI,
+                ContentRegionPreset.SOUTH_INDIA_ALL,
+                ContentRegionPreset.SOUTH_INDIA_TELUGU,
+                ContentRegionPreset.SOUTH_INDIA_TAMIL,
+                ContentRegionPreset.SOUTH_INDIA_MALAYALAM,
+                ContentRegionPreset.SOUTH_INDIA_KANNADA,
+            )
+            OnboardingRegionTab.ASIA -> listOf(
+                ContentRegionPreset.SOUTH_KOREA,
+                ContentRegionPreset.JAPAN,
+                ContentRegionPreset.CHINESE,
+                ContentRegionPreset.THAILAND,
+                ContentRegionPreset.INDONESIA,
+            )
+            OnboardingRegionTab.EUROPE -> listOf(
+                ContentRegionPreset.UNITED_KINGDOM,
+                ContentRegionPreset.SPAIN,
+                ContentRegionPreset.FRANCE,
+                ContentRegionPreset.GERMANY,
+                ContentRegionPreset.ITALY,
+                ContentRegionPreset.NORDIC,
+                ContentRegionPreset.TURKEY,
+            )
+            OnboardingRegionTab.AMERICAS_MENA -> listOf(
+                ContentRegionPreset.UNITED_STATES,
+                ContentRegionPreset.SPANISH_LATAM,
+                ContentRegionPreset.BRAZIL,
+                ContentRegionPreset.ARABIC_MENA,
+            )
+            OnboardingRegionTab.ALL -> ContentRegionPreset.entries.toList()
+        }
     }
 
-    val appearanceDescription = if (isAmoled) {
-        "Pure black. Best on OLED screens."
-    } else {
-        "Dark with a subtle atmospheric wash."
-    }
+    val atMaxRegions = selectedRegionPresets.size >= ContentRegionPreset.MAX_SELECTED_REGIONS
 
-    val headlineStyle = TextStyle(
-        fontFamily = AppFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = if (windowDims.isCompactHeight) 32.sp else 40.sp,
-        lineHeight = if (windowDims.isCompactHeight) 34.sp else 40.sp,
-        letterSpacing = (-0.03).em,
-        color = Color.White,
-    )
-
-    val controlsColumn: @Composable () -> Unit = {
+    val regionBrowserColumn: @Composable () -> Unit = {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Content Region Choice Block
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = Dimens.spacing8),
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Content regions",
-                        style = AppGlassTypography.sectionLabel,
-                        modifier = Modifier.weight(1f, fill = false),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                OnboardingRegionTab.entries.forEach { tab ->
+                    val isTabSelected = activeTab == tab
+                    val tabBg by animateColorAsState(
+                        targetValue = if (isTabSelected) Color.White else TavroColors.SurfaceSubtle,
+                        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationMicro),
+                        label = "regionTabBg_${tab.name}",
                     )
+                    val tabTextColor by animateColorAsState(
+                        targetValue = if (isTabSelected) TavroColors.TextDark else TavroColors.TextWhite72,
+                        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationMicro),
+                        label = "regionTabText_${tab.name}",
+                    )
+                    val tabLabel = when (tab) {
+                        OnboardingRegionTab.POPULAR -> stringResource(R.string.onboarding_region_tab_popular)
+                        OnboardingRegionTab.INDIA -> stringResource(R.string.onboarding_region_tab_india)
+                        OnboardingRegionTab.ASIA -> stringResource(R.string.onboarding_region_tab_asia)
+                        OnboardingRegionTab.EUROPE -> stringResource(R.string.onboarding_region_tab_europe)
+                        OnboardingRegionTab.AMERICAS_MENA -> stringResource(R.string.onboarding_region_tab_americas_mena)
+                        OnboardingRegionTab.ALL -> stringResource(R.string.onboarding_region_tab_all)
+                    }
 
-                    Spacer(modifier = Modifier.width(Dimens.spacing8))
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = Dimens.minTouchTarget)
+                            .pressable(
+                                scaleDown = 0.96f,
+                                onClick = { activeTab = tab },
+                            ),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(TavroColors.SurfaceElevated)
-                                .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, CircleShape)
-                                .padding(horizontal = 10.dp, vertical = Dimens.spacing4),
+                                .heightIn(min = Dimens.chipHeight)
+                                .clip(ShapeS)
+                                .background(tabBg)
+                                .border(
+                                    Dimens.HairlineWidth,
+                                    if (isTabSelected) Color.White else TavroColors.HairlineDivider,
+                                    ShapeS,
+                                )
+                                .padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing8),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = ContentRegionPreset.formatSelectionSummary(selectedRegionPresets),
-                                style = AppTypography.labelSmall.copy(
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color.White,
+                                text = tabLabel,
+                                style = AppTypography.labelMedium.copy(
+                                    fontWeight = if (isTabSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = tabTextColor,
                                 ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 150.dp)
                             )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(TavroColors.SurfaceSubtle)
-                                .border(Dimens.HairlineWidth, TavroColors.HairlineDivider, CircleShape)
-                                .padding(horizontal = Dimens.spacing8, vertical = Dimens.spacing4),
-                        ) {
-                            Text(
-                                text = "${selectedRegionPresets.size}/${ContentRegionPreset.MAX_SELECTED_REGIONS}",
-                                style = AppTypography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = TavroColors.TextWhite72,
-                                ).tabularNumbers(),
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(Dimens.spacing8))
-
-                Text(
-                    text = "Pick up to ${ContentRegionPreset.MAX_SELECTED_REGIONS} regions. Combined cleanly into your feed without extra rows.",
-                    style = AppGlassTypography.caption.copy(color = TavroColors.TextWhite54),
-                )
-
-                Spacer(modifier = Modifier.height(Dimens.spacing12))
-
-                var regionFilter by remember { mutableStateOf("Popular") }
-                val filterTabs = listOf("Popular", "India", "Asia", "Europe", "Americas & MENA", "All")
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8),
-                ) {
-                    filterTabs.forEach { tab ->
-                        val isTabSelected = regionFilter == tab
-                        val tabBg by animateColorAsState(
-                            targetValue = if (isTabSelected) Color.White else TavroColors.SurfaceSubtle,
-                            animationSpec = if (reduceMotion) snap() else tween(Motion.DurationMicro),
-                            label = "regionTabBg_$tab"
-                        )
-                        val tabTextColor by animateColorAsState(
-                            targetValue = if (isTabSelected) TavroColors.TextDark else TavroColors.TextWhite72,
-                            animationSpec = if (reduceMotion) snap() else tween(Motion.DurationMicro),
-                            label = "regionTabText_$tab"
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = Dimens.minTouchTarget)
-                                .pressable(
-                                    scaleDown = 0.96f,
-                                    onClick = { regionFilter = tab }
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .heightIn(min = Dimens.chipHeight)
-                                    .clip(ShapeS)
-                                    .background(tabBg)
-                                    .border(
-                                        Dimens.HairlineWidth,
-                                        if (isTabSelected) Color.White else TavroColors.HairlineDivider,
-                                        ShapeS
-                                    )
-                                    .padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing8),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = tab,
-                                    style = AppTypography.labelMedium.copy(
-                                        fontWeight = if (isTabSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = tabTextColor,
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(Dimens.spacing8))
-
-                val displayedPresets = remember(regionFilter) {
-                    when (regionFilter) {
-                        "Popular" -> listOf(
-                            ContentRegionPreset.GLOBAL,
-                            ContentRegionPreset.INDIA_ALL,
-                            ContentRegionPreset.NORTH_INDIA_HINDI,
-                            ContentRegionPreset.SOUTH_INDIA_TELUGU,
-                            ContentRegionPreset.UNITED_STATES,
-                            ContentRegionPreset.UNITED_KINGDOM,
-                            ContentRegionPreset.SOUTH_KOREA,
-                            ContentRegionPreset.JAPAN
-                        )
-                        "India" -> listOf(
-                            ContentRegionPreset.INDIA_ALL,
-                            ContentRegionPreset.NORTH_INDIA_HINDI,
-                            ContentRegionPreset.SOUTH_INDIA_ALL,
-                            ContentRegionPreset.SOUTH_INDIA_TELUGU,
-                            ContentRegionPreset.SOUTH_INDIA_TAMIL,
-                            ContentRegionPreset.SOUTH_INDIA_MALAYALAM,
-                            ContentRegionPreset.SOUTH_INDIA_KANNADA
-                        )
-                        "Asia" -> listOf(
-                            ContentRegionPreset.SOUTH_KOREA,
-                            ContentRegionPreset.JAPAN,
-                            ContentRegionPreset.CHINESE,
-                            ContentRegionPreset.THAILAND,
-                            ContentRegionPreset.INDONESIA
-                        )
-                        "Europe" -> listOf(
-                            ContentRegionPreset.UNITED_KINGDOM,
-                            ContentRegionPreset.SPAIN,
-                            ContentRegionPreset.FRANCE,
-                            ContentRegionPreset.GERMANY,
-                            ContentRegionPreset.ITALY,
-                            ContentRegionPreset.NORDIC,
-                            ContentRegionPreset.TURKEY
-                        )
-                        "Americas & MENA" -> listOf(
-                            ContentRegionPreset.UNITED_STATES,
-                            ContentRegionPreset.SPANISH_LATAM,
-                            ContentRegionPreset.BRAZIL,
-                            ContentRegionPreset.ARABIC_MENA
-                        )
-                        else -> ContentRegionPreset.entries.toList()
-                    }
-                }
-
-                val atMaxRegions = selectedRegionPresets.size >= ContentRegionPreset.MAX_SELECTED_REGIONS
-
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(Dimens.spacing8),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .let { base ->
-                            if (reduceMotion) base
-                            else base.animateContentSize(animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f))
-                        },
-                ) {
-                    displayedPresets.forEach { preset ->
-                        val isSelected = preset in selectedRegionPresets
-                        val isDisabled = atMaxRegions && !isSelected
-                        val cardBg by animateColorAsState(
-                            targetValue = if (isSelected) TavroColors.SurfacePressed else OnboardingTokens.GlassFill,
-                            animationSpec = if (reduceMotion) snap() else tween(Motion.DurationExit, easing = Motion.EaseOutQuint),
-                            label = "regionCardBg_${preset.id}"
-                        )
-                        val cardBorder by animateColorAsState(
-                            targetValue = if (isSelected) Color.White.copy(alpha = 0.50f) else TavroColors.HairlineBorder,
-                            animationSpec = if (reduceMotion) snap() else tween(Motion.DurationExit, easing = Motion.EaseOutQuint),
-                            label = "regionCardBorder_${preset.id}"
-                        )
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .alpha(if (isDisabled) 0.45f else 1f)
-                                .defaultMinSize(minHeight = Dimens.minTouchTarget)
-                                .clip(ShapeM)
-                                .background(cardBg)
-                                .border(Dimens.HairlineWidth, cardBorder, ShapeM)
-                                .then(
-                                    if (!isDisabled) {
-                                        Modifier.pressable(
-                                            scaleDown = 0.98f,
-                                            onClick = { onToggleRegionPreset(preset) },
-                                        )
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing12),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(Dimens.spacing32)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isSelected) TavroColors.SurfaceSelected else TavroColors.SurfaceSubtle,
-                                        CircleShape
-                                    )
-                                    .border(
-                                        Dimens.HairlineWidth,
-                                        if (isSelected) TavroColors.HairlineBorderActive else TavroColors.HairlineDivider,
-                                        CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = ContentRegionPreset.shortCode(preset),
-                                    style = AppTypography.labelSmall.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White,
-                                    ),
-                                    maxLines = 1,
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(Dimens.spacing12))
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = preset.displayName,
-                                    style = AppTypography.bodyMedium.copy(
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = Color.White,
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Spacer(modifier = Modifier.height(Dimens.spacing2))
-                                Text(
-                                    text = preset.subtitle,
-                                    style = AppGlassTypography.caption.copy(
-                                        color = if (isSelected) TavroColors.TextWhite72 else TavroColors.TextWhite54,
-                                    ),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.width(Dimens.spacing12))
-
-                            Box(
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isSelected) Color.White else Color.Transparent)
-                                    .border(
-                                        width = if (isSelected) 0.dp else Dimens.StrokeWidth,
-                                        color = if (isSelected) Color.Transparent else Color.White.copy(alpha = 0.30f),
-                                        shape = CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                androidx.compose.animation.AnimatedVisibility(
-                                    visible = isSelected,
-                                    enter = if (reduceMotion) fadeIn(snap()) else {
-                                        scaleIn(initialScale = 0.90f, animationSpec = TavroMotionTokens.SpringMicro) +
-                                            fadeIn(tween(Motion.DurationExit, easing = Motion.EaseOutQuint))
-                                    },
-                                    exit = if (reduceMotion) fadeOut(snap()) else {
-                                        scaleOut(targetScale = 0.90f) + fadeOut(tween(Motion.DurationMicro))
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Check,
-                                        contentDescription = "Selected",
-                                        tint = TavroColors.TextDark,
-                                        modifier = Modifier.size(Dimens.iconXS),
-                                    )
-                                }
-                            }
                         }
                     }
                 }
             }
 
-            HorizontalDivider(
-                thickness = Dimens.HairlineWidth,
-                color = TavroColors.HairlineDivider,
-            )
+            Spacer(modifier = Modifier.height(Dimens.spacing8))
 
+            Column(
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacing8),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .let { base ->
+                        if (reduceMotion) base
+                        else base.animateContentSize(animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f))
+                    },
+            ) {
+                displayedPresets.forEach { preset ->
+                    val isSelected = preset in selectedRegionPresets
+                    val isDisabled = atMaxRegions && !isSelected
+                    val cardBg by animateColorAsState(
+                        targetValue = if (isSelected) TavroColors.SurfacePressed else OnboardingTokens.GlassFill,
+                        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationExit, easing = Motion.EaseOutQuint),
+                        label = "regionCardBg_${preset.id}",
+                    )
+                    val cardBorder by animateColorAsState(
+                        targetValue = if (isSelected) Color.White.copy(alpha = 0.50f) else TavroColors.HairlineBorder,
+                        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationExit, easing = Motion.EaseOutQuint),
+                        label = "regionCardBorder_${preset.id}",
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .alpha(if (isDisabled) 0.45f else 1f)
+                            .defaultMinSize(minHeight = Dimens.minTouchTarget)
+                            .clip(ShapeM)
+                            .background(cardBg)
+                            .border(Dimens.HairlineWidth, cardBorder, ShapeM)
+                            .then(
+                                if (!isDisabled) {
+                                    Modifier.pressable(
+                                        scaleDown = 0.98f,
+                                        onClick = { onToggleRegionPreset(preset) },
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing12),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(Dimens.spacing32)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isSelected) TavroColors.SurfaceSelected else TavroColors.SurfaceSubtle,
+                                    CircleShape,
+                                )
+                                .border(
+                                    Dimens.HairlineWidth,
+                                    if (isSelected) TavroColors.HairlineBorderActive else TavroColors.HairlineDivider,
+                                    CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = ContentRegionPreset.shortCode(preset),
+                                style = AppTypography.labelSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                ),
+                                maxLines = 1,
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(Dimens.spacing12))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = preset.displayName,
+                                style = AppTypography.bodyMedium.copy(
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = Color.White,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(modifier = Modifier.height(Dimens.spacing2))
+                            Text(
+                                text = preset.subtitle,
+                                style = AppGlassTypography.caption.copy(
+                                    color = if (isSelected) TavroColors.TextWhite72 else TavroColors.TextWhite54,
+                                ),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(Dimens.spacing12))
+
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(if (isSelected) Color.White else Color.Transparent)
+                                .border(
+                                    width = if (isSelected) 0.dp else Dimens.StrokeWidth,
+                                    color = if (isSelected) Color.Transparent else Color.White.copy(alpha = 0.30f),
+                                    shape = CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = isSelected,
+                                enter = if (reduceMotion) fadeIn(snap()) else {
+                                    scaleIn(initialScale = 0.90f, animationSpec = TavroMotionTokens.SpringMicro) +
+                                        fadeIn(tween(Motion.DurationExit, easing = Motion.EaseOutQuint))
+                                },
+                                exit = if (reduceMotion) fadeOut(snap()) else {
+                                    scaleOut(targetScale = 0.90f) + fadeOut(tween(Motion.DurationMicro))
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = selectedDesc,
+                                    tint = TavroColors.TextDark,
+                                    modifier = Modifier.size(Dimens.iconXS),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (windowDims.isWideViewport) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing24, baseEnd = Dimens.spacing24, includeRailClearance = false)
+                    .padding(bottom = Dimens.spacing96),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = Dimens.maxWideContentWidth)
+                        .fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing32),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(modifier = Modifier.height(Dimens.spacing12))
+                        Text(
+                            text = stringResource(R.string.onboarding_regions_headline),
+                            style = headlineStyle,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Spacer(modifier = Modifier.height(Dimens.spacing8))
+                        Text(
+                            text = stringResource(R.string.onboarding_regions_caption, ContentRegionPreset.MAX_SELECTED_REGIONS),
+                            style = AppGlassTypography.body.copy(color = TavroColors.TextWhite54),
+                        )
+                        Spacer(modifier = Modifier.height(Dimens.spacing20))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(ShapeL)
+                                .background(OnboardingTokens.GlassFill)
+                                .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, ShapeL)
+                                .padding(Dimens.spacing16),
+                            verticalArrangement = Arrangement.spacedBy(Dimens.spacing12),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.onboarding_regions_selected_label),
+                                    style = AppGlassTypography.sectionLabel,
+                                )
+                                RegionSelectionBadges(selectedRegionPresets = selectedRegionPresets)
+                            }
+                            selectedRegionPresets.forEachIndexed { idx, preset ->
+                                if (idx > 0) {
+                                    HorizontalDivider(
+                                        thickness = Dimens.HairlineWidth,
+                                        color = TavroColors.HairlineDivider,
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12),
+                                ) {
+                                    Text(
+                                        text = ContentRegionPreset.shortCode(preset),
+                                        style = AppTypography.labelSmall.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = TavroColors.TextWhite72,
+                                        ),
+                                    )
+                                    Text(
+                                        text = preset.displayName,
+                                        style = AppTypography.bodyMedium.copy(color = Color.White),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(modifier = Modifier.height(Dimens.spacing12))
+                        regionBrowserColumn()
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing20, baseEnd = Dimens.spacing20, includeRailClearance = false),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 480.dp)
+                        .fillMaxWidth(),
+                ) {
+                    Spacer(modifier = Modifier.height(Dimens.spacing12))
+                    Text(
+                        text = stringResource(R.string.onboarding_regions_headline),
+                        style = headlineStyle,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Spacer(modifier = Modifier.height(Dimens.spacing8))
+                    Text(
+                        text = stringResource(R.string.onboarding_regions_caption, ContentRegionPreset.MAX_SELECTED_REGIONS),
+                        style = AppGlassTypography.body.copy(color = TavroColors.TextWhite54),
+                    )
+                    Spacer(modifier = Modifier.height(Dimens.spacing16))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.onboarding_regions_selected_label),
+                            style = AppGlassTypography.sectionLabel,
+                            modifier = Modifier.weight(1f, fill = false),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(modifier = Modifier.width(Dimens.spacing8))
+                        RegionSelectionBadges(selectedRegionPresets = selectedRegionPresets)
+                    }
+                    Spacer(modifier = Modifier.height(Dimens.spacing12))
+                    regionBrowserColumn()
+                    Spacer(modifier = Modifier.height(Dimens.spacing96))
+                }
+            }
+        }
+
+        OnboardingPinnedBottomBar(
+            buttonText = stringResource(R.string.onboarding_continue),
+            isAmoled = isAmoled,
+            onClick = onContinue,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
+
+/**
+ * PAGE 4: LOOK & FEEL
+ * Focused visual studio with live interactive preview card plus Posters size, Theme, and Glass style controls.
+ */
+@Composable
+private fun OnboardingPage4Appearance(
+    selectedCardScale: CardScaleMode,
+    onCardScaleChanged: (CardScaleMode) -> Unit,
+    isAmoled: Boolean,
+    onAmoledChanged: (Boolean) -> Unit,
+    selectedGlassStyle: GlassStyle,
+    onGlassStyleChanged: (GlassStyle) -> Unit,
+    selectedRegionPresets: List<ContentRegionPreset>,
+    onContinue: () -> Unit,
+    hazeState: HazeState,
+    previewItems: List<ShowcasePosterItem> = ShowcaseRowTop.take(5),
+    isLoadingPosters: Boolean = false,
+) {
+    val windowDims = rememberWindowDimensions()
+    val headlineStyle = rememberOnboardingHeadlineStyle(windowDims.isCompactHeight)
+
+    val posterDescription = when (selectedCardScale) {
+        CardScaleMode.FLAGSHIP -> stringResource(R.string.onboarding_posters_desc_large)
+        CardScaleMode.BALANCED -> stringResource(R.string.onboarding_posters_desc_balanced)
+        CardScaleMode.COMPACT -> stringResource(R.string.onboarding_posters_desc_compact)
+    }
+    val appearanceDescription = if (isAmoled) {
+        stringResource(R.string.onboarding_theme_desc_amoled)
+    } else {
+        stringResource(R.string.onboarding_theme_desc_dark)
+    }
+    val glassDescription = when (selectedGlassStyle) {
+        GlassStyle.LIQUID -> stringResource(R.string.onboarding_glass_desc_liquid)
+        GlassStyle.FROSTED -> stringResource(R.string.onboarding_glass_desc_frosted)
+    }
+
+    val controlsColumn: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth()) {
             // Posters Choice Block
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = Dimens.spacing16),
+                    .padding(vertical = Dimens.spacing12),
             ) {
                 Text(
-                    text = "Posters",
+                    text = stringResource(R.string.onboarding_posters_title),
                     style = AppTypography.bodyLarge.copy(
                         fontWeight = FontWeight.Medium,
                         fontSize = 15.sp,
@@ -2384,25 +2696,24 @@ private fun OnboardingPage3Customize(
                         color = Color.White,
                     ),
                 )
-
                 Spacer(modifier = Modifier.height(Dimens.spacing4))
-
                 Text(
                     text = posterDescription,
                     style = AppGlassTypography.caption,
                 )
-
                 Spacer(modifier = Modifier.height(Dimens.spacing12))
-
+                val largeLabel = stringResource(R.string.onboarding_posters_large)
+                val balancedLabel = stringResource(R.string.onboarding_posters_balanced)
+                val compactLabel = stringResource(R.string.onboarding_posters_compact)
                 OnboardingSegmentedControl(
                     options = listOf(CardScaleMode.FLAGSHIP, CardScaleMode.BALANCED, CardScaleMode.COMPACT),
                     selectedOption = selectedCardScale,
                     onOptionSelected = onCardScaleChanged,
                     labelProvider = { mode ->
                         when (mode) {
-                            CardScaleMode.FLAGSHIP -> "Large"
-                            CardScaleMode.BALANCED -> "Balanced"
-                            CardScaleMode.COMPACT -> "Compact"
+                            CardScaleMode.FLAGSHIP -> largeLabel
+                            CardScaleMode.BALANCED -> balancedLabel
+                            CardScaleMode.COMPACT -> compactLabel
                         }
                     },
                     hazeState = hazeState,
@@ -2415,14 +2726,14 @@ private fun OnboardingPage3Customize(
                 color = TavroColors.HairlineDivider,
             )
 
-            // Appearance Choice Block
+            // Theme Choice Block
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(vertical = Dimens.spacing16),
             ) {
                 Text(
-                    text = "Appearance",
+                    text = stringResource(R.string.onboarding_theme_title),
                     style = AppTypography.bodyLarge.copy(
                         fontWeight = FontWeight.Medium,
                         fontSize = 15.sp,
@@ -2430,22 +2741,63 @@ private fun OnboardingPage3Customize(
                         color = Color.White,
                     ),
                 )
-
                 Spacer(modifier = Modifier.height(Dimens.spacing4))
-
                 Text(
                     text = appearanceDescription,
                     style = AppGlassTypography.caption,
                 )
-
                 Spacer(modifier = Modifier.height(Dimens.spacing12))
-
+                val darkLabel = stringResource(R.string.onboarding_theme_dark)
+                val amoledLabel = stringResource(R.string.onboarding_theme_amoled)
                 OnboardingSegmentedControl(
                     options = listOf(false, true),
                     selectedOption = isAmoled,
                     onOptionSelected = onAmoledChanged,
                     labelProvider = { isAmoledSelected ->
-                        if (isAmoledSelected) "AMOLED black" else "Dark"
+                        if (isAmoledSelected) amoledLabel else darkLabel
+                    },
+                    hazeState = hazeState,
+                    isAmoled = isAmoled,
+                )
+            }
+
+            HorizontalDivider(
+                thickness = Dimens.HairlineWidth,
+                color = TavroColors.HairlineDivider,
+            )
+
+            // Glass Style Choice Block
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = Dimens.spacing16),
+            ) {
+                Text(
+                    text = stringResource(R.string.onboarding_glass_title),
+                    style = AppTypography.bodyLarge.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp,
+                        lineHeight = 19.sp,
+                        color = Color.White,
+                    ),
+                )
+                Spacer(modifier = Modifier.height(Dimens.spacing4))
+                Text(
+                    text = glassDescription,
+                    style = AppGlassTypography.caption,
+                )
+                Spacer(modifier = Modifier.height(Dimens.spacing12))
+                val liquidLabel = stringResource(R.string.onboarding_glass_liquid)
+                val frostedLabel = stringResource(R.string.onboarding_glass_frosted)
+                OnboardingSegmentedControl(
+                    options = listOf(GlassStyle.LIQUID, GlassStyle.FROSTED),
+                    selectedOption = selectedGlassStyle,
+                    onOptionSelected = onGlassStyleChanged,
+                    labelProvider = { style ->
+                        when (style) {
+                            GlassStyle.LIQUID -> liquidLabel
+                            GlassStyle.FROSTED -> frostedLabel
+                        }
                     },
                     hazeState = hazeState,
                     isAmoled = isAmoled,
@@ -2476,19 +2828,20 @@ private fun OnboardingPage3Customize(
                     ) {
                         Spacer(modifier = Modifier.height(Dimens.spacing12))
                         Text(
-                            text = "Make it\nyours.",
+                            text = stringResource(R.string.onboarding_look_headline),
                             style = headlineStyle,
                             modifier = Modifier.semantics { heading() },
                         )
                         Spacer(modifier = Modifier.height(Dimens.spacing8))
                         Text(
-                            text = "Change any of this later in Settings.",
+                            text = stringResource(R.string.onboarding_look_caption),
                             style = AppGlassTypography.caption,
                         )
                         Spacer(modifier = Modifier.height(Dimens.spacing16))
                         OnboardingLivePreviewCard(
                             cardScale = selectedCardScale,
                             isAmoled = isAmoled,
+                            glassStyle = selectedGlassStyle,
                             hazeState = hazeState,
                             selectedRegionPresets = selectedRegionPresets,
                             previewItems = previewItems,
@@ -2520,53 +2873,439 @@ private fun OnboardingPage3Customize(
                 ) {
                     Spacer(modifier = Modifier.height(Dimens.spacing12))
                     Text(
-                        text = "Make it\nyours.",
+                        text = stringResource(R.string.onboarding_look_headline),
                         style = headlineStyle,
                         modifier = Modifier.semantics { heading() },
                     )
                     Spacer(modifier = Modifier.height(Dimens.spacing8))
                     Text(
-                        text = "Change any of this later in Settings.",
+                        text = stringResource(R.string.onboarding_look_caption),
                         style = AppGlassTypography.caption,
                     )
                     Spacer(modifier = Modifier.height(Dimens.spacing20))
                     OnboardingLivePreviewCard(
                         cardScale = selectedCardScale,
                         isAmoled = isAmoled,
+                        glassStyle = selectedGlassStyle,
                         hazeState = hazeState,
                         selectedRegionPresets = selectedRegionPresets,
                         previewItems = previewItems,
                         isLoading = isLoadingPosters,
                     )
-                    Spacer(modifier = Modifier.height(Dimens.spacing20))
+                    Spacer(modifier = Modifier.height(Dimens.spacing16))
                     controlsColumn()
                     Spacer(modifier = Modifier.height(Dimens.spacing96))
                 }
             }
         }
 
-        // Pinned Bottom Button: "Enter TAVRO"
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.4f to pageBgColor.copy(alpha = 0.85f),
-                        1.0f to pageBgColor,
+        OnboardingPinnedBottomBar(
+            buttonText = stringResource(R.string.onboarding_continue),
+            isAmoled = isAmoled,
+            onClick = onContinue,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
+
+/**
+ * PAGE 5: PLAYBACK & READY
+ * Focused playback/download defaults alongside an interactive 1-tap editable setup summary.
+ */
+@Composable
+private fun OnboardingPage5PlaybackReady(
+    profileName: String,
+    selectedRegionPresets: List<ContentRegionPreset>,
+    selectedCardScale: CardScaleMode,
+    isAmoled: Boolean,
+    selectedGlassStyle: GlassStyle,
+    languageSummary: String,
+    selectedQuality: String,
+    onQualityChanged: (String) -> Unit,
+    autoPlayNext: Boolean,
+    onAutoPlayNextChanged: (Boolean) -> Unit,
+    wifiOnlyDownloads: Boolean,
+    onWifiOnlyDownloadsChanged: (Boolean) -> Unit,
+    isSubmitting: Boolean,
+    onEditStep: (Int) -> Unit,
+    onOpenLanguagePicker: () -> Unit,
+    onEnterSanctuary: () -> Unit,
+    hazeState: HazeState,
+) {
+    val windowDims = rememberWindowDimensions()
+    val headlineStyle = rememberOnboardingHeadlineStyle(windowDims.isCompactHeight)
+
+    val qualityHelperText = when (selectedQuality) {
+        "4K" -> stringResource(R.string.onboarding_quality_desc_4k)
+        "1080p" -> stringResource(R.string.onboarding_quality_desc_1080p)
+        "720p" -> stringResource(R.string.onboarding_quality_desc_720p)
+        else -> stringResource(R.string.onboarding_quality_desc_auto)
+    }
+
+    val scaleLabel = cardScaleDisplayLabel(selectedCardScale)
+    val themeLabel = if (isAmoled) {
+        stringResource(R.string.onboarding_theme_amoled_short)
+    } else {
+        stringResource(R.string.onboarding_theme_dark)
+    }
+    val glassLabel = glassStyleDisplayLabel(selectedGlassStyle)
+    val lookSummary = stringResource(R.string.onboarding_preview_meta_format, scaleLabel, themeLabel, glassLabel)
+    val profileSummary = profileName.trim().ifEmpty { stringResource(R.string.onboarding_profile_default_name) }
+    val regionsSummary = ContentRegionPreset.formatSelectionSummary(selectedRegionPresets)
+    val qualitySummary = qualityDisplayLabel(selectedQuality)
+
+    val playbackControlsColumn: @Composable () -> Unit = {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Streaming Quality Segmented Choice
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = Dimens.spacing12),
+            ) {
+                Text(
+                    text = stringResource(R.string.onboarding_quality_title),
+                    style = AppTypography.bodyLarge.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp,
+                        lineHeight = 19.sp,
+                        color = Color.White,
                     ),
                 )
-                .navigationBarsPadding()
-                .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing20, baseEnd = Dimens.spacing20, includeRailClearance = false)
-                .padding(vertical = Dimens.spacing16),
-            contentAlignment = Alignment.Center,
+                Spacer(modifier = Modifier.height(Dimens.spacing4))
+                Text(
+                    text = qualityHelperText,
+                    style = AppGlassTypography.caption,
+                )
+                Spacer(modifier = Modifier.height(Dimens.spacing12))
+                val labelAuto = stringResource(R.string.onboarding_quality_auto)
+                val label4k = stringResource(R.string.onboarding_quality_4k)
+                val label1080 = stringResource(R.string.onboarding_quality_1080p)
+                val label720 = stringResource(R.string.onboarding_quality_720p)
+                OnboardingSegmentedControl(
+                    options = OnboardingDefaults.QUALITY_OPTIONS,
+                    selectedOption = selectedQuality,
+                    onOptionSelected = onQualityChanged,
+                    labelProvider = { option ->
+                        when (option) {
+                            "4K" -> label4k
+                            "1080p" -> label1080
+                            "720p" -> label720
+                            else -> labelAuto
+                        }
+                    },
+                    hazeState = hazeState,
+                    isAmoled = isAmoled,
+                )
+            }
+
+            HorizontalDivider(
+                thickness = Dimens.HairlineWidth,
+                color = TavroColors.HairlineDivider,
+            )
+
+            OnboardingPlaybackToggleRow(
+                title = stringResource(R.string.onboarding_autoplay_title),
+                subtitle = stringResource(R.string.onboarding_autoplay_subtitle),
+                checked = autoPlayNext,
+                onCheckedChange = onAutoPlayNextChanged,
+            )
+
+            HorizontalDivider(
+                thickness = Dimens.HairlineWidth,
+                color = TavroColors.HairlineDivider,
+            )
+
+            OnboardingPlaybackToggleRow(
+                title = stringResource(R.string.onboarding_wifi_only_title),
+                subtitle = stringResource(R.string.onboarding_wifi_only_subtitle),
+                checked = wifiOnlyDownloads,
+                onCheckedChange = onWifiOnlyDownloadsChanged,
+            )
+        }
+    }
+
+    val summaryCard: @Composable () -> Unit = {
+        OnboardingSetupSummaryCard(
+            profileSummary = profileSummary,
+            regionsSummary = regionsSummary,
+            lookSummary = lookSummary,
+            qualitySummary = qualitySummary,
+            languageSummary = languageSummary,
+            onEditStep = onEditStep,
+            onOpenLanguagePicker = onOpenLanguagePicker,
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (windowDims.isWideViewport) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing24, baseEnd = Dimens.spacing24, includeRailClearance = false)
+                    .padding(bottom = Dimens.spacing96),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = Dimens.maxWideContentWidth)
+                        .fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing32),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(modifier = Modifier.height(Dimens.spacing12))
+                        Text(
+                            text = stringResource(R.string.onboarding_playback_headline),
+                            style = headlineStyle,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Spacer(modifier = Modifier.height(Dimens.spacing8))
+                        Text(
+                            text = stringResource(R.string.onboarding_playback_caption),
+                            style = AppGlassTypography.body.copy(color = TavroColors.TextWhite54),
+                        )
+                        Spacer(modifier = Modifier.height(Dimens.spacing20))
+                        summaryCard()
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Spacer(modifier = Modifier.height(Dimens.spacing12))
+                        playbackControlsColumn()
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing20, baseEnd = Dimens.spacing20, includeRailClearance = false),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 480.dp)
+                        .fillMaxWidth(),
+                ) {
+                    Spacer(modifier = Modifier.height(Dimens.spacing12))
+                    Text(
+                        text = stringResource(R.string.onboarding_playback_headline),
+                        style = headlineStyle,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Spacer(modifier = Modifier.height(Dimens.spacing8))
+                    Text(
+                        text = stringResource(R.string.onboarding_playback_caption),
+                        style = AppGlassTypography.body.copy(color = TavroColors.TextWhite54),
+                    )
+                    Spacer(modifier = Modifier.height(Dimens.spacing16))
+                    playbackControlsColumn()
+                    Spacer(modifier = Modifier.height(Dimens.spacing16))
+                    summaryCard()
+                    Spacer(modifier = Modifier.height(Dimens.spacing96))
+                }
+            }
+        }
+
+        OnboardingPinnedBottomBar(
+            buttonText = stringResource(R.string.onboarding_enter_app),
+            isAmoled = isAmoled,
+            isLoading = isSubmitting,
+            onClick = onEnterSanctuary,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
+
+@Composable
+private fun OnboardingPlaybackToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val toggleView = LocalView.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = Dimens.minTouchTarget)
+            .clip(ShapeM)
+            .pressable(
+                scaleDown = 0.98f,
+                onClick = {
+                    toggleView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                    onCheckedChange(!checked)
+                },
+            )
+            .padding(horizontal = Dimens.spacing4, vertical = Dimens.spacing12),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = AppTypography.bodyLarge.copy(
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 15.sp,
+                    lineHeight = 18.sp,
+                    color = Color.White,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(Dimens.spacing2))
+            Text(
+                text = subtitle,
+                style = AppGlassTypography.caption,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Spacer(modifier = Modifier.width(Dimens.spacing12))
+
+        ProfileGlassToggle(
+            checked = checked,
+            onCheckedChange = { next ->
+                toggleView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                onCheckedChange(next)
+            },
+        )
+    }
+}
+
+@Composable
+private fun OnboardingSetupSummaryCard(
+    profileSummary: String,
+    regionsSummary: String,
+    lookSummary: String,
+    qualitySummary: String,
+    languageSummary: String,
+    onEditStep: (Int) -> Unit,
+    onOpenLanguagePicker: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ShapeL)
+            .background(OnboardingTokens.GlassFill)
+            .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, ShapeL)
+            .padding(horizontal = Dimens.spacing16, vertical = 14.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.onboarding_summary_title),
+            style = AppGlassTypography.sectionLabel,
+        )
+        Spacer(modifier = Modifier.height(Dimens.spacing8))
+
+        OnboardingSetupSummaryRow(
+            label = stringResource(R.string.onboarding_summary_profile),
+            value = profileSummary,
+            onClick = { onEditStep(1) },
+        )
+        HorizontalDivider(
+            thickness = Dimens.HairlineWidth,
+            color = TavroColors.HairlineDivider,
+        )
+        OnboardingSetupSummaryRow(
+            label = stringResource(R.string.onboarding_summary_regions),
+            value = regionsSummary,
+            onClick = { onEditStep(2) },
+        )
+        HorizontalDivider(
+            thickness = Dimens.HairlineWidth,
+            color = TavroColors.HairlineDivider,
+        )
+        OnboardingSetupSummaryRow(
+            label = stringResource(R.string.onboarding_summary_look),
+            value = lookSummary,
+            onClick = { onEditStep(3) },
+        )
+        HorizontalDivider(
+            thickness = Dimens.HairlineWidth,
+            color = TavroColors.HairlineDivider,
+        )
+        OnboardingSetupSummaryRow(
+            label = stringResource(R.string.onboarding_summary_quality),
+            value = qualitySummary,
+            onClick = null,
+        )
+        HorizontalDivider(
+            thickness = Dimens.HairlineWidth,
+            color = TavroColors.HairlineDivider,
+        )
+        OnboardingSetupSummaryRow(
+            label = stringResource(R.string.onboarding_summary_language),
+            value = languageSummary,
+            onClick = onOpenLanguagePicker,
+        )
+    }
+}
+
+@Composable
+private fun OnboardingSetupSummaryRow(
+    label: String,
+    value: String,
+    onClick: (() -> Unit)?,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 42.dp)
+            .clip(ShapeS)
+            .then(
+                if (onClick != null) {
+                    Modifier.pressable(scaleDown = 0.98f, role = Role.Button, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(vertical = Dimens.spacing8),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = AppGlassTypography.caption.copy(
+                color = TavroColors.TextWhite54,
+            ),
+            maxLines = 1,
+        )
+        Spacer(modifier = Modifier.width(Dimens.spacing12))
+        Row(
+            modifier = Modifier.weight(1f, fill = false),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Box(modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()) {
-                OnboardingWhitePillButton(
-                    text = "Enter TAVRO",
-                    isLoading = isSubmitting,
-                    onClick = onEnterSanctuary,
+            Text(
+                text = value,
+                style = AppTypography.labelMedium.copy(
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                ).tabularNumbers(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+            )
+            if (onClick != null) {
+                Text(
+                    text = stringResource(R.string.onboarding_summary_edit),
+                    style = AppTypography.labelSmall.copy(
+                        color = TavroColors.TextWhite45,
+                    ),
+                    maxLines = 1,
+                )
+                Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = null,
+                    tint = TavroColors.TextWhite45,
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }
@@ -2577,12 +3316,13 @@ private fun OnboardingPage3Customize(
  * LIVE PREVIEW CARD
  * - Concentric geometry: `ShapeL` (20 dp) outer card, `12 dp` padding, `ShapeS` (8 dp) tiles & `ShapeM` (12 dp) mini navbar.
  * - GPU-only `graphicsLayer` scale transform on the poster strip (zero layout thrashing when switching sizes).
- * - GPU `graphicsLayer` sliding lens on the interactive mini navbar.
+ * - GPU `graphicsLayer` sliding lens on the interactive mini navbar reflecting Liquid vs Frosted glass style live.
  */
 @Composable
 private fun OnboardingLivePreviewCard(
     cardScale: CardScaleMode,
     isAmoled: Boolean,
+    glassStyle: GlassStyle,
     hazeState: HazeState,
     selectedRegionPresets: List<ContentRegionPreset> = listOf(ContentRegionPreset.GLOBAL),
     previewItems: List<ShowcasePosterItem> = ShowcaseRowTop.take(5),
@@ -2592,6 +3332,7 @@ private fun OnboardingLivePreviewCard(
     val context = LocalContext.current
     val reduceMotion = LocalReduceMotion.current
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val isLiquidGlass = glassStyle == GlassStyle.LIQUID
 
     val targetScaleFactor = when (cardScale) {
         CardScaleMode.FLAGSHIP -> 1.0f
@@ -2604,11 +3345,13 @@ private fun OnboardingLivePreviewCard(
         label = "miniPosterScaleFactor",
     )
 
-    val scaleLabel = when (cardScale) {
-        CardScaleMode.FLAGSHIP -> "Large"
-        CardScaleMode.BALANCED -> "Balanced"
-        CardScaleMode.COMPACT -> "Compact"
+    val scaleLabel = cardScaleDisplayLabel(cardScale)
+    val themeLabel = if (isAmoled) {
+        stringResource(R.string.onboarding_theme_amoled_short)
+    } else {
+        stringResource(R.string.onboarding_theme_dark)
     }
+    val glassLabel = glassStyleDisplayLabel(glassStyle)
 
     val allPosters = if (previewItems.isNotEmpty()) previewItems else (ShowcaseRowTop + ShowcaseRowBottom)
     val offsetIndex = selectedRegionPresets.hashCode().and(0x7FFFFFFF) % allPosters.size.coerceAtLeast(1)
@@ -2616,6 +3359,7 @@ private fun OnboardingLivePreviewCard(
         if (allPosters.isEmpty()) emptyList()
         else (allPosters.drop(offsetIndex) + allPosters.take(offsetIndex)).take(5)
     }
+    val previewAccessibilityDesc = stringResource(R.string.onboarding_preview_accessibility)
 
     Box(
         modifier = modifier
@@ -2629,7 +3373,7 @@ private fun OnboardingLivePreviewCard(
                 borderAlpha = 0.16f,
             )
             .padding(Dimens.spacing12)
-            .clearAndSetSemantics { contentDescription = "Preview of your layout" },
+            .clearAndSetSemantics { contentDescription = previewAccessibilityDesc },
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Header Row
@@ -2644,7 +3388,7 @@ private fun OnboardingLivePreviewCard(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8),
                 ) {
                     Text(
-                        text = "Preview",
+                        text = stringResource(R.string.onboarding_preview_title),
                         style = AppTypography.labelMedium.copy(
                             color = TavroColors.TextWhite45,
                         ),
@@ -2664,14 +3408,14 @@ private fun OnboardingLivePreviewCard(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8),
                 ) {
                     Box(
                         modifier = Modifier
                             .clip(ShapeS)
                             .background(TavroColors.SurfaceElevated)
                             .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, ShapeS)
-                            .padding(horizontal = Dimens.spacing8, vertical = Dimens.spacing2)
+                            .padding(horizontal = Dimens.spacing8, vertical = Dimens.spacing2),
                     ) {
                         Text(
                             text = ContentRegionPreset.formatSelectionSummary(selectedRegionPresets),
@@ -2680,15 +3424,15 @@ private fun OnboardingLivePreviewCard(
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 132.dp)
+                            modifier = Modifier.widthIn(max = 116.dp),
                         )
                     }
                     Text(
-                        text = "$scaleLabel, ${if (isAmoled) "AMOLED" else "Dark"}",
+                        text = stringResource(R.string.onboarding_preview_meta_format, scaleLabel, themeLabel, glassLabel),
                         style = AppTypography.labelSmall.copy(
                             fontWeight = FontWeight.Normal,
                             color = TavroColors.TextWhite54,
-                        ),
+                        ).tabularNumbers(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -2754,32 +3498,56 @@ private fun OnboardingLivePreviewCard(
 
             Spacer(modifier = Modifier.height(Dimens.spacing12))
 
-            // Interactive Mini Bottom Navigation Bar with GPU sliding lens
+            // Interactive Mini Bottom Navigation Bar reflecting Liquid vs Frosted styling
             var activePreviewTab by remember { mutableIntStateOf(0) }
             val miniNavView = LocalView.current
             val previewTabs = listOf(
-                TavroIcons.Home.outlined to "Home",
-                TavroIcons.Search.outlined to "Search",
-                TavroIcons.Library.outlined to "Library",
-                TavroIcons.Profile.outlined to "Profile",
+                TavroIcons.Home.outlined to stringResource(R.string.onboarding_preview_tab_home),
+                TavroIcons.Search.outlined to stringResource(R.string.onboarding_preview_tab_search),
+                TavroIcons.Library.outlined to stringResource(R.string.onboarding_preview_tab_library),
+                TavroIcons.Profile.outlined to stringResource(R.string.onboarding_preview_tab_profile),
             )
             var miniTrackWidthPx by remember { mutableIntStateOf(0) }
             val miniLensIndex by animateFloatAsState(
                 targetValue = activePreviewTab.toFloat(),
                 animationSpec = if (reduceMotion) snap() else TavroMotionTokens.SpringSnappy,
-                label = "miniNavLensIndex"
+                label = "miniNavLensIndex",
             )
+            val miniNavContainerBg = Color.White.copy(alpha = if (isLiquidGlass) 0.11f else 0.06f)
+            val liquidSpecularBorderBrush = remember {
+                Brush.linearGradient(
+                    0.0f to Color.White.copy(alpha = 0.36f),
+                    0.5f to Color.White.copy(alpha = 0.14f),
+                    1.0f to Color.White.copy(alpha = 0.24f),
+                )
+            }
+            val liquidLensBrush = remember {
+                Brush.verticalGradient(
+                    0.0f to Color.White.copy(alpha = 0.94f),
+                    1.0f to Color.White.copy(alpha = 0.72f),
+                )
+            }
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(Dimens.spacing56)
                     .clip(ShapeM)
-                    .background(OnboardingTokens.GlassFill)
-                    .border(
-                        width = Dimens.HairlineWidth,
-                        color = TavroColors.HairlineBorder,
-                        shape = ShapeM,
+                    .background(miniNavContainerBg)
+                    .then(
+                        if (isLiquidGlass) {
+                            Modifier.border(
+                                width = Dimens.HairlineWidth,
+                                brush = liquidSpecularBorderBrush,
+                                shape = ShapeM,
+                            )
+                        } else {
+                            Modifier.border(
+                                width = Dimens.HairlineWidth,
+                                color = TavroColors.HairlineBorder,
+                                shape = ShapeM,
+                            )
+                        },
                     )
                     .padding(Dimens.spacing4),
                 contentAlignment = Alignment.Center,
@@ -2787,7 +3555,7 @@ private fun OnboardingLivePreviewCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .onSizeChanged { miniTrackWidthPx = it.width }
+                        .onSizeChanged { miniTrackWidthPx = it.width },
                 ) {
                     if (miniTrackWidthPx > 0) {
                         Box(
@@ -2799,7 +3567,19 @@ private fun OnboardingLivePreviewCard(
                                     translationX = if (isRtl) -(miniLensIndex * segW) else (miniLensIndex * segW)
                                 }
                                 .clip(ShapeS)
-                                .background(Color.White.copy(alpha = 0.78f))
+                                .then(
+                                    if (isLiquidGlass) {
+                                        Modifier
+                                            .background(liquidLensBrush)
+                                            .border(
+                                                width = Dimens.HairlineWidth,
+                                                color = Color.White.copy(alpha = 0.95f),
+                                                shape = ShapeS,
+                                            )
+                                    } else {
+                                        Modifier.background(Color.White.copy(alpha = 0.78f))
+                                    },
+                                ),
                         )
                     }
 
@@ -2813,7 +3593,7 @@ private fun OnboardingLivePreviewCard(
                             val tabTextColor by animateColorAsState(
                                 targetValue = if (isActive) TavroColors.TextDark else TavroColors.TextWhite72,
                                 animationSpec = if (reduceMotion) snap() else tween(Motion.DurationMicro),
-                                label = "miniTabTextColor_$index"
+                                label = "miniTabTextColor_$index",
                             )
 
                             Box(
@@ -2823,7 +3603,7 @@ private fun OnboardingLivePreviewCard(
                                     .clip(ShapeS)
                                     .clickable(
                                         indication = null,
-                                        interactionSource = remember { MutableInteractionSource() }
+                                        interactionSource = remember { MutableInteractionSource() },
                                     ) {
                                         miniNavView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                                         activePreviewTab = index
@@ -2916,12 +3696,12 @@ fun OnboardingGoogleSignInButton(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_google_logo),
-                    contentDescription = "Google",
+                    contentDescription = stringResource(R.string.onboarding_google_desc),
                     modifier = Modifier.size(Dimens.iconM)
                 )
                 Spacer(modifier = Modifier.width(Dimens.spacing12))
                 Text(
-                    text = "Sign in with Google",
+                    text = stringResource(R.string.onboarding_google_sign_in),
                     style = AppTypography.labelLarge.copy(
                         fontWeight = FontWeight.Medium,
                         fontSize = 15.sp,

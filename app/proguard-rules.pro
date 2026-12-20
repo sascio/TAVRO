@@ -39,6 +39,9 @@
 -keep class com.google.android.gms.common.** { *; }
 -keep class com.google.android.gms.tasks.** { *; }
 
+# Keep official open-core vault bridge loaded via reflection
+-keep class com.tavro.official.** { *; }
+
 # Suppress benign OkHttp / Conscrypt /BouncyCastle / JSR-305 warnings
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
