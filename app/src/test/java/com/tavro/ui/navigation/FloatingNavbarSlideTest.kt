@@ -169,6 +169,12 @@ class FloatingNavbarSlideTest {
         val (route, pos) = runSlideScenario(endTabTitle = "Search", targetFraction = 0.35f, steps = 10, stepDelayMs = 30L)
         println("POS_PARTIAL=$pos")
         assertEquals(NavTab.HOME.route, route)
-        assertTrue("Should move smoothly > 0.1f and return to 0f: $pos", pos.max() > 0.1f && kotlin.math.abs(pos.last()) < 0.05f)
+        // v1.9.0 grab-bias/EMA drag feel: a short partial slide yields a subtle
+        // pill response (peak well below the 0.5 tab commit threshold) and the
+        // indicator settles cleanly back at Home — no commitment toward Search.
+        assertTrue(
+            "Should react subtly (<0.5 tab) and return to 0f: $pos",
+            pos.max() > 0.01f && pos.max() < 0.5f && kotlin.math.abs(pos.last()) < 0.05f,
+        )
     }
 }
