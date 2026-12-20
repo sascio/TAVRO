@@ -123,7 +123,9 @@ class FloatingNavbarSlideTest {
             up()
         }
 
-        for (frame in 0..60) {
+        // The v1.9.0 navbar queues per-event pill snapTos during the frozen drag;
+        // drain the queue + the release spring fully before sampling the trajectory.
+        for (frame in 0..240) {
             composeTestRule.mainClock.advanceTimeByFrame()
             composeTestRule.waitForIdle()
         }
