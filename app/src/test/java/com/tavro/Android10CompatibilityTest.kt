@@ -2,12 +2,36 @@ package com.tavro
 
 import android.graphics.Bitmap
 import android.os.Build
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.bitmapConfig
+import com.tavro.core.model.EpisodeItem
+import com.tavro.data.update.ApkDownloadState
+import com.tavro.data.update.ReleaseInfo
+import com.tavro.ui.components.UpdateInfoDialog
+import com.tavro.ui.onboarding.OnboardingPosterMarquee
+import com.tavro.ui.onboarding.ShowcaseRowBottom
+import com.tavro.ui.onboarding.ShowcaseRowTop
+import com.tavro.ui.player.EpisodeSelectorPanel
+import com.tavro.ui.player.PlayerCenterCluster
+import com.tavro.ui.splash.AppIgnitionSequence
+import com.tavro.ui.theme.TavroTheme
+import com.tavro.ui.theme.LiquidGlassBackdropLayer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -16,6 +40,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29], qualifiers = "w411dp-h891dp")
 class Android10CompatibilityTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
 
     @Test
     fun newImageLoaderOnApi29UsesSoftwareArgb8888AndDisablesHardwareBitmaps() {

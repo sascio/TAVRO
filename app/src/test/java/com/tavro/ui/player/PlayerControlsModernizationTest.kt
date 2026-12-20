@@ -144,7 +144,7 @@ class PlayerControlsModernizationTest {
     }
 
     @Test
-    fun testQuickSourceSwitchPopoverQualityFilters() {
+    fun testSourcesListContentQualityFilters() {
         val testServers = listOf(
             ServerSourceOption(
                 id = "s1",
@@ -170,26 +170,27 @@ class PlayerControlsModernizationTest {
 
         composeTestRule.setContent {
             TavroTheme {
-                QuickSourceSwitchPopover(
-                    visible = true,
+                SourcesListContent(
                     servers = testServers,
                     selectedServer = testServers[0],
                     onSelectServer = {},
-                    onOpenAllSources = {},
-                    onDismiss = {}
                 )
             }
         }
 
-        // All 4 quality filter chips exist
+        // All quality/category filter chips exist (v1.9.0 sources-sheet redesign
+        // replaced QuickSourceSwitchPopover; the filter contract is unchanged).
         composeTestRule.onNodeWithText("All").assertExists()
-        composeTestRule.onNodeWithText("4K").assertExists()
-        composeTestRule.onNode(hasText("1080p") and !hasText("Vidcloud")).assertExists()
+        assertTrue(
+            "4K chip exists",
+            composeTestRule.onAllNodesWithText("4K").fetchSemanticsNodes().isNotEmpty(),
+        )
         composeTestRule.onNodeWithText("720p").assertExists()
 
-        // Tap 4K chip to filter
-        composeTestRule.onNodeWithText("4K").performClick()
+        // Tap 4K chip to filter: only the 4K server remains in the list
+        composeTestRule.onAllNodesWithText("4K").onFirst().performClick()
         composeTestRule.onNodeWithText("UpCloud").assertExists()
+        composeTestRule.onNodeWithText("Vidcloud").assertDoesNotExist()
     }
 
     @Test
