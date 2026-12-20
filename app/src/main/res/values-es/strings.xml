@@ -256,7 +256,7 @@
     <string name="onboarding_summary_quality">Calidad</string>
     <string name="onboarding_summary_language">Idioma</string>
     <string name="onboarding_summary_edit">Editar</string>
-    <string name="onboarding_enter_app">Entrar a Euthopiar</string>
+    <string name="onboarding_enter_app">Entrar a TAVRO</string>
 
     <!-- App Language & Picker -->
     <string name="language_picker_title">Idioma</string>
@@ -325,7 +325,7 @@
     <string name="settings_page_integrations_subtitle">Trakt, Simkl, Real-Debrid, AllDebrid</string>
     <string name="settings_page_plugins_title">Plugins y fuentes</string>
     <string name="settings_page_plugins_subtitle">Repositorios, fuentes y pruebas en vivo</string>
-    <string name="settings_page_tv_title">Euthopiar TV</string>
+    <string name="settings_page_tv_title">TAVRO TV</string>
     <string name="settings_page_tv_subtitle">Emparejar TV, control remoto y configuración</string>
     <string name="settings_page_gifts_title">Caja de regalos</string>
     <string name="settings_page_gifts_subtitle">Abre regalos, canjea códigos y equipa arte píxel</string>
@@ -334,15 +334,15 @@
     <string name="settings_page_storage_subtitle">Caché, descargas y respaldo</string>
     <string name="settings_page_updates_title">Actualizaciones</string>
     <string name="settings_page_updates_subtitle">Buscar actualizaciones, cambios y canal</string>
-    <string name="settings_page_about_title">Acerca de Euthopiar</string>
+    <string name="settings_page_about_title">Acerca de TAVRO</string>
     <string name="settings_page_about_subtitle">Versión, licencias y enlaces del proyecto</string>
     <string name="settings_gifts_waiting_one">1 regalo por abrir</string>
     <string name="settings_gifts_waiting_many">%1$d regalos por abrir</string>
     <string name="settings_tv_connected">Conectado · %1$s</string>
     <string name="settings_tv_reconnecting">Reconectando con %1$s…</string>
     <string name="settings_tv_paired">Emparejado · %1$s</string>
-    <string name="settings_version_caption">Euthopiar v%1$s (Producción)</string>
-    <string name="settings_version_caption_fallback">Euthopiar (Producción)</string>
+    <string name="settings_version_caption">TAVRO v%1$s (Producción)</string>
+    <string name="settings_version_caption_fallback">TAVRO (Producción)</string>
 
     <!-- Playback & Hero CTAs -->
     <string name="playback_watch_live">Ver en vivo</string>
@@ -378,7 +378,7 @@
     <string name="home_added_to_watchlist">Agregado a tu lista</string>
     <string name="home_removed_from_watchlist">Quitado de tu lista</string>
     <string name="home_fewer_like_this">Mostraremos menos recomendaciones así</string>
-    <string name="home_share_text">Mira %1$s en Euthopiar</string>
+    <string name="home_share_text">Mira %1$s en TAVRO</string>
     <string name="home_share_chooser">Compartir %1$s</string>
     <string name="home_moved_to_status">Movido a %1$s</string>
     <string name="home_added_to_status">Agregado a %1$s</string>
@@ -541,7 +541,7 @@
     <!-- Media Details Screen -->
     <string name="details_episode_number">Episodio %1$d</string>
     <string name="details_episode_fallback_short">E%1$d</string>
-    <string name="details_share_text">Mira %1$s%2$s en Euthopiar</string>
+    <string name="details_share_text">Mira %1$s%2$s en TAVRO</string>
     <string name="details_share_chooser">Compartir %1$s</string>
     <string name="details_close_to_root_desc">Volver a la pestaña principal</string>
     <string name="details_trailer_unavailable">No se pudo reproducir el tráiler</string>
@@ -722,7 +722,7 @@
     <string name="search_wider_catalog">Ampliar búsqueda</string>
     <string name="details_ai_similar_title">Más como %1$s</string>
     <string name="details_ai_similar_subtitle">Coincidencias de tono y estilo elegidas con IA</string>
-    <string name="support_chooser_title">Apoyar a Euthopiar</string>
+    <string name="support_chooser_title">Apoyar a TAVRO</string>
     <string name="support_chooser_subtitle">Elige tu método de pago preferido. Usa el correo con el que iniciaste sesión para vincular los beneficios automáticamente.</string>
     <string name="support_provider_bmac_title">Buy Me a Coffee</string>
     <string name="support_provider_bmac_subtitle">Global · Tarjetas, PayPal, Apple Pay y membresías</string>

@@ -224,7 +224,7 @@
     <string name="onboarding_summary_quality">Qualité</string>
     <string name="onboarding_summary_language">Langue</string>
     <string name="onboarding_summary_edit">Modifier</string>
-    <string name="onboarding_enter_app">Entrer dans Euthopiar</string>
+    <string name="onboarding_enter_app">Entrer dans TAVRO</string>
     <string name="language_picker_title">Langue de l\'app</string>
     <string name="language_picker_subtitle">Choisissez votre langue d\'affichage</string>
     <string name="language_picker_button_desc">Changer la langue</string>
@@ -285,7 +285,7 @@
     <string name="settings_page_integrations_subtitle">Trakt, Simkl, Real-Debrid, AllDebrid</string>
     <string name="settings_page_plugins_title">Extensions et sources</string>
     <string name="settings_page_plugins_subtitle">Dépôts, sources et test en direct</string>
-    <string name="settings_page_tv_title">Euthopiar TV</string>
+    <string name="settings_page_tv_title">TAVRO TV</string>
     <string name="settings_page_tv_subtitle">Associer une TV, télécommande et synchro</string>
     <string name="settings_page_gifts_title">Coffre de cadeaux</string>
     <string name="settings_page_gifts_subtitle">Ouvrir des cadeaux, codes et cosmétiques</string>
@@ -294,15 +294,15 @@
     <string name="settings_page_storage_subtitle">Caches, téléchargements et sauvegarde</string>
     <string name="settings_page_updates_title">Mises à jour</string>
     <string name="settings_page_updates_subtitle">Rechercher des mises à jour et nouveautés</string>
-    <string name="settings_page_about_title">À propos d\'Euthopiar</string>
+    <string name="settings_page_about_title">À propos d\'TAVRO</string>
     <string name="settings_page_about_subtitle">Infos de build, licences et liens</string>
     <string name="settings_gifts_waiting_one">1 cadeau à ouvrir</string>
     <string name="settings_gifts_waiting_many">%1$d cadeaux à ouvrir</string>
     <string name="settings_tv_connected">Connecté · %1$s</string>
     <string name="settings_tv_reconnecting">Reconnexion à %1$s…</string>
     <string name="settings_tv_paired">Associé · %1$s</string>
-    <string name="settings_version_caption">Euthopiar v%1$s (Production)</string>
-    <string name="settings_version_caption_fallback">Euthopiar (Production)</string>
+    <string name="settings_version_caption">TAVRO v%1$s (Production)</string>
+    <string name="settings_version_caption_fallback">TAVRO (Production)</string>
     <string name="playback_watch_live">En direct</string>
     <string name="playback_watch_again">Revoir</string>
     <string name="playback_resume_episode">Reprendre S%1$d E%2$d</string>
@@ -334,7 +334,7 @@
     <string name="home_added_to_watchlist">Ajouté à ma liste</string>
     <string name="home_removed_from_watchlist">Retiré de ma liste</string>
     <string name="home_fewer_like_this">Nous afficherons moins de titres similaires</string>
-    <string name="home_share_text">Regarder %1$s sur Euthopiar</string>
+    <string name="home_share_text">Regarder %1$s sur TAVRO</string>
     <string name="home_share_chooser">Partager %1$s</string>
     <string name="home_moved_to_status">Déplacé vers %1$s</string>
     <string name="home_added_to_status">Ajouté à %1$s</string>
@@ -491,7 +491,7 @@
     <string name="library_sort_release_date">Date de sortie</string>
     <string name="details_episode_number">Épisode %1$d</string>
     <string name="details_episode_fallback_short">E%1$d</string>
-    <string name="details_share_text">Regarder %1$s%2$s sur Euthopiar</string>
+    <string name="details_share_text">Regarder %1$s%2$s sur TAVRO</string>
     <string name="details_share_chooser">Partager %1$s</string>
     <string name="details_close_to_root_desc">Revenir à l\'onglet</string>
     <string name="details_trailer_unavailable">Bande-annonce indisponible</string>
@@ -668,7 +668,7 @@
     <string name="search_wider_catalog">Élargir la recherche</string>
     <string name="details_ai_similar_title">Plus comme %1$s</string>
     <string name="details_ai_similar_subtitle">Suggestions de ton et d\'ambiance par l\'IA</string>
-    <string name="support_chooser_title">Soutenir Euthopiar</string>
+    <string name="support_chooser_title">Soutenir TAVRO</string>
     <string name="support_chooser_subtitle">Choisissez votre moyen de paiement. Utilisez l\'e-mail connecté pour lier automatiquement vos avantages.</string>
     <string name="support_provider_bmac_title">Buy Me a Coffee</string>
     <string name="support_provider_bmac_subtitle">International · Cartes, PayPal, Apple Pay et abonnements</string>

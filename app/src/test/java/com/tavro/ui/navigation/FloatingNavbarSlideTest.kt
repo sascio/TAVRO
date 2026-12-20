@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.navigation.compose.NavHost
@@ -100,11 +101,12 @@ class FloatingNavbarSlideTest {
         }
 
         composeTestRule.waitForIdle()
-        val startBounds = composeTestRule.onNodeWithText(startTabTitle).fetchSemanticsNode().boundsInRoot
-        val endBounds = composeTestRule.onNodeWithText(endTabTitle).fetchSemanticsNode().boundsInRoot
+        // v1.9.0 unified navbar: icon-only tabs, labels exposed as contentDescription.
+        val startBounds = composeTestRule.onNodeWithContentDescription(startTabTitle).fetchSemanticsNode().boundsInRoot
+        val endBounds = composeTestRule.onNodeWithContentDescription(endTabTitle).fetchSemanticsNode().boundsInRoot
 
         composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.onNodeWithText(startTabTitle).performTouchInput {
+        composeTestRule.onNodeWithContentDescription(startTabTitle).performTouchInput {
             val start = Offset(startBounds.width * 0.5f, startBounds.height * 0.5f)
             val fullEndX = endBounds.center.x - startBounds.left
             val endX = start.x + (fullEndX - start.x) * targetFraction

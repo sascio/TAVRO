@@ -180,15 +180,12 @@ class PlayerControlsModernizationTest {
 
         // All quality/category filter chips exist (v1.9.0 sources-sheet redesign
         // replaced QuickSourceSwitchPopover; the filter contract is unchanged).
-        composeTestRule.onNodeWithText("All").assertExists()
-        assertTrue(
-            "4K chip exists",
-            composeTestRule.onAllNodesWithText("4K").fetchSemanticsNodes().isNotEmpty(),
-        )
-        composeTestRule.onNodeWithText("720p").assertExists()
+        composeTestRule.onNodeWithText("All (2)").assertExists()
+        composeTestRule.onNodeWithText("4K (1)").assertExists()
+        composeTestRule.onNodeWithText("720p (0)").assertExists()
 
         // Tap 4K chip to filter: only the 4K server remains in the list
-        composeTestRule.onAllNodesWithText("4K").onFirst().performClick()
+        composeTestRule.onNodeWithText("4K (1)").performClick()
         composeTestRule.onNodeWithText("UpCloud").assertExists()
         composeTestRule.onNodeWithText("Vidcloud").assertDoesNotExist()
     }

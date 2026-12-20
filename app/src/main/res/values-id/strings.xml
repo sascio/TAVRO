@@ -224,7 +224,7 @@
     <string name="onboarding_summary_quality">Kualitas</string>
     <string name="onboarding_summary_language">Bahasa</string>
     <string name="onboarding_summary_edit">Ubah</string>
-    <string name="onboarding_enter_app">Masuk ke Euthopiar</string>
+    <string name="onboarding_enter_app">Masuk ke TAVRO</string>
     <string name="language_picker_title">Bahasa aplikasi</string>
     <string name="language_picker_subtitle">Pilih bahasa tampilan pilihan Anda</string>
     <string name="language_picker_button_desc">Ganti bahasa aplikasi</string>
@@ -285,7 +285,7 @@
     <string name="settings_page_integrations_subtitle">Trakt, Simkl, Real-Debrid, AllDebrid</string>
     <string name="settings_page_plugins_title">Plugin &amp; Sumber</string>
     <string name="settings_page_plugins_subtitle">Repositori, sumber, penguji langsung</string>
-    <string name="settings_page_tv_title">Euthopiar TV</string>
+    <string name="settings_page_tv_title">TAVRO TV</string>
     <string name="settings_page_tv_subtitle">Pasangkan TV, remote putar &amp; kirim setelan</string>
     <string name="settings_page_gifts_title">Kotak Hadiah Kreator</string>
     <string name="settings_page_gifts_subtitle">Buka hadiah, tukar kode &amp; pakai seni piksel</string>
@@ -294,15 +294,15 @@
     <string name="settings_page_storage_subtitle">Cache, unduhan, dan cadangan konfigurasi</string>
     <string name="settings_page_updates_title">Pembaruan Aplikasi</string>
     <string name="settings_page_updates_subtitle">Cek pembaruan, catatan rilis, dan kanal</string>
-    <string name="settings_page_about_title">Tentang Euthopiar</string>
+    <string name="settings_page_about_title">Tentang TAVRO</string>
     <string name="settings_page_about_subtitle">Info build, lisensi, dan tautan proyek</string>
     <string name="settings_gifts_waiting_one">1 hadiah siap dibuka</string>
     <string name="settings_gifts_waiting_many">%1$d hadiah siap dibuka</string>
     <string name="settings_tv_connected">Terhubung · %1$s</string>
     <string name="settings_tv_reconnecting">Menghubungkan ulang ke %1$s…</string>
     <string name="settings_tv_paired">Dipasangkan · %1$s</string>
-    <string name="settings_version_caption">Euthopiar v%1$s (Produksi)</string>
-    <string name="settings_version_caption_fallback">Euthopiar (Produksi)</string>
+    <string name="settings_version_caption">TAVRO v%1$s (Produksi)</string>
+    <string name="settings_version_caption_fallback">TAVRO (Produksi)</string>
     <string name="playback_watch_live">Tonton Live</string>
     <string name="playback_watch_again">Tonton lagi</string>
     <string name="playback_resume_episode">Lanjut S%1$d E%2$d</string>
@@ -334,7 +334,7 @@
     <string name="home_added_to_watchlist">Ditambahkan ke daftar tonton</string>
     <string name="home_removed_from_watchlist">Dihapus dari daftar tonton</string>
     <string name="home_fewer_like_this">Rekomendasi serupa akan dikurangi</string>
-    <string name="home_share_text">Tonton %1$s di Euthopiar</string>
+    <string name="home_share_text">Tonton %1$s di TAVRO</string>
     <string name="home_share_chooser">Bagikan %1$s</string>
     <string name="home_moved_to_status">Dipindahkan ke %1$s</string>
     <string name="home_added_to_status">Ditambahkan ke %1$s</string>
@@ -491,7 +491,7 @@
     <string name="library_sort_release_date">Tanggal Rilis</string>
     <string name="details_episode_number">Episode %1$d</string>
     <string name="details_episode_fallback_short">E%1$d</string>
-    <string name="details_share_text">Tonton %1$s%2$s di Euthopiar</string>
+    <string name="details_share_text">Tonton %1$s%2$s di TAVRO</string>
     <string name="details_share_chooser">Bagikan %1$s</string>
     <string name="details_close_to_root_desc">Tutup ke tab utama</string>
     <string name="details_trailer_unavailable">Trailer tidak dapat diputar saat ini</string>
@@ -668,7 +668,7 @@
     <string name="search_wider_catalog">Cari katalog lebih luas</string>
     <string name="details_ai_similar_title">Lebih mirip %1$s</string>
     <string name="details_ai_similar_subtitle">Pilihan nuansa &amp; suasana yang dikurasi AI</string>
-    <string name="support_chooser_title">Dukung Euthopiar</string>
+    <string name="support_chooser_title">Dukung TAVRO</string>
     <string name="support_chooser_subtitle">Pilih metode pembayaran pilihan Anda. Gunakan email yang masuk agar manfaat terhubung otomatis.</string>
     <string name="support_provider_bmac_title">Buy Me a Coffee</string>
     <string name="support_provider_bmac_subtitle">Global · Kartu, PayPal, Apple Pay &amp; Keanggotaan</string>

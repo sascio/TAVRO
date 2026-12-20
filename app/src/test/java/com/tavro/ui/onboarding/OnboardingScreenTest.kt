@@ -49,11 +49,23 @@ class OnboardingScreenTest {
         val continueNode = composeTestRule.onNodeWithText("Continue")
         continueNode.assertIsDisplayed()
 
-        // Click Continue to go to Page 2
+        // Click Continue to go to Page 2 (v1.9.0 5-step flow: Content Regions)
         continueNode.performClick()
         composeTestRule.waitForIdle()
 
-        // Page 2: Check Enter Tavro
+        // Page 2: Content Regions step keeps the pinned Continue button
+        val regionsContinue = composeTestRule.onNodeWithText("Continue")
+        regionsContinue.assertIsDisplayed()
+        regionsContinue.performClick()
+        composeTestRule.waitForIdle()
+
+        // Page 3: Look & Feel step keeps the pinned Continue button
+        val lookFeelContinue = composeTestRule.onNodeWithText("Continue")
+        lookFeelContinue.assertIsDisplayed()
+        lookFeelContinue.performClick()
+        composeTestRule.waitForIdle()
+
+        // Page 4: Playback & Ready — final pinned button enters the app
         val enterNode = composeTestRule.onNodeWithText("Enter TAVRO")
         enterNode.assertIsDisplayed()
     }

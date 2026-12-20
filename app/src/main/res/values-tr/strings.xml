@@ -224,7 +224,7 @@
     <string name="onboarding_summary_quality">Kalite</string>
     <string name="onboarding_summary_language">Dil</string>
     <string name="onboarding_summary_edit">Düzenle</string>
-    <string name="onboarding_enter_app">Euthopiar\'a Gir</string>
+    <string name="onboarding_enter_app">TAVRO\'a Gir</string>
     <string name="language_picker_title">Uygulama dili</string>
     <string name="language_picker_subtitle">Tercih ettiğiniz ekran dilini seçin</string>
     <string name="language_picker_button_desc">Uygulama dilini değiştir</string>
@@ -285,7 +285,7 @@
     <string name="settings_page_integrations_subtitle">Trakt, Simkl, Real-Debrid, AllDebrid</string>
     <string name="settings_page_plugins_title">Eklentiler ve Kaynaklar</string>
     <string name="settings_page_plugins_subtitle">Depolar, kaynaklar ve canlı test</string>
-    <string name="settings_page_tv_title">Euthopiar TV</string>
+    <string name="settings_page_tv_title">TAVRO TV</string>
     <string name="settings_page_tv_subtitle">TV eşleştir, kumanda ve ayar aktarımı</string>
     <string name="settings_page_gifts_title">İçerik Üreticisi Hediye Kutusu</string>
     <string name="settings_page_gifts_subtitle">Sürprizleri aç, kod kullan ve kozmetik kuşan</string>
@@ -294,15 +294,15 @@
     <string name="settings_page_storage_subtitle">Önbellekler, indirmeler ve ayar yedeği</string>
     <string name="settings_page_updates_title">Uygulama Güncellemeleri</string>
     <string name="settings_page_updates_subtitle">Güncellemeler, sürüm notları ve kanal</string>
-    <string name="settings_page_about_title">Euthopiar Hakkında</string>
+    <string name="settings_page_about_title">TAVRO Hakkında</string>
     <string name="settings_page_about_subtitle">Derleme bilgisi, lisanslar ve bağlantılar</string>
     <string name="settings_gifts_waiting_one">Açılmayı bekleyen 1 hediye</string>
     <string name="settings_gifts_waiting_many">Açılmayı bekleyen %1$d hediye</string>
     <string name="settings_tv_connected">Bağlı · %1$s</string>
     <string name="settings_tv_reconnecting">%1$s cihazına bağlanılıyor…</string>
     <string name="settings_tv_paired">Eşleştirildi · %1$s</string>
-    <string name="settings_version_caption">Euthopiar v%1$s (Üretim)</string>
-    <string name="settings_version_caption_fallback">Euthopiar (Üretim)</string>
+    <string name="settings_version_caption">TAVRO v%1$s (Üretim)</string>
+    <string name="settings_version_caption_fallback">TAVRO (Üretim)</string>
     <string name="playback_watch_live">Canlı İzle</string>
     <string name="playback_watch_again">Tekrar izle</string>
     <string name="playback_resume_episode">Devam S%1$d B%2$d</string>
@@ -334,7 +334,7 @@
     <string name="home_added_to_watchlist">İzleme listesine eklendi</string>
     <string name="home_removed_from_watchlist">İzleme listesinden çıkarıldı</string>
     <string name="home_fewer_like_this">Buna benzer öneriler azaltılacak</string>
-    <string name="home_share_text">%1$s yapımını Euthopiar\'da izle</string>
+    <string name="home_share_text">%1$s yapımını TAVRO\'da izle</string>
     <string name="home_share_chooser">%1$s paylaş</string>
     <string name="home_moved_to_status">%1$s durumuna taşındı</string>
     <string name="home_added_to_status">%1$s durumuna eklendi</string>
@@ -491,7 +491,7 @@
     <string name="library_sort_release_date">Yayın Tarihi</string>
     <string name="details_episode_number">Bölüm %1$d</string>
     <string name="details_episode_fallback_short">B%1$d</string>
-    <string name="details_share_text">%1$s%2$s yapımını Euthopiar\'da izle</string>
+    <string name="details_share_text">%1$s%2$s yapımını TAVRO\'da izle</string>
     <string name="details_share_chooser">%1$s paylaş</string>
     <string name="details_close_to_root_desc">Ana sekmeye dön</string>
     <string name="details_trailer_unavailable">Fragman şu an oynatılamıyor</string>
@@ -668,7 +668,7 @@
     <string name="search_wider_catalog">Daha geniş katalogda ara</string>
     <string name="details_ai_similar_title">%1$s benzeri yapımlar</string>
     <string name="details_ai_similar_subtitle">Yapay zekâ ile seçilen uyumlu ton ve atmosfer</string>
-    <string name="support_chooser_title">Euthopiar\'ı Destekle</string>
+    <string name="support_chooser_title">TAVRO\'ı Destekle</string>
     <string name="support_chooser_subtitle">Tercih ettiğiniz ödeme yöntemini seçin. Ayrıcalıkların otomatik bağlanması için oturum açtığınız e-postayı kullanın.</string>
     <string name="support_provider_bmac_title">Buy Me a Coffee</string>
     <string name="support_provider_bmac_subtitle">Küresel · Kartlar, PayPal, Apple Pay ve Üyelikler</string>

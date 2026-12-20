@@ -256,7 +256,7 @@
     <string name="onboarding_summary_quality">الجودة</string>
     <string name="onboarding_summary_language">اللغة</string>
     <string name="onboarding_summary_edit">تعديل</string>
-    <string name="onboarding_enter_app">الدخول إلى Euthopiar</string>
+    <string name="onboarding_enter_app">الدخول إلى TAVRO</string>
 
     <!-- App Language & Picker -->
     <string name="language_picker_title">لغة التطبيق</string>
@@ -325,7 +325,7 @@
     <string name="settings_page_integrations_subtitle">Trakt وSimkl وReal-Debrid وAllDebrid</string>
     <string name="settings_page_plugins_title">الإضافات والمصادر</string>
     <string name="settings_page_plugins_subtitle">المستودعات والمصادر والاختبار المباشر</string>
-    <string name="settings_page_tv_title">Euthopiar TV</string>
+    <string name="settings_page_tv_title">TAVRO TV</string>
     <string name="settings_page_tv_subtitle">ربط التلفاز والتحكم عن بُعد وإرسال الإعداد</string>
     <string name="settings_page_gifts_title">صندوق الهدايا</string>
     <string name="settings_page_gifts_subtitle">افتح الهدايا واسترد الرموز وجهّز مظاهر البكسل</string>
@@ -334,15 +334,15 @@
     <string name="settings_page_storage_subtitle">الذاكرة المؤقتة والتنزيلات والنسخ الاحتياطي</string>
     <string name="settings_page_updates_title">تحديثات التطبيق</string>
     <string name="settings_page_updates_subtitle">التحقق من التحديثات وسجل التغييرات</string>
-    <string name="settings_page_about_title">حول Euthopiar</string>
+    <string name="settings_page_about_title">حول TAVRO</string>
     <string name="settings_page_about_subtitle">معلومات البناء والتراخيص وروابط المشروع</string>
     <string name="settings_gifts_waiting_one">هدية واحدة بانتظار الفتح</string>
     <string name="settings_gifts_waiting_many">%1$d هدايا بانتظار الفتح</string>
     <string name="settings_tv_connected">متصل · %1$s</string>
     <string name="settings_tv_reconnecting">إعادة الاتصال بـ %1$s…</string>
     <string name="settings_tv_paired">مقترن · %1$s</string>
-    <string name="settings_version_caption">Euthopiar v%1$s (الإصدار الرسمي)</string>
-    <string name="settings_version_caption_fallback">Euthopiar (الإصدار الرسمي)</string>
+    <string name="settings_version_caption">TAVRO v%1$s (الإصدار الرسمي)</string>
+    <string name="settings_version_caption_fallback">TAVRO (الإصدار الرسمي)</string>
 
     <!-- Playback & Hero CTAs -->
     <string name="playback_watch_live">بث مباشر</string>
@@ -378,7 +378,7 @@
     <string name="home_added_to_watchlist">أُضيف إلى قائمتك</string>
     <string name="home_removed_from_watchlist">أُزيل من قائمتك</string>
     <string name="home_fewer_like_this">سنعرض توصيات أقل من هذا النوع</string>
-    <string name="home_share_text">شاهد %1$s على Euthopiar</string>
+    <string name="home_share_text">شاهد %1$s على TAVRO</string>
     <string name="home_share_chooser">مشاركة %1$s</string>
     <string name="home_moved_to_status">نُقل إلى %1$s</string>
     <string name="home_added_to_status">أُضيف إلى %1$s</string>
@@ -541,7 +541,7 @@
     <!-- Media Details Screen -->
     <string name="details_episode_number">الحلقة %1$d</string>
     <string name="details_episode_fallback_short">ح%1$d</string>
-    <string name="details_share_text">شاهد %1$s%2$s على Euthopiar</string>
+    <string name="details_share_text">شاهد %1$s%2$s على TAVRO</string>
     <string name="details_share_chooser">مشاركة %1$s</string>
     <string name="details_close_to_root_desc">العودة إلى الرئيسية</string>
     <string name="details_trailer_unavailable">تعذر تشغيل الإعلان حالياً</string>
@@ -722,7 +722,7 @@
     <string name="search_wider_catalog">توسيع نطاق البحث</string>
     <string name="details_ai_similar_title">المزيد مثل %1$s</string>
     <string name="details_ai_similar_subtitle">ترشيحات منسّقة بالذكاء الاصطناعي بنفس الأجواء</string>
-    <string name="support_chooser_title">ادعم Euthopiar</string>
+    <string name="support_chooser_title">ادعم TAVRO</string>
     <string name="support_chooser_subtitle">اختر وسيلة الدفع المناسبة لك. استخدم بريد تسجيل الدخول لترتبط المزايا تلقائياً.</string>
     <string name="support_provider_bmac_title">Buy Me a Coffee</string>
     <string name="support_provider_bmac_subtitle">عالمي · بطاقات، PayPal، Apple Pay والعضويات</string>

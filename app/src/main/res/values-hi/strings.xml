@@ -256,7 +256,7 @@
     <string name="onboarding_summary_quality">क्वालिटी</string>
     <string name="onboarding_summary_language">भाषा</string>
     <string name="onboarding_summary_edit">बदलें</string>
-    <string name="onboarding_enter_app">Euthopiar खोलें</string>
+    <string name="onboarding_enter_app">TAVRO खोलें</string>
 
     <!-- App Language & Picker -->
     <string name="language_picker_title">ऐप की भाषा</string>
@@ -325,7 +325,7 @@
     <string name="settings_page_integrations_subtitle">Trakt, Simkl, Real-Debrid, AllDebrid</string>
     <string name="settings_page_plugins_title">प्लगइन और स्क्रैपर</string>
     <string name="settings_page_plugins_subtitle">रिपॉज़िटरी, स्रोत, लाइव टेस्टर</string>
-    <string name="settings_page_tv_title">Euthopiar TV</string>
+    <string name="settings_page_tv_title">TAVRO TV</string>
     <string name="settings_page_tv_subtitle">TV पेयर करें, रिमोट नियंत्रण और सेटअप भेजें</string>
     <string name="settings_page_gifts_title">क्रिएटर गिफ़्ट बॉक्स</string>
     <string name="settings_page_gifts_subtitle">गिफ़्ट खोलें, कोड रिडीम करें और पिक्सल आर्ट चुनें</string>
@@ -334,15 +334,15 @@
     <string name="settings_page_storage_subtitle">कैश, डाउनलोड और कॉन्फ़िग बैकअप</string>
     <string name="settings_page_updates_title">ऐप अपडेट</string>
     <string name="settings_page_updates_subtitle">अपडेट, चेंजलॉग और रिलीज़ चैनल देखें</string>
-    <string name="settings_page_about_title">Euthopiar के बारे में</string>
+    <string name="settings_page_about_title">TAVRO के बारे में</string>
     <string name="settings_page_about_subtitle">बिल्ड जानकारी, लाइसेंस और प्रोजेक्ट लिंक</string>
     <string name="settings_gifts_waiting_one">1 गिफ़्ट खोलने के लिए तैयार है</string>
     <string name="settings_gifts_waiting_many">%1$d गिफ़्ट खोलने के लिए तैयार हैं</string>
     <string name="settings_tv_connected">कनेक्टेड · %1$s</string>
     <string name="settings_tv_reconnecting">%1$s से फिर जुड़ रहा है…</string>
     <string name="settings_tv_paired">पेयर्ड · %1$s</string>
-    <string name="settings_version_caption">Euthopiar v%1$s (प्रोडक्शन)</string>
-    <string name="settings_version_caption_fallback">Euthopiar (प्रोडक्शन)</string>
+    <string name="settings_version_caption">TAVRO v%1$s (प्रोडक्शन)</string>
+    <string name="settings_version_caption_fallback">TAVRO (प्रोडक्शन)</string>
 
     <!-- Playback & Hero CTAs -->
     <string name="playback_watch_live">लाइव देखें</string>
@@ -378,7 +378,7 @@
     <string name="home_added_to_watchlist">वॉचलिस्ट में जोड़ा गया</string>
     <string name="home_removed_from_watchlist">वॉचलिस्ट से हटाया गया</string>
     <string name="home_fewer_like_this">हम इस तरह के सुझाव कम दिखाएंगे</string>
-    <string name="home_share_text">Euthopiar पर %1$s देखें</string>
+    <string name="home_share_text">TAVRO पर %1$s देखें</string>
     <string name="home_share_chooser">%1$s शेयर करें</string>
     <string name="home_moved_to_status">%1$s में ले जाया गया</string>
     <string name="home_added_to_status">%1$s में जोड़ा गया</string>
@@ -541,7 +541,7 @@
     <!-- Media Details Screen -->
     <string name="details_episode_number">एपिसोड %1$d</string>
     <string name="details_episode_fallback_short">ए%1$d</string>
-    <string name="details_share_text">Euthopiar पर %1$s%2$s देखें</string>
+    <string name="details_share_text">TAVRO पर %1$s%2$s देखें</string>
     <string name="details_share_chooser">%1$s शेयर करें</string>
     <string name="details_close_to_root_desc">मुख्य टैब पर लौटें</string>
     <string name="details_trailer_unavailable">अभी ट्रेलर नहीं चलाया जा सकता</string>
@@ -722,7 +722,7 @@
     <string name="search_wider_catalog">पूरे कैटलॉग में खोजें</string>
     <string name="details_ai_similar_title">%1$s जैसे और टाइटल</string>
     <string name="details_ai_similar_subtitle">AI द्वारा चुने गए एक जैसे मूड और अंदाज़</string>
-    <string name="support_chooser_title">Euthopiar को सपोर्ट करें</string>
+    <string name="support_chooser_title">TAVRO को सपोर्ट करें</string>
     <string name="support_chooser_subtitle">अपनी पसंद का भुगतान तरीका चुनें। अपने साइन-इन ईमेल का उपयोग करें ताकि सुविधाएँ अपने आप जुड़ जाएँ।</string>
     <string name="support_provider_bmac_title">Buy Me a Coffee</string>
     <string name="support_provider_bmac_subtitle">ग्लोबल · कार्ड, PayPal, Apple Pay और सदस्यता</string>
