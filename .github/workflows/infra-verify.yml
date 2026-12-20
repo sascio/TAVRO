@@ -1,0 +1,44 @@
+name: TAVRO Infrastructure Verify
+
+# Runtime reachability & round-trip checks for TAVRO's first-party and
+# third-party integrations. Runs on demand; report-only by default.
+# Secrets (if configured) are read from repository secrets and NEVER printed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      strict:
+        description: "Fail the run when any check fails (use after setup is complete)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Run integration checks
+        env:
+          STRICT: ${{ inputs.strict }}
+          GH_TOKEN: ${{ github.token }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
+        run: python3 .github/scripts/infra_verify.py
+
+      - name: APK signature audit (v1.0.0 + CI debug cert evidence)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/apk_signature_audit.py
