@@ -207,7 +207,7 @@ class CatalogMediatorAndQuotaTest {
         val mockClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val url = chain.request().url
-                if (url.host.contains("tavro-vault")) {
+                if (url.host.contains("api.themoviedb.org")) {
                     callTrace.add("cloudflare")
                     vaultCalls.incrementAndGet()
                     val title = if ((url.queryParameter("query") ?: "").contains("Interstellar", ignoreCase = true)) {
@@ -458,7 +458,7 @@ class CatalogMediatorAndQuotaTest {
         val mockClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val url = chain.request().url
-                if (url.host.contains("tavro-vault") && url.encodedPath == "/3/search/multi") {
+                if (url.host.contains("api.themoviedb.org") && url.encodedPath == "/3/search/multi") {
                     vaultCalls.incrementAndGet()
                     val body = """
                         {

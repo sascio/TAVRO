@@ -482,61 +482,56 @@ open class ProviderRepository(
                 val secondaryDeferred = launchSecondaryGlobalSearches(clean, skipNuvioCatalog = true)
 
                 val primaryResult = primaryDeferred.await()
+                val needsCloudflareFailover = (!primaryResult.succeeded || primaryResult.items.isEmpty()) &&
+                    !TmdbBridge.isQuotaLimited()
+
+                // TAVRO two-phase emission contract: the TMDB/deep leg runs in
+                // parallel with the still-running secondary providers so a
+                // refining (primary/TMDB-only) snapshot can be emitted before
+                // slow providers land; the final snapshot merges everything.
+                val tmdbDeferred: Deferred<TmdbBridge.TmdbSearchResult> =
+                    if (needsCloudflareFailover) {
+                        launchTmdbGlobalSearch(clean)
+                    } else {
+                        async { TmdbBridge.TmdbSearchResult(emptyList(), failed = false) }
+                    }
+
+                val primaryOnly = deduplicateSearchResults(localHits + primaryResult.items)
+                val tmdbLeg = tmdbDeferred.await()
+
+                if ((tmdbLeg.items.isNotEmpty() || primaryOnly.isNotEmpty()) && !secondaryDeferred.isCompleted) {
+                    send(
+                        GlobalSearchSnapshot(
+                            items = deduplicateSearchResults(primaryOnly + tmdbLeg.items),
+                            isRefining = true,
+                            usedDeepCatalog = false,
+                            tmdbFailed = tmdbLeg.failed,
+                        )
+                    )
+                }
+
                 val elapsedMs = System.currentTimeMillis() - startedMs
                 val remainingCapMs = (GLOBAL_SECONDARY_SEARCH_CAP_MS - elapsedMs).coerceAtLeast(150L)
                 val secondaryItems = withTimeoutOrNull(remainingCapMs) {
                     secondaryDeferred.await()
                 } ?: emptyList()
 
-                val primaryMerged = deduplicateSearchResults(localHits + primaryResult.items + secondaryItems)
-                val needsCloudflareFailover = (!primaryResult.succeeded || primaryResult.items.isEmpty()) &&
-                    !TmdbBridge.isQuotaLimited()
-
-                if (!needsCloudflareFailover) {
-                    val stdEntry = CachedSearchEntry(
-                        timestampMs = System.currentTimeMillis(),
-                        items = primaryMerged,
-                        usedDeepCatalog = false
-                    )
-                    putSearchCache(stdKey, stdEntry)
-                    send(
-                        GlobalSearchSnapshot(
-                            items = primaryMerged,
-                            isRefining = false,
-                            usedDeepCatalog = false,
-                            tmdbFailed = false
-                        )
-                    )
-                    stdEntry
-                } else {
-                    if (primaryMerged.isNotEmpty()) {
-                        send(
-                            GlobalSearchSnapshot(
-                                items = primaryMerged,
-                                isRefining = true,
-                                usedDeepCatalog = false,
-                                tmdbFailed = false
-                            )
-                        )
-                    }
-                    val tmdbLeg = launchTmdbGlobalSearch(clean).await()
-                    val finalItems = deduplicateSearchResults(tmdbLeg.items + primaryMerged)
-                    val deepEntry = CachedSearchEntry(
-                        timestampMs = System.currentTimeMillis(),
+                val finalItems = deduplicateSearchResults(tmdbLeg.items + primaryOnly + secondaryItems)
+                val entryResult = CachedSearchEntry(
+                    timestampMs = System.currentTimeMillis(),
+                    items = finalItems,
+                    usedDeepCatalog = needsCloudflareFailover
+                )
+                putSearchCache(if (needsCloudflareFailover) deepKey else stdKey, entryResult)
+                send(
+                    GlobalSearchSnapshot(
                         items = finalItems,
-                        usedDeepCatalog = true
+                        isRefining = false,
+                        usedDeepCatalog = needsCloudflareFailover,
+                        tmdbFailed = tmdbLeg.failed,
                     )
-                    putSearchCache(deepKey, deepEntry)
-                    send(
-                        GlobalSearchSnapshot(
-                            items = finalItems,
-                            isRefining = false,
-                            usedDeepCatalog = true,
-                            tmdbFailed = tmdbLeg.failed
-                        )
-                    )
-                    deepEntry
-                }
+                )
+                entryResult
             }
             newDeferred.complete(entry)
         } catch (t: Throwable) {
