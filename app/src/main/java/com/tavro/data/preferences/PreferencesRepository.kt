@@ -7,12 +7,18 @@ import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import com.tavro.core.model.ContentRegionPreset
 import com.tavro.core.sync.supabase.SupabaseSession
+import com.tavro.data.security.KeystoreTokenCipher
+import com.tavro.data.security.TokenBlob
+import com.tavro.data.security.TokenCipher
 import com.tavro.ui.longpress.LongPressSheetStyle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.io.IOException
 
 val Context.preferencesDataStore: DataStore<Preferences> by preferencesDataStore(name = "tavro_settings")
@@ -93,7 +99,10 @@ enum class GlassStyle(
 /**
  * Thread-safe preferences repository backed by Jetpack DataStore Preferences.
  */
-class PreferencesRepository private constructor(private val context: Context) {
+class PreferencesRepository private constructor(
+    private val context: Context,
+    private val tokenCipher: TokenCipher,
+) {
 
     private object PreferencesKeys {
         val DEFAULT_QUALITY = stringPreferencesKey("default_quality")
@@ -1652,25 +1661,67 @@ class PreferencesRepository private constructor(private val context: Context) {
         }
     }
 
+    init {
+        // One-shot, best-effort migration of legacy plaintext session tokens
+        // to Keystore encryption. Idempotent (only acts on values without the
+        // `v1.` prefix) and failure-safe: when encryption is unavailable the
+        // existing value is left untouched for a later retry — plaintext is
+        // never rewritten and the session stays readable in the meantime.
+        CoroutineScope(Dispatchers.IO).launch { migrateLegacySupabaseSession() }
+    }
+
+    internal suspend fun migrateLegacySupabaseSession() {
+        val preferences = context.preferencesDataStore.data.first()
+        val storedToken = preferences[PreferencesKeys.SUPABASE_ACCESS_TOKEN] ?: return
+        if (!TokenBlob.isLegacyPlaintext(storedToken)) return
+        val storedRefresh = preferences[PreferencesKeys.SUPABASE_REFRESH_TOKEN] ?: return
+        val userId = preferences[PreferencesKeys.SUPABASE_USER_ID] ?: return
+        // decrypt() passes legacy plaintext through unchanged; if it cannot
+        // produce a value there is nothing safe to rewrite.
+        val token = tokenCipher.decrypt(storedToken) ?: return
+        val refresh = tokenCipher.decrypt(storedRefresh) ?: return
+        val session = SupabaseSession(
+            accessToken = token,
+            refreshToken = refresh,
+            expiresIn = preferences[PreferencesKeys.SUPABASE_EXPIRES_IN] ?: 3600L,
+            expiresAtMs = preferences[PreferencesKeys.SUPABASE_EXPIRES_AT] ?: (System.currentTimeMillis() + 3600_000L),
+            userId = userId,
+            email = preferences[PreferencesKeys.SUPABASE_USER_EMAIL],
+            displayName = preferences[PreferencesKeys.SUPABASE_USER_DISPLAY_NAME],
+            avatarUrl = preferences[PreferencesKeys.SUPABASE_USER_AVATAR]
+        )
+        // Re-writes every session field through the encrypting path.
+        setSupabaseSession(session)
+    }
+
     val supabaseSession: Flow<SupabaseSession?> = context.preferencesDataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
         .map { preferences ->
-            val token = preferences[PreferencesKeys.SUPABASE_ACCESS_TOKEN]
-            val refresh = preferences[PreferencesKeys.SUPABASE_REFRESH_TOKEN]
+            val storedToken = preferences[PreferencesKeys.SUPABASE_ACCESS_TOKEN]
+            val storedRefresh = preferences[PreferencesKeys.SUPABASE_REFRESH_TOKEN]
             val userId = preferences[PreferencesKeys.SUPABASE_USER_ID]
-            if (token != null && refresh != null && userId != null) {
-                SupabaseSession(
-                    accessToken = token,
-                    refreshToken = refresh,
-                    expiresIn = preferences[PreferencesKeys.SUPABASE_EXPIRES_IN] ?: 3600L,
-                    expiresAtMs = preferences[PreferencesKeys.SUPABASE_EXPIRES_AT] ?: (System.currentTimeMillis() + 3600_000L),
-                    userId = userId,
-                    email = preferences[PreferencesKeys.SUPABASE_USER_EMAIL],
-                    displayName = preferences[PreferencesKeys.SUPABASE_USER_DISPLAY_NAME],
-                    avatarUrl = preferences[PreferencesKeys.SUPABASE_USER_AVATAR]
-                )
+            if (storedToken != null && storedRefresh != null && userId != null) {
+                val token = tokenCipher.decrypt(storedToken)
+                val refresh = tokenCipher.decrypt(storedRefresh)
+                if (token == null || refresh == null) {
+                    // Unreadable (corrupt blob or key unavailable): surface a
+                    // signed-out state instead of a broken session; the next
+                    // sign-in rewrites the value. Never log token material.
+                    null
+                } else {
+                    SupabaseSession(
+                        accessToken = token,
+                        refreshToken = refresh,
+                        expiresIn = preferences[PreferencesKeys.SUPABASE_EXPIRES_IN] ?: 3600L,
+                        expiresAtMs = preferences[PreferencesKeys.SUPABASE_EXPIRES_AT] ?: (System.currentTimeMillis() + 3600_000L),
+                        userId = userId,
+                        email = preferences[PreferencesKeys.SUPABASE_USER_EMAIL],
+                        displayName = preferences[PreferencesKeys.SUPABASE_USER_DISPLAY_NAME],
+                        avatarUrl = preferences[PreferencesKeys.SUPABASE_USER_AVATAR]
+                    )
+                }
             } else null
         }
         .distinctUntilChanged()
@@ -1678,18 +1729,26 @@ class PreferencesRepository private constructor(private val context: Context) {
     suspend fun setSupabaseSession(session: SupabaseSession?) {
         context.preferencesDataStore.edit { preferences ->
             if (session != null) {
-                preferences[PreferencesKeys.SUPABASE_ACCESS_TOKEN] = session.accessToken
-                preferences[PreferencesKeys.SUPABASE_REFRESH_TOKEN] = session.refreshToken
-                preferences[PreferencesKeys.SUPABASE_EXPIRES_IN] = session.expiresIn
-                preferences[PreferencesKeys.SUPABASE_EXPIRES_AT] = session.expiresAtMs
-                preferences[PreferencesKeys.SUPABASE_USER_ID] = session.userId
-                val email = session.email
-                if (email != null) preferences[PreferencesKeys.SUPABASE_USER_EMAIL] = email else preferences.remove(PreferencesKeys.SUPABASE_USER_EMAIL)
-                val displayName = session.displayName
-                if (displayName != null) preferences[PreferencesKeys.SUPABASE_USER_DISPLAY_NAME] = displayName else preferences.remove(PreferencesKeys.SUPABASE_USER_DISPLAY_NAME)
-                val avatarUrl = session.avatarUrl
-                if (avatarUrl != null) preferences[PreferencesKeys.SUPABASE_USER_AVATAR] = avatarUrl else preferences.remove(PreferencesKeys.SUPABASE_USER_AVATAR)
-                preferences[PreferencesKeys.SUPABASE_LAST_SYNCED_USER_ID] = session.userId
+                // Tokens are encrypted before they reach disk. If either value
+                // cannot be encrypted, NOTHING is written for this session
+                // (previous stored values stay untouched): never persist
+                // plaintext, never wipe a still-valid stored session.
+                val encryptedToken = tokenCipher.encrypt(session.accessToken)
+                val encryptedRefresh = tokenCipher.encrypt(session.refreshToken)
+                if (encryptedToken != null && encryptedRefresh != null) {
+                    preferences[PreferencesKeys.SUPABASE_ACCESS_TOKEN] = encryptedToken
+                    preferences[PreferencesKeys.SUPABASE_REFRESH_TOKEN] = encryptedRefresh
+                    preferences[PreferencesKeys.SUPABASE_EXPIRES_IN] = session.expiresIn
+                    preferences[PreferencesKeys.SUPABASE_EXPIRES_AT] = session.expiresAtMs
+                    preferences[PreferencesKeys.SUPABASE_USER_ID] = session.userId
+                    val email = session.email
+                    if (email != null) preferences[PreferencesKeys.SUPABASE_USER_EMAIL] = email else preferences.remove(PreferencesKeys.SUPABASE_USER_EMAIL)
+                    val displayName = session.displayName
+                    if (displayName != null) preferences[PreferencesKeys.SUPABASE_USER_DISPLAY_NAME] = displayName else preferences.remove(PreferencesKeys.SUPABASE_USER_DISPLAY_NAME)
+                    val avatarUrl = session.avatarUrl
+                    if (avatarUrl != null) preferences[PreferencesKeys.SUPABASE_USER_AVATAR] = avatarUrl else preferences.remove(PreferencesKeys.SUPABASE_USER_AVATAR)
+                    preferences[PreferencesKeys.SUPABASE_LAST_SYNCED_USER_ID] = session.userId
+                }
             } else {
                 preferences.remove(PreferencesKeys.SUPABASE_ACCESS_TOKEN)
                 preferences.remove(PreferencesKeys.SUPABASE_REFRESH_TOKEN)
@@ -2323,9 +2382,17 @@ class PreferencesRepository private constructor(private val context: Context) {
 
         fun getInstance(context: Context): PreferencesRepository {
             return instance ?: synchronized(this) {
-                instance ?: PreferencesRepository(context.applicationContext).also { instance = it }
+                instance ?: PreferencesRepository(context.applicationContext, KeystoreTokenCipher()).also { instance = it }
             }
         }
+
+        /**
+         * Test-only factory: bypasses the singleton so unit tests can inject a
+         * deterministic [TokenCipher] (the Android Keystore is unavailable
+         * under Robolectric). Production code must use [getInstance].
+         */
+        internal fun createForTesting(context: Context, tokenCipher: TokenCipher): PreferencesRepository =
+            PreferencesRepository(context.applicationContext, tokenCipher)
 
         fun getMaxSupportedBufferSizeMb(context: Context): Int {
             val actMan = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
