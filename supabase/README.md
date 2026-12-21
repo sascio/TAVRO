@@ -84,8 +84,11 @@ Google Cloud console:
 2. Add the Supabase redirect URI shown in
    **Dashboard → Auth → Providers → Google**:
    `https://<PROJECT_REF>.supabase.co/auth/v1/callback`.
-3. Optionally add Android clients (package `com.tavro.app` + SHA-1 of debug
-   and release keystores) if you use the native Google button.
+3. Add **Authorized Android application** entries to that Web client —
+   package `com.tavro.app` plus the SHA-1 of each signing certificate you
+   will use (debug and release). This is **required** here: TAVRO's native
+   Google button requests an ID token from this Web client, and Google
+   refuses tokens for unregistered package/SHA-1 pairs.
 
 Supabase dashboard (**Project Settings → Authentication → Providers → Google**):
 
@@ -119,9 +122,16 @@ supabase secrets set SUPABASE_JWT_SECRET="<JWT secret from dashboard → Setting
 supabase functions deploy mint-gift-receipt
 ```
 
-The public half (`gift-receipt-pub.pem`) is not secret: put its single-line
-PEM into `local.properties` as `GIFT_RECEIPT_PUBLIC_KEY` (git-ignored) so the
-app can verify receipts offline.
+The public half is not secret, but its format matters: `Es256ReceiptVerifier`
+expects **raw SPKI base64** (single line, no PEM headers). Convert and put it
+into `local.properties` as `GIFT_RECEIPT_PUBLIC_KEY` (git-ignored) so the app
+can verify receipts offline:
+
+```bash
+openssl pkey -in gift-receipt-key.pem -pubout -outform DER | base64
+```
+
+A PEM value here makes every receipt fail with `PUBLIC_KEY_MISSING`.
 
 ### 4. App build configuration (git-ignored `local.properties`)
 
@@ -129,7 +139,7 @@ app can verify receipts offline.
 SUPABASE_URL=https://<PROJECT_REF>.supabase.co
 SUPABASE_ANON_KEY=<publishable/anon key — public by design, RLS-guarded>
 GOOGLE_WEB_CLIENT_ID=<web OAuth client id from step 2>
-GIFT_RECEIPT_PUBLIC_KEY=-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n
+GIFT_RECEIPT_PUBLIC_KEY=<raw SPKI base64, one line — no PEM headers>
 ```
 
 These map to `BuildConfig` fields in `core/build.gradle.kts`. The app never
@@ -143,7 +153,7 @@ holds a service-role or secret key.
 | RLS | Owner policies (`auth.uid() = user_id`, `to authenticated`) on every private table; catalog is select-active-only; `anon` has no grants on private tables (explicit revokes incl. `gift_grants`); gift code hashes are never readable by API roles. |
 | Sync RPCs | `merge_user_settings(p_incoming_settings)` per-key LWW; `upsert_playback_history_batch(p_rows)` clock-skew guard, GREATEST position on ties, sticky `is_deleted`/`is_completed`; `upsert_user_addons_batch(p_rows)` LWW incl. stale-delete protection; `pull_sync_bundle(...)` delta watermarks + tombstones. |
 | Gift RPCs | `rpc_sync_my_gifts()`, `rpc_redeem_gift_code(p_raw_code)` (SHA-256 code hashing, reservation/max-uses/lifetime caps, client-matched error codes), `rpc_unbox_gift(p_grant_id)` (idempotent), `rpc_finalize_grant_choices(p_grant_id, p_selected_cosmetics)`, `rpc_list_bmac_supporters()`. |
-| Edge Function | `mint-gift-receipt`: verifies the caller's Supabase Auth JWT (HS256 locally when `SUPABASE_JWT_SECRET` is set, else `/auth/v1/user`), derives `sub` only from the verified token (request body is never parsed for identity), signs `{v, aud:"tavro", sub, ver, iat_ms, refresh_after_ms, exp_ms, active_grants}` with ES-256 over the payload string. |
+| Edge Function | `mint-gift-receipt`: verifies the caller's Supabase Auth JWT (HS256 locally when `SUPABASE_JWT_SECRET` is set, else `/auth/v1/user`), derives `sub` only from the verified token (request body is never parsed for identity), signs `{v, kid, aud:"tavro", sub, ver, iat_ms, refresh_after_ms, exp_ms, active_grants}` with ES-256 over the payload string. |
 
 ## Free-tier compatibility
 
