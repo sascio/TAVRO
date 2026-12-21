@@ -94,6 +94,10 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
           SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY || secrets.SUPABASE_ANON_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || secrets.GOOGLE_WEB_CLIENT_ID }}
+          GIFT_RECEIPT_PUBLIC_KEY: ${{ vars.GIFT_RECEIPT_PUBLIC_KEY || secrets.GIFT_RECEIPT_PUBLIC_KEY }}
         run: ./gradlew assembleRelease --no-daemon
 
       - name: Verify release APK signature (SHA-256 pin, never debug)
