@@ -19,6 +19,7 @@ import {
   encodePayloadB64,
   handleMint,
   signPayloadB64,
+  utf8,
   verifyLocalJwt,
   type MintDeps,
   type SignedReceipt,
@@ -60,18 +61,18 @@ async function makeHs256Jwt(
   secret: string,
 ): Promise<string> {
   const h = b64urlEncode(
-    new TextEncoder().encode(JSON.stringify({ alg: "HS256", typ: "JWT" })),
+    utf8(JSON.stringify({ alg: "HS256", typ: "JWT" })),
   );
-  const p = b64urlEncode(new TextEncoder().encode(JSON.stringify(payload)));
+  const p = b64urlEncode(utf8(JSON.stringify(payload)));
   const key = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(secret),
+    utf8(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
   );
   const sig = new Uint8Array(
-    await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${h}.${p}`)),
+    await crypto.subtle.sign("HMAC", key, utf8(`${h}.${p}`)),
   );
   return `${h}.${p}.${b64urlEncode(sig)}`;
 }
@@ -168,7 +169,7 @@ Deno.test("signPayloadB64 produces P1363 signature the app can verify", async ()
     { name: "ECDSA", hash: "SHA-256" },
     publicKey,
     sig,
-    new TextEncoder().encode(payloadB64), // ASCII of payload_b64 — mirrors app
+    utf8(payloadB64), // ASCII of payload_b64 — mirrors app
   );
   assert(ok, "signature must verify against the configured public key");
 
@@ -178,7 +179,7 @@ Deno.test("signPayloadB64 produces P1363 signature the app can verify", async ()
     { name: "ECDSA", hash: "SHA-256" },
     publicKey,
     sig,
-    new TextEncoder().encode(JSON.stringify(receipt)),
+    utf8(JSON.stringify(receipt)),
   );
   assertFalse(wrongMsg, "signing the wrong byte sequence must not verify");
 
@@ -188,7 +189,7 @@ Deno.test("signPayloadB64 produces P1363 signature the app can verify", async ()
     { name: "ECDSA", hash: "SHA-256" },
     other.publicKey,
     sig,
-    new TextEncoder().encode(payloadB64),
+    utf8(payloadB64),
   );
   assertFalse(foreign, "receipt signed by another key must be rejected");
 });
@@ -230,7 +231,7 @@ Deno.test("verifyLocalJwt accepts valid HS256 and rejects tampering/expiry", asy
   assertEquals(await verifyLocalJwt(good, "other-secret", NOW), null);
 
   // Wrong algorithm claim.
-  const weird = `${b64urlEncode(new TextEncoder().encode(JSON.stringify({ alg: "none" })))}.${parts[1]}.${parts[2]}`;
+  const weird = `${b64urlEncode(utf8(JSON.stringify({ alg: "none" })))}.${parts[1]}.${parts[2]}`;
   assertEquals(await verifyLocalJwt(weird, secret, NOW), null);
 });
 
@@ -357,7 +358,7 @@ Deno.test("handleMint: happy path ignores body identity and returns verifiable e
     { name: "ECDSA", hash: "SHA-256" },
     key,
     b64urlDecode(env.signature_b64),
-    new TextEncoder().encode(env.payload_b64),
+    utf8(env.payload_b64),
   );
   assert(ok, "envelope signature must verify");
 });

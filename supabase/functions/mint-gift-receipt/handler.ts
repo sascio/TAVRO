@@ -71,7 +71,7 @@ export function b64urlEncode(bytes: Uint8Array): string {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-export function b64urlDecode(input: string): Uint8Array {
+export function b64urlDecode(input: string): Uint8Array<ArrayBuffer> {
   const std = input.replace(/-/g, "+").replace(/_/g, "/");
   const bin = atob(std);
   const out = new Uint8Array(bin.length);
@@ -79,8 +79,9 @@ export function b64urlDecode(input: string): Uint8Array {
   return out;
 }
 
-function utf8(s: string): Uint8Array {
-  return new TextEncoder().encode(s);
+/** UTF-8 bytes typed as ArrayBuffer-backed (required by WebCrypto BufferSource). */
+export function utf8(s: string): Uint8Array<ArrayBuffer> {
+  return new TextEncoder().encode(s) as Uint8Array<ArrayBuffer>;
 }
 
 // ---------------------------------------------------------------------------
