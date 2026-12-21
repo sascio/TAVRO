@@ -83,7 +83,7 @@ class TokenCipherTest {
         val cipher = KeystoreTokenCipher(RawAesGcmEngine())
         assertNull(cipher.decrypt("v1.only-two-parts"))
         assertNull(cipher.decrypt("v1.!!not-base64!!.zzzz"))
-        assertNull(cipher.decrypt("v1.${'A'.repeat(16)}.!!"))
+        assertNull(cipher.decrypt("v1.${"A".repeat(16)}.!!"))
         // Wrong IV length is rejected by the format layer.
         val shortIv = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(8))
         assertNull(cipher.decrypt("v1.$shortIv.ciphertext"))

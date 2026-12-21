@@ -48,9 +48,9 @@ class SupabaseSessionEncryptionTest {
         avatarUrl = null,
     )
 
-    private val accessTokenKey = stringPreferencesKey<String>("supabase_access_token")
-    private val refreshTokenKey = stringPreferencesKey<String>("supabase_refresh_token")
-    private val userIdKey = stringPreferencesKey<String>("supabase_user_id")
+    private val accessTokenKey = stringPreferencesKey("supabase_access_token")
+    private val refreshTokenKey = stringPreferencesKey("supabase_refresh_token")
+    private val userIdKey = stringPreferencesKey("supabase_user_id")
 
     @Before
     fun setup() {
