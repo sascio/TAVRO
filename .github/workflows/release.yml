@@ -1,0 +1,193 @@
+name: TAVRO Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    name: Build Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Preflight — production signing secrets must exist
+        env:
+          TAVRO_KEYSTORE_BASE64: ${{ secrets.TAVRO_KEYSTORE_BASE64 }}
+          TAVRO_KEYSTORE_PASSWORD: ${{ secrets.TAVRO_KEYSTORE_PASSWORD }}
+          TAVRO_KEY_ALIAS: ${{ secrets.TAVRO_KEY_ALIAS }}
+          TAVRO_KEY_PASSWORD: ${{ secrets.TAVRO_KEY_PASSWORD }}
+          TAVRO_RELEASE_CERT_SHA256: ${{ secrets.TAVRO_RELEASE_CERT_SHA256 }}
+        run: |
+          missing=""
+          [ -z "$TAVRO_KEYSTORE_BASE64" ] && missing="$missing TAVRO_KEYSTORE_BASE64"
+          [ -z "$TAVRO_KEYSTORE_PASSWORD" ] && missing="$missing TAVRO_KEYSTORE_PASSWORD"
+          [ -z "$TAVRO_KEY_ALIAS" ] && missing="$missing TAVRO_KEY_ALIAS"
+          [ -z "$TAVRO_KEY_PASSWORD" ] && missing="$missing TAVRO_KEY_PASSWORD"
+          rc=0
+          if [ -n "$missing" ]; then
+            echo "::error title=Production signing not provisioned::Missing GitHub Actions secrets:$missing. Release builds never fall back to the debug keystore. Provision exactly as documented in RELEASE_SIGNING.md §3."
+            rc=1
+          fi
+          if [ -z "$TAVRO_RELEASE_CERT_SHA256" ]; then
+            echo "::error title=SHA-256 pin secret missing::TAVRO_RELEASE_CERT_SHA256 is not set — releases must be pinned to the production certificate SHA-256 (no SHA-1 fallback). Set it as documented in RELEASE_SIGNING.md §3."
+            rc=1
+          fi
+          if [ $rc -ne 0 ]; then
+            exit 1
+          fi
+          echo "All four production signing secrets and the SHA-256 certificate pin are present (values are never displayed)."
+
+      - name: Materialize keystore from secret (job-ephemeral)
+        env:
+          TAVRO_KEYSTORE_BASE64: ${{ secrets.TAVRO_KEYSTORE_BASE64 }}
+        run: |
+          KS="$RUNNER_TEMP/tavro-release.jks"
+          printf '%s' "$TAVRO_KEYSTORE_BASE64" | base64 -d > "$KS"
+          if [ ! -s "$KS" ]; then
+            echo "::error title=Keystore decode failed::TAVRO_KEYSTORE_BASE64 decoded to an empty file — re-create the secret from the .jks (base64 -w0)."
+            exit 1
+          fi
+          echo "TAVRO_KEYSTORE_PATH=$KS" >> "$GITHUB_ENV"
+          echo "Keystore materialized at an ephemeral runner path (never committed, never uploaded)."
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Grant Execute Permission for Gradlew
+        run: chmod +x gradlew
+
+      - name: Release-pin verification script tests
+        run: python3 .github/scripts/test_verify_release_signing.py -v
+
+      - name: OAuth client wiring tests
+        run: python3 .github/scripts/test_oauth_wiring.py -v
+
+      - name: Identity & upstream-port regression tests
+        run: python3 .github/scripts/test_identity.py -v
+
+      - name: Provide non-secret CI config placeholders
+        # IDENTICAL to ci.yml: only the fields the test suite requires
+        # (TRAKT_CLIENT_ID isNotBlank). Writing TMDB_API_KEY/SUPABASE/etc.
+        # fake values here made BuildConfig.TMDB_API_KEY non-empty and broke
+        # six keyless-URL security tests (run 48611001726), would bake fake
+        # config into the release APK, and would shadow future CI secrets
+        # (local.properties wins over env in credentialValue).
+        run: |
+          if [ ! -f local.properties ]; then
+            printf 'TRAKT_CLIENT_ID=ci-placeholder-client-id\nTRAKT_CLIENT_SECRET=\n' > local.properties
+            echo "local.properties written (placeholder values, same set as CI)"
+          else
+            echo "local.properties already present; leaving untouched"
+          fi
+
+      - name: Run Unit Tests
+        run: |
+          set +e
+          set -o pipefail
+          ./gradlew testDebugUnitTest --no-daemon | tee gradle-test.log
+          rc=$?
+          python3 - <<'PYEOF' > test-evidence.log 2>&1
+          import glob, xml.etree.ElementTree as ET
+          seen, out = set(), []
+          total_s = total_t = total_f = total_e = 0
+          for f in glob.glob("**/build/test-results/**/*.xml", recursive=True):
+              try: root = ET.parse(f).getroot()
+              except Exception: continue
+              if root.tag not in ("testsuite","testsuites"): continue
+              suites = [root] if root.tag=="testsuite" else root.findall("testsuite")
+              total_s += len(suites)
+              for s in suites:
+                  total_t += int(s.get("tests",0))
+                  fl = int(s.get("failures",0)); er = int(s.get("errors",0))
+                  total_f += fl; total_e += er
+                  if fl + er == 0: continue
+                  n = s.get("name","?")
+                  if n in seen: continue
+                  seen.add(n); details=[]
+                  for tc in s.findall("testcase"):
+                      node = tc.find("failure") if tc.find("failure") is not None else tc.find("error")
+                      if node is not None:
+                          msg = (node.get("message") or "").replace("\n"," ")[:200]
+                          stack = " | ".join((node.text or "").splitlines()[:8])[:500]
+                          details.append(f"{tc.get('name')} [{msg}] stack: {stack}")
+                  out.append(f"FAILING: {n}: {fl + er} failed -> " + " ;; ".join(details))
+          out.sort()
+          out.insert(0, f"Unit test evidence: {total_s} suites, {total_t} tests, {total_f} failures, {total_e} errors")
+          print("\n".join(out))
+          PYEOF
+          cat test-evidence.log
+          if [ $rc -ne 0 ]; then
+            echo "=== failing test events ==="
+            grep -E "FAILED" gradle-test.log | head -50 | while read -r line; do echo "::error::$line"; done
+            grep -E "^(FAILING|Unit test evidence):" test-evidence.log | while read -r line; do echo "::error::$line"; done
+            echo "=== what went wrong ==="
+            sed -n '/What went wrong/,/^\* Try/p' gradle-test.log | head -50
+            echo "=== gradle log tail ==="
+            tail -80 gradle-test.log | sed 's/^/::error:: /'
+          else
+            grep -E "^Unit test evidence:" test-evidence.log | while read -r line; do echo "::notice title=Unit tests::$line"; done
+          fi
+          exit $rc
+
+      - name: Assemble Release APK
+        env:
+          TAVRO_KEYSTORE_PASSWORD: ${{ secrets.TAVRO_KEYSTORE_PASSWORD }}
+          TAVRO_KEY_ALIAS: ${{ secrets.TAVRO_KEY_ALIAS }}
+          TAVRO_KEY_PASSWORD: ${{ secrets.TAVRO_KEY_PASSWORD }}
+          # Production BuildConfig credentials, scoped to THIS step only —
+          # never the test step (PR #15 keyless tests) or workflow env.
+          # TRAKT_CLIENT_SECRET intentionally absent: Trakt issued none
+          # (PKCE public client; exchange never sends a secret).
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Verify release APK signature (SHA-256 pin, never debug)
+        env:
+          # Primary, gating pin (required; no SHA-1 fallback if absent/mismatched):
+          TAVRO_RELEASE_CERT_SHA256: ${{ secrets.TAVRO_RELEASE_CERT_SHA256 }}
+          # Legacy, diagnostic-only — never gates the build:
+          TAVRO_RELEASE_CERT_SHA1: ${{ secrets.TAVRO_RELEASE_CERT_SHA1 }}
+        run: python3 .github/scripts/verify_release_signing.py app/build/outputs/apk/release
+
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tavro-release-apk
+          path: app/build/outputs/apk/release/*.apk
+          retention-days: 30
+
+      - name: Attach APK to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Defense in depth: never attach unsigned artifacts.
+          for f in app/build/outputs/apk/release/*.apk; do
+            case "$f" in
+              *unsigned*) echo "::error title=Refusing upload::$f is an unsigned artifact"; exit 1 ;;
+            esac
+          done
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "TAVRO ${GITHUB_REF_NAME}" \
+            --generate-notes || true
+          gh release upload "${GITHUB_REF_NAME}" app/build/outputs/apk/release/*.apk --clobber
+
+      - name: Cleanup ephemeral keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/tavro-release.jks"
