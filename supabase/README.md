@@ -96,9 +96,27 @@ Supabase dashboard (**Project Settings → Authentication → Providers → Goog
 2. **Authentication → URL Configuration**: set Site URL and add
    `https://<PROJECT_REF>.supabase.co/auth/v1/callback` to redirect URLs.
 
-Phase 1 is **Google-only**: do not enable email/password sign-up. The hosted
-SMTP on the Free plan only delivers to org team members (2 emails/hour), so
-email auth would break for real users anyway.
+### Email + Password (independent from Google)
+
+The Android Cloud Sync card offers both methods. Keep public email signup
+off until a transactional SMTP sender is configured and independently tested;
+do not disable **Confirm email** to work around delivery limits. Supabase's
+built-in SMTP is for team-only testing, not public signup or recovery.
+
+1. In Authentication, configure a verified transactional sender via custom
+   SMTP or a supported Send Email hook. Keep SMTP credentials out of Android
+   builds, Git, chat, and CI logs.
+2. Keep **Confirm email** on. Set the **Confirm signup** and **Reset password**
+   email templates to include the six-digit `{{ .Token }}` code. An email
+   containing only a browser link is not compatible with these Android forms.
+   Never put tokens in tracking URLs or log them.
+3. Enable Email sign-in and new signup only when both templates are ready.
+   Validate a fresh signup, email code verification, password sign-in, and
+   recovery with a non-team test inbox. Separately test Google sign-in and the
+   first cloud pull on a signed Android build. Both methods use the same
+   encrypted session storage, initial cloud restore, and row-level policies.
+4. Keep the provider setup independent: the Google OAuth client secret is
+   dashboard-only; the Android build gets only its public Web Client ID.
 
 ### 3. mint-gift-receipt Edge Function (dashboard + local CLI)
 
@@ -168,8 +186,8 @@ invocations/month, unlimited API requests. Notes:
   scheduled dashboard visit) keeps the project awake.
 - Free plan has **no automated backups**; `supabase db dump` is the manual
   escape hatch.
-- Built-in SMTP is limited (2/hour, org members only) — this is why Phase 1
-  is Google-only auth.
+- Built-in SMTP is limited to team addresses; use a verified custom sender
+  before launching public email authentication.
 
 ## Security invariants (do not regress)
 

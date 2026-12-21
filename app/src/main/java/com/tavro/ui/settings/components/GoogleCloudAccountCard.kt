@@ -30,6 +30,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +40,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -100,6 +103,11 @@ fun GoogleCloudAccountCard(
     var isConnecting by remember { mutableStateOf(false) }
     var isExpanded by remember { mutableStateOf(false) }
     var showDisconnectDialog by remember { mutableStateOf(false) }
+    var showEmailAuth by remember { mutableStateOf(false) }
+    if (showEmailAuth && session == null) {
+        CloudEmailAuthDialog(syncManager = syncManager, onClose = { showEmailAuth = false })
+    }
+    val googleAction = stringResource(R.string.cloud_auth_continue_google)
 
     // Only run pulse transition while actively syncing and motion is enabled (zero idle GPU work)
     val pulseAlpha = if (syncStatus == SyncStatus.SYNCING && !reduceMotion) {
@@ -156,7 +164,8 @@ fun GoogleCloudAccountCard(
                 .padding(Dimens.spacing16)
         ) {
             if (session == null) {
-            // Unlinked State: Connect Google Account Card
+            // Both authentication methods enter the same cloud sync session.
+            Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -186,7 +195,7 @@ fun GoogleCloudAccountCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = "Google Cloud Sync",
+                        text = stringResource(R.string.cloud_auth_cloud_sync),
                         style = AppTypography.titleSmall.copy(
                             fontWeight = FontWeight.Medium,
                             color = TavroColors.TextWhite96
@@ -208,6 +217,7 @@ fun GoogleCloudAccountCard(
                 Box(
                     modifier = Modifier
                         .defaultMinSize(minHeight = Dimens.minTouchTarget)
+                        .semantics { contentDescription = googleAction }
                         .settingsPressable(
                             enabled = !isConnecting,
                             scaleDown = TavroMotionTokens.PressScaleLarge,
@@ -246,7 +256,7 @@ fun GoogleCloudAccountCard(
                             )
                         } else {
                             Text(
-                                text = "Connect",
+                                text = stringResource(R.string.cloud_auth_google),
                                 style = AppGlassTypography.primaryButton.copy(fontSize = 13.sp),
                                 maxLines = 1
                             )
@@ -254,8 +264,14 @@ fun GoogleCloudAccountCard(
                     }
                 }
             }
+            TextButton(
+                onClick = { showEmailAuth = true },
+                enabled = !isConnecting && !showEmailAuth,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.cloud_auth_email_option)) }
+            }
         } else {
-            // Linked State: Connected Google Account Card + Granular Sync Controls
+            // Signed-in cloud account and granular sync controls.
             val currentSession = session!!
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -305,7 +321,7 @@ fun GoogleCloudAccountCard(
                             horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                         ) {
                             Text(
-                                text = currentSession.displayName ?: currentSession.email?.substringBefore("@") ?: "Google Account",
+                                text = currentSession.displayName ?: currentSession.email?.substringBefore("@") ?: "TAVRO Account",
                                 style = AppTypography.titleSmall.copy(
                                     fontWeight = FontWeight.Medium,
                                     color = TavroColors.TextWhite96
@@ -315,11 +331,6 @@ fun GoogleCloudAccountCard(
                                 modifier = Modifier.weight(1f, fill = false)
                             )
 
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_google_logo),
-                                contentDescription = null,
-                                modifier = Modifier.size(Dimens.iconS)
-                            )
                         }
 
                         Spacer(modifier = Modifier.height(Dimens.spacing2))

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_auth_cloud_sync">TAVRO Cloud Sync</string>
+    <string name="cloud_auth_google">Google</string>
+    <string name="cloud_auth_continue_google">Continue with Google</string>
+    <string name="cloud_auth_email_option">Email + Password</string>
+    <string name="cloud_email_login">Sign in with email</string>
+    <string name="cloud_email_signup">Create account</string>
+    <string name="cloud_email_verify">Verify email</string>
+    <string name="cloud_email_recover">Forgot password?</string>
+    <string name="cloud_email_send_code">Send reset code</string>
+    <string name="cloud_email_new_password">Choose a new password</string>
+    <string name="cloud_email_update_password">Update password</string>
+    <string name="cloud_email_address">Email address</string>
+    <string name="cloud_email_code">Email code</string>
+    <string name="cloud_email_password">Password</string>
+    <string name="cloud_email_password_hint">Use at least 8 characters.</string>
+    <string name="cloud_email_have_code">I have a code</string>
+    <string name="cloud_email_signup_sent">Check your inbox for the verification code.</string>
+    <string name="cloud_email_reset_sent">If an account exists, a reset code will arrive in your inbox.</string>
+    <string name="cloud_email_password_updated">Password updated. Sign in with your new password.</string>
+    <string name="cloud_email_working">Please wait…</string>
+    <string name="cloud_email_back">Back to sign in</string>
+    <string name="cloud_email_failed">TAVRO Cloud could not complete this request.</string>
+</resources>
