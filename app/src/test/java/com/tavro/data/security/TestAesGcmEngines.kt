@@ -23,13 +23,15 @@ class RawAesGcmEngine : AesGcmEngine {
         null
     }
 
-    override fun open(ivAndCiphertext: ByteArray): ByteArray? = try {
+    override fun open(ivAndCiphertext: ByteArray): ByteArray? {
         if (ivAndCiphertext.size <= 12) return null
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, ivAndCiphertext, 0, 12))
-        cipher.doFinal(ivAndCiphertext, 12, ivAndCiphertext.size - 12)
-    } catch (e: Exception) {
-        null
+        return try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, ivAndCiphertext, 0, 12))
+            cipher.doFinal(ivAndCiphertext, 12, ivAndCiphertext.size - 12)
+        } catch (e: Exception) {
+            null
+        }
     }
 }
 

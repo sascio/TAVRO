@@ -125,19 +125,21 @@ object AndroidKeystoreAesGcmEngine : AesGcmEngine {
         null
     }
 
-    override fun open(ivAndCiphertext: ByteArray): ByteArray? = try {
+    override fun open(ivAndCiphertext: ByteArray): ByteArray? {
         if (ivAndCiphertext.size <= TokenBlob.IV_BYTES) return null
-        synchronized(lock) {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(
-                Cipher.DECRYPT_MODE,
-                secretKey(),
-                GCMParameterSpec(128, ivAndCiphertext, 0, TokenBlob.IV_BYTES),
-            )
-            cipher.doFinal(ivAndCiphertext, TokenBlob.IV_BYTES, ivAndCiphertext.size - TokenBlob.IV_BYTES)
+        return try {
+            synchronized(lock) {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(
+                    Cipher.DECRYPT_MODE,
+                    secretKey(),
+                    GCMParameterSpec(128, ivAndCiphertext, 0, TokenBlob.IV_BYTES),
+                )
+                cipher.doFinal(ivAndCiphertext, TokenBlob.IV_BYTES, ivAndCiphertext.size - TokenBlob.IV_BYTES)
+            }
+        } catch (e: Exception) {
+            null
         }
-    } catch (e: Exception) {
-        null
     }
 
     private fun secretKey(): SecretKey {
