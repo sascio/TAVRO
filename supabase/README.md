@@ -1,0 +1,187 @@
+# TAVRO Supabase backend — Phase 1 (secure foundation)
+
+This directory contains the Phase 1 backend deliverables: schema migrations,
+row-level security, the nine client-facing RPCs, the `mint-gift-receipt`
+Edge Function, and an automated test suite.
+
+**Status:** code + tests are green in CI. Nothing here has been deployed to a
+Supabase project yet. Cloud sync is **not** operational until the deployment
+steps below are completed and an end-to-end sign-in + sync check passes on a
+real device. Do not treat this folder as "the backend is live".
+
+## Layout
+
+```
+supabase/
+├── config.toml                 # CLI project config (no secrets)
+├── migrations/
+│   ├── 20261209000001_phase1_core_tables.sql   # 8 core tables, FKs, triggers, grants
+│   ├── 20261209000002_phase1_rls.sql           # RLS: owner policies on 7 tables + catalog
+│   ├── 20261209000003_phase1_sync_rpcs.sql     # merge_user_settings, playback/addons batch, pull_sync_bundle
+│   └── 20261209000004_phase1_gifts.sql         # gift tables + 4 gift RPCs + supporter wall
+├── functions/mint-gift-receipt/
+│   ├── index.ts               # Deno.serve entrypoint (secrets read at runtime)
+│   ├── handler.ts             # all logic — identity from verified JWT only
+│   └── handler_test.ts        # 10 offline tests (crypto, auth, envelope)
+└── tests/                     # SQL suite (TEST-ONLY bootstrap; never deploy it)
+    ├── bootstrap_test_env.sql # creates anon/authenticated roles + auth.uid() stub
+    ├── run_tests.sh           # bootstrap → migrations → fresh data → test_*.sql
+    └── test_01..04_*.sql      # schema/FK, RLS isolation, sync RPCs, gift RPCs
+```
+
+## Running the tests locally
+
+SQL suite (needs any PostgreSQL 16 + `psql`):
+
+```bash
+createdb tavro_test
+TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/tavro_test \
+  bash supabase/tests/run_tests.sh
+```
+
+The runner is repeatable: it re-applies migrations (they are idempotent),
+truncates test data, then runs all four suites. Expected final line:
+`== RESULT: ALL PASSED ==`.
+
+Edge Function tests (needs Deno 2):
+
+```bash
+deno check supabase/functions/mint-gift-receipt/index.ts \
+           supabase/functions/mint-gift-receipt/handler.ts
+deno test --allow-env supabase/functions/mint-gift-receipt/handler_test.ts
+```
+
+CI runs both on every pull request (`.github/workflows/supabase-tests.yml`).
+The SQL bootstrap in `tests/bootstrap_test_env.sql` is a **test-only**
+environment shim — it must never be applied to a hosted project.
+
+## Deploying to the existing TAVRO Free project (manual)
+
+All credential handling happens in the Supabase dashboard or in local CLI
+commands on your own machine. **Never commit secrets, never paste them into
+chat, issues, or PR comments.** The repository only ever carries the public
+project URL and the publishable (anon) key, which are designed to be public
+and are still guarded by RLS.
+
+### 1. Apply the migrations
+
+```bash
+supabase login                       # browser auth, on your machine
+supabase link --project-ref <PROJECT_REF>
+supabase db push                     # applies supabase/migrations/* in order
+```
+
+This creates the tables, RLS policies, and RPCs. Existing project data is not
+touched: everything is `create ... if not exists` / additive, and no
+production tables are dropped or overwritten.
+
+### 2. Google sign-in (dashboard only)
+
+Google Cloud console:
+
+1. Create/use a **Web application** OAuth client (this is the
+   `GOOGLE_WEB_CLIENT_ID` the app already ships).
+2. Add the Supabase redirect URI shown in
+   **Dashboard → Auth → Providers → Google**:
+   `https://<PROJECT_REF>.supabase.co/auth/v1/callback`.
+3. Optionally add Android clients (package `com.tavro.app` + SHA-1 of debug
+   and release keystores) if you use the native Google button.
+
+Supabase dashboard (**Project Settings → Authentication → Providers → Google**):
+
+1. Paste the Web client ID and client secret there (secret stays in Supabase).
+2. **Authentication → URL Configuration**: set Site URL and add
+   `https://<PROJECT_REF>.supabase.co/auth/v1/callback` to redirect URLs.
+
+Phase 1 is **Google-only**: do not enable email/password sign-up. The hosted
+SMTP on the Free plan only delivers to org team members (2 emails/hour), so
+email auth would break for real users anyway.
+
+### 3. mint-gift-receipt Edge Function (dashboard + local CLI)
+
+Generate the ES-256 signing keypair **on your machine** (never commit it):
+
+```bash
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out gift-receipt-key.pem
+openssl pkey -in gift-receipt-key.pem -pubout -out gift-receipt-pub.pem
+```
+
+Set the function secrets (values stay on your machine / Supabase):
+
+```bash
+supabase secrets set \
+  GIFT_RECEIPT_PRIVATE_KEY_PEM="$(cat gift-receipt-key.pem)" \
+  GIFT_RECEIPT_KID="v1" \
+  SUPABASE_SERVICE_ROLE_KEY="<service-role key from dashboard → Settings → API>"
+# Optional but recommended — enables local JWT verification (no auth API hop):
+supabase secrets set SUPABASE_JWT_SECRET="<JWT secret from dashboard → Settings → API>"
+
+supabase functions deploy mint-gift-receipt
+```
+
+The public half (`gift-receipt-pub.pem`) is not secret: put its single-line
+PEM into `local.properties` as `GIFT_RECEIPT_PUBLIC_KEY` (git-ignored) so the
+app can verify receipts offline.
+
+### 4. App build configuration (git-ignored `local.properties`)
+
+```properties
+SUPABASE_URL=https://<PROJECT_REF>.supabase.co
+SUPABASE_ANON_KEY=<publishable/anon key — public by design, RLS-guarded>
+GOOGLE_WEB_CLIENT_ID=<web OAuth client id from step 2>
+GIFT_RECEIPT_PUBLIC_KEY=-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n
+```
+
+These map to `BuildConfig` fields in `core/build.gradle.kts`. The app never
+holds a service-role or secret key.
+
+## What was built (contract summary)
+
+| Area | Contents |
+| --- | --- |
+| Tables | `profiles`, `user_accounts`, `user_settings`, `playback_history`, `watchlist`, `user_playlists`, `user_addons`, `cosmetic_catalog_items`, `gift_definitions`, `gift_codes`, `gift_grants`, `bmac_supporters` — composite FKs mirror the client's push order; `media_id` stays opaque (episode suffix intact); `updated_at` triggers server-side (clients strip it on write). |
+| RLS | Owner policies (`auth.uid() = user_id`, `to authenticated`) on every private table; catalog is select-active-only; `anon` has no grants on private tables (explicit revokes incl. `gift_grants`); gift code hashes are never readable by API roles. |
+| Sync RPCs | `merge_user_settings(p_incoming_settings)` per-key LWW; `upsert_playback_history_batch(p_rows)` clock-skew guard, GREATEST position on ties, sticky `is_deleted`/`is_completed`; `upsert_user_addons_batch(p_rows)` LWW incl. stale-delete protection; `pull_sync_bundle(...)` delta watermarks + tombstones. |
+| Gift RPCs | `rpc_sync_my_gifts()`, `rpc_redeem_gift_code(p_raw_code)` (SHA-256 code hashing, reservation/max-uses/lifetime caps, client-matched error codes), `rpc_unbox_gift(p_grant_id)` (idempotent), `rpc_finalize_grant_choices(p_grant_id, p_selected_cosmetics)`, `rpc_list_bmac_supporters()`. |
+| Edge Function | `mint-gift-receipt`: verifies the caller's Supabase Auth JWT (HS256 locally when `SUPABASE_JWT_SECRET` is set, else `/auth/v1/user`), derives `sub` only from the verified token (request body is never parsed for identity), signs `{v, aud:"tavro", sub, ver, iat_ms, refresh_after_ms, exp_ms, active_grants}` with ES-256 over the payload string. |
+
+## Free-tier compatibility
+
+Tested against the official Free plan limits: 2 projects, 500 MB database,
+5 GB egress + 5 GB cache, 50k MAU, 1 GB storage, 500k Edge Function
+invocations/month, unlimited API requests. Notes:
+
+- No paid services are introduced. The Edge Function only runs on
+  entitlement version changes (the client probes versions first and tolerates
+  mint failures), so invocation counts stay low.
+- Free projects **pause after ~1 week of inactivity** — occasional use (or a
+  scheduled dashboard visit) keeps the project awake.
+- Free plan has **no automated backups**; `supabase db dump` is the manual
+  escape hatch.
+- Built-in SMTP is limited (2/hour, org members only) — this is why Phase 1
+  is Google-only auth.
+
+## Security invariants (do not regress)
+
+- Service-role key and JWT secret exist only in function secrets — never in
+  this repo, the app, or logs.
+- Every private table is RLS-protected; the app relies on policies, not
+  client-side filtering.
+- Android stores Supabase session tokens AES-256-GCM encrypted via the
+  Android Keystore (`v1.` blobs), migrates legacy plaintext passively, and
+  never falls back to writing plaintext.
+- `backup_rules.xml` / `data_extraction_rules.xml` exclude `datastore/`,
+  `databases/`, and the Trakt/Simkl auth preference files from cloud backup
+  and device transfer while keeping non-sensitive data backed up.
+
+## Verification status
+
+- SQL suite (schema/FK, RLS A-vs-B isolation, anonymous denial, sync RPC
+  compatibility, gift RPC authorization/idempotency): **ALL PASSED** locally
+  on PostgreSQL 16.2 (fresh + repeat runs) and in CI (postgres:16 service).
+- Edge Function: `deno check` clean, 10/10 tests pass locally and in CI.
+- Android: full `TAVRO CI` green with 992 unit tests (0 failures), including
+  token-encryption, legacy-migration, and backup-rule tests.
+- **Not yet verified:** deployment to a hosted project and end-to-end
+  Google sign-in + sync on a physical device. That is the next step after the
+  manual dashboard configuration above.
