@@ -1,13 +1,26 @@
 package com.tavro.ui.settings.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -16,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -39,6 +53,7 @@ internal fun CloudEmailAuthDialog(
     syncManager: SupabaseSyncManager,
     onClose: () -> Unit,
     onAuthenticated: (SupabaseSession) -> Unit = {},
+    asScreen: Boolean = false,
 ) {
     // Never save passwords or one-time codes across app/process recreation.
     var mode by remember { mutableStateOf(EmailMode.LOGIN) }
@@ -66,117 +81,158 @@ internal fun CloudEmailAuthDialog(
         mode = next
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!busy) onClose() },
-        title = { Text(stringResource(mode.title)) },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                notice?.let { Text(stringResource(it)) }
+    // Android back mirrors the explicit cancel/back action without dropping an in-flight request.
+    BackHandler(enabled = asScreen) {
+        if (!busy) {
+            if (mode == EmailMode.LOGIN) onClose() else changeMode(EmailMode.LOGIN)
+        }
+    }
+
+    val form: @Composable () -> Unit = {
+        Column(
+            if (asScreen) Modifier else Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            notice?.let { Text(stringResource(it)) }
+            OutlinedTextField(
+                value = email,
+                onValueChange = { if (it.length <= 254) email = it; error = null },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy && !needsCode,
+                label = { Text(stringResource(R.string.cloud_email_address)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+            )
+            if (needsCode) {
                 OutlinedTextField(
-                    value = email,
-                    onValueChange = { if (it.length <= 254) email = it; error = null },
+                    value = code,
+                    onValueChange = { code = it.filter { c -> c in '0'..'9' }.take(10); error = null },
                     modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy && !needsCode,
-                    label = { Text(stringResource(R.string.cloud_email_address)) },
+                    enabled = !busy,
+                    label = { Text(stringResource(R.string.cloud_email_code)) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
                 )
-                if (needsCode) {
-                    OutlinedTextField(
-                        value = code,
-                        onValueChange = { code = it.filter { c -> c in '0'..'9' }.take(10); error = null },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy,
-                        label = { Text(stringResource(R.string.cloud_email_code)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
-                    )
-                }
-                if (needsPassword) {
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { if (it.length <= 256) password = it; error = null },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy,
-                        label = { Text(stringResource(R.string.cloud_email_password)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        supportingText = if (newPassword) {
-                            { Text(stringResource(R.string.cloud_email_password_hint)) }
-                        } else null
-                    )
-                }
-                error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
-                when (mode) {
-                    EmailMode.LOGIN -> {
-                        TextButton(onClick = { changeMode(EmailMode.SIGNUP) }, enabled = !busy) {
-                            Text(stringResource(R.string.cloud_email_signup))
-                        }
-                        TextButton(onClick = { changeMode(EmailMode.RECOVER) }, enabled = !busy) {
-                            Text(stringResource(R.string.cloud_email_recover))
-                        }
-                        TextButton(onClick = { changeMode(EmailMode.CONFIRM) }, enabled = !busy && validEmail) {
-                            Text(stringResource(R.string.cloud_email_have_code))
-                        }
+            }
+            if (needsPassword) {
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { if (it.length <= 256) password = it; error = null },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !busy,
+                    label = { Text(stringResource(R.string.cloud_email_password)) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    supportingText = if (newPassword) {
+                        { Text(stringResource(R.string.cloud_email_password_hint)) }
+                    } else null
+                )
+            }
+            error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
+            when (mode) {
+                EmailMode.LOGIN -> {
+                    TextButton(onClick = { changeMode(EmailMode.SIGNUP) }, enabled = !busy) {
+                        Text(stringResource(R.string.cloud_email_signup))
                     }
-                    EmailMode.RECOVER -> TextButton(
-                        onClick = { changeMode(EmailMode.RESET) },
-                        enabled = !busy && validEmail
-                    ) { Text(stringResource(R.string.cloud_email_have_code)) }
-                    else -> Unit
+                    TextButton(onClick = { changeMode(EmailMode.RECOVER) }, enabled = !busy) {
+                        Text(stringResource(R.string.cloud_email_recover))
+                    }
+                    TextButton(onClick = { changeMode(EmailMode.CONFIRM) }, enabled = !busy && validEmail) {
+                        Text(stringResource(R.string.cloud_email_have_code))
+                    }
+                }
+                EmailMode.RECOVER -> TextButton(
+                    onClick = { changeMode(EmailMode.RESET) },
+                    enabled = !busy && validEmail
+                ) { Text(stringResource(R.string.cloud_email_have_code)) }
+                else -> Unit
+            }
+        }
+    }
+
+    val confirmAction: @Composable () -> Unit = {
+        TextButton(
+            enabled = canSubmit,
+            onClick = {
+                if (busy) return@TextButton
+                busy = true
+                error = null
+                val submittedMode = mode
+                val address = email.trim()
+                val submittedPassword = password
+                val submittedCode = code
+                scope.launch {
+                    try {
+                        var authenticatedSession: SupabaseSession? = null
+                        val outcome = when (submittedMode) {
+                            EmailMode.LOGIN -> syncManager.signInWithEmail(address, submittedPassword).map { authenticatedSession = it }
+                            EmailMode.SIGNUP -> syncManager.authClient.signUpWithPassword(address, submittedPassword)
+                            EmailMode.CONFIRM -> syncManager.verifyCloudSignup(address, submittedCode).map { authenticatedSession = it }
+                            EmailMode.RECOVER -> syncManager.authClient.requestPasswordReset(address)
+                            EmailMode.RESET -> syncManager.authClient.resetPasswordWithCode(address, submittedCode, submittedPassword)
+                        }
+                        outcome.fold(onSuccess = {
+                            when (submittedMode) {
+                                EmailMode.LOGIN, EmailMode.CONFIRM -> {
+                                    password = ""
+                                    code = ""
+                                    onClose()
+                                    authenticatedSession?.let(onAuthenticated)
+                                }
+                                EmailMode.SIGNUP -> changeMode(EmailMode.CONFIRM, R.string.cloud_email_signup_sent)
+                                EmailMode.RECOVER -> changeMode(EmailMode.RESET, R.string.cloud_email_reset_sent)
+                                EmailMode.RESET -> changeMode(EmailMode.LOGIN, R.string.cloud_email_password_updated)
+                            }
+                        }, onFailure = { error = it.message ?: fallback })
+                    } finally {
+                        busy = false
+                    }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = canSubmit,
-                onClick = {
-                    if (busy) return@TextButton
-                    busy = true
-                    error = null
-                    val submittedMode = mode
-                    val address = email.trim()
-                    val submittedPassword = password
-                    val submittedCode = code
-                    scope.launch {
-                        try {
-                            var authenticatedSession: SupabaseSession? = null
-                            val outcome = when (submittedMode) {
-                                EmailMode.LOGIN -> syncManager.signInWithEmail(address, submittedPassword).map { authenticatedSession = it }
-                                EmailMode.SIGNUP -> syncManager.authClient.signUpWithPassword(address, submittedPassword)
-                                EmailMode.CONFIRM -> syncManager.verifyCloudSignup(address, submittedCode).map { authenticatedSession = it }
-                                EmailMode.RECOVER -> syncManager.authClient.requestPasswordReset(address)
-                                EmailMode.RESET -> syncManager.authClient.resetPasswordWithCode(address, submittedCode, submittedPassword)
-                            }
-                            outcome.fold(onSuccess = {
-                                when (submittedMode) {
-                                    EmailMode.LOGIN, EmailMode.CONFIRM -> {
-                                        password = ""
-                                        code = ""
-                                        onClose()
-                                        authenticatedSession?.let(onAuthenticated)
-                                    }
-                                    EmailMode.SIGNUP -> changeMode(EmailMode.CONFIRM, R.string.cloud_email_signup_sent)
-                                    EmailMode.RECOVER -> changeMode(EmailMode.RESET, R.string.cloud_email_reset_sent)
-                                    EmailMode.RESET -> changeMode(EmailMode.LOGIN, R.string.cloud_email_password_updated)
-                                }
-                            }, onFailure = { error = it.message ?: fallback })
-                        } finally {
-                            busy = false
-                        }
+        ) { Text(stringResource(if (busy) R.string.cloud_email_working else mode.action)) }
+    }
+
+    val dismissAction: @Composable () -> Unit = {
+        TextButton(
+            enabled = !busy,
+            onClick = { if (mode == EmailMode.LOGIN) onClose() else changeMode(EmailMode.LOGIN) }
+        ) { Text(stringResource(if (mode == EmailMode.LOGIN) android.R.string.cancel else R.string.cloud_email_back)) }
+    }
+
+    if (asScreen) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Box(
+                modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Column(
+                    modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
+                        .verticalScroll(rememberScrollState()).padding(24.dp),
+                ) {
+                    Text("TAVRO", style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.height(20.dp))
+                    Text(stringResource(mode.title), style = MaterialTheme.typography.headlineSmall)
+                    Spacer(Modifier.height(20.dp))
+                    form()
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        dismissAction()
+                        confirmAction()
                     }
                 }
-            ) { Text(stringResource(if (busy) R.string.cloud_email_working else mode.action)) }
-        },
-        dismissButton = {
-            TextButton(
-                enabled = !busy,
-                onClick = { if (mode == EmailMode.LOGIN) onClose() else changeMode(EmailMode.LOGIN) }
-            ) { Text(stringResource(if (mode == EmailMode.LOGIN) android.R.string.cancel else R.string.cloud_email_back)) }
+            }
         }
-    )
+    } else {
+        AlertDialog(
+            onDismissRequest = { if (!busy) onClose() },
+            title = { Text(stringResource(mode.title)) },
+            text = form,
+            confirmButton = confirmAction,
+            dismissButton = dismissAction,
+        )
+    }
 }

@@ -403,6 +403,29 @@ fun OnboardingScreen(
         }
     }
 
+    // A dedicated auth screen keeps the welcome animation out of the input flow.
+    if (showEmailAuth && currentPage == 0) {
+        CloudEmailAuthDialog(
+            syncManager = syncManager,
+            asScreen = true,
+            onClose = { showEmailAuth = false },
+            onAuthenticated = { session ->
+                isFinishingEmailSignIn = true
+                googleSignInError = null
+                coroutineScope.launch {
+                    try {
+                        completeCloudSignIn(session)
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        navigateToPage(1)
+                    } finally {
+                        isFinishingEmailSignIn = false
+                    }
+                }
+            }
+        )
+        return
+    }
+
     CompositionLocalProvider(
         LocalAmoledMode provides isAmoledActive,
         LocalGlassStyle provides selectedGlassStyle,
@@ -653,26 +676,6 @@ fun OnboardingScreen(
                         )
                     }
                 }
-            }
-
-            if (showEmailAuth && currentPage == 0) {
-                CloudEmailAuthDialog(
-                    syncManager = syncManager,
-                    onClose = { showEmailAuth = false },
-                    onAuthenticated = { session ->
-                        isFinishingEmailSignIn = true
-                        googleSignInError = null
-                        coroutineScope.launch {
-                            try {
-                                completeCloudSignIn(session)
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                navigateToPage(1)
-                            } finally {
-                                isFinishingEmailSignIn = false
-                            }
-                        }
-                    }
-                )
             }
 
             if (showLanguagePicker) {

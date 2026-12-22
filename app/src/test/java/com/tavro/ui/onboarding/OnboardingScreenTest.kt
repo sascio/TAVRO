@@ -34,7 +34,13 @@ class OnboardingScreenTest {
         composeTestRule.onNodeWithText("Create account").assertIsDisplayed()
         composeTestRule.onNodeWithText("Forgot password?").assertIsDisplayed()
         composeTestRule.onNodeWithText("Create account").performClick()
-        composeTestRule.onNodeWithText("Use at least 8 characters.").assertExists()
+        composeTestRule.onNodeWithText("Use at least 8 characters.").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Back to sign in").performClick()
+        composeTestRule.onNodeWithText("Forgot password?").performClick()
+        composeTestRule.onNodeWithText("Send reset code").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Back to sign in").performClick()
+        composeTestRule.onNodeWithText("Cancel").performClick()
+        composeTestRule.onNodeWithText("Email + Password").assertIsDisplayed()
     }
 
     @Test
