@@ -48,7 +48,7 @@ class TelemetrySanitizerTest {
 
     @Test
     fun `PendingCrashStore writes, reads, and prunes overflow cleanly`() {
-        val tmpDir: File = createTempDirectory("euth_crash_test").toFile()
+        val tmpDir: File = createTempDirectory("tavro_crash_test").toFile()
         try {
             val store = PendingCrashStore(tmpDir, maxQueuedFiles = 3)
             for (i in 1..5) {
@@ -61,9 +61,12 @@ class TelemetrySanitizerTest {
                         capturedAtMs = 1000L + i,
                     )
                 )
+                // Simulate coarse file timestamp granularity.
+                tmpDir.listFiles()?.forEach { assertTrue(it.setLastModified(7000L)) }
             }
             val files = store.listPendingFiles()
             assertEquals(3, files.size)
+            assertEquals(listOf("Boom #3", "Boom #4", "Boom #5"), files.map { store.read(it)?.exceptionMessage })
             val parsed = store.read(files.last())
             assertEquals("Boom #5", parsed?.exceptionMessage)
             store.delete(files.last())
@@ -72,4 +75,26 @@ class TelemetrySanitizerTest {
             tmpDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun `PendingCrashStore preserves order when capture timestamps tie`() {
+        val tmpDir = createTempDirectory("tavro_crash_tie_test").toFile()
+        try {
+            val store = PendingCrashStore(tmpDir, maxQueuedFiles = 2)
+            for (i in 1..3) {
+                val file = store.writeSync(PendingCrashReport(
+                    exceptionClass = "Test",
+                    exceptionMessage = "same-$i",
+                    stackTrace = "",
+                    capturedAtMs = 1000L
+                ))
+                assertTrue(file != null)
+                tmpDir.listFiles()?.forEach { assertTrue(it.setLastModified(7000L)) }
+            }
+            assertEquals(listOf("same-2", "same-3"), store.listPendingFiles().map { store.read(it)?.exceptionMessage })
+        } finally {
+            tmpDir.deleteRecursively()
+        }
+    }
+
 }
