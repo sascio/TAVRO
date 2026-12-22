@@ -1013,4 +1013,15 @@
     <string name="catalog_addon_top_series">Top Rated Series</string>
     <string name="catalog_addon_popular_anime">Popular Anime</string>
     <!-- End Home Screen Catalog & Widget Localization -->
+    <string name="settings_auto_trailer_previews_title">Hero Trailer Playback</string>
+    <string name="settings_trailer_home_layout">Home Layout</string>
+    <string name="settings_trailer_detail_page">Detail Page</string>
+    <string name="settings_trailer_home_description">Autoplay trailers in the hero carousel. When on, the carousel only advances when you swipe.</string>
+    <string name="settings_trailer_detail_description">Play trailer previews in the metadata hero when a trailer is available.</string>
+    <string name="settings_trailer_start_sound">Start with sound</string>
+    <string name="settings_trailer_sound_description">Play trailers with sound instead of starting muted. Use the player speaker control to change sound.</string>
+    <string name="settings_trailer_start_delay">Trailer Start Delay</string>
+    <string name="settings_trailer_instant">Instant</string>
+    <string name="settings_trailer_seconds">%1$d seconds</string>
+    <string name="settings_trailer_mobile_data">Uses mobile data and loads the embedded player.</string>
 </resources>

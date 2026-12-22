@@ -214,6 +214,9 @@ import com.tavro.ui.components.QualityBadge
 import com.tavro.ui.components.rememberPosterTint
 import com.tavro.ui.components.tvFocusable
 import com.tavro.ui.components.TrailerPlayerSurface
+import com.tavro.ui.components.AutomaticTrailerPreview
+import com.tavro.ui.components.rememberTrailerPreviewAllowed
+import com.tavro.core.trailer.TrailerPreviewPolicy
 import com.tavro.ui.theme.adaptiveGlassPressable
 import com.tavro.ui.theme.adaptiveGlassSurface
 import com.tavro.ui.theme.animateLiquidPressProgress
@@ -400,6 +403,9 @@ fun MediaDetailsScreen(
 
     val detailsHazeState = rememberHazeState()
     val prefsRepo = remember(context) { com.tavro.data.preferences.PreferencesRepository.getInstance(context) }
+    val detailPreviewSettings by prefsRepo.detailsTrailerPreview.collectAsState(initial = com.tavro.core.trailer.TrailerPreviewSettings())
+    val autoPreviewEnabled = detailPreviewSettings.enabled
+    val previewEnvironmentAllowed = rememberTrailerPreviewAllowed(autoPreviewEnabled)
     val detailsLayoutStyle by prefsRepo.mediaDetailsLayoutStyle.collectAsState(
         initial = prefsRepo.cachedMediaDetailsLayoutStyle
     )
@@ -480,11 +486,6 @@ fun MediaDetailsScreen(
             showTvCompanionSheet = true
         }
     }
-
-    val connectivityManager = remember { context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager }
-    val isMetered = try { connectivityManager?.isActiveNetworkMetered == true } catch (_: Exception) { false }
-    val powerManager = remember { context.getSystemService(Context.POWER_SERVICE) as? PowerManager }
-    val isPowerSaver = try { powerManager?.isPowerSaveMode == true } catch (_: Exception) { false }
 
     var isAmbientMuted by remember { mutableStateOf(true) }
     var isTrailerPlaybackActive by remember { mutableStateOf(false) }
@@ -580,6 +581,9 @@ fun MediaDetailsScreen(
                         ?: return@Crossfade
                     val detail = state.detail
                     val isLiveTv = isLiveTvDetail(detail)
+                    val previewVideoId = if (isLiveTv) null else
+                        TrailerPreviewPolicy.youtubeId(detail.trailerUrl)
+                            ?: detail.trailers.firstNotNullOfOrNull { TrailerPreviewPolicy.youtubeId(it.youtubeKey ?: it.url) }
                     val isTv = !isLiveTv && (detail.type == MediaType.TV_SERIES || detail.type == MediaType.ANIME)
 
                     // Target episode and resume point calculation
@@ -620,13 +624,15 @@ fun MediaDetailsScreen(
                         // Wide Horizontal Viewport (Tablet / Foldable / Landscape Phone): Two-Column Split Layout
                         val configuration = LocalConfiguration.current
                         val areTabletOverlaysClosed = !showTrailerDialog &&
-                            !isTrailerOverlayMounted &&
+                            !isTrailerOverlayMounted && !showSeasonSheet && !showDownloadSheet &&
+                            !showBatchDownloadSheet && !showWatchlistSheet && !showAddToPlaylistSheet &&
+                            selectedEpisodeForPlaylist == null && selectedRelatedMediaForPlaylist == null &&
+                            !showTvCompanionSheet && !showNoPluginsDialog && !isQuickSearchExpanded &&
                             castDialogState is CastDialogState.Hidden
                         val canPlayAmbientTrailer = !hasTrailerFailed &&
                             isBackdropTrailerEnabled &&
-                            !detail.trailerUrl.isNullOrBlank() &&
-                            !isMetered &&
-                            !isPowerSaver &&
+                            previewVideoId != null &&
+                            previewEnvironmentAllowed &&
                             areTabletOverlaysClosed &&
                             !isNavigatingAway
 
@@ -692,8 +698,10 @@ fun MediaDetailsScreen(
                                         logoUrl = detail.logoUrl,
                                         title = detail.title,
                                         titleForFallback = if (isKeyArtStageTablet) null else detail.title,
-                                        trailerUrl = detail.trailerUrl,
-                                        canPlayTrailer = canPlayAmbientTrailer,
+                                        trailerUrl = previewVideoId,
+                                        trailerStartWithSound = detailPreviewSettings.startWithSound,
+                                        trailerDelaySeconds = detailPreviewSettings.delaySeconds,
+                                        canPlayTrailer = canPlayAmbientTrailer && leftScrollState.value == 0,
                                         isMuted = isAmbientMuted,
                                         onPlaybackActive = { isTrailerPlaybackActive = it },
                                         onPlaybackError = {
@@ -701,10 +709,8 @@ fun MediaDetailsScreen(
                                             isTrailerPlaybackActive = false
                                         },
                                         mediaId = detail.id,
-                                        onHeroClick = if (!detail.trailerUrl.isNullOrBlank() && !hasTrailerFailed) {
-                                            { isBackdropTrailerEnabled = !isBackdropTrailerEnabled }
-                                        } else null,
-                                        showMuteButton = !hasTrailerFailed && isBackdropTrailerEnabled && isTrailerPlaybackActive,
+                                        onHeroClick = null,
+                                        showMuteButton = false,
                                         onToggleMute = { isAmbientMuted = !isAmbientMuted },
                                         hasFailed = hasTrailerFailed,
                                         screenBg = screenBg,
@@ -1038,24 +1044,28 @@ fun MediaDetailsScreen(
                         val reduceMotion = LocalReduceMotion.current
 
                         val areOverlaysClosed = !showTrailerDialog &&
-                            !isTrailerOverlayMounted &&
+                            !isTrailerOverlayMounted && !showSeasonSheet && !showDownloadSheet &&
+                            !showBatchDownloadSheet && !showWatchlistSheet && !showAddToPlaylistSheet &&
+                            selectedEpisodeForPlaylist == null && selectedRelatedMediaForPlaylist == null &&
+                            !showTvCompanionSheet && !showNoPluginsDialog && !isQuickSearchExpanded &&
                             castDialogState is CastDialogState.Hidden
                         val canPlayAmbientTrailer = !hasTrailerFailed &&
                             isBackdropTrailerEnabled &&
-                            !detail.trailerUrl.isNullOrBlank() &&
-                            !isMetered &&
-                            !isPowerSaver &&
+                            previewVideoId != null &&
+                            previewEnvironmentAllowed &&
                             isAtTop &&
                             areOverlaysClosed &&
                             !isNavigatingAway
 
-                        val phoneKeyArtTrailerHeight = (statusBarInset + barContentHeight + 196.dp).coerceAtLeast(276.dp)
+                        val phonePreviewHeight = ((configuration.screenWidthDp - 24).dp * (9f / 16f)).coerceIn(200.dp, 280.dp)
+                        val phonePreviewTopInset = topBarHeight + 12.dp
+                        val reservePreviewSpace = previewEnvironmentAllowed && previewVideoId != null && !hasTrailerFailed
+                        val phoneKeyArtTrailerHeight = maxOf(baseHeroHeight, phonePreviewTopInset + phonePreviewHeight + (if (isKeyArtStage) 126.dp else 16.dp))
                         val isKeyArtTrailerTarget = isKeyArtStage &&
                             !hasTrailerFailed &&
                             isBackdropTrailerEnabled &&
-                            !detail.trailerUrl.isNullOrBlank() &&
-                            !isMetered &&
-                            !isPowerSaver &&
+                            previewVideoId != null &&
+                            previewEnvironmentAllowed &&
                             isTrailerPlaybackActive &&
                             areOverlaysClosed &&
                             !isNavigatingAway
@@ -1079,7 +1089,7 @@ fun MediaDetailsScreen(
                         }
 
                         val heroHeightState = animateDpAsState(
-                            targetValue = if (isKeyArtHeroExpandedForTrailer) phoneKeyArtTrailerHeight else baseHeroHeight,
+                            targetValue = if (reservePreviewSpace || isKeyArtHeroExpandedForTrailer) phoneKeyArtTrailerHeight else baseHeroHeight,
                             animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.84f, stiffness = 320f),
                             label = "keyArtHeroHeight"
                         )
@@ -1199,8 +1209,8 @@ fun MediaDetailsScreen(
                                         logoUrl = detail.logoUrl,
                                         title = detail.title,
                                         titleForFallback = if (isKeyArtStage) null else detail.title,
-                                        trailerUrl = detail.trailerUrl,
-                                        canPlayTrailer = canPlayAmbientTrailer,
+                                        trailerUrl = previewVideoId,
+                                        canPlayTrailer = false,
                                         isMuted = isAmbientMuted,
                                         onPlaybackActive = { isTrailerPlaybackActive = it },
                                         onPlaybackError = {
@@ -1231,23 +1241,30 @@ fun MediaDetailsScreen(
                                     state = lazyListState,
                                     modifier = Modifier.fillMaxSize()
                                 ) {
-                                    // 1. Pure Transparent Hero Spacer (identical across all 4 styles so artwork stays unobstructed & clean)
+                                    // 1. The inline player sits in the hero content plane,
+                                    // under a reserved header inset. Metadata/actions remain below it.
                                     item(key = "hero_spacer") {
                                         Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(heroHeightState.value)
-                                                .then(
-                                                    if (!detail.trailerUrl.isNullOrBlank() && !hasTrailerFailed) {
-                                                        Modifier.clickable(
-                                                            interactionSource = remember { MutableInteractionSource() },
-                                                            indication = null
-                                                        ) {
-                                                            isBackdropTrailerEnabled = !isBackdropTrailerEnabled
-                                                        }
-                                                    } else Modifier
+                                            modifier = Modifier.fillMaxWidth().height(heroHeightState.value)
+                                        ) {
+                                            if (previewVideoId != null && reservePreviewSpace && canPlayAmbientTrailer && lazyListState.firstVisibleItemScrollOffset <= 2) {
+                                                AutomaticTrailerPreview(
+                                                    videoId = previewVideoId,
+                                                    eligible = canPlayAmbientTrailer && lazyListState.firstVisibleItemIndex == 0 &&
+                                                        lazyListState.firstVisibleItemScrollOffset <= 2 && !lazyListState.isScrollInProgress,
+                                                    posterUrl = detail.backdropUrl ?: detail.posterUrl,
+                                                    title = detail.title,
+                                                    startWithSound = detailPreviewSettings.startWithSound,
+                                                    delaySeconds = detailPreviewSettings.delaySeconds,
+                                                    modifier = Modifier.align(Alignment.TopCenter)
+                                                        .padding(top = phonePreviewTopInset, start = 12.dp, end = 12.dp)
+                                                        .fillMaxWidth().height(phonePreviewHeight),
+                                                    onBusyChanged = { isTrailerPlaybackActive = it },
+                                                    onFinished = { hasTrailerFailed = true; isTrailerPlaybackActive = false },
+                                                    onFailure = { hasTrailerFailed = true; isTrailerPlaybackActive = false }
                                                 )
-                                        )
+                                            }
+                                        }
                                     }
 
                                 // 2. Metadata & Actions Block
@@ -1641,34 +1658,10 @@ fun MediaDetailsScreen(
                                 }
                             }
 
-                            // Top-Left Ambient Trailer Mute Orb (mirrors Back orb tokens & motion)
                             val dockedTopOffsetPx = with(density) {
                                 ((barContentHeight - Dimens.minTouchTarget).value * 0.5f).coerceAtLeast(0f).dp.toPx()
                             }
                             val floatLiftPx = with(density) { 4.dp.toPx() }
-                            AnimatedVisibility(
-                                visible = !hasTrailerFailed && isBackdropTrailerEnabled && isTrailerPlaybackActive && isAtTop && isHeroMostlyVisible && !isScrolled,
-                                enter = if (reduceMotion) fadeIn(snap()) else fadeIn(tween(Motion.DurationEnter, easing = Motion.EaseOutQuint)) + scaleIn(tween(Motion.DurationEnter, easing = Motion.EaseOutQuint), initialScale = 0.90f),
-                                exit = if (reduceMotion) fadeOut(snap()) else fadeOut(tween(Motion.DurationExit, easing = Motion.DrawerCurve)) + scaleOut(tween(Motion.DurationExit, easing = Motion.DrawerCurve), targetScale = 0.90f),
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .statusBarsPadding()
-                                    .graphicsLayer {
-                                        val bp = backProgress
-                                        translationY = dockedTopOffsetPx + floatLiftPx * (1f - bp)
-                                    }
-                                    .adaptiveHorizontalSafePadding(baseStart = 16.dp, includeRailClearance = false)
-                                    .zIndex(24f)
-                            ) {
-                                LiquidMuteOrb(
-                                    isMuted = isAmbientMuted,
-                                    onToggle = { isAmbientMuted = !isAmbientMuted },
-                                    hazeState = detailsHazeState,
-                                    isOverArtwork = !isScrolled,
-                                    scrollDockFraction = topBarProgress
-                                )
-                            }
-
                             // Top-Right Persistent Back Orb -> Hold 0.32s Morphs to 4x (160dp) Liquid Search Pill
                             Row(
                                 modifier = Modifier
@@ -2465,6 +2458,8 @@ private fun DetailsBackdropHero(
     logoUrl: String?,
     title: String,
     trailerUrl: String? = null,
+    trailerStartWithSound: Boolean = false,
+    trailerDelaySeconds: Int = 0,
     canPlayTrailer: Boolean = false,
     isMuted: Boolean = true,
     onPlaybackActive: (Boolean) -> Unit = {},
@@ -2578,18 +2573,6 @@ private fun DetailsBackdropHero(
                 )
             }
 
-            // Ambient Backdrop Trailer Player
-            if (!trailerUrl.isNullOrBlank() && !hasFailed) {
-                AmbientBackdropPlayer(
-                    trailerUrl = trailerUrl,
-                    canPlay = canPlayTrailer,
-                    isMuted = isMuted,
-                    onPlaybackActive = onPlaybackActive,
-                    onPlaybackError = onPlaybackError,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-
             // dp-based gradient dissolve into screenBg so video window stays clear at every hero height
             Box(
                 modifier = Modifier
@@ -2626,6 +2609,26 @@ private fun DetailsBackdropHero(
             ) {
                 captionOverlay()
             }
+        }
+
+        // Wide layouts show the unobscured official preview only with a
+        // sufficient viewport and room for navigation at the top.
+        val safeTrailerId = TrailerPreviewPolicy.youtubeId(trailerUrl)
+        val previewCaptionReserve = if (captionOverlay != null) 112.dp else 0.dp
+        val widePreviewHeight = heroHeight - 56.dp - previewCaptionReserve
+        if (safeTrailerId != null && canPlayTrailer && !hasFailed && widePreviewHeight >= 200.dp) {
+            AutomaticTrailerPreview(
+                videoId = safeTrailerId,
+                eligible = true,
+                posterUrl = backdropUrl ?: posterUrl,
+                title = title,
+                startWithSound = trailerStartWithSound,
+                delaySeconds = trailerDelaySeconds,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp).fillMaxWidth().height(widePreviewHeight),
+                onBusyChanged = onPlaybackActive,
+                onFinished = onPlaybackError,
+                onFailure = onPlaybackError
+            )
         }
 
         // Frosted / Liquid Mute Button overlay (TopEnd when captionOverlay is present so they never overlap)

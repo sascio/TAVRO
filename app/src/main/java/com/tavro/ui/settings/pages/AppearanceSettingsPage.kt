@@ -23,6 +23,8 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -108,6 +110,8 @@ fun AppearanceSettingsPage(
     val sectionLabelStyle by viewModel.sectionLabelStyle.collectAsState()
     val longPressStyle by viewModel.longPressStyle.collectAsState()
     val reduceMotion by viewModel.reduceMotion.collectAsState()
+    val homeTrailerPreview by viewModel.homeTrailerPreview.collectAsState()
+    val detailsTrailerPreview by viewModel.detailsTrailerPreview.collectAsState()
     val hapticFeedbackEnabled by viewModel.hapticFeedbackEnabled.collectAsState()
     val amoledMode by viewModel.amoledMode.collectAsState()
     val uiBlurEnabled by viewModel.uiBlurEnabled.collectAsState()
@@ -404,6 +408,22 @@ fun AppearanceSettingsPage(
                 labelProvider = { it.label }
             )
         }
+
+        OpenSettingsSectionHeader(title = stringResource(R.string.settings_trailer_home_layout))
+        TrailerPlaybackSettingsGroup(
+            settings = homeTrailerPreview,
+            description = stringResource(R.string.settings_trailer_home_description),
+            onChanged = viewModel::setHomeTrailerPreview,
+            hazeState = hazeState
+        )
+
+        OpenSettingsSectionHeader(title = stringResource(R.string.settings_trailer_detail_page))
+        TrailerPlaybackSettingsGroup(
+            settings = detailsTrailerPreview,
+            description = stringResource(R.string.settings_trailer_detail_description),
+            onChanged = viewModel::setDetailsTrailerPreview,
+            hazeState = hazeState
+        )
 
         // 4. Media Details Layout Preset Row
         Column(
@@ -1230,6 +1250,58 @@ private fun EpisodeLayoutWireframeCard(
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+
+@Composable
+private fun TrailerPlaybackSettingsGroup(
+    settings: com.tavro.core.trailer.TrailerPreviewSettings,
+    description: String,
+    onChanged: (com.tavro.core.trailer.TrailerPreviewSettings) -> Unit,
+    hazeState: HazeState?
+) {
+    OpenSettingsToggleRow(
+        title = stringResource(R.string.settings_auto_trailer_previews_title),
+        subtitle = description,
+        checked = settings.enabled,
+        onCheckedChange = { onChanged(settings.copy(enabled = it)) },
+        hazeState = hazeState
+    )
+    if (settings.enabled) {
+        OpenSettingsToggleRow(
+            title = stringResource(R.string.settings_trailer_start_sound),
+            subtitle = stringResource(R.string.settings_trailer_sound_description),
+            checked = settings.startWithSound,
+            onCheckedChange = { onChanged(settings.copy(startWithSound = it)) },
+            hazeState = hazeState
+        )
+        var sliderValue by remember(settings.delaySeconds) { mutableStateOf(settings.delaySeconds.toFloat()) }
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(text = stringResource(R.string.settings_trailer_start_delay), color = SettingsTokens.TextWhite96, fontSize = 15.sp)
+                Text(
+                    text = if (sliderValue.toInt() == 0) stringResource(R.string.settings_trailer_instant)
+                        else stringResource(R.string.settings_trailer_seconds, sliderValue.toInt()),
+                    color = SettingsTokens.TextWhite72,
+                    fontSize = 13.sp
+                )
+            }
+            Slider(
+                value = sliderValue,
+                onValueChange = { sliderValue = kotlin.math.round(it) },
+                onValueChangeFinished = { onChanged(settings.copy(delaySeconds = sliderValue.toInt())) },
+                valueRange = 0f..10f,
+                steps = 9,
+                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White, inactiveTrackColor = Color.White.copy(alpha = 0.22f))
+            )
+        }
+        Text(
+            text = stringResource(R.string.settings_trailer_mobile_data),
+            color = SettingsTokens.TextWhite54,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(bottom = 10.dp)
         )
     }
 }

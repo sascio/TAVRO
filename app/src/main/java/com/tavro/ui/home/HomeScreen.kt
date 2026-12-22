@@ -523,7 +523,7 @@ fun HomeScreen(
                                         },
                                         onDetailsClick = { onMediaClick(it) },
                                         onBookmarkClick = { watchlistSheetMedia = it },
-                                        isOffScreen = isHeroOffScreen || isIgnitionActive,
+                                        isOffScreen = isHeroOffScreen || isIgnitionActive || shouldHideHomeNavbar,
                                         isFeedScrolling = { isFeedScrolling },
                                         playFocusRequester = heroPlayFocusRequester,
                                         stretchPx = { heroStretchState.stretchPx },

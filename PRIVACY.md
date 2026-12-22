@@ -11,6 +11,8 @@
 * **On-device and optional cloud storage:** Guest mode stores data on-device. Signed-in cloud sync may store your email/account identity, profile names and avatars, watchlist, viewing progress, playlists, add-on/repository URLs, settings and gift entitlements. Passwords are handled by the auth provider, not stored as plaintext in TAVRO. Media files are not stored in the sync database. Public metadata services receive title queries and connection metadata needed to resolve results.
 * **Open Source Transparency:** The entire source code of TAVRO is publicly available on [GitHub](https://github.com/sascio/TAVRO).
 
+* **Optional trailer previews:** If you enable automatic trailer previews, the official embedded video player (YouTube) may receive basic device, connection and playback information under its own privacy policy. Both settings are off by default, and preview playback may consume mobile data.
+
 ---
 
 ## 2. Third-Party Integrations & Authentication

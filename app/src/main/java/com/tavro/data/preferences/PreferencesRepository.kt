@@ -176,6 +176,12 @@ class PreferencesRepository private constructor(
         val DOH_PROVIDER = stringPreferencesKey("doh_provider")
         val FAVORITE_MEDIA_IDS = stringPreferencesKey("favorite_media_ids")
         val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
+        val HOME_TRAILER_ENABLED = booleanPreferencesKey("home_trailer_enabled")
+        val HOME_TRAILER_SOUND = booleanPreferencesKey("home_trailer_sound")
+        val HOME_TRAILER_DELAY = intPreferencesKey("home_trailer_delay")
+        val DETAILS_TRAILER_ENABLED = booleanPreferencesKey("details_trailer_enabled")
+        val DETAILS_TRAILER_SOUND = booleanPreferencesKey("details_trailer_sound")
+        val DETAILS_TRAILER_DELAY = intPreferencesKey("details_trailer_delay")
         val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
         val CRASH_REPORTING_ENABLED = booleanPreferencesKey("crash_reporting_enabled")
         val HIDDEN_DEFAULT_AVATAR_IDS = stringSetPreferencesKey("hidden_default_avatar_ids")
@@ -1319,6 +1325,39 @@ class PreferencesRepository private constructor(
     suspend fun setReduceMotion(enabled: Boolean) {
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.REDUCE_MOTION] = enabled
+        }
+    }
+
+    /** Separate device-local opt-ins so Home and Details can be controlled independently. */
+    val homeTrailerPreview: Flow<com.tavro.core.trailer.TrailerPreviewSettings> = context.preferencesDataStore.data
+        .catch { exception -> if (exception is IOException) emit(emptyPreferences()) else throw exception }
+        .map { com.tavro.core.trailer.TrailerPreviewSettings(
+            enabled = it[PreferencesKeys.HOME_TRAILER_ENABLED] ?: false,
+            startWithSound = it[PreferencesKeys.HOME_TRAILER_SOUND] ?: false,
+            delaySeconds = it[PreferencesKeys.HOME_TRAILER_DELAY] ?: 0
+        ).normalized() }.distinctUntilChanged()
+
+    val detailsTrailerPreview: Flow<com.tavro.core.trailer.TrailerPreviewSettings> = context.preferencesDataStore.data
+        .catch { exception -> if (exception is IOException) emit(emptyPreferences()) else throw exception }
+        .map { com.tavro.core.trailer.TrailerPreviewSettings(
+            enabled = it[PreferencesKeys.DETAILS_TRAILER_ENABLED] ?: false,
+            startWithSound = it[PreferencesKeys.DETAILS_TRAILER_SOUND] ?: false,
+            delaySeconds = it[PreferencesKeys.DETAILS_TRAILER_DELAY] ?: 0
+        ).normalized() }.distinctUntilChanged()
+
+    suspend fun setHomeTrailerPreview(settings: com.tavro.core.trailer.TrailerPreviewSettings) {
+        context.preferencesDataStore.edit {
+            it[PreferencesKeys.HOME_TRAILER_ENABLED] = settings.enabled
+            it[PreferencesKeys.HOME_TRAILER_SOUND] = settings.startWithSound
+            it[PreferencesKeys.HOME_TRAILER_DELAY] = settings.normalized().delaySeconds
+        }
+    }
+
+    suspend fun setDetailsTrailerPreview(settings: com.tavro.core.trailer.TrailerPreviewSettings) {
+        context.preferencesDataStore.edit {
+            it[PreferencesKeys.DETAILS_TRAILER_ENABLED] = settings.enabled
+            it[PreferencesKeys.DETAILS_TRAILER_SOUND] = settings.startWithSound
+            it[PreferencesKeys.DETAILS_TRAILER_DELAY] = settings.normalized().delaySeconds
         }
     }
 

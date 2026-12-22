@@ -265,4 +265,28 @@ class PreferencesKeyMappingTest {
         assertEquals(com.tavro.ui.settings.models.SettingsPage.Supporters, wallEntry.page)
     }
 
+
+    @Test
+    fun trailerPreviewSettingsAreIndependentRetainOptionsAndClampDelay() = runBlocking {
+        val defaults = com.tavro.core.trailer.TrailerPreviewSettings()
+        repository.setHomeTrailerPreview(defaults)
+        repository.setDetailsTrailerPreview(defaults)
+        assertEquals(defaults, repository.homeTrailerPreview.first())
+        assertEquals(defaults, repository.detailsTrailerPreview.first())
+        try {
+            val homeOn = defaults.copy(enabled = true, startWithSound = true, delaySeconds = 6)
+            repository.setHomeTrailerPreview(homeOn)
+            assertEquals(homeOn, repository.homeTrailerPreview.first())
+            assertEquals(defaults, repository.detailsTrailerPreview.first())
+            repository.setDetailsTrailerPreview(defaults.copy(enabled = true, delaySeconds = 50))
+            assertEquals(10, repository.detailsTrailerPreview.first().delaySeconds)
+            repository.setHomeTrailerPreview(homeOn.copy(enabled = false))
+            assertEquals(homeOn.copy(enabled = false), repository.homeTrailerPreview.first())
+            assertTrue(repository.detailsTrailerPreview.first().enabled)
+        } finally {
+            repository.setHomeTrailerPreview(defaults)
+            repository.setDetailsTrailerPreview(defaults)
+        }
+    }
+
 }

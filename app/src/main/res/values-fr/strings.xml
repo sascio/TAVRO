@@ -958,4 +958,15 @@
     <string name="catalog_addon_top_series">Séries les mieux notées</string>
     <string name="catalog_addon_popular_anime">Anime populaires</string>
     <!-- End Home Screen Catalog & Widget Localization -->
+    <string name="settings_auto_trailer_previews_title">Lecture des bandes-annonces</string>
+    <string name="settings_trailer_home_layout">Disposition de l’accueil</string>
+    <string name="settings_trailer_detail_page">Page de détails</string>
+    <string name="settings_trailer_home_description">Lance les bandes-annonces automatiquement. Le carrousel avance uniquement en balayant.</string>
+    <string name="settings_trailer_detail_description">Lit les aperçus sur la page de détails si disponibles.</string>
+    <string name="settings_trailer_start_sound">Démarrer avec le son</string>
+    <string name="settings_trailer_sound_description">Démarre avec le son ; utilisez le contrôle du lecteur pour le changer.</string>
+    <string name="settings_trailer_start_delay">Délai de démarrage</string>
+    <string name="settings_trailer_instant">Instantané</string>
+    <string name="settings_trailer_seconds">%1$d secondes</string>
+    <string name="settings_trailer_mobile_data">Utilise les données mobiles et le lecteur intégré.</string>
 </resources>

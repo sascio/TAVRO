@@ -1012,4 +1012,15 @@
     <string name="catalog_addon_top_series">Séries mais bem avaliadas</string>
     <string name="catalog_addon_popular_anime">Animes populares</string>
     <!-- End Home Screen Catalog & Widget Localization -->
+    <string name="settings_auto_trailer_previews_title">Reprodução de trailers em destaque</string>
+    <string name="settings_trailer_home_layout">Layout inicial</string>
+    <string name="settings_trailer_detail_page">Página de detalhes</string>
+    <string name="settings_trailer_home_description">Reproduz trailers automaticamente. Quando ativo, o carrossel avança somente ao deslizar.</string>
+    <string name="settings_trailer_detail_description">Reproduz prévias no destaque de Detalhes quando disponíveis.</string>
+    <string name="settings_trailer_start_sound">Iniciar com som</string>
+    <string name="settings_trailer_sound_description">Inicia com som; use o controle de áudio para alterar.</string>
+    <string name="settings_trailer_start_delay">Atraso de início</string>
+    <string name="settings_trailer_instant">Instantâneo</string>
+    <string name="settings_trailer_seconds">%1$d segundos</string>
+    <string name="settings_trailer_mobile_data">Usa dados móveis e carrega o player incorporado.</string>
 </resources>

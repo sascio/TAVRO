@@ -958,4 +958,15 @@
     <string name="catalog_addon_top_series">Serial Rating Tertinggi</string>
     <string name="catalog_addon_popular_anime">Anime Populer</string>
     <!-- End Home Screen Catalog & Widget Localization -->
+    <string name="settings_auto_trailer_previews_title">Pemutaran trailer hero</string>
+    <string name="settings_trailer_home_layout">Tata letak Beranda</string>
+    <string name="settings_trailer_detail_page">Halaman Detail</string>
+    <string name="settings_trailer_home_description">Putar trailer otomatis di carousel. Saat aktif, carousel hanya maju saat digeser.</string>
+    <string name="settings_trailer_detail_description">Putar pratinjau trailer di hero Detail jika tersedia.</string>
+    <string name="settings_trailer_start_sound">Mulai dengan suara</string>
+    <string name="settings_trailer_sound_description">Mulai dengan suara; ubah dengan kontrol speaker pemutar.</string>
+    <string name="settings_trailer_start_delay">Jeda mulai trailer</string>
+    <string name="settings_trailer_instant">Instan</string>
+    <string name="settings_trailer_seconds">%1$d detik</string>
+    <string name="settings_trailer_mobile_data">Menggunakan data seluler dan pemutar tersemat.</string>
 </resources>

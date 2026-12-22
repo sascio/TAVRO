@@ -1012,4 +1012,15 @@
     <string name="catalog_addon_top_series">टॉप रेटेड सीरीज़</string>
     <string name="catalog_addon_popular_anime">लोकप्रिय एनीमे</string>
     <!-- End Home Screen Catalog & Widget Localization -->
+    <string name="settings_auto_trailer_previews_title">हीरो ट्रेलर प्लेबैक</string>
+    <string name="settings_trailer_home_layout">होम लेआउट</string>
+    <string name="settings_trailer_detail_page">डिटेल्स पेज</string>
+    <string name="settings_trailer_home_description">हीरो कैरोसेल में ऑटोमैटिक ट्रेलर चलाएँ। चालू होने पर कैरोसेल केवल स्वाइप से आगे बढ़ेगा।</string>
+    <string name="settings_trailer_detail_description">उपलब्ध होने पर डिटेल्स हीरो में ट्रेलर प्रीव्यू चलाएँ।</string>
+    <string name="settings_trailer_start_sound">आवाज़ के साथ शुरू करें</string>
+    <string name="settings_trailer_sound_description">ट्रेलर आवाज़ के साथ शुरू करें। स्पीकर कंट्रोल से आवाज़ बदलें।</string>
+    <string name="settings_trailer_start_delay">ट्रेलर शुरू होने में देरी</string>
+    <string name="settings_trailer_instant">तुरंत</string>
+    <string name="settings_trailer_seconds">%1$d सेकंड</string>
+    <string name="settings_trailer_mobile_data">मोबाइल डेटा और एम्बेडेड प्लेयर का उपयोग होगा।</string>
 </resources>

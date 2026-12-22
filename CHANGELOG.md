@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Optional muted automatic trailer previews in the Home hero and media details, with independent Home Layout and Detail Page toggles, sound and start delay (off by default).
+
 - Updated localization/RTL, typography, metadata and fuzzy search.
 - Refined playback, cross-device profile sync, download and details layouts.
 - Updated gift unwrap and rolling community credits; kept all cosmetics free.

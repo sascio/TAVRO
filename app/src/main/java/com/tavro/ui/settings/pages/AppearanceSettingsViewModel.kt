@@ -34,6 +34,11 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
     private val _longPressStyle = kotlinx.coroutines.flow.MutableStateFlow(LongPressSheetStyle.GLASS_MENU)
     val longPressStyle: StateFlow<LongPressSheetStyle> = _longPressStyle
 
+    private val _homeTrailerPreview = kotlinx.coroutines.flow.MutableStateFlow(com.tavro.core.trailer.TrailerPreviewSettings())
+    val homeTrailerPreview: StateFlow<com.tavro.core.trailer.TrailerPreviewSettings> = _homeTrailerPreview
+    private val _detailsTrailerPreview = kotlinx.coroutines.flow.MutableStateFlow(com.tavro.core.trailer.TrailerPreviewSettings())
+    val detailsTrailerPreview: StateFlow<com.tavro.core.trailer.TrailerPreviewSettings> = _detailsTrailerPreview
+
     private val _reduceMotion = kotlinx.coroutines.flow.MutableStateFlow(false)
     val reduceMotion: StateFlow<Boolean> = _reduceMotion
 
@@ -80,6 +85,8 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         viewModelScope.launch {
             prefs.longPressStyle.collect { _longPressStyle.value = it }
         }
+        viewModelScope.launch { prefs.homeTrailerPreview.collect { _homeTrailerPreview.value = it } }
+        viewModelScope.launch { prefs.detailsTrailerPreview.collect { _detailsTrailerPreview.value = it } }
         viewModelScope.launch {
             prefs.reduceMotion.collect { _reduceMotion.value = it }
         }
@@ -150,6 +157,16 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         viewModelScope.launch { prefs.setLongPressStyle(style) }
     }
 
+    fun setHomeTrailerPreview(settings: com.tavro.core.trailer.TrailerPreviewSettings) {
+        _homeTrailerPreview.value = settings.normalized()
+        viewModelScope.launch { prefs.setHomeTrailerPreview(settings) }
+    }
+
+    fun setDetailsTrailerPreview(settings: com.tavro.core.trailer.TrailerPreviewSettings) {
+        _detailsTrailerPreview.value = settings.normalized()
+        viewModelScope.launch { prefs.setDetailsTrailerPreview(settings) }
+    }
+
     fun setReduceMotion(enabled: Boolean) {
         _reduceMotion.value = enabled
         viewModelScope.launch { prefs.setReduceMotion(enabled) }
@@ -209,6 +226,8 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         setMediaDetailsLayoutStyle(MediaDetailsLayoutStyle.MONOGRAPH)
         setEpisodeLayoutStyle(EpisodeLayoutStyle.HORIZONTAL)
         setReduceMotion(false)
+        setHomeTrailerPreview(com.tavro.core.trailer.TrailerPreviewSettings())
+        setDetailsTrailerPreview(com.tavro.core.trailer.TrailerPreviewSettings())
         setHapticFeedbackEnabled(true)
         setAmoledMode(true)
     }

@@ -214,6 +214,24 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         icon = Icons.Outlined.FormatListNumbered
     ),
     SettingsSearchEntry(
+        id = "home_trailer_previews",
+        title = "Home Hero Trailer Playback",
+        description = "Autoplay trailers in the Home hero, start with sound and trailer delay",
+        category = SettingsCategory.General,
+        page = SettingsPage.Appearance,
+        keywords = listOf("trailer", "autoplay", "preview", "hero", "details", "home"),
+        icon = LucideIcons.AspectRatio
+    ),
+    SettingsSearchEntry(
+        id = "details_trailer_previews",
+        title = "Detail Page Hero Trailer Playback",
+        description = "Autoplay trailers in the details hero; configure sound and start delay",
+        category = SettingsCategory.General,
+        page = SettingsPage.Appearance,
+        keywords = listOf("trailer", "autoplay", "preview", "hero", "details", "delay", "sound"),
+        icon = LucideIcons.AspectRatio
+    ),
+    SettingsSearchEntry(
         id = "media_details_layout",
         title = "Media Details Layout",
         description = "Choose Classic, Monograph, Poster Ledger, Screening Room, or Key Art layout",

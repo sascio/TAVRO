@@ -28,6 +28,9 @@ import com.tavro.ui.theme.Accent
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -52,6 +55,7 @@ import com.tavro.ui.icons.LucideIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -218,14 +222,26 @@ fun HeroCarousel(
     val autoAdvanceProgress = remember { Animatable(0f) }
     var isUserTouching by remember { mutableStateOf(false) }
     var lastPage by remember { mutableStateOf(pagerState.currentPage) }
+    var previewBusy by remember(pagerState.currentPage) { mutableStateOf(false) }
+    var previewFinished by remember(pagerState.currentPage) { mutableStateOf(false) }
+    val trailerContext = LocalContext.current
+    val prefs = remember(trailerContext) { com.tavro.data.preferences.PreferencesRepository.getInstance(trailerContext) }
+    val previewSettings by prefs.homeTrailerPreview.collectAsState(initial = com.tavro.core.trailer.TrailerPreviewSettings())
+    val previewEnabled = previewSettings.enabled
+    val previewEnvironmentAllowed = rememberTrailerPreviewAllowed(previewEnabled)
+
 
     // Auto-advance loop: 10 seconds vsync-synced, pausing on interaction, feed scrolling, backgrounded, or reduce motion
-    LaunchedEffect(items.size, reduceMotion, hasFocus, isOffScreen, pagerState.currentPage, isUserTouching) {
+    LaunchedEffect(items.size, reduceMotion, hasFocus, isOffScreen, pagerState.currentPage, isUserTouching, previewBusy, previewEnabled) {
         if (pagerState.currentPage != lastPage) {
             lastPage = pagerState.currentPage
             autoAdvanceProgress.snapTo(0f)
         }
-        if (!reduceMotion && items.size > 1 && !isOffScreen && !isUserTouching && !hasFocus) {
+        if (previewEnabled) {
+            autoAdvanceProgress.snapTo(0f)
+            return@LaunchedEffect
+        }
+        if (!reduceMotion && items.size > 1 && !isOffScreen && !isUserTouching && !hasFocus && !previewBusy) {
             lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 snapshotFlow { pagerState.isScrollInProgress || isFeedScrolling() }.first { !it }
                 val remainingFraction = (1f - autoAdvanceProgress.value).coerceIn(0f, 1f)
@@ -241,7 +257,7 @@ fun HeroCarousel(
 
                 snapshotFlow { pagerState.isScrollInProgress || isFeedScrolling() || hasFocus || isUserTouching }.first { !it }
 
-                if (!hasFocus && !isOffScreen && !isUserTouching) {
+                if (!hasFocus && !isOffScreen && !isUserTouching && !previewBusy) {
                     val nextPage = pagerState.currentPage + 1
                     if (nextPage < pagerState.pageCount) {
                         try {
@@ -304,6 +320,17 @@ fun HeroCarousel(
     } else 0
     val currentSlideItem = items.getOrNull(currentActualIndex)
 
+    val previewFocused = previewEnvironmentAllowed && !isOffScreen && !isUserTouching &&
+        !isFeedScrolling() && !pagerState.isScrollInProgress &&
+        abs(pagerState.currentPageOffsetFraction) < 0.02f && scrollOffsetPx() <= 2f &&
+        !windowDimensions.isCompactHeight && !windowDimensions.isTV
+    val trailerId = rememberHomeTrailerId(currentSlideItem, previewFocused && !previewFinished)
+    val showPreviewSlot = previewEnvironmentAllowed && trailerId != null && !previewFinished &&
+        !windowDimensions.isCompactHeight && !windowDimensions.isTV
+    val artworkHeight = if (showPreviewSlot) 238.dp else carouselHeight
+    val previewHeight = ((configuration.screenWidthDp - 24).dp * (9f / 16f)).coerceIn(200.dp, 280.dp)
+    val previewTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 70.dp
+
     // Soft color haze derived from current slide's identity via genuine poster swatch extraction
     val targetHazeColor = if (currentSlideItem != null) {
         rememberPosterTint(
@@ -321,10 +348,30 @@ fun HeroCarousel(
     val isAmoled = LocalAmoledMode.current
     val baseBg = if (isAmoled) Color.Black else Background
 
+    Column(modifier = modifier.fillMaxWidth().background(baseBg)) {
+        if (showPreviewSlot && currentSlideItem != null && trailerId != null) {
+            // Reserve the app header and place title/Play controls below the
+            // unobscured official player rather than drawing over its controls.
+            Spacer(Modifier.height(previewTopInset))
+            key(currentVirtualPage, trailerId) {
+                AutomaticTrailerPreview(
+                    videoId = trailerId,
+                    eligible = previewFocused,
+                    posterUrl = currentSlideItem.backdropUrl ?: currentSlideItem.posterUrl,
+                    title = currentSlideItem.title,
+                    startWithSound = previewSettings.startWithSound,
+                    delaySeconds = previewSettings.delaySeconds,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(previewHeight),
+                    onBusyChanged = { previewBusy = it },
+                    onFinished = { previewFinished = true },
+                    onFailure = { previewFinished = true }
+                )
+            }
+        }
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .heroStretchHeight(carouselHeight, stretchPx)
+            .heroStretchHeight(artworkHeight, stretchPx)
             .background(baseBg)
             .onFocusChanged { hasFocus = it.hasFocus }
     ) {
@@ -360,7 +407,7 @@ fun HeroCarousel(
                     .fillMaxSize()
                     .hazeSource(state = heroHazeState)
             ) {
-                visiblePages.forEach { layer ->
+                if (!showPreviewSlot) visiblePages.forEach { layer ->
                     key(layer.page) {
                         val item = items[layer.itemIndex]
                         val isCurrentItem = layer.page == currentVirtualPage
@@ -381,7 +428,7 @@ fun HeroCarousel(
                     baseBg = baseBg,
                     animatedHazeColor = animatedHazeColor,
                     isAmoled = isAmoled,
-                    carouselHeight = carouselHeight
+                    carouselHeight = artworkHeight
                 )
             }
 
@@ -483,6 +530,7 @@ fun HeroCarousel(
                 )
             }
         }
+    }
     }
 }
 
