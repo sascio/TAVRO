@@ -1,0 +1,77 @@
+package com.tavro.ui.settings
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.tavro.ui.settings.models.SettingsPage
+import com.tavro.ui.settings.pages.AccountSettingsContent
+import com.tavro.ui.settings.pages.AccountSettingsEntry
+import com.tavro.ui.settings.pages.AccountSignInPage
+import com.tavro.ui.settings.search.getAllSettingsSearchEntries
+import com.tavro.ui.theme.TavroTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp")
+class AccountSettingsFlowTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun accountIsDiscoverableFromSettingsAndSearch() {
+        assertEquals(SettingsPage.Account, SettingsPage.fromRoute("settings/account"))
+        assertTrue(getAllSettingsSearchEntries().any { it.page == SettingsPage.Account && "login" in it.keywords })
+        val clicked = mutableStateOf(false)
+        compose.setContent { TavroTheme { AccountSettingsEntry(onClick = { clicked.value = true }) } }
+        compose.onNodeWithText("Account").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertTrue(clicked.value) }
+    }
+
+    @Test fun guestConfirmationCanCancelAndContinueToAuth() {
+        val auth = mutableStateOf(false)
+        compose.setContent {
+            TavroTheme {
+                if (auth.value) AccountSignInPage(onBack = { auth.value = false })
+                else AccountSettingsContent(signedIn = false, onBack = {}, onSignIn = { auth.value = true })
+            }
+        }
+        compose.onNodeWithText("Anonymous").assertIsDisplayed()
+        compose.onNodeWithTag("account_start_sign_in").performClick()
+        compose.onNodeWithText("Sign In with an Account?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Anonymous").assertIsDisplayed()
+        compose.onNodeWithTag("account_start_sign_in").performClick()
+        compose.onNodeWithTag("account_confirm_sign_in").performClick()
+        compose.onNodeWithText("Welcome Back").assertIsDisplayed()
+        compose.onNodeWithText("Email address").assertIsDisplayed()
+        compose.onNodeWithText("Password").assertIsDisplayed()
+        compose.onNodeWithText("Sign in with Google").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Sign Up").performScrollTo().performClick()
+        compose.onNodeWithText("Sign up to sync your data across devices.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Sign In").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Back").performScrollTo().performClick()
+        compose.onNodeWithText("Anonymous").assertIsDisplayed()
+    }
+
+    @Test fun signedInAccountShowsStatusAndSyncContentInsteadOfLogin() {
+        compose.setContent {
+            TavroTheme {
+                AccountSettingsContent(signedIn = true, onBack = {}, onSignIn = {}) {
+                    androidx.compose.material3.Text("Sync controls")
+                }
+            }
+        }
+        compose.onNodeWithText("Signed in").assertIsDisplayed()
+        compose.onNodeWithText("Sync controls").assertIsDisplayed()
+        compose.onNodeWithTag("account_start_sign_in").assertDoesNotExist()
+    }
+}

@@ -34,6 +34,15 @@ import com.tavro.ui.settings.models.SettingsSearchEntry
 import com.tavro.ui.theme.*
 
 fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
+    SettingsSearchEntry(
+        id = "tavro_account",
+        title = "Account",
+        description = "Account and sync status",
+        category = SettingsCategory.Account,
+        page = SettingsPage.Account,
+        keywords = listOf("sign in", "login", "signup", "google", "email", "password", "cloud sync", "account"),
+        icon = Icons.Outlined.AccountCircle
+    ),
     // Playback
     SettingsSearchEntry(
         id = "stream_quality",

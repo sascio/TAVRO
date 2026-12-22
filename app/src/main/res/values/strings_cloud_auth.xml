@@ -39,4 +39,18 @@
     <string name="cloud_email_guest_caption">Your library and progress stay on this device until you enable cloud sync.</string>
     <string name="cloud_email_show_password">Show password</string>
     <string name="cloud_email_hide_password">Hide password</string>
+    <string name="settings_page_account_title">Account</string>
+    <string name="settings_page_account_subtitle">Account and sync status</string>
+    <string name="settings_account_status">Status</string>
+    <string name="settings_account_anonymous">Anonymous</string>
+    <string name="settings_account_signed_in">Signed in</string>
+    <string name="settings_account_sign_in">Sign In with an Account</string>
+    <string name="settings_account_sign_in_confirm_title">Sign In with an Account?</string>
+    <string name="settings_account_sign_in_confirm_message">You’ll return to the sign-in screen. TAVRO will restore your account’s cloud data before syncing compatible local data. Opening the sign-in screen won’t remove your local profiles or library.</string>
+    <string name="settings_account_back">Back</string>
+    <string name="settings_account_sign_out">Sign Out</string>
+    <string name="settings_account_sign_out_message">Signed in as %1$s. Signing out stops cloud synchronization. Your local watch history, watchlist and playlists remain on this device.</string>
+    <string name="settings_account_signed_out_message">Signed out of TAVRO</string>
+    <string name="settings_account_sign_out_failed">Could not sign out. Please try again.</string>
+    <string name="settings_account_google_unavailable">Google sign-in is unavailable here. Please reopen TAVRO and retry.</string>
 </resources>

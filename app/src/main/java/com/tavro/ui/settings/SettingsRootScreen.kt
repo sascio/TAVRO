@@ -64,7 +64,7 @@ import com.tavro.ui.profile.ProfileGlassChip
 import com.tavro.ui.profile.ProfileGlassPill
 import com.tavro.ui.profile.ProfileManagementSheet
 import com.tavro.ui.profile.SettingsHairlineRow
-import com.tavro.ui.settings.components.GoogleCloudAccountCard
+import com.tavro.ui.settings.pages.AccountSettingsEntry
 import com.tavro.ui.settings.components.settingsPressable
 import com.tavro.ui.settings.models.SettingsCategory
 import com.tavro.ui.settings.models.SettingsPage
@@ -452,19 +452,19 @@ fun SettingsRootScreen(
                     }
                 }
 
-                // 3b. Google Cloud Sync Card
-                item(key = "google_cloud_sync_card") {
+                // 3b. Account navigation (authentication belongs on its own screen)
+                item(key = "account_settings_entry") {
                     Box(
                         modifier = Modifier
                             .padding(horizontal = Dimens.spacing20)
                             .padding(bottom = Dimens.spacing24)
                             .gpuStaggeredEntrance(
-                                key = "google_cloud_sync_card",
+                                key = "account_settings_entry",
                                 index = 1,
                                 revealedKeys = revealedKeys
                             )
                     ) {
-                        GoogleCloudAccountCard()
+                        AccountSettingsEntry(onClick = { onNavigateToPage(SettingsPage.Account.route) })
                     }
                 }
 

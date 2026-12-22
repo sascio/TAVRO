@@ -320,7 +320,7 @@ fun AppNavHost(
     val visibleEntries by navController.visibleEntries.collectAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: NavTab.HOME.route
     val isFullscreenRoute: (String?) -> Boolean = { route ->
-        route != null && (route.startsWith("details") || route.startsWith("player") || route.startsWith("settings/") || route.startsWith("recommender"))
+        route != null && (route.startsWith("details") || route.startsWith("player") || (route.startsWith("settings/") && route != "settings/account") || route.startsWith("recommender"))
     }
     val isFullscreen = isFullscreenRoute(currentRoute)
     val isAnyFullscreenVisible = isFullscreen || visibleEntries.any { isFullscreenRoute(it.destination.route) }
@@ -1424,6 +1424,30 @@ fun AppNavHost(
                         .then(navbarHazeModifier),
                     onNavigateToPage = { route -> navController.navigateSafely(route) }
                 )
+            }
+
+            composable(
+                route = "settings/account",
+                enterTransition = { TavroNavTransitions.lateralPushEnter(reduceMotion) },
+                exitTransition = { TavroNavTransitions.lateralPushExit(reduceMotion) },
+                popEnterTransition = { TavroNavTransitions.lateralPopEnter(reduceMotion) },
+                popExitTransition = { TavroNavTransitions.lateralPopExit(reduceMotion) }
+            ) {
+                com.tavro.ui.settings.pages.AccountSettingsPage(
+                    onBack = { navController.popBackStack() },
+                    onSignIn = { navController.navigateSafely("settings/account/sign_in") },
+                    modifier = Modifier.then(navbarHazeModifier),
+                )
+            }
+
+            composable(
+                route = "settings/account/sign_in",
+                enterTransition = { TavroNavTransitions.lateralPushEnter(reduceMotion) },
+                exitTransition = { TavroNavTransitions.lateralPushExit(reduceMotion) },
+                popEnterTransition = { TavroNavTransitions.lateralPopEnter(reduceMotion) },
+                popExitTransition = { TavroNavTransitions.lateralPopExit(reduceMotion) }
+            ) {
+                com.tavro.ui.settings.pages.AccountSignInPage(onBack = { navController.popBackStack() })
             }
 
             composable(

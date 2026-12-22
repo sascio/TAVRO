@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Visibility
@@ -80,6 +81,7 @@ internal fun CloudEmailAuthDialog(
     onClose: () -> Unit,
     onAuthenticated: (SupabaseSession) -> Unit = {},
     asScreen: Boolean = false,
+    closeOnLoginBack: Boolean = false,
     externalBusy: Boolean = false,
     externalError: String? = null,
     onGoogleSignIn: (() -> Unit)? = null,
@@ -117,7 +119,7 @@ internal fun CloudEmailAuthDialog(
     }
 
     // Android back mirrors the explicit cancel/back action without dropping an in-flight request.
-    BackHandler(enabled = asScreen && (mode != EmailMode.LOGIN || busy)) {
+    BackHandler(enabled = asScreen && (closeOnLoginBack || mode != EmailMode.LOGIN || busy)) {
         if (!busy) {
             if (mode == EmailMode.LOGIN) onClose() else changeMode(EmailMode.LOGIN)
         }
@@ -286,6 +288,15 @@ internal fun CloudEmailAuthDialog(
                         .verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    if (closeOnLoginBack) {
+                        IconButton(
+                            enabled = !busy,
+                            modifier = Modifier.align(Alignment.Start),
+                            onClick = { if (mode == EmailMode.LOGIN) onClose() else changeMode(EmailMode.LOGIN) },
+                        ) {
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.settings_account_back), tint = Color.White)
+                        }
+                    }
                     if (languageLabel != null && onLanguageClick != null) {
                         TextButton(onClick = onLanguageClick, enabled = !busy, modifier = Modifier.align(Alignment.End)) {
                             Text(languageLabel, color = muted)

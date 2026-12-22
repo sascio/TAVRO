@@ -46,6 +46,13 @@ enum class SettingsPage(
     val category: SettingsCategory,
     val icon: ImageVector
 ) {
+    Account(
+        route = "settings/account",
+        titleRes = R.string.settings_page_account_title,
+        subtitleRes = R.string.settings_page_account_subtitle,
+        category = SettingsCategory.Account,
+        icon = Icons.Outlined.AccountCircle
+    ),
     Playback(
         route = "settings/playback",
         titleRes = R.string.settings_page_playback_title,

@@ -1,6 +1,5 @@
 package com.tavro.ui.settings.components
 
-import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -15,7 +14,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -26,11 +24,9 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,8 +37,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -58,7 +52,6 @@ import com.tavro.data.preferences.PreferencesRepository
 import com.tavro.data.sync.supabase.SupabaseSyncManager
 import com.tavro.data.sync.supabase.SyncStatus
 import com.tavro.ui.components.TavroGlassDialog
-import com.tavro.ui.components.LocalSnackbarController
 import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
@@ -69,19 +62,17 @@ import com.tavro.ui.theme.LocalReduceMotion
 import com.tavro.ui.theme.Motion
 import com.tavro.ui.theme.ShapeL
 import com.tavro.ui.theme.tabularNumbers
-import com.tavro.ui.util.findActivity
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
 @Composable
-fun GoogleCloudAccountCard(
+fun CloudAccountSyncCard(
+    onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val activity = remember(context) { context.findActivity() }
     val haptic = LocalHapticFeedback.current
-    val snackbarController = LocalSnackbarController.current
     val scope = rememberCoroutineScope()
     val isAmoled = LocalAmoledMode.current
     val reduceMotion = LocalReduceMotion.current
@@ -90,6 +81,7 @@ fun GoogleCloudAccountCard(
     val syncManager = remember { SupabaseSyncManager.getInstance(context) }
 
     val session by syncManager.sessionFlow.collectAsState()
+    val currentSession = session ?: return
     val syncStatus by syncManager.syncStatus.collectAsState()
     val syncErrorMessage by syncManager.syncErrorMessage.collectAsState()
     val lastSyncTs by syncManager.lastSyncTimestamp.collectAsState()
@@ -100,15 +92,8 @@ fun GoogleCloudAccountCard(
     val syncSettings by prefs.supabaseSyncSettings.collectAsState(initial = true)
     val syncAddons by prefs.supabaseSyncAddons.collectAsState(initial = true)
 
-    var isConnecting by remember { mutableStateOf(false) }
     var isExpanded by remember { mutableStateOf(false) }
     var showDisconnectDialog by remember { mutableStateOf(false) }
-    var showEmailAuth by remember { mutableStateOf(false) }
-    if (showEmailAuth && session == null) {
-        CloudEmailAuthDialog(syncManager = syncManager, onClose = { showEmailAuth = false })
-    }
-    val googleAction = stringResource(R.string.cloud_auth_continue_google)
-
     // Only run pulse transition while actively syncing and motion is enabled (zero idle GPU work)
     val pulseAlpha = if (syncStatus == SyncStatus.SYNCING && !reduceMotion) {
         val infiniteTransition = rememberInfiniteTransition(label = "pulseSync")
@@ -163,116 +148,8 @@ fun GoogleCloudAccountCard(
                 .fillMaxWidth()
                 .padding(Dimens.spacing16)
         ) {
-            if (session == null) {
-            // Both authentication methods enter the same cloud sync session.
-            Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(Dimens.spacing48)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(TavroColors.SurfaceSubtle)
-                        .border(
-                            width = Dimens.HairlineWidth,
-                            color = TavroColors.HairlineBorder,
-                            shape = RoundedCornerShape(14.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_google_logo),
-                        contentDescription = "Google",
-                        modifier = Modifier.size(Dimens.iconL)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(Dimens.spacing12))
-
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = stringResource(R.string.cloud_auth_cloud_sync),
-                        style = AppTypography.titleSmall.copy(
-                            fontWeight = FontWeight.Medium,
-                            color = TavroColors.TextWhite96
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(Dimens.spacing4))
-                    Text(
-                        text = "Sync continue watching, watchlist, playlists & settings",
-                        style = AppGlassTypography.caption,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(Dimens.spacing12))
-
-                Box(
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = Dimens.minTouchTarget)
-                        .semantics { contentDescription = googleAction }
-                        .settingsPressable(
-                            enabled = !isConnecting,
-                            scaleDown = TavroMotionTokens.PressScaleLarge,
-                            onClick = {
-                                if (activity == null) {
-                                    snackbarController.show("Unable to launch Google Sign-In here. Please try reopening Settings.")
-                                    return@settingsPressable
-                                }
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                isConnecting = true
-                                scope.launch {
-                                    val res = syncManager.signInWithGoogle(activity)
-                                    isConnecting = false
-                                    if (res.isFailure) {
-                                        val err = res.exceptionOrNull()?.message ?: "Sign in failed"
-                                        snackbarController.show(err)
-                                    }
-                                }
-                            }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .height(Dimens.chipHeight)
-                            .clip(CircleShape)
-                            .background(if (isConnecting) Color.White.copy(alpha = 0.70f) else Color.White)
-                            .padding(horizontal = Dimens.spacing16),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isConnecting) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(Dimens.iconS),
-                                color = TavroColors.TextDark,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text(
-                                text = stringResource(R.string.cloud_auth_google),
-                                style = AppGlassTypography.primaryButton.copy(fontSize = 13.sp),
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-            TextButton(
-                onClick = { showEmailAuth = true },
-                enabled = !isConnecting && !showEmailAuth,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(stringResource(R.string.cloud_auth_email_option)) }
-            }
-        } else {
-            // Signed-in cloud account and granular sync controls.
-            val currentSession = session!!
+            // Signed-in sync controls are only displayed on the dedicated Account page.
+            run {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -613,7 +490,7 @@ fun GoogleCloudAccountCard(
                             )
                             Spacer(modifier = Modifier.width(Dimens.spacing12))
                             Text(
-                                text = "Disconnect Google Account",
+                                text = stringResource(R.string.settings_account_sign_out),
                                 style = AppTypography.labelLarge.copy(
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
@@ -629,19 +506,16 @@ fun GoogleCloudAccountCard(
     }
 
     if (showDisconnectDialog) {
-        val email = session?.email ?: "this Google account"
+        val email = currentSession.email.orEmpty()
         TavroGlassDialog(
-            title = "Google Cloud Account",
-            message = "Signed in as $email.\n\nDisconnecting will stop cloud synchronization across devices. Your local watch history, watchlist, and playlists will remain safely on this device.",
-            confirmText = "Disconnect",
-            dismissText = "Keep Connected",
+            title = stringResource(R.string.settings_account_sign_out),
+            message = stringResource(R.string.settings_account_sign_out_message, email),
+            confirmText = stringResource(R.string.settings_account_sign_out),
+            dismissText = stringResource(android.R.string.cancel),
             icon = Icons.Outlined.CloudOff,
             onConfirm = {
                 showDisconnectDialog = false
-                scope.launch {
-                    syncManager.signOut()
-                    snackbarController.show("Google account disconnected")
-                }
+                onSignOut()
             },
             onDismiss = {
                 showDisconnectDialog = false
