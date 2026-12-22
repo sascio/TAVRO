@@ -82,6 +82,6 @@ Please do not share personal account information or credentials in public issues
 
 ## License and credits
 
-TAVRO is an independently maintained, authorized derivative. Original authorship is credited to **TheARCreactorGUY**. See [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE) for the source attribution, applicable terms and third-party credits. [Support the original author](https://buymeacoffee.com/TheARCreactorGUY).
+TAVRO is independently maintained and authorized. Original authorship, applicable license terms and third-party credits are documented in [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE).
 
 TAVRO is not endorsed or certified by third-party services.
