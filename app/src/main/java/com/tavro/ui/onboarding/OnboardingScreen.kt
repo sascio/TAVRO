@@ -250,7 +250,6 @@ fun OnboardingScreen(
     val giftManager = remember { com.tavro.data.gifts.GiftManager.getInstance(context) }
     val activeSession by syncManager.sessionFlow.collectAsState()
     var isSigningInWithGoogle by remember { mutableStateOf(false) }
-    var showEmailAuth by remember { mutableStateOf(false) }
     var isFinishingEmailSignIn by remember { mutableStateOf(false) }
     var googleSignInError by remember { mutableStateOf<String?>(null) }
     val googleSignInFailedMsg = stringResource(R.string.onboarding_google_failed)
@@ -403,12 +402,46 @@ fun OnboardingScreen(
         }
     }
 
-    // A dedicated auth screen keeps the welcome animation out of the input flow.
-    if (showEmailAuth && currentPage == 0) {
+    // Authentication is the actual first screen, with no intermediary welcome button.
+    if (currentPage == 0) {
         CloudEmailAuthDialog(
             syncManager = syncManager,
             asScreen = true,
-            onClose = { showEmailAuth = false },
+            onClose = {},
+            externalBusy = isSigningInWithGoogle || isFinishingEmailSignIn,
+            externalError = googleSignInError,
+            languageLabel = languageChipLabel,
+            onLanguageClick = { showLanguagePicker = true },
+            onGoogleSignIn = {
+                val act = context.findActivity()
+                if (act != null) {
+                    googleSignInError = null
+                    isSigningInWithGoogle = true
+                    coroutineScope.launch {
+                        try {
+                            val res = syncManager.signInWithGoogle(act)
+                            if (res.isSuccess) {
+                                completeCloudSignIn(res.getOrThrow())
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                navigateToPage(1)
+                            } else {
+                                googleSignInError = res.exceptionOrNull()?.message ?: googleSignInFailedMsg
+                            }
+                        } finally {
+                            isSigningInWithGoogle = false
+                        }
+                    }
+                } else {
+                    googleSignInError = googleSignInUnavailableMsg
+                }
+            },
+            onGuest = {
+                executeDebounced {
+                    googleSignInError = null
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    navigateToPage(1)
+                }
+            },
             onAuthenticated = { session ->
                 isFinishingEmailSignIn = true
                 googleSignInError = null
@@ -423,6 +456,17 @@ fun OnboardingScreen(
                 }
             }
         )
+        if (showLanguagePicker) {
+            AppLanguagePickerDialog(
+                selectedTag = selectedLanguageTag,
+                onSelect = { chosen ->
+                    showLanguagePicker = false
+                    coroutineScope.launch { preferencesRepository.setAppLanguageTag(chosen.tag) }
+                },
+                onDismiss = { showLanguagePicker = false },
+                hazeState = hazeState,
+            )
+        }
         return
     }
 
@@ -536,43 +580,7 @@ fun OnboardingScreen(
                     label = "onboardingPageTransition",
                 ) { targetPage ->
                     when (targetPage) {
-                        0 -> OnboardingPage1Welcome(
-                            isActive = currentPage == 0,
-                            topRowPosters = postersState.topRowPosters,
-                            bottomRowPosters = postersState.bottomRowPosters,
-                            isLoading = postersState.isLoading,
-                            isSigningIn = isSigningInWithGoogle || isFinishingEmailSignIn,
-                            onEmailSignIn = { showEmailAuth = true },
-                            signInError = googleSignInError,
-                            onGoogleSignIn = {
-                                val act = context.findActivity()
-                                if (act != null) {
-                                    googleSignInError = null
-                                    isSigningInWithGoogle = true
-                                    coroutineScope.launch {
-                                        val res = syncManager.signInWithGoogle(act)
-                                        if (res.isSuccess) {
-                                            completeCloudSignIn(res.getOrThrow())
-                                            isSigningInWithGoogle = false
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            navigateToPage(1)
-                                        } else {
-                                            isSigningInWithGoogle = false
-                                            googleSignInError = res.exceptionOrNull()?.message ?: googleSignInFailedMsg
-                                        }
-                                    }
-                                } else {
-                                    googleSignInError = googleSignInUnavailableMsg
-                                }
-                            },
-                            onGetStarted = {
-                                executeDebounced {
-                                    googleSignInError = null
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    navigateToPage(1)
-                                }
-                            },
-                        )
+                        0 -> Unit // Page zero is the standalone auth screen above.
 
                         1 -> OnboardingPage2Profile(
                             profileName = profileName,
@@ -689,206 +697,6 @@ fun OnboardingScreen(
                     },
                     onDismiss = { showLanguagePicker = false },
                     hazeState = hazeState,
-                )
-            }
-        }
-    }
-}
-
-/**
- * PAGE 1: WELCOME
- * Full-bleed poster collage + crisp manifesto + Google / Email / Guest actions.
- */
-@Composable
-private fun OnboardingPage1Welcome(
-    isActive: Boolean,
-    topRowPosters: List<ShowcasePosterItem> = ShowcaseRowTop,
-    bottomRowPosters: List<ShowcasePosterItem> = ShowcaseRowBottom,
-    isLoading: Boolean = false,
-    isSigningIn: Boolean = false,
-    signInError: String? = null,
-    onGoogleSignIn: () -> Unit = {},
-    onEmailSignIn: () -> Unit,
-    onGetStarted: () -> Unit,
-) {
-    val windowDims = rememberWindowDimensions()
-    val headlineStyle = TextStyle(
-        fontFamily = AppFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = if (windowDims.isCompactHeight) 32.sp else 40.sp,
-        lineHeight = if (windowDims.isCompactHeight) 34.sp else 40.sp,
-        letterSpacing = (-0.03).em,
-        color = Color.White,
-    )
-
-    if (windowDims.isWideViewport) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .navigationBarsPadding()
-                .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing20, baseEnd = Dimens.spacing20, includeRailClearance = false),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spacing24),
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                contentAlignment = Alignment.Center,
-            ) {
-                OnboardingPosterMarquee(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(TavroRadii.pill)),
-                    topRowItems = topRowPosters,
-                    bottomRowItems = bottomRowPosters,
-                    isLoading = isLoading,
-                    isActive = isActive,
-                    compact = windowDims.isCompactHeight,
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = Dimens.spacing12),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = 460.dp)
-                        .fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(R.string.onboarding_welcome_headline),
-                        style = headlineStyle,
-                        modifier = Modifier.semantics { heading() },
-                    )
-
-                    Spacer(modifier = Modifier.height(if (windowDims.isCompactHeight) Dimens.spacing8 else Dimens.spacing12))
-
-                    Text(
-                        text = stringResource(R.string.onboarding_welcome_caption),
-                        style = AppGlassTypography.body.copy(color = TavroColors.TextWhite54),
-                        modifier = Modifier.widthIn(max = 320.dp),
-                    )
-
-                    Spacer(modifier = Modifier.height(if (windowDims.isCompactHeight) Dimens.spacing16 else Dimens.spacing24))
-
-                    OnboardingGoogleSignInButton(
-                        isLoading = isSigningIn,
-                        onClick = onGoogleSignIn,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Spacer(modifier = Modifier.height(Dimens.spacing8))
-                    OnboardingEmailSignInButton(
-                        enabled = !isSigningIn,
-                        onClick = onEmailSignIn,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    if (!signInError.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(Dimens.spacing8))
-                        Text(
-                            text = signInError,
-                            style = AppGlassTypography.caption.copy(color = TavroColors.DestructiveText),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(Dimens.spacing12))
-
-                    OnboardingWhitePillButton(
-                        text = stringResource(R.string.onboarding_continue_guest),
-                        onClick = onGetStarted,
-                        enabled = !isSigningIn,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
-        return
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .navigationBarsPadding(),
-    ) {
-        Spacer(modifier = Modifier.height(Dimens.spacing16))
-
-        OnboardingPosterMarquee(
-            modifier = Modifier.fillMaxWidth(),
-            topRowItems = topRowPosters,
-            bottomRowItems = bottomRowPosters,
-            isLoading = isLoading,
-            isActive = isActive,
-            compact = windowDims.heightDp < 820.dp,
-        )
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing20, baseEnd = Dimens.spacing20, includeRailClearance = false),
-            contentAlignment = Alignment.BottomCenter,
-        ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 480.dp)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = Dimens.spacing24),
-            ) {
-                Text(
-                    text = stringResource(R.string.onboarding_welcome_headline),
-                    style = headlineStyle,
-                    modifier = Modifier.semantics { heading() },
-                )
-
-                Spacer(modifier = Modifier.height(Dimens.spacing12))
-
-                Text(
-                    text = stringResource(R.string.onboarding_welcome_caption),
-                    style = AppGlassTypography.body.copy(color = TavroColors.TextWhite54),
-                    modifier = Modifier.widthIn(max = 280.dp),
-                )
-
-                Spacer(modifier = Modifier.height(Dimens.spacing24))
-
-                OnboardingGoogleSignInButton(
-                    isLoading = isSigningIn,
-                    onClick = onGoogleSignIn,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(Dimens.spacing8))
-                OnboardingEmailSignInButton(
-                    enabled = !isSigningIn,
-                    onClick = onEmailSignIn,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                if (!signInError.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(Dimens.spacing8))
-                    Text(
-                        text = signInError,
-                        style = AppGlassTypography.caption.copy(color = TavroColors.DestructiveText),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(Dimens.spacing12))
-
-                OnboardingWhitePillButton(
-                    text = stringResource(R.string.onboarding_continue_guest),
-                    onClick = onGetStarted,
-                    enabled = !isSigningIn,
-                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -3688,39 +3496,6 @@ private fun OnboardingLivePreviewCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun OnboardingEmailSignInButton(
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptic = LocalHapticFeedback.current
-    Box(
-        modifier = modifier
-            .height(52.dp)
-            .clip(CircleShape)
-            .background(TavroColors.SurfaceSubtle)
-            .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, CircleShape)
-            .clickable(enabled = enabled, role = Role.Button) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onClick()
-            }
-            .padding(horizontal = Dimens.spacing16),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.cloud_auth_email_option),
-            style = AppTypography.labelLarge.copy(
-                fontWeight = FontWeight.Medium,
-                fontSize = 15.sp,
-                color = Color.White,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 

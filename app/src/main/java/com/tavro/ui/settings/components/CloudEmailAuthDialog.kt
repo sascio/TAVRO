@@ -1,6 +1,32 @@
 package com.tavro.ui.settings.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -54,13 +80,21 @@ internal fun CloudEmailAuthDialog(
     onClose: () -> Unit,
     onAuthenticated: (SupabaseSession) -> Unit = {},
     asScreen: Boolean = false,
+    externalBusy: Boolean = false,
+    externalError: String? = null,
+    onGoogleSignIn: (() -> Unit)? = null,
+    onGuest: (() -> Unit)? = null,
+    languageLabel: String? = null,
+    onLanguageClick: (() -> Unit)? = null,
 ) {
     // Never save passwords or one-time codes across app/process recreation.
     var mode by remember { mutableStateOf(EmailMode.LOGIN) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
+    var submitting by remember { mutableStateOf(false) }
+    val busy = submitting || externalBusy
+    var showPassword by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
@@ -75,6 +109,7 @@ internal fun CloudEmailAuthDialog(
 
     fun changeMode(next: EmailMode, message: Int? = null) {
         password = ""
+        showPassword = false
         code = ""
         error = null
         notice = message
@@ -82,16 +117,36 @@ internal fun CloudEmailAuthDialog(
     }
 
     // Android back mirrors the explicit cancel/back action without dropping an in-flight request.
-    BackHandler(enabled = asScreen) {
+    BackHandler(enabled = asScreen && (mode != EmailMode.LOGIN || busy)) {
         if (!busy) {
             if (mode == EmailMode.LOGIN) onClose() else changeMode(EmailMode.LOGIN)
         }
     }
 
+    val fieldShape = RoundedCornerShape(16.dp)
+    val fieldColors = if (asScreen) OutlinedTextFieldDefaults.colors(
+        focusedTextColor = Color.White,
+        unfocusedTextColor = Color.White,
+        disabledTextColor = Color(0xFF9CA0A7),
+        focusedContainerColor = Color(0xFF19171A),
+        unfocusedContainerColor = Color(0xFF151417),
+        disabledContainerColor = Color(0xFF151417),
+        focusedBorderColor = Color(0xFFE7E7E7),
+        unfocusedBorderColor = Color(0xFF343036),
+        disabledBorderColor = Color(0xFF343036),
+        focusedLabelColor = Color.White,
+        unfocusedLabelColor = Color(0xFFB1AFB5),
+        disabledLabelColor = Color(0xFF9CA0A7),
+        focusedLeadingIconColor = Color(0xFFB1AFB5),
+        unfocusedLeadingIconColor = Color(0xFFB1AFB5),
+        focusedTrailingIconColor = Color(0xFFB1AFB5),
+        unfocusedTrailingIconColor = Color(0xFFB1AFB5),
+        cursorColor = Color.White,
+    ) else OutlinedTextFieldDefaults.colors()
     val form: @Composable () -> Unit = {
         Column(
             if (asScreen) Modifier else Modifier.verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(if (asScreen) 14.dp else 8.dp)
         ) {
             notice?.let { Text(stringResource(it)) }
             OutlinedTextField(
@@ -100,6 +155,9 @@ internal fun CloudEmailAuthDialog(
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !busy && !needsCode,
                 label = { Text(stringResource(R.string.cloud_email_address)) },
+                shape = fieldShape,
+                colors = fieldColors,
+                leadingIcon = if (asScreen) { { Icon(Icons.Outlined.Email, contentDescription = null) } } else null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
             )
@@ -110,6 +168,8 @@ internal fun CloudEmailAuthDialog(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !busy,
                     label = { Text(stringResource(R.string.cloud_email_code)) },
+                    shape = fieldShape,
+                    colors = fieldColors,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
                 )
@@ -122,7 +182,18 @@ internal fun CloudEmailAuthDialog(
                     enabled = !busy,
                     label = { Text(stringResource(R.string.cloud_email_password)) },
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
+                    shape = fieldShape,
+                    colors = fieldColors,
+                    leadingIcon = if (asScreen) { { Icon(Icons.Outlined.Lock, contentDescription = null) } } else null,
+                    trailingIcon = {
+                        IconButton(enabled = !busy, onClick = { showPassword = !showPassword }) {
+                            Icon(
+                                imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = stringResource(if (showPassword) R.string.cloud_email_hide_password else R.string.cloud_email_show_password),
+                            )
+                        }
+                    },
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     supportingText = if (newPassword) {
                         { Text(stringResource(R.string.cloud_email_password_hint)) }
@@ -130,7 +201,7 @@ internal fun CloudEmailAuthDialog(
                 )
             }
             error?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
-            when (mode) {
+            if (!asScreen) when (mode) {
                 EmailMode.LOGIN -> {
                     TextButton(onClick = { changeMode(EmailMode.SIGNUP) }, enabled = !busy) {
                         Text(stringResource(R.string.cloud_email_signup))
@@ -151,46 +222,47 @@ internal fun CloudEmailAuthDialog(
         }
     }
 
-    val confirmAction: @Composable () -> Unit = {
-        TextButton(
-            enabled = canSubmit,
-            onClick = {
-                if (busy) return@TextButton
-                busy = true
-                error = null
-                val submittedMode = mode
-                val address = email.trim()
-                val submittedPassword = password
-                val submittedCode = code
-                scope.launch {
-                    try {
-                        var authenticatedSession: SupabaseSession? = null
-                        val outcome = when (submittedMode) {
-                            EmailMode.LOGIN -> syncManager.signInWithEmail(address, submittedPassword).map { authenticatedSession = it }
-                            EmailMode.SIGNUP -> syncManager.authClient.signUpWithPassword(address, submittedPassword)
-                            EmailMode.CONFIRM -> syncManager.verifyCloudSignup(address, submittedCode).map { authenticatedSession = it }
-                            EmailMode.RECOVER -> syncManager.authClient.requestPasswordReset(address)
-                            EmailMode.RESET -> syncManager.authClient.resetPasswordWithCode(address, submittedCode, submittedPassword)
-                        }
-                        outcome.fold(onSuccess = {
-                            when (submittedMode) {
-                                EmailMode.LOGIN, EmailMode.CONFIRM -> {
-                                    password = ""
-                                    code = ""
-                                    onClose()
-                                    authenticatedSession?.let(onAuthenticated)
-                                }
-                                EmailMode.SIGNUP -> changeMode(EmailMode.CONFIRM, R.string.cloud_email_signup_sent)
-                                EmailMode.RECOVER -> changeMode(EmailMode.RESET, R.string.cloud_email_reset_sent)
-                                EmailMode.RESET -> changeMode(EmailMode.LOGIN, R.string.cloud_email_password_updated)
-                            }
-                        }, onFailure = { error = it.message ?: fallback })
-                    } finally {
-                        busy = false
-                    }
+    val submit: () -> Unit = submit@{
+        if (submitting || externalBusy || !canSubmit) return@submit
+        submitting = true
+        error = null
+        val submittedMode = mode
+        val address = email.trim()
+        val submittedPassword = password
+        val submittedCode = code
+        scope.launch {
+            try {
+                var authenticatedSession: SupabaseSession? = null
+                val outcome = when (submittedMode) {
+                    EmailMode.LOGIN -> syncManager.signInWithEmail(address, submittedPassword).map { authenticatedSession = it }
+                    EmailMode.SIGNUP -> syncManager.authClient.signUpWithPassword(address, submittedPassword)
+                    EmailMode.CONFIRM -> syncManager.verifyCloudSignup(address, submittedCode).map { authenticatedSession = it }
+                    EmailMode.RECOVER -> syncManager.authClient.requestPasswordReset(address)
+                    EmailMode.RESET -> syncManager.authClient.resetPasswordWithCode(address, submittedCode, submittedPassword)
                 }
+                outcome.fold(onSuccess = {
+                    when (submittedMode) {
+                        EmailMode.LOGIN, EmailMode.CONFIRM -> {
+                            password = ""
+                            code = ""
+                            onClose()
+                            authenticatedSession?.let(onAuthenticated)
+                        }
+                        EmailMode.SIGNUP -> changeMode(EmailMode.CONFIRM, R.string.cloud_email_signup_sent)
+                        EmailMode.RECOVER -> changeMode(EmailMode.RESET, R.string.cloud_email_reset_sent)
+                        EmailMode.RESET -> changeMode(EmailMode.LOGIN, R.string.cloud_email_password_updated)
+                    }
+                }, onFailure = { error = it.message ?: fallback })
+            } finally {
+                submitting = false
             }
-        ) { Text(stringResource(if (busy) R.string.cloud_email_working else mode.action)) }
+        }
+    }
+
+    val confirmAction: @Composable () -> Unit = {
+        TextButton(enabled = canSubmit, onClick = submit) {
+            Text(stringResource(if (busy) R.string.cloud_email_working else mode.action))
+        }
     }
 
     val dismissAction: @Composable () -> Unit = {
@@ -201,28 +273,115 @@ internal fun CloudEmailAuthDialog(
     }
 
     if (asScreen) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        val muted = Color(0xFFB1AFB5)
+        Surface(modifier = Modifier.fillMaxSize(), color = Color.Black, contentColor = Color.White) {
             Box(
-                modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(),
+                modifier = Modifier.fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(Color(0xFF25151B), Color(0xFF100C10), Color.Black)))
+                    .statusBarsPadding().navigationBarsPadding().imePadding(),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Column(
                     modifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
-                        .verticalScroll(rememberScrollState()).padding(24.dp),
+                        .verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("TAVRO", style = MaterialTheme.typography.labelLarge)
-                    Spacer(Modifier.height(20.dp))
-                    Text(stringResource(mode.title), style = MaterialTheme.typography.headlineSmall)
-                    Spacer(Modifier.height(20.dp))
-                    form()
-                    Spacer(Modifier.height(16.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        dismissAction()
-                        confirmAction()
+                    if (languageLabel != null && onLanguageClick != null) {
+                        TextButton(onClick = onLanguageClick, enabled = !busy, modifier = Modifier.align(Alignment.End)) {
+                            Text(languageLabel, color = muted)
+                        }
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(painterResource(R.drawable.app_logo), contentDescription = null, modifier = Modifier.size(52.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(stringResource(R.string.app_name), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(stringResource(R.string.cloud_email_brand_caption), color = muted, fontSize = 14.sp)
+                    Spacer(Modifier.height(36.dp))
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(
+                            stringResource(when (mode) {
+                                EmailMode.LOGIN -> R.string.cloud_email_welcome_title
+                                EmailMode.SIGNUP -> R.string.cloud_email_create_title
+                                else -> mode.title
+                            }),
+                            fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(stringResource(when (mode) {
+                            EmailMode.LOGIN -> R.string.cloud_email_welcome_caption
+                            EmailMode.SIGNUP -> R.string.cloud_email_create_caption
+                            EmailMode.CONFIRM -> R.string.cloud_email_confirm_caption
+                            EmailMode.RECOVER -> R.string.cloud_email_recover_caption
+                            EmailMode.RESET -> R.string.cloud_email_reset_caption
+                        }), color = muted, fontSize = 16.sp, lineHeight = 23.sp)
+                    }
+                    Spacer(Modifier.height(24.dp))
+                    form()
+                    if (mode == EmailMode.LOGIN) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(enabled = !busy, onClick = { changeMode(EmailMode.RECOVER) }) {
+                                Text(stringResource(R.string.cloud_email_recover), color = Color.White)
+                            }
+                            TextButton(enabled = !busy && validEmail, onClick = { changeMode(EmailMode.CONFIRM) }) {
+                                Text(stringResource(R.string.cloud_email_have_code), color = if (validEmail && !busy) Color.White else muted)
+                            }
+                        }
+                    } else Spacer(Modifier.height(20.dp))
+                    Button(
+                        enabled = canSubmit,
+                        onClick = submit,
+                        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp),
+                        shape = fieldShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White, contentColor = Color.Black,
+                            disabledContainerColor = Color(0xFF3B383D), disabledContentColor = Color(0xFFB1AFB5),
+                        ),
+                    ) {
+                        Text(stringResource(if (busy) R.string.cloud_email_working else when (mode) {
+                            EmailMode.LOGIN -> R.string.cloud_email_sign_in_action
+                            EmailMode.SIGNUP -> R.string.cloud_email_create_title
+                            else -> mode.action
+                        }), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    if (mode == EmailMode.LOGIN || mode == EmailMode.SIGNUP) {
+                        val login = mode == EmailMode.LOGIN
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(if (login) R.string.cloud_email_no_account else R.string.cloud_email_existing_account), color = muted, modifier = Modifier.weight(1f, fill = false))
+                            TextButton(enabled = !busy, onClick = { changeMode(if (login) EmailMode.SIGNUP else EmailMode.LOGIN) }) {
+                                Text(stringResource(if (login) R.string.cloud_email_sign_up_action else R.string.cloud_email_sign_in_action), color = Color.White, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        if (onGoogleSignIn != null || onGuest != null) {
+                            Spacer(Modifier.height(12.dp))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                HorizontalDivider(Modifier.weight(1f), color = Color(0xFF343036))
+                                Text(stringResource(R.string.cloud_email_or), color = muted)
+                                HorizontalDivider(Modifier.weight(1f), color = Color(0xFF343036))
+                            }
+                            Spacer(Modifier.height(18.dp))
+                            if (onGoogleSignIn != null) {
+                                AuthSecondaryButton(stringResource(R.string.onboarding_google_sign_in), !busy, { if (!submitting && !externalBusy) onGoogleSignIn() }, google = true)
+                                externalError?.let { Text(it, color = Color(0xFFFF9A9A), modifier = Modifier.padding(top = 8.dp)) }
+                                Spacer(Modifier.height(12.dp))
+                            }
+                            if (onGuest != null) {
+                                AuthSecondaryButton(stringResource(R.string.cloud_email_guest_action), !busy, { if (!submitting && !externalBusy) onGuest() })
+                                Spacer(Modifier.height(10.dp))
+                                Text(stringResource(R.string.cloud_email_guest_caption), color = muted, fontSize = 13.sp, textAlign = TextAlign.Center)
+                            }
+                        }
+                    } else {
+                        if (mode == EmailMode.RECOVER) {
+                            TextButton(enabled = !busy && validEmail, onClick = { changeMode(EmailMode.RESET) }) {
+                                Text(stringResource(R.string.cloud_email_have_code), color = Color.White)
+                            }
+                        }
+                        TextButton(enabled = !busy, onClick = { changeMode(EmailMode.LOGIN) }) {
+                            Text(stringResource(R.string.cloud_email_back), color = Color.White)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
                 }
             }
         }
@@ -234,5 +393,23 @@ internal fun CloudEmailAuthDialog(
             confirmButton = confirmAction,
             dismissButton = dismissAction,
         )
+    }
+}
+
+@Composable
+private fun AuthSecondaryButton(text: String, enabled: Boolean, onClick: () -> Unit, google: Boolean = false) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 54.dp),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, Color(0xFF343036)),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = Color(0xFF151417), contentColor = Color.White, disabledContentColor = Color(0xFF9CA0A7)),
+    ) {
+        if (google) {
+            Image(painterResource(R.drawable.ic_google_logo), contentDescription = null, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+        }
+        Text(text, fontSize = 16.sp, textAlign = TextAlign.Center)
     }
 }

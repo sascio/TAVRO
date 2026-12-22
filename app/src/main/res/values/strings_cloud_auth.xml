@@ -22,4 +22,21 @@
     <string name="cloud_email_working">Please wait…</string>
     <string name="cloud_email_back">Back to sign in</string>
     <string name="cloud_email_failed">TAVRO Cloud could not complete this request.</string>
+    <string name="cloud_email_brand_caption">Your library. Your progress.</string>
+    <string name="cloud_email_welcome_title">Welcome Back</string>
+    <string name="cloud_email_welcome_caption">Sign in to access your library and progress.</string>
+    <string name="cloud_email_create_title">Create Account</string>
+    <string name="cloud_email_create_caption">Sign up to sync your data across devices.</string>
+    <string name="cloud_email_confirm_caption">Enter the verification code sent to your email.</string>
+    <string name="cloud_email_recover_caption">Enter your email to receive a password reset code.</string>
+    <string name="cloud_email_reset_caption">Enter your reset code and choose a new password.</string>
+    <string name="cloud_email_sign_in_action">Sign In</string>
+    <string name="cloud_email_sign_up_action">Sign Up</string>
+    <string name="cloud_email_no_account">Don’t have an account?</string>
+    <string name="cloud_email_existing_account">Already have an account?</string>
+    <string name="cloud_email_or">or</string>
+    <string name="cloud_email_guest_action">Continue Without Account</string>
+    <string name="cloud_email_guest_caption">Your library and progress stay on this device until you enable cloud sync.</string>
+    <string name="cloud_email_show_password">Show password</string>
+    <string name="cloud_email_hide_password">Hide password</string>
 </resources>

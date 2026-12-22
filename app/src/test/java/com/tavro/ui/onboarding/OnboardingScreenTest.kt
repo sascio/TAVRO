@@ -1,6 +1,7 @@
 package com.tavro.ui.onboarding
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -28,19 +29,22 @@ class OnboardingScreenTest {
             TavroTheme { OnboardingScreen(onComplete = {}) }
         }
 
-        composeTestRule.onNodeWithText("Sign in with Google").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Continue as Guest").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Email + Password").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithText("Create account").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Forgot password?").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Create account").performClick()
-        composeTestRule.onNodeWithText("Use at least 8 characters.").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Back to sign in").performClick()
-        composeTestRule.onNodeWithText("Forgot password?").performClick()
-        composeTestRule.onNodeWithText("Send reset code").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Back to sign in").performClick()
-        composeTestRule.onNodeWithText("Cancel").performClick()
-        composeTestRule.onNodeWithText("Email + Password").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Welcome Back").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Email address").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Password").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sign In").assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithContentDescription("Show password").performClick()
+        composeTestRule.onNodeWithContentDescription("Hide password").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Sign in with Google").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Continue Without Account").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sign Up").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Sign up to sync your data across devices.").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Use at least 8 characters.").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Sign In").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Forgot password?").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Send reset code").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Back to sign in").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Welcome Back").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -52,11 +56,11 @@ class OnboardingScreenTest {
             }
         }
 
-        // Page 0: Continue as Guest should be displayed
-        composeTestRule.onNodeWithText("Continue as Guest").assertIsDisplayed()
+        // Page 0: Continue Without Account should be displayed
+        composeTestRule.onNodeWithText("Continue Without Account").performScrollTo().assertIsDisplayed()
 
-        // Click Continue as Guest to go to Page 1
-        composeTestRule.onNodeWithText("Continue as Guest").performClick()
+        // Click Continue Without Account to go to Page 1
+        composeTestRule.onNodeWithText("Continue Without Account").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         // Page 1: Check Back and Continue
