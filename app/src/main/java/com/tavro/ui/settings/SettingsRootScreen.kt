@@ -671,6 +671,24 @@ fun SettingsRootScreen(
                     SettingsSectionHeader(title = stringResource(SettingsCategory.About.titleRes))
                 }
 
+                item(key = "row_help_feedback") {
+                    Box(
+                        modifier = Modifier.gpuStaggeredEntrance(
+                            key = "row_help_feedback",
+                            index = 6,
+                            revealedKeys = revealedKeys
+                        )
+                    ) {
+                        SettingsHairlineRow(
+                            title = stringResource(SettingsPage.HelpFeedback.titleRes),
+                            subtitle = stringResource(SettingsPage.HelpFeedback.subtitleRes),
+                            icon = SettingsPage.HelpFeedback.icon,
+                            onClick = { onNavigateToPage(SettingsPage.HelpFeedback.route) }
+                        )
+                    }
+                    SettingsRowHairline()
+                }
+
                 item(key = "row_updates") {
                     Box(
                         modifier = Modifier.gpuStaggeredEntrance(

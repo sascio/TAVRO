@@ -108,6 +108,28 @@ begin
   end if;
 end $$;
 
+-- The acknowledgement RPC returns only accepted normalized keys, while
+-- preserving the existing endpoint for previously installed Android builds.
+do $$
+declare fresh jsonb; stale jsonb;
+begin
+  fresh := public.upsert_playback_history_batch_ack(jsonb_build_array(jsonb_build_object(
+    'profile_id', 'primary_profile', 'provider', 'DEFAULT',
+    'media_id', 'ack_probe', 'title', 'Ack Probe',
+    'current_position_ms', 500, 'last_watched_timestamp', 1000
+  )));
+  stale := public.upsert_playback_history_batch_ack(jsonb_build_array(jsonb_build_object(
+    'profile_id', 'default_user', 'provider', 'default',
+    'media_id', 'ack_probe', 'title', 'Ack Probe',
+    'current_position_ms', 900, 'last_watched_timestamp', 500
+  )));
+  if fresh <> '["default_user|default|ack_probe"]'::jsonb or stale <> '[]'::jsonb then
+    raise exception 'RPC_FAIL: incorrect acknowledgements fresh=% stale=%', fresh, stale;
+  end if;
+  -- No impact to the remaining fixture assertions.
+  delete from public.playback_history where user_id = auth.uid() and media_id = 'ack_probe';
+end $$;
+
 -- Stale push (older ts) must not move position or timestamp.
 select public.upsert_playback_history_batch(jsonb_build_array(jsonb_build_object(
   'user_id', 'aaaaaaaa-0000-4000-8000-000000000001',

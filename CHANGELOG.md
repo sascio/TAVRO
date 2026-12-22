@@ -1,5 +1,12 @@
 ## Unreleased
 
+- Updated localization/RTL, typography, metadata and fuzzy search.
+- Refined playback, cross-device profile sync, download and details layouts.
+- Updated gift unwrap and rolling community credits; kept all cosmetics free.
+- Adopted the new crimson TAVRO play-mark logo across app and website.
+- Consolidated obsolete development reports into maintained setup and verification documentation.
+- Private feedback and crash upload remain disabled until first-party service setup; see [development verification](docs/PORT_VERIFICATION.md).
+
 **Authorized source integration — v1.9.2 (source `c6fccd3`, tag `v1.9.2`, released 2026-12-16; authorized port onto the TAVRO v1.8.1 baseline `e5dbeeb`)**
 
 - **Aurora Supporters Wall:** tier-tinted Aurora Glass stat pills (Members /

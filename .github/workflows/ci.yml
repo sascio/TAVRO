@@ -43,7 +43,7 @@ jobs:
       - name: Provide non-secret CI config placeholders
         # The upstream test suite requires TRAKT_CLIENT_ID to be present in
         # local.properties (assertTrue(isNotBlank)). These are placeholders, not
-        # credentials; real keys are per-builder configuration (see BLOCKERS.md).
+        # credentials; real keys are per-builder configuration (see FIRST_PARTY_SETUP.md).
         run: |
           printf 'TRAKT_CLIENT_ID=ci-placeholder-client-id\nTRAKT_CLIENT_SECRET=\n' > local.properties
           echo "local.properties written (placeholder values)"

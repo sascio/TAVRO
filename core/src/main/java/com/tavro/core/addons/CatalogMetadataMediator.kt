@@ -35,7 +35,8 @@ object CatalogMetadataMediator {
 
     private const val NUVIO_HOST = "catalog.nuvio.tv"
     private const val NUVIO_BASE_URL = "https://catalog.nuvio.tv"
-    private const val PRIMARY_TIMEOUT_MS = 3_800L
+    private const val PRIMARY_SEARCH_TIMEOUT_MS = 5_800L
+    private const val PRIMARY_META_TIMEOUT_MS = 6_500L
     private const val PRIMARY_BACKOFF_MS = 3L * 60L * 1000L
     private const val META_CACHE_TTL_MS = 24L * 60L * 60L * 1000L
     private const val MAX_META_CACHE_ENTRIES = 140
@@ -185,8 +186,8 @@ object CatalogMetadataMediator {
         val seriesUrl = "$baseUrl/catalog/series/${seriesCatId.encodeAddonPathSegment()}/search=$encodedQuery.json"
 
         val (movieOutcome, seriesOutcome) = coroutineScope {
-            val movieDeferred = async(Dispatchers.IO) { safeHttpGet(movieUrl, httpGet) }
-            val seriesDeferred = async(Dispatchers.IO) { safeHttpGet(seriesUrl, httpGet) }
+            val movieDeferred = async(Dispatchers.IO) { safeHttpGet(movieUrl, httpGet, PRIMARY_SEARCH_TIMEOUT_MS) }
+            val seriesDeferred = async(Dispatchers.IO) { safeHttpGet(seriesUrl, httpGet, PRIMARY_SEARCH_TIMEOUT_MS) }
             movieDeferred.await() to seriesDeferred.await()
         }
 
@@ -248,7 +249,7 @@ object CatalogMetadataMediator {
         val addonName = resolvePrimaryAddonMetaDescriptor(enabledAddons, baseUrl).first
         val metaUrl = "$baseUrl/meta/$typeSegment/${metaId.encodeAddonPathSegment()}.json"
 
-        val response = safeHttpGet(metaUrl, httpGet)
+        val response = safeHttpGet(metaUrl, httpGet, PRIMARY_META_TIMEOUT_MS)
         recordSingleOutcome(response.statusCode)
 
         if (response.statusCode !in 200..299 || response.body.isBlank()) return null
@@ -289,6 +290,12 @@ object CatalogMetadataMediator {
                 detail = detail
             )
         }
+        if (cleanBaseId.all { it.isDigit() } && !resolvedImdbId.isNullOrBlank()) {
+            runCatching {
+                com.tavro.core.util.TmdbBridge.recordIdMapping(cleanBaseId, resolvedImdbId, isTv = isTv)
+            }
+        }
+
         val detailLogo = detail.logoUrl
         if (!detailLogo.isNullOrBlank()) {
             recordLogoUrl(cleanBaseId, detailLogo)
@@ -459,10 +466,11 @@ object CatalogMetadataMediator {
 
     private suspend fun safeHttpGet(
         url: String,
-        httpGet: suspend (String) -> AddonHttpResult
+        httpGet: suspend (String) -> AddonHttpResult,
+        timeoutMs: Long = PRIMARY_META_TIMEOUT_MS
     ): AddonHttpResult {
         return try {
-            withTimeoutOrNull(PRIMARY_TIMEOUT_MS) {
+            withTimeoutOrNull(timeoutMs) {
                 httpGet(url)
             } ?: AddonHttpResult(statusCode = 0, body = "")
         } catch (e: Exception) {
@@ -482,7 +490,7 @@ object CatalogMetadataMediator {
             }
             statusCode == 404 -> Unit
             else -> {
-                if (consecutiveFailures.incrementAndGet() >= 2) {
+                if (consecutiveFailures.incrementAndGet() >= 3) {
                     primaryBackoffUntilMs.set(System.currentTimeMillis() + PRIMARY_BACKOFF_MS)
                 }
             }
@@ -504,7 +512,7 @@ object CatalogMetadataMediator {
             }
             movieStatus == 404 && seriesStatus == 404 -> Unit
             else -> {
-                if (consecutiveFailures.incrementAndGet() >= 2) {
+                if (consecutiveFailures.incrementAndGet() >= 3) {
                     primaryBackoffUntilMs.set(System.currentTimeMillis() + PRIMARY_BACKOFF_MS)
                 }
             }

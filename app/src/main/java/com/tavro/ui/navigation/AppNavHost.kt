@@ -319,6 +319,10 @@ fun AppNavHost(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val visibleEntries by navController.visibleEntries.collectAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: NavTab.HOME.route
+    LaunchedEffect(currentRoute) {
+        com.tavro.core.telemetry.CrashBreadcrumbTracker.recordRoute(currentRoute)
+        com.tavro.core.network.VaultCallTelemetry.markScreen(currentRoute)
+    }
     val isFullscreenRoute: (String?) -> Boolean = { route ->
         route != null && (route.startsWith("details") || route.startsWith("player") || (route.startsWith("settings/") && route != "settings/account") || route.startsWith("recommender"))
     }
@@ -696,6 +700,7 @@ fun AppNavHost(
                     !isAnyFullscreenVisible &&
                     navbarVisible.value
                 val navbarHazeModifier = if (needsNavbarHaze) Modifier.hazeSource(state = navbarHazeState) else Modifier
+                var pendingDetailsSearchQuery by remember { mutableStateOf<String?>(null) }
                 Box(modifier = Modifier.fillMaxSize()) {
                     Box(
                         modifier = Modifier
@@ -933,7 +938,9 @@ fun AppNavHost(
                     },
                     onOpenRecommender = {
                         navController.navigateSafely("recommender")
-                    }
+                    },
+                    initialQuery = pendingDetailsSearchQuery,
+                    onInitialQueryConsumed = { pendingDetailsSearchQuery = null }
                 )
             }
 
@@ -948,10 +955,10 @@ fun AppNavHost(
                     navArgument("posterUrl") { type = NavType.StringType; nullable = true; defaultValue = null },
                     navArgument("logoUrl") { type = NavType.StringType; nullable = true; defaultValue = null }
                 ),
-                enterTransition = { TavroNavTransitions.lateralPushEnter(reduceMotion) },
-                exitTransition = { TavroNavTransitions.lateralPushExit(reduceMotion) },
-                popEnterTransition = { TavroNavTransitions.lateralPopEnter(reduceMotion) },
-                popExitTransition = { TavroNavTransitions.lateralPopExit(reduceMotion) }
+                enterTransition = { TavroNavTransitions.lateralPushEnter(reduceMotion, isRtl = isRtl) },
+                exitTransition = { TavroNavTransitions.lateralPushExit(reduceMotion, isRtl = isRtl) },
+                popEnterTransition = { TavroNavTransitions.lateralPopEnter(reduceMotion, isRtl = isRtl) },
+                popExitTransition = { TavroNavTransitions.lateralPopExit(reduceMotion, isRtl = isRtl) }
             ) { backStackEntry ->
                 val rawMediaId = backStackEntry.arguments?.getString("mediaId") ?: return@composable
                 val mediaId = safeDecode(rawMediaId)
@@ -1039,6 +1046,14 @@ fun AppNavHost(
                     },
                     onOpenRecommender = {
                         navController.navigateSafely("recommender")
+                    },
+                    onNavigateToSearch = { query ->
+                        pendingDetailsSearchQuery = query
+                        navController.navigateSafely(NavTab.SEARCH.route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
                 )
             }
@@ -1474,7 +1489,20 @@ fun AppNavHost(
             ) {
                 com.tavro.ui.settings.pages.AppearanceSettingsPage(
                     onBack = { navController.popBackStack() },
-                    onOpenCatalogRegions = { navController.navigateSafely("settings/appearance/catalog_regions") }
+                    onOpenCatalogRegions = { navController.navigateSafely("settings/appearance/catalog_regions") },
+                    onOpenTypography = { navController.navigateSafely("settings/appearance/typography") }
+                )
+            }
+
+            composable(
+                route = "settings/appearance/typography",
+                enterTransition = { TavroNavTransitions.lateralPushEnter(reduceMotion) },
+                exitTransition = { TavroNavTransitions.lateralPushExit(reduceMotion) },
+                popEnterTransition = { TavroNavTransitions.lateralPopEnter(reduceMotion) },
+                popExitTransition = { TavroNavTransitions.lateralPopExit(reduceMotion) }
+            ) {
+                com.tavro.ui.settings.pages.TypographySettingsPage(
+                    onBack = { navController.popBackStack() }
                 )
             }
 
@@ -1584,6 +1612,19 @@ fun AppNavHost(
             }
 
             composable(
+                route = "settings/help_feedback",
+                enterTransition = { TavroNavTransitions.lateralPushEnter(reduceMotion) },
+                exitTransition = { TavroNavTransitions.lateralPushExit(reduceMotion) },
+                popEnterTransition = { TavroNavTransitions.lateralPopEnter(reduceMotion) },
+                popExitTransition = { TavroNavTransitions.lateralPopExit(reduceMotion) }
+            ) {
+                com.tavro.ui.settings.pages.HelpAndFeedbackSettingsPage(
+                    onBack = { navController.popBackStack() },
+                    onShowMessage = { snackbarController.show(it) }
+                )
+            }
+
+            composable(
                 route = "settings/about",
                 enterTransition = { TavroNavTransitions.lateralPushEnter(reduceMotion) },
                 exitTransition = { TavroNavTransitions.lateralPushExit(reduceMotion) },
@@ -1593,7 +1634,8 @@ fun AppNavHost(
                 com.tavro.ui.settings.pages.AboutSettingsPage(
                     onBack = { navController.popBackStack() },
                     onNavigateToUpdates = { navController.navigateSafely("settings/updates") },
-                    onNavigateToSupporters = { navController.navigateSafely("settings/supporters") }
+                    onNavigateToSupporters = { navController.navigateSafely("settings/supporters") },
+                    onNavigateToHelpFeedback = { navController.navigateSafely("settings/help_feedback") }
                 )
             }
 
@@ -1686,6 +1728,9 @@ fun AppNavHost(
                 Modifier
             }
 
+            var showNavbarProfileSwitcher by remember { mutableStateOf(false) }
+            var showNavbarProfileManagement by remember { mutableStateOf(false) }
+
             if (windowDimensions.useSideNavigationRail && !currentRoute.startsWith("player")) {
                 FrostedNavigationRail(
                     currentRoute = currentRoute,
@@ -1696,6 +1741,7 @@ fun AppNavHost(
                     profileName = activeProfile.name,
                     onTabSelected = onSelectNavTab,
                     onTabReselected = onReselectNavTab,
+                    onProfileLongPress = { showNavbarProfileSwitcher = true },
                     modifier = Modifier
                         .align(Alignment.CenterStart)
                         .then(ignitionNavModifier)
@@ -1708,12 +1754,30 @@ fun AppNavHost(
                     style = navbarStyle,
                     onTabSelected = onSelectNavTab,
                     onTabReselected = onReselectNavTab,
+                    onProfileLongPress = { showNavbarProfileSwitcher = true },
                     isVisible = navbarVisible.value && !isAnyFullscreenVisible,
                     profileAvatarId = activeProfile.avatarId,
                     profileName = activeProfile.name,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .then(ignitionNavModifier)
+                )
+            }
+
+            if (showNavbarProfileSwitcher) {
+                QuickProfileSwitcherDialog(
+                    onDismissRequest = { showNavbarProfileSwitcher = false },
+                    onManageProfilesClick = {
+                        showNavbarProfileSwitcher = false
+                        showNavbarProfileManagement = true
+                    },
+                    hazeState = overlayHazeState
+                )
+            }
+
+            if (showNavbarProfileManagement) {
+                com.tavro.ui.profile.ProfileManagementSheet(
+                    onDismiss = { showNavbarProfileManagement = false }
                 )
             }
                     }

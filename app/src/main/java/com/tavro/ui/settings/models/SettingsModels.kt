@@ -109,6 +109,13 @@ enum class SettingsPage(
         category = SettingsCategory.Advanced,
         icon = androidx.compose.material.icons.Icons.Outlined.Storage
     ),
+    HelpFeedback(
+        route = "settings/help_feedback",
+        titleRes = R.string.settings_page_help_feedback_title,
+        subtitleRes = R.string.settings_page_help_feedback_subtitle,
+        category = SettingsCategory.About,
+        icon = androidx.compose.material.icons.Icons.Outlined.SupportAgent
+    ),
     Updates(
         route = "settings/updates",
         titleRes = R.string.settings_page_updates_title,

@@ -161,6 +161,7 @@ import com.tavro.ui.theme.TavroRadii
 import com.tavro.ui.theme.GoldAccent
 import com.tavro.ui.theme.LocalAmoledMode
 import com.tavro.ui.theme.LocalGlassStyle
+import com.tavro.ui.theme.LocalHapticFeedbackEnabled
 import com.tavro.ui.theme.LocalReduceMotion
 import com.tavro.ui.theme.Motion
 import com.tavro.ui.theme.ShapeCard
@@ -1464,6 +1465,7 @@ internal fun OnboardingPage2Profile(
 
     val fieldsSection: @Composable () -> Unit = {
         val toggleView = LocalView.current
+        val hapticsEnabled = LocalHapticFeedbackEnabled.current
         Column(modifier = Modifier.fillMaxWidth()) {
             // Profile Name Input Field
             Row(
@@ -1795,7 +1797,7 @@ internal fun OnboardingPage2Profile(
                     .pressable(
                         scaleDown = 0.98f,
                         onClick = {
-                            toggleView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                            if (hapticsEnabled) toggleView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                             val next = !isKids
                             onKidsChange(next)
                             onRoleChange(if (next) ProfileType.KIDS else ProfileType.STANDARD)
@@ -1831,7 +1833,7 @@ internal fun OnboardingPage2Profile(
                 ProfileGlassToggle(
                     checked = isKids,
                     onCheckedChange = { checked ->
-                        toggleView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                        if (hapticsEnabled) toggleView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                         onKidsChange(checked)
                         onRoleChange(if (checked) ProfileType.KIDS else ProfileType.STANDARD)
                     },
@@ -1852,7 +1854,7 @@ internal fun OnboardingPage2Profile(
                     .pressable(
                         scaleDown = 0.98f,
                         onClick = {
-                            toggleView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                            if (hapticsEnabled) toggleView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                             if (!isPinSet) {
                                 showPinCreator = true
                             } else {
@@ -1890,7 +1892,7 @@ internal fun OnboardingPage2Profile(
                 ProfileGlassToggle(
                     checked = isPinSet,
                     onCheckedChange = { checked ->
-                        toggleView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                        if (hapticsEnabled) toggleView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                         if (checked) {
                             showPinCreator = true
                         } else {
@@ -1929,12 +1931,53 @@ internal fun OnboardingPage2Profile(
         }
     }
 
+    OnboardingPage2Layout(
+        isWideViewport = windowDims.isWideViewport,
+        headlineStyle = headlineStyle,
+        isAmoled = isAmoled,
+        avatarSection = avatarSection,
+        fieldsSection = fieldsSection,
+        onContinue = ::validateAndProceed,
+    )
+
+    if (showPinCreator) {
+        PinCreatorDialog(
+            onDismissRequest = { showPinCreator = false },
+            onPinConfirmed = { confirmedPin ->
+                onPinChange(hashPin(confirmedPin), confirmedPin)
+                showPinCreator = false
+            },
+        )
+    }
+
+    pendingCropBitmap?.let { bmp ->
+        DetroitCircleCropDialog(
+            sourceBitmap = bmp,
+            onDismissRequest = { pendingCropBitmap = null },
+            onCropConfirmed = { cropped ->
+                val savedId = CustomAvatarRepository.saveCroppedAvatar(context, cropped)
+                onAvatarIdChange(savedId)
+                pendingCropBitmap = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun OnboardingPage2Layout(
+    isWideViewport: Boolean,
+    headlineStyle: TextStyle,
+    isAmoled: Boolean,
+    avatarSection: @Composable () -> Unit,
+    fieldsSection: @Composable () -> Unit,
+    onContinue: () -> Unit,
+) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .imePadding(),
     ) {
-        if (windowDims.isWideViewport) {
+        if (isWideViewport) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2014,30 +2057,8 @@ internal fun OnboardingPage2Profile(
         OnboardingPinnedBottomBar(
             buttonText = stringResource(R.string.onboarding_continue),
             isAmoled = isAmoled,
-            onClick = ::validateAndProceed,
+            onClick = onContinue,
             modifier = Modifier.align(Alignment.BottomCenter),
-        )
-    }
-
-    if (showPinCreator) {
-        PinCreatorDialog(
-            onDismissRequest = { showPinCreator = false },
-            onPinConfirmed = { confirmedPin ->
-                onPinChange(hashPin(confirmedPin), confirmedPin)
-                showPinCreator = false
-            },
-        )
-    }
-
-    pendingCropBitmap?.let { bmp ->
-        DetroitCircleCropDialog(
-            sourceBitmap = bmp,
-            onDismissRequest = { pendingCropBitmap = null },
-            onCropConfirmed = { cropped ->
-                val savedId = CustomAvatarRepository.saveCroppedAvatar(context, cropped)
-                onAvatarIdChange(savedId)
-                pendingCropBitmap = null
-            },
         )
     }
 }
@@ -2188,203 +2209,6 @@ private fun OnboardingPage3Regions(
 
     val atMaxRegions = selectedRegionPresets.size >= ContentRegionPreset.MAX_SELECTED_REGIONS
 
-    val regionBrowserColumn: @Composable () -> Unit = {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8),
-            ) {
-                OnboardingRegionTab.entries.forEach { tab ->
-                    val isTabSelected = activeTab == tab
-                    val tabBg by animateColorAsState(
-                        targetValue = if (isTabSelected) Color.White else TavroColors.SurfaceSubtle,
-                        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationMicro),
-                        label = "regionTabBg_${tab.name}",
-                    )
-                    val tabTextColor by animateColorAsState(
-                        targetValue = if (isTabSelected) TavroColors.TextDark else TavroColors.TextWhite72,
-                        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationMicro),
-                        label = "regionTabText_${tab.name}",
-                    )
-                    val tabLabel = when (tab) {
-                        OnboardingRegionTab.POPULAR -> stringResource(R.string.onboarding_region_tab_popular)
-                        OnboardingRegionTab.INDIA -> stringResource(R.string.onboarding_region_tab_india)
-                        OnboardingRegionTab.ASIA -> stringResource(R.string.onboarding_region_tab_asia)
-                        OnboardingRegionTab.EUROPE -> stringResource(R.string.onboarding_region_tab_europe)
-                        OnboardingRegionTab.AMERICAS_MENA -> stringResource(R.string.onboarding_region_tab_americas_mena)
-                        OnboardingRegionTab.ALL -> stringResource(R.string.onboarding_region_tab_all)
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = Dimens.minTouchTarget)
-                            .pressable(
-                                scaleDown = 0.96f,
-                                onClick = { activeTab = tab },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .heightIn(min = Dimens.chipHeight)
-                                .clip(ShapeS)
-                                .background(tabBg)
-                                .border(
-                                    Dimens.HairlineWidth,
-                                    if (isTabSelected) Color.White else TavroColors.HairlineDivider,
-                                    ShapeS,
-                                )
-                                .padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing8),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = tabLabel,
-                                style = AppTypography.labelMedium.copy(
-                                    fontWeight = if (isTabSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = tabTextColor,
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(Dimens.spacing8))
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacing8),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .let { base ->
-                        if (reduceMotion) base
-                        else base.animateContentSize(animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f))
-                    },
-            ) {
-                displayedPresets.forEach { preset ->
-                    val isSelected = preset in selectedRegionPresets
-                    val isDisabled = atMaxRegions && !isSelected
-                    val cardBg by animateColorAsState(
-                        targetValue = if (isSelected) TavroColors.SurfacePressed else OnboardingTokens.GlassFill,
-                        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationExit, easing = Motion.EaseOutQuint),
-                        label = "regionCardBg_${preset.id}",
-                    )
-                    val cardBorder by animateColorAsState(
-                        targetValue = if (isSelected) Color.White.copy(alpha = 0.50f) else TavroColors.HairlineBorder,
-                        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationExit, easing = Motion.EaseOutQuint),
-                        label = "regionCardBorder_${preset.id}",
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .alpha(if (isDisabled) 0.45f else 1f)
-                            .defaultMinSize(minHeight = Dimens.minTouchTarget)
-                            .clip(ShapeM)
-                            .background(cardBg)
-                            .border(Dimens.HairlineWidth, cardBorder, ShapeM)
-                            .then(
-                                if (!isDisabled) {
-                                    Modifier.pressable(
-                                        scaleDown = 0.98f,
-                                        onClick = { onToggleRegionPreset(preset) },
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            )
-                            .padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing12),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(Dimens.spacing32)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isSelected) TavroColors.SurfaceSelected else TavroColors.SurfaceSubtle,
-                                    CircleShape,
-                                )
-                                .border(
-                                    Dimens.HairlineWidth,
-                                    if (isSelected) TavroColors.HairlineBorderActive else TavroColors.HairlineDivider,
-                                    CircleShape,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = ContentRegionPreset.shortCode(preset),
-                                style = AppTypography.labelSmall.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
-                                ),
-                                maxLines = 1,
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(Dimens.spacing12))
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = preset.displayName,
-                                style = AppTypography.bodyMedium.copy(
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = Color.White,
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Spacer(modifier = Modifier.height(Dimens.spacing2))
-                            Text(
-                                text = preset.subtitle,
-                                style = AppGlassTypography.caption.copy(
-                                    color = if (isSelected) TavroColors.TextWhite72 else TavroColors.TextWhite54,
-                                ),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(Dimens.spacing12))
-
-                        Box(
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .background(if (isSelected) Color.White else Color.Transparent)
-                                .border(
-                                    width = if (isSelected) 0.dp else Dimens.StrokeWidth,
-                                    color = if (isSelected) Color.Transparent else Color.White.copy(alpha = 0.30f),
-                                    shape = CircleShape,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            androidx.compose.animation.AnimatedVisibility(
-                                visible = isSelected,
-                                enter = if (reduceMotion) fadeIn(snap()) else {
-                                    scaleIn(initialScale = 0.90f, animationSpec = TavroMotionTokens.SpringMicro) +
-                                        fadeIn(tween(Motion.DurationExit, easing = Motion.EaseOutQuint))
-                                },
-                                exit = if (reduceMotion) fadeOut(snap()) else {
-                                    scaleOut(targetScale = 0.90f) + fadeOut(tween(Motion.DurationMicro))
-                                },
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Check,
-                                    contentDescription = selectedDesc,
-                                    tint = TavroColors.TextDark,
-                                    modifier = Modifier.size(Dimens.iconXS),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     Box(modifier = Modifier.fillMaxSize()) {
         if (windowDims.isWideViewport) {
             Row(
@@ -2400,72 +2224,11 @@ private fun OnboardingPage3Regions(
                         .fillMaxSize(),
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing32),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        Spacer(modifier = Modifier.height(Dimens.spacing12))
-                        Text(
-                            text = stringResource(R.string.onboarding_regions_headline),
-                            style = headlineStyle,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                        Spacer(modifier = Modifier.height(Dimens.spacing8))
-                        Text(
-                            text = stringResource(R.string.onboarding_regions_caption, ContentRegionPreset.MAX_SELECTED_REGIONS),
-                            style = AppGlassTypography.body.copy(color = TavroColors.TextWhite54),
-                        )
-                        Spacer(modifier = Modifier.height(Dimens.spacing20))
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(ShapeL)
-                                .background(OnboardingTokens.GlassFill)
-                                .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, ShapeL)
-                                .padding(Dimens.spacing16),
-                            verticalArrangement = Arrangement.spacedBy(Dimens.spacing12),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.onboarding_regions_selected_label),
-                                    style = AppGlassTypography.sectionLabel,
-                                )
-                                RegionSelectionBadges(selectedRegionPresets = selectedRegionPresets)
-                            }
-                            selectedRegionPresets.forEachIndexed { idx, preset ->
-                                if (idx > 0) {
-                                    HorizontalDivider(
-                                        thickness = Dimens.HairlineWidth,
-                                        color = TavroColors.HairlineDivider,
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12),
-                                ) {
-                                    Text(
-                                        text = ContentRegionPreset.shortCode(preset),
-                                        style = AppTypography.labelSmall.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = TavroColors.TextWhite72,
-                                        ),
-                                    )
-                                    Text(
-                                        text = preset.displayName,
-                                        style = AppTypography.bodyMedium.copy(color = Color.White),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    OnboardingRegionsWideSummary(
+                        headlineStyle = headlineStyle,
+                        selectedRegionPresets = selectedRegionPresets,
+                        modifier = Modifier.weight(1f),
+                    )
 
                     Column(
                         modifier = Modifier
@@ -2473,7 +2236,16 @@ private fun OnboardingPage3Regions(
                             .verticalScroll(rememberScrollState()),
                     ) {
                         Spacer(modifier = Modifier.height(Dimens.spacing12))
-                        regionBrowserColumn()
+                        OnboardingRegionBrowserColumn(
+                            activeTab = activeTab,
+                            onSelectTab = { activeTab = it },
+                            displayedPresets = displayedPresets,
+                            selectedRegionPresets = selectedRegionPresets,
+                            atMaxRegions = atMaxRegions,
+                            reduceMotion = reduceMotion,
+                            selectedDesc = selectedDesc,
+                            onToggleRegionPreset = onToggleRegionPreset,
+                        )
                     }
                 }
             }
@@ -2518,7 +2290,16 @@ private fun OnboardingPage3Regions(
                         RegionSelectionBadges(selectedRegionPresets = selectedRegionPresets)
                     }
                     Spacer(modifier = Modifier.height(Dimens.spacing12))
-                    regionBrowserColumn()
+                    OnboardingRegionBrowserColumn(
+                        activeTab = activeTab,
+                        onSelectTab = { activeTab = it },
+                        displayedPresets = displayedPresets,
+                        selectedRegionPresets = selectedRegionPresets,
+                        atMaxRegions = atMaxRegions,
+                        reduceMotion = reduceMotion,
+                        selectedDesc = selectedDesc,
+                        onToggleRegionPreset = onToggleRegionPreset,
+                    )
                     Spacer(modifier = Modifier.height(Dimens.spacing96))
                 }
             }
@@ -2530,6 +2311,302 @@ private fun OnboardingPage3Regions(
             onClick = onContinue,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+    }
+}
+
+@Composable
+private fun OnboardingRegionsWideSummary(
+    headlineStyle: TextStyle,
+    selectedRegionPresets: List<ContentRegionPreset>,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.verticalScroll(rememberScrollState()),
+    ) {
+        Spacer(modifier = Modifier.height(Dimens.spacing12))
+        Text(
+            text = stringResource(R.string.onboarding_regions_headline),
+            style = headlineStyle,
+            modifier = Modifier.semantics { heading() },
+        )
+        Spacer(modifier = Modifier.height(Dimens.spacing8))
+        Text(
+            text = stringResource(R.string.onboarding_regions_caption, ContentRegionPreset.MAX_SELECTED_REGIONS),
+            style = AppGlassTypography.body.copy(color = TavroColors.TextWhite54),
+        )
+        Spacer(modifier = Modifier.height(Dimens.spacing20))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(ShapeL)
+                .background(OnboardingTokens.GlassFill)
+                .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, ShapeL)
+                .padding(Dimens.spacing16),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacing12),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.onboarding_regions_selected_label),
+                    style = AppGlassTypography.sectionLabel,
+                )
+                RegionSelectionBadges(selectedRegionPresets = selectedRegionPresets)
+            }
+            selectedRegionPresets.forEachIndexed { idx, preset ->
+                if (idx > 0) {
+                    HorizontalDivider(
+                        thickness = Dimens.HairlineWidth,
+                        color = TavroColors.HairlineDivider,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12),
+                ) {
+                    Text(
+                        text = ContentRegionPreset.shortCode(preset),
+                        style = AppTypography.labelSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            color = TavroColors.TextWhite72,
+                        ),
+                    )
+                    Text(
+                        text = preset.displayName,
+                        style = AppTypography.bodyMedium.copy(color = Color.White),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingRegionBrowserColumn(
+    activeTab: OnboardingRegionTab,
+    onSelectTab: (OnboardingRegionTab) -> Unit,
+    displayedPresets: List<ContentRegionPreset>,
+    selectedRegionPresets: List<ContentRegionPreset>,
+    atMaxRegions: Boolean,
+    reduceMotion: Boolean,
+    selectedDesc: String,
+    onToggleRegionPreset: (ContentRegionPreset) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8),
+        ) {
+            OnboardingRegionTab.entries.forEach { tab ->
+                val isTabSelected = activeTab == tab
+                val tabBg by animateColorAsState(
+                    targetValue = if (isTabSelected) Color.White else TavroColors.SurfaceSubtle,
+                    animationSpec = if (reduceMotion) snap() else tween(Motion.DurationMicro),
+                    label = "regionTabBg_${tab.name}",
+                )
+                val tabTextColor by animateColorAsState(
+                    targetValue = if (isTabSelected) TavroColors.TextDark else TavroColors.TextWhite72,
+                    animationSpec = if (reduceMotion) snap() else tween(Motion.DurationMicro),
+                    label = "regionTabText_${tab.name}",
+                )
+                val tabLabel = when (tab) {
+                    OnboardingRegionTab.POPULAR -> stringResource(R.string.onboarding_region_tab_popular)
+                    OnboardingRegionTab.INDIA -> stringResource(R.string.onboarding_region_tab_india)
+                    OnboardingRegionTab.ASIA -> stringResource(R.string.onboarding_region_tab_asia)
+                    OnboardingRegionTab.EUROPE -> stringResource(R.string.onboarding_region_tab_europe)
+                    OnboardingRegionTab.AMERICAS_MENA -> stringResource(R.string.onboarding_region_tab_americas_mena)
+                    OnboardingRegionTab.ALL -> stringResource(R.string.onboarding_region_tab_all)
+                }
+
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = Dimens.minTouchTarget)
+                        .pressable(
+                            scaleDown = 0.96f,
+                            onClick = { onSelectTab(tab) },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = Dimens.chipHeight)
+                            .clip(ShapeS)
+                            .background(tabBg)
+                            .border(
+                                Dimens.HairlineWidth,
+                                if (isTabSelected) Color.White else TavroColors.HairlineDivider,
+                                ShapeS,
+                            )
+                            .padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing8),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = tabLabel,
+                            style = AppTypography.labelMedium.copy(
+                                fontWeight = if (isTabSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = tabTextColor,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(Dimens.spacing8))
+
+        Column(
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacing8),
+            modifier = Modifier
+                .fillMaxWidth()
+                .let { base ->
+                    if (reduceMotion) base
+                    else base.animateContentSize(animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f))
+                },
+        ) {
+            displayedPresets.forEach { preset ->
+                OnboardingRegionPresetRow(
+                    preset = preset,
+                    isSelected = preset in selectedRegionPresets,
+                    isDisabled = atMaxRegions && preset !in selectedRegionPresets,
+                    reduceMotion = reduceMotion,
+                    selectedDesc = selectedDesc,
+                    onToggle = { onToggleRegionPreset(preset) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OnboardingRegionPresetRow(
+    preset: ContentRegionPreset,
+    isSelected: Boolean,
+    isDisabled: Boolean,
+    reduceMotion: Boolean,
+    selectedDesc: String,
+    onToggle: () -> Unit,
+) {
+    val cardBg by animateColorAsState(
+        targetValue = if (isSelected) TavroColors.SurfacePressed else OnboardingTokens.GlassFill,
+        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationExit, easing = Motion.EaseOutQuint),
+        label = "regionCardBg_${preset.id}",
+    )
+    val cardBorder by animateColorAsState(
+        targetValue = if (isSelected) Color.White.copy(alpha = 0.50f) else TavroColors.HairlineBorder,
+        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationExit, easing = Motion.EaseOutQuint),
+        label = "regionCardBorder_${preset.id}",
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (isDisabled) 0.45f else 1f)
+            .defaultMinSize(minHeight = Dimens.minTouchTarget)
+            .clip(ShapeM)
+            .background(cardBg)
+            .border(Dimens.HairlineWidth, cardBorder, ShapeM)
+            .then(
+                if (!isDisabled) {
+                    Modifier.pressable(
+                        scaleDown = 0.98f,
+                        onClick = onToggle,
+                    )
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing12),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(Dimens.spacing32)
+                .clip(CircleShape)
+                .background(
+                    if (isSelected) TavroColors.SurfaceSelected else TavroColors.SurfaceSubtle,
+                    CircleShape,
+                )
+                .border(
+                    Dimens.HairlineWidth,
+                    if (isSelected) TavroColors.HairlineBorderActive else TavroColors.HairlineDivider,
+                    CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = ContentRegionPreset.shortCode(preset),
+                style = AppTypography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                ),
+                maxLines = 1,
+            )
+        }
+
+        Spacer(modifier = Modifier.width(Dimens.spacing12))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = preset.displayName,
+                style = AppTypography.bodyMedium.copy(
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = Color.White,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(Dimens.spacing2))
+            Text(
+                text = preset.subtitle,
+                style = AppGlassTypography.caption.copy(
+                    color = if (isSelected) TavroColors.TextWhite72 else TavroColors.TextWhite54,
+                ),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Spacer(modifier = Modifier.width(Dimens.spacing12))
+
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(if (isSelected) Color.White else Color.Transparent)
+                .border(
+                    width = if (isSelected) 0.dp else Dimens.StrokeWidth,
+                    color = if (isSelected) Color.Transparent else Color.White.copy(alpha = 0.30f),
+                    shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isSelected,
+                enter = if (reduceMotion) fadeIn(snap()) else {
+                    scaleIn(initialScale = 0.90f, animationSpec = TavroMotionTokens.SpringMicro) +
+                        fadeIn(tween(Motion.DurationExit, easing = Motion.EaseOutQuint))
+                },
+                exit = if (reduceMotion) fadeOut(snap()) else {
+                    scaleOut(targetScale = 0.90f) + fadeOut(tween(Motion.DurationMicro))
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Check,
+                    contentDescription = selectedDesc,
+                    tint = TavroColors.TextDark,
+                    modifier = Modifier.size(Dimens.iconXS),
+                )
+            }
+        }
     }
 }
 
@@ -3021,6 +3098,7 @@ private fun OnboardingPlaybackToggleRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     val toggleView = LocalView.current
+        val hapticsEnabled = LocalHapticFeedbackEnabled.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -3029,7 +3107,7 @@ private fun OnboardingPlaybackToggleRow(
             .pressable(
                 scaleDown = 0.98f,
                 onClick = {
-                    toggleView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                    if (hapticsEnabled) toggleView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                     onCheckedChange(!checked)
                 },
             )
@@ -3063,7 +3141,7 @@ private fun OnboardingPlaybackToggleRow(
         ProfileGlassToggle(
             checked = checked,
             onCheckedChange = { next ->
-                toggleView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                if (hapticsEnabled) toggleView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                 onCheckedChange(next)
             },
         )
@@ -3331,198 +3409,226 @@ private fun OnboardingLivePreviewCard(
 
             Spacer(modifier = Modifier.height(Dimens.spacing12))
 
-            // Fixed 160 dp stage; GPU scales the poster row smoothly with zero relayout
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(160.dp)
-                    .clip(ShapeS),
-                contentAlignment = Alignment.TopStart,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .horizontalScroll(rememberScrollState())
-                        .graphicsLayer {
-                            scaleX = animatedScaleFactor
-                            scaleY = animatedScaleFactor
-                            transformOrigin = TransformOrigin(if (isRtl) 1f else 0f, 0f)
-                        },
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    val previewPlaceholderBrush = remember {
-                        Brush.verticalGradient(
-                            0.0f to Color(0xFF1A1D26),
-                            0.55f to Color(0xFF12141C),
-                            1.0f to Color(0xFF0C0E14),
-                        )
-                    }
-                    itemsToRender.forEach { item ->
-                        Box(
-                            modifier = Modifier
-                                .size(width = 104.dp, height = 156.dp)
-                                .clip(ShapeS)
-                                .background(previewPlaceholderBrush)
-                                .border(
-                                    width = Dimens.HairlineWidth,
-                                    color = TavroColors.HairlineBorder,
-                                    shape = ShapeS,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (item.posterUrl.isNotBlank()) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(context)
-                                        .data(item.posterUrl)
-                                        .crossfade(Motion.DurationEnter)
-                                        .build(),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            OnboardingPreviewPosterStrip(
+                itemsToRender = itemsToRender,
+                animatedScaleFactor = animatedScaleFactor,
+                isRtl = isRtl,
+            )
 
             Spacer(modifier = Modifier.height(Dimens.spacing12))
 
-            // Interactive Mini Bottom Navigation Bar reflecting Liquid vs Frosted styling
-            var activePreviewTab by remember { mutableIntStateOf(0) }
-            val miniNavView = LocalView.current
-            val previewTabs = listOf(
-                TavroIcons.Home.outlined to stringResource(R.string.onboarding_preview_tab_home),
-                TavroIcons.Search.outlined to stringResource(R.string.onboarding_preview_tab_search),
-                TavroIcons.Library.outlined to stringResource(R.string.onboarding_preview_tab_library),
-                TavroIcons.Profile.outlined to stringResource(R.string.onboarding_preview_tab_profile),
+            OnboardingPreviewMiniNavbar(
+                isLiquidGlass = isLiquidGlass,
+                isRtl = isRtl,
+                reduceMotion = reduceMotion,
             )
-            var miniTrackWidthPx by remember { mutableIntStateOf(0) }
-            val miniLensIndex by animateFloatAsState(
-                targetValue = activePreviewTab.toFloat(),
-                animationSpec = if (reduceMotion) snap() else TavroMotionTokens.SpringSnappy,
-                label = "miniNavLensIndex",
-            )
-            val miniNavContainerBg = Color.White.copy(alpha = if (isLiquidGlass) 0.11f else 0.06f)
-            val liquidSpecularBorderBrush = remember {
-                Brush.linearGradient(
-                    0.0f to Color.White.copy(alpha = 0.36f),
-                    0.5f to Color.White.copy(alpha = 0.14f),
-                    1.0f to Color.White.copy(alpha = 0.24f),
-                )
-            }
-            val liquidLensBrush = remember {
-                Brush.verticalGradient(
-                    0.0f to Color.White.copy(alpha = 0.94f),
-                    1.0f to Color.White.copy(alpha = 0.72f),
-                )
-            }
+        }
+    }
+}
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(Dimens.spacing56)
-                    .clip(ShapeM)
-                    .background(miniNavContainerBg)
-                    .then(
-                        if (isLiquidGlass) {
-                            Modifier.border(
-                                width = Dimens.HairlineWidth,
-                                brush = liquidSpecularBorderBrush,
-                                shape = ShapeM,
-                            )
-                        } else {
-                            Modifier.border(
-                                width = Dimens.HairlineWidth,
-                                color = TavroColors.HairlineBorder,
-                                shape = ShapeM,
-                            )
-                        },
-                    )
-                    .padding(Dimens.spacing4),
-                contentAlignment = Alignment.Center,
-            ) {
+@Composable
+private fun OnboardingPreviewPosterStrip(
+    itemsToRender: List<ShowcasePosterItem>,
+    animatedScaleFactor: Float,
+    isRtl: Boolean,
+) {
+    val context = LocalContext.current
+    // Fixed 160 dp stage; GPU scales the poster row smoothly with zero relayout
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(160.dp)
+            .clip(ShapeS),
+        contentAlignment = Alignment.TopStart,
+    ) {
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .graphicsLayer {
+                    scaleX = animatedScaleFactor
+                    scaleY = animatedScaleFactor
+                    transformOrigin = TransformOrigin(if (isRtl) 1f else 0f, 0f)
+                },
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8),
+            verticalAlignment = Alignment.Top,
+        ) {
+            val previewPlaceholderBrush = remember {
+                Brush.verticalGradient(
+                    0.0f to Color(0xFF1A1D26),
+                    0.55f to Color(0xFF12141C),
+                    1.0f to Color(0xFF0C0E14),
+                )
+            }
+            itemsToRender.forEach { item ->
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .onSizeChanged { miniTrackWidthPx = it.width },
+                        .size(width = 104.dp, height = 156.dp)
+                        .clip(ShapeS)
+                        .background(previewPlaceholderBrush)
+                        .border(
+                            width = Dimens.HairlineWidth,
+                            color = TavroColors.HairlineBorder,
+                            shape = ShapeS,
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    if (miniTrackWidthPx > 0) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(1f / previewTabs.size)
-                                .fillMaxHeight()
-                                .graphicsLayer {
-                                    val segW = miniTrackWidthPx.toFloat() / previewTabs.size
-                                    translationX = if (isRtl) -(miniLensIndex * segW) else (miniLensIndex * segW)
-                                }
-                                .clip(ShapeS)
-                                .then(
-                                    if (isLiquidGlass) {
-                                        Modifier
-                                            .background(liquidLensBrush)
-                                            .border(
-                                                width = Dimens.HairlineWidth,
-                                                color = Color.White.copy(alpha = 0.95f),
-                                                shape = ShapeS,
-                                            )
-                                    } else {
-                                        Modifier.background(Color.White.copy(alpha = 0.78f))
-                                    },
-                                ),
+                    if (item.posterUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(context)
+                                .data(item.posterUrl)
+                                .crossfade(Motion.DurationEnter)
+                                .build(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
+                }
+            }
+        }
+    }
+}
 
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.SpaceAround,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        previewTabs.forEachIndexed { index, (icon, label) ->
-                            val isActive = activePreviewTab == index
-                            val tabTextColor by animateColorAsState(
-                                targetValue = if (isActive) TavroColors.TextDark else TavroColors.TextWhite72,
-                                animationSpec = if (reduceMotion) snap() else tween(Motion.DurationMicro),
-                                label = "miniTabTextColor_$index",
-                            )
+@Composable
+private fun OnboardingPreviewMiniNavbar(
+    isLiquidGlass: Boolean,
+    isRtl: Boolean,
+    reduceMotion: Boolean,
+) {
+    // Interactive Mini Bottom Navigation Bar reflecting Liquid vs Frosted styling
+    var activePreviewTab by remember { mutableIntStateOf(0) }
+    val miniNavView = LocalView.current
+    val miniNavHapticsEnabled = LocalHapticFeedbackEnabled.current
+    val previewTabs = listOf(
+        TavroIcons.Home.outlined to stringResource(R.string.onboarding_preview_tab_home),
+        TavroIcons.Search.outlined to stringResource(R.string.onboarding_preview_tab_search),
+        TavroIcons.Library.outlined to stringResource(R.string.onboarding_preview_tab_library),
+        TavroIcons.Profile.outlined to stringResource(R.string.onboarding_preview_tab_profile),
+    )
+    var miniTrackWidthPx by remember { mutableIntStateOf(0) }
+    val miniLensIndex by animateFloatAsState(
+        targetValue = activePreviewTab.toFloat(),
+        animationSpec = if (reduceMotion) snap() else TavroMotionTokens.SpringSnappy,
+        label = "miniNavLensIndex",
+    )
+    val miniNavContainerBg = Color.White.copy(alpha = if (isLiquidGlass) 0.11f else 0.06f)
+    val liquidSpecularBorderBrush = remember {
+        Brush.linearGradient(
+            0.0f to Color.White.copy(alpha = 0.36f),
+            0.5f to Color.White.copy(alpha = 0.14f),
+            1.0f to Color.White.copy(alpha = 0.24f),
+        )
+    }
+    val liquidLensBrush = remember {
+        Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = 0.94f),
+            1.0f to Color.White.copy(alpha = 0.72f),
+        )
+    }
 
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(Dimens.minTouchTarget)
-                                    .clip(ShapeS)
-                                    .clickable(
-                                        indication = null,
-                                        interactionSource = remember { MutableInteractionSource() },
-                                    ) {
-                                        miniNavView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
-                                        activePreviewTab = index
-                                    }
-                                    .padding(horizontal = Dimens.spacing4),
-                                contentAlignment = Alignment.Center,
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(Dimens.spacing56)
+            .clip(ShapeM)
+            .background(miniNavContainerBg)
+            .then(
+                if (isLiquidGlass) {
+                    Modifier.border(
+                        width = Dimens.HairlineWidth,
+                        brush = liquidSpecularBorderBrush,
+                        shape = ShapeM,
+                    )
+                } else {
+                    Modifier.border(
+                        width = Dimens.HairlineWidth,
+                        color = TavroColors.HairlineBorder,
+                        shape = ShapeM,
+                    )
+                },
+            )
+            .padding(Dimens.spacing4),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onSizeChanged { miniTrackWidthPx = it.width },
+        ) {
+            if (miniTrackWidthPx > 0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(1f / previewTabs.size)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            val segW = miniTrackWidthPx.toFloat() / previewTabs.size
+                            translationX = if (isRtl) -(miniLensIndex * segW) else (miniLensIndex * segW)
+                        }
+                        .clip(ShapeS)
+                        .then(
+                            if (isLiquidGlass) {
+                                Modifier
+                                    .background(liquidLensBrush)
+                                    .border(
+                                        width = Dimens.HairlineWidth,
+                                        color = Color.White.copy(alpha = 0.95f),
+                                        shape = ShapeS,
+                                    )
+                            } else {
+                                Modifier.background(Color.White.copy(alpha = 0.78f))
+                            },
+                        ),
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.SpaceAround,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                previewTabs.forEachIndexed { index, (icon, label) ->
+                    val isActive = activePreviewTab == index
+                    val tabTextColor by animateColorAsState(
+                        targetValue = if (isActive) TavroColors.TextDark else TavroColors.TextWhite72,
+                        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationMicro),
+                        label = "miniTabTextColor_$index",
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(Dimens.minTouchTarget)
+                            .clip(ShapeS)
+                            .clickable(
+                                indication = null,
+                                interactionSource = remember { MutableInteractionSource() },
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(Dimens.spacing2),
-                                ) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = label,
-                                        tint = tabTextColor,
-                                        modifier = Modifier.size(Dimens.iconM),
-                                    )
-                                    Text(
-                                        text = label,
-                                        style = AppTypography.labelSmall.copy(
-                                            fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
-                                            color = tabTextColor,
-                                        ),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
+                                if (miniNavHapticsEnabled) miniNavView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                                activePreviewTab = index
                             }
+                            .padding(horizontal = Dimens.spacing4),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(Dimens.spacing2),
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = tabTextColor,
+                                modifier = Modifier.size(Dimens.iconM),
+                            )
+                            Text(
+                                text = label,
+                                style = AppTypography.labelSmall.copy(
+                                    fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
+                                    color = tabTextColor,
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }

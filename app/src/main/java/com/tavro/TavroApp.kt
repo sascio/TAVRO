@@ -29,6 +29,38 @@ import java.util.concurrent.TimeUnit
 class TavroApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
+        val isDebuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (isDebuggable) {
+            com.tavro.core.network.VaultCallTelemetry.enabled = true
+            try {
+                val filter = android.content.IntentFilter().apply {
+                    addAction("com.tavro.DEBUG_DUMP_CF_SPIKES")
+                    addAction("com.tavro.DEBUG_RESET_CF_SPIKES")
+                }
+                val receiver = object : android.content.BroadcastReceiver() {
+                    override fun onReceive(ctx: Context?, intent: android.content.Intent?) {
+                        when (intent?.action) {
+                            "com.tavro.DEBUG_DUMP_CF_SPIKES" ->
+                                com.tavro.core.network.VaultCallTelemetry.dumpSummary(
+                                    intent.getStringExtra("label") ?: "manual"
+                                )
+                            "com.tavro.DEBUG_RESET_CF_SPIKES" ->
+                                com.tavro.core.network.VaultCallTelemetry.reset(
+                                    intent.getStringExtra("label") ?: "manual"
+                                )
+                        }
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+                } else {
+                    @Suppress("UnspecifiedRegisterReceiverFlag")
+                    registerReceiver(receiver, filter)
+                }
+            } catch (_: Throwable) {}
+        }
+        com.tavro.data.telemetry.AppCrashReporter.install(this)
+        com.tavro.data.preferences.AppFontManager.restoreSync(this)
         com.tavro.data.gifts.OfficialVaultBootstrap.registerIfPresent(this)
         // Lightweight non-blocking reference wiring on main thread
         com.tavro.core.util.TmdbBridge.initDiskCache(cacheDir)
@@ -36,6 +68,7 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
         // persistent cache (rate-limited, stale-on-failure offline support).
         com.tavro.core.anilist.AniListClient.setSharedClient(DohDns.metadataClient)
         com.tavro.core.anilist.AniListClient.initDiskCache(cacheDir)
+        com.tavro.core.util.TmdbMediaExtrasClient.initDiskCache(cacheDir)
         com.tavro.core.util.TmdbBridge.configureStaticCatalog(com.tavro.core.BuildConfig.STATIC_CATALOG_BASE_URL)
 
         // Immediately warm DNS in parallel for all critical media, poster CDN, and metadata hosts
@@ -70,6 +103,8 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
             try {
                 DohDns.initHttpCache(cacheDir)
                 DohDns.DEFAULT.prefetch(
+                    "catalog.nuvio.tv",
+                    "v3.sg.media-imdb.com",
                     "image.tmdb.org",
                     "api.themoviedb.org",
                     "graphql.anilist.co"
@@ -82,6 +117,14 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
 
             try {
                 com.tavro.data.tv.TvCompanionManager.getInstance(this@TavroApp)
+            } catch (_: Exception) {}
+
+            try {
+                val crashEnabled = com.tavro.core.telemetry.FeedbackHubClient.WORKER_BASE_URL.isNotBlank() && PreferencesRepository.getInstance(this@TavroApp).crashReportingEnabled.first()
+                com.tavro.data.telemetry.AppCrashReporter.setEnabledSync(this@TavroApp, crashEnabled)
+                if (crashEnabled) {
+                    com.tavro.data.telemetry.AppCrashReporter.flushPendingAsync(this@TavroApp)
+                }
             } catch (_: Exception) {}
         }
 

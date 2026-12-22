@@ -356,6 +356,20 @@ class DownloadEngine(private val context: Context) {
                     isHlsStream(cleanUrl, effectiveItem.headers)
                 )
 
+                val transport = when {
+                    isTorrent -> "p2p"
+                    isHls -> "hls"
+                    else -> "direct"
+                }
+                runCatching {
+                    android.util.Log.i(
+                        "DownloadDiag",
+                        "engine start id=${effectiveItem.id} transport=$transport host=${safeDiagHost(cleanUrl)} " +
+                            "provider=${effectiveItem.provider.orEmpty()} container=${effectiveItem.container} " +
+                            "trackers=${effectiveItem.trackers.size} headerKeys=${effectiveItem.headers.keys.sorted()}"
+                    )
+                }
+
                 when {
                     isTorrent -> downloadTorrentViaP2p(effectiveItem, cleanUrl, onProgress, onCompleted, onError)
                     isHls -> downloadHlsStream(effectiveItem, cleanUrl, onProgress, onCompleted, onError)
@@ -583,6 +597,13 @@ class DownloadEngine(private val context: Context) {
                     totalBytes = serverReportedTotal
                     val initialPct = (existingBytes.toFloat() / serverReportedTotal * 100f).coerceIn(0f, 100f)
                     onProgress(existingBytes, serverReportedTotal, initialPct, "Downloading...")
+                }
+                runCatching {
+                    android.util.Log.i(
+                        "DownloadDiag",
+                        "http open id=${item.id} code=$code finalHost=${safeDiagHost(resp.request.url.toString())} " +
+                            "type=${contentType.ifBlank { "unknown" }} len=$contentLength rangeTotal=$contentRangeTotal append=$appendMode"
+                    )
                 }
 
                 var bytesReadTotal = existingBytes
@@ -1363,6 +1384,12 @@ class DownloadEngine(private val context: Context) {
         } catch (_: Exception) {
             partFile
         }
+    }
+
+    private fun safeDiagHost(url: String): String {
+        if (url.startsWith("magnet:", ignoreCase = true)) return "magnet"
+        if (url.startsWith("torrent:", ignoreCase = true)) return "torrent"
+        return runCatching { URI(url).host?.lowercase().orEmpty().ifBlank { "unknown" } }.getOrDefault("invalid")
     }
 
     private fun formatSpeed(bytesPerSec: Long): String {

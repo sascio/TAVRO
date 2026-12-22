@@ -93,6 +93,7 @@ import com.tavro.ui.library.tabs.PlaylistDetailView
 import com.tavro.ui.library.tabs.PlaylistsTab
 import com.tavro.ui.library.tabs.SavedWallTab
 import com.tavro.ui.theme.Dimens
+import com.tavro.ui.theme.LocalHapticFeedbackEnabled
 import com.tavro.ui.theme.TavroColors
 import com.tavro.ui.theme.TavroMotionTokens
 import com.tavro.ui.theme.LocalReduceMotion
@@ -143,6 +144,7 @@ fun LibraryScreen(
     val density = LocalDensity.current
     val hapticFeedback = LocalHapticFeedback.current
     val view = LocalView.current
+    val hapticsEnabled = LocalHapticFeedbackEnabled.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val windowDimensions = LocalWindowDimensions.current
     val reduceMotion = LocalReduceMotion.current
@@ -801,7 +803,7 @@ fun LibraryScreen(
                         }
                     )
                 } else {
-                    performQuietRemovalHaptic(view)
+                    performQuietRemovalHaptic(view, enabled = hapticsEnabled)
                     val toRemove = items.filter { it.id in selectedItemIds }
                     val visibleIdsInOrder = savedGridState.layoutInfo.visibleItemsInfo
                         .mapNotNull { it.key as? String }

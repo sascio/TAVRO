@@ -179,6 +179,9 @@ fun PlayerSidePanel(
     videoDecoderMode: VideoDecoderMode = VideoDecoderMode.AUTO,
     activeVideoDecoderName: String? = null,
     onSelectVideoDecoderMode: (VideoDecoderMode) -> Unit = {},
+    audioDecoderMode: AudioDecoderMode = AudioDecoderMode.AUTO,
+    activeAudioDecoderName: String? = null,
+    onSelectAudioDecoderMode: (AudioDecoderMode) -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
     isPipSupported: Boolean = false,
     onEnterPip: () -> Unit = {},
@@ -431,6 +434,9 @@ fun PlayerSidePanel(
                                     videoDecoderMode = videoDecoderMode,
                                     activeVideoDecoderName = activeVideoDecoderName,
                                     onSelectVideoDecoderMode = onSelectVideoDecoderMode,
+                                    audioDecoderMode = audioDecoderMode,
+                                    activeAudioDecoderName = activeAudioDecoderName,
+                                    onSelectAudioDecoderMode = onSelectAudioDecoderMode,
                                     onOpenSleepTimer = onOpenSleepTimer,
                                     isPipSupported = isPipSupported,
                                     onEnterPip = onEnterPip,
@@ -1556,6 +1562,9 @@ private fun PlayerSettingsPanelContent(
     videoDecoderMode: VideoDecoderMode,
     activeVideoDecoderName: String?,
     onSelectVideoDecoderMode: (VideoDecoderMode) -> Unit,
+    audioDecoderMode: AudioDecoderMode,
+    activeAudioDecoderName: String?,
+    onSelectAudioDecoderMode: (AudioDecoderMode) -> Unit,
     onOpenSleepTimer: () -> Unit,
     isPipSupported: Boolean,
     onEnterPip: () -> Unit,
@@ -1691,6 +1700,78 @@ private fun PlayerSettingsPanelContent(
                                     role = Role.Button,
                                     onClickLabel = mode.label,
                                     onClick = { onSelectVideoDecoderMode(mode) }
+                                )
+                                .tvFocusable(shape = PlayerTokens.RadiusPill),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(Dimens.spacing40)
+                                    .clip(PlayerTokens.RadiusPill)
+                                    .background(if (isSelected) Color.White else PlayerTokens.VideoOverlayGlassBase)
+                                    .border(HairlineWidth, PlayerTokens.VideoOverlayGlassBorder, PlayerTokens.RadiusPill),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = PlayerTokens.PillText,
+                                    color = if (isSelected) PlayerTokens.LabelDark else Color.White,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Audio Decoder Mode (Auto / System / FFmpeg)
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.spacing20, vertical = Dimens.spacing8)
+            ) {
+                Text(
+                    text = "Audio Decoder",
+                    style = PlayerTokens.RowTitle
+                )
+                Spacer(modifier = Modifier.height(Dimens.spacing4))
+                val audioHint = when {
+                    !activeAudioDecoderName.isNullOrBlank() -> "Active: $activeAudioDecoderName"
+                    audioDecoderMode == AudioDecoderMode.FFMPEG -> "FFmpeg software audio (AC3, EAC3, DTS, TrueHD)"
+                    audioDecoderMode == AudioDecoderMode.SYSTEM -> "System MediaCodec audio only"
+                    else -> "System preferred with automatic FFmpeg fallback"
+                }
+                Text(
+                    text = audioHint,
+                    style = PlayerTokens.RowMeta,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(Dimens.spacing8))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(PlayerMotionMath.BUTTON_GAP_DP.dp)
+                ) {
+                    val audioOptions = listOf(
+                        AudioDecoderMode.AUTO to "Auto",
+                        AudioDecoderMode.SYSTEM to "System",
+                        AudioDecoderMode.FFMPEG to "FFmpeg"
+                    )
+                    audioOptions.forEach { (mode, label) ->
+                        val isSelected = audioDecoderMode == mode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = Dimens.minTouchTarget)
+                                .playerPressable(
+                                    isWhiteElement = isSelected,
+                                    role = Role.Button,
+                                    onClickLabel = mode.label,
+                                    onClick = { onSelectAudioDecoderMode(mode) }
                                 )
                                 .tvFocusable(shape = PlayerTokens.RadiusPill),
                             contentAlignment = Alignment.Center

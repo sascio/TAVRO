@@ -37,6 +37,9 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
     private val _reduceMotion = kotlinx.coroutines.flow.MutableStateFlow(false)
     val reduceMotion: StateFlow<Boolean> = _reduceMotion
 
+    private val _hapticFeedbackEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
+    val hapticFeedbackEnabled: StateFlow<Boolean> = _hapticFeedbackEnabled
+
     private val _amoledMode = kotlinx.coroutines.flow.MutableStateFlow(true)
     val amoledMode: StateFlow<Boolean> = _amoledMode
 
@@ -48,6 +51,12 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
 
     private val _glassStyle = kotlinx.coroutines.flow.MutableStateFlow(GlassStyle.LIQUID)
     val glassStyle: StateFlow<GlassStyle> = _glassStyle
+
+    private val _mediaDetailsLayoutStyle = kotlinx.coroutines.flow.MutableStateFlow(prefs.cachedMediaDetailsLayoutStyle)
+    val mediaDetailsLayoutStyle: StateFlow<MediaDetailsLayoutStyle> = _mediaDetailsLayoutStyle
+
+    private val _episodeLayoutStyle = kotlinx.coroutines.flow.MutableStateFlow(EpisodeLayoutStyle.HORIZONTAL)
+    val episodeLayoutStyle: StateFlow<EpisodeLayoutStyle> = _episodeLayoutStyle
 
     init {
         viewModelScope.launch {
@@ -75,6 +84,9 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
             prefs.reduceMotion.collect { _reduceMotion.value = it }
         }
         viewModelScope.launch {
+            prefs.hapticFeedbackEnabled.collect { _hapticFeedbackEnabled.value = it }
+        }
+        viewModelScope.launch {
             prefs.amoledMode.collect { _amoledMode.value = it }
         }
         viewModelScope.launch {
@@ -85,6 +97,12 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         }
         viewModelScope.launch {
             prefs.glassStyle.collect { _glassStyle.value = it }
+        }
+        viewModelScope.launch {
+            prefs.mediaDetailsLayoutStyle.collect { _mediaDetailsLayoutStyle.value = it }
+        }
+        viewModelScope.launch {
+            prefs.episodeLayoutStyle.collect { _episodeLayoutStyle.value = it }
         }
     }
 
@@ -137,6 +155,11 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         viewModelScope.launch { prefs.setReduceMotion(enabled) }
     }
 
+    fun setHapticFeedbackEnabled(enabled: Boolean) {
+        _hapticFeedbackEnabled.value = enabled
+        viewModelScope.launch { prefs.setHapticFeedbackEnabled(enabled) }
+    }
+
     fun setAmoledMode(enabled: Boolean) {
         _amoledMode.value = enabled
         viewModelScope.launch { prefs.setAmoledMode(enabled) }
@@ -164,6 +187,16 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         }
     }
 
+    fun setMediaDetailsLayoutStyle(style: MediaDetailsLayoutStyle) {
+        _mediaDetailsLayoutStyle.value = style
+        viewModelScope.launch { prefs.setMediaDetailsLayoutStyle(style) }
+    }
+
+    fun setEpisodeLayoutStyle(style: EpisodeLayoutStyle) {
+        _episodeLayoutStyle.value = style
+        viewModelScope.launch { prefs.setEpisodeLayoutStyle(style) }
+    }
+
     fun resetDefaults() {
         setContentRegionPresets(listOf(ContentRegionPreset.GLOBAL))
         setNavbarStyle(NavbarStyle.FLOATING)
@@ -173,7 +206,10 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         setLongPressStyle(LongPressSheetStyle.GLASS_MENU)
         setUiBlurEnabled(true)
         setGlassStyle(GlassStyle.LIQUID)
+        setMediaDetailsLayoutStyle(MediaDetailsLayoutStyle.MONOGRAPH)
+        setEpisodeLayoutStyle(EpisodeLayoutStyle.HORIZONTAL)
         setReduceMotion(false)
+        setHapticFeedbackEnabled(true)
         setAmoledMode(true)
     }
 }

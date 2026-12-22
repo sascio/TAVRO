@@ -76,7 +76,8 @@ fun AboutSettingsPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onNavigateToUpdates: (() -> Unit)? = null,
-    onNavigateToSupporters: (() -> Unit)? = null
+    onNavigateToSupporters: (() -> Unit)? = null,
+    onNavigateToHelpFeedback: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val reduceMotion = LocalReduceMotion.current

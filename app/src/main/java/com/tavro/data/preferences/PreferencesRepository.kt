@@ -96,6 +96,41 @@ enum class GlassStyle(
     }
 }
 
+enum class MediaDetailsLayoutStyle(
+    val id: String,
+    val label: String,
+    val description: String
+) {
+    CLASSIC("classic", "Classic", "Current title header, metadata chips, and 5 action tiles"),
+    MONOGRAPH("monograph", "Monograph", "Centered editorial serif rhythm with open ghost actions"),
+    POSTER_LEDGER("poster_ledger", "Poster", "Flush 2:3 key art beside the title with a quiet utility strip"),
+    SCREENING_ROOM("screening_room", "Screening", "Synopsis hook above Play with tonal Save and bare utility row"),
+    KEY_ART_STAGE("key_art_stage", "Key-Art", "Poster hero that transitions to backdrop for trailers, plus 3-fact credits");
+
+    companion object {
+        fun fromId(id: String?): MediaDetailsLayoutStyle = when (id) {
+            "centered_cinema" -> MONOGRAPH
+            "poster_lockup" -> POSTER_LEDGER
+            "glass_rail" -> SCREENING_ROOM
+            else -> entries.firstOrNull { it.id == id } ?: MONOGRAPH
+        }
+    }
+}
+
+enum class EpisodeLayoutStyle(
+    val id: String,
+    val label: String,
+    val description: String
+) {
+    HORIZONTAL("horizontal", "Horizontal", "Wide cards with liquid inline See all transition"),
+    VERTICAL("vertical", "Vertical", "Classic stacked episode rows with descriptions");
+
+    companion object {
+        fun fromId(id: String?): EpisodeLayoutStyle =
+            entries.firstOrNull { it.id == id } ?: HORIZONTAL
+    }
+}
+
 /**
  * Thread-safe preferences repository backed by Jetpack DataStore Preferences.
  */
@@ -141,6 +176,8 @@ class PreferencesRepository private constructor(
         val DOH_PROVIDER = stringPreferencesKey("doh_provider")
         val FAVORITE_MEDIA_IDS = stringPreferencesKey("favorite_media_ids")
         val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
+        val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
+        val CRASH_REPORTING_ENABLED = booleanPreferencesKey("crash_reporting_enabled")
         val HIDDEN_DEFAULT_AVATAR_IDS = stringSetPreferencesKey("hidden_default_avatar_ids")
         val LIBRARY_LAST_TAB = intPreferencesKey("library_last_tab")
         val LIBRARY_OFFLINE_ONLY = booleanPreferencesKey("library_offline_only")
@@ -185,10 +222,21 @@ class PreferencesRepository private constructor(
         val PLAYBACK_BUFFER_SIZE_MB = intPreferencesKey("playback_buffer_size_mb")
         val HARDWARE_ACCELERATION_ENABLED = booleanPreferencesKey("hardware_acceleration_enabled")
         val PLAYER_DECODER_MODE = stringPreferencesKey("player_decoder_mode")
+        val AUDIO_DECODER_MODE = stringPreferencesKey("audio_decoder_mode")
+        val PREFERRED_AUDIO_LANGUAGE = stringPreferencesKey("preferred_audio_language")
+        val PREFERRED_SUBTITLE_LANGUAGE = stringPreferencesKey("preferred_subtitle_language")
         val AMOLED_MODE = booleanPreferencesKey("amoled_mode")
         val APP_LANGUAGE_TAG = stringPreferencesKey("app_language_tag")
+        val APP_FONT_ID = stringPreferencesKey("app_font_id")
+        val USE_CONDENSED_METADATA = booleanPreferencesKey("use_condensed_metadata")
+        val APP_TEXT_SCALE = stringPreferencesKey("app_text_scale")
+        val CUSTOM_FONT_SCOPE = stringPreferencesKey("custom_font_scope")
+        val CUSTOM_FONTS_JSON = stringPreferencesKey("custom_fonts_json")
+        val DISPLAY_NORMALIZE_ENABLED = booleanPreferencesKey("display_normalize_enabled")
         val UI_BLUR_ENABLED = booleanPreferencesKey("ui_blur_enabled")
         val GLASS_STYLE = stringPreferencesKey("glass_style")
+        val MEDIA_DETAILS_LAYOUT_STYLE = stringPreferencesKey("media_details_layout_style")
+        val EPISODE_LAYOUT_STYLE = stringPreferencesKey("episode_layout_style")
         val LIQUID_GLASS_DEFAULT_V170_MIGRATED = booleanPreferencesKey("liquid_glass_default_v170_migrated")
         val SMART_FAILOVER_ENABLED = booleanPreferencesKey("smart_failover_enabled")
         val AUDIO_PASSTHROUGH_ENABLED = booleanPreferencesKey("audio_passthrough_enabled")
@@ -1270,6 +1318,35 @@ class PreferencesRepository private constructor(
         }
     }
 
+    val hapticFeedbackEnabled: Flow<Boolean> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.HAPTIC_FEEDBACK_ENABLED] ?: true
+        }
+        .distinctUntilChanged()
+
+    suspend fun setHapticFeedbackEnabled(enabled: Boolean) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.HAPTIC_FEEDBACK_ENABLED] = enabled
+        }
+    }
+
+    val crashReportingEnabled: Flow<Boolean> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.CRASH_REPORTING_ENABLED] ?: false
+        }
+
+    suspend fun setCrashReportingEnabled(enabled: Boolean) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.CRASH_REPORTING_ENABLED] = enabled
+        }
+    }
+
     val hiddenDefaultAvatarIds: Flow<Set<String>> = context.preferencesDataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
@@ -1331,6 +1408,49 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.GLASS_STYLE] = style.id
             preferences[PreferencesKeys.LIQUID_GLASS_DEFAULT_V170_MIGRATED] = true
+        }
+    }
+
+    @Volatile
+    var cachedMediaDetailsLayoutStyle: MediaDetailsLayoutStyle = MediaDetailsLayoutStyle.MONOGRAPH
+        private set
+
+    val mediaDetailsLayoutStyle: Flow<MediaDetailsLayoutStyle> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            MediaDetailsLayoutStyle.fromId(preferences[PreferencesKeys.MEDIA_DETAILS_LAYOUT_STYLE]).also {
+                cachedMediaDetailsLayoutStyle = it
+            }
+        }
+        .distinctUntilChanged()
+
+    suspend fun setMediaDetailsLayoutStyle(style: MediaDetailsLayoutStyle) {
+        cachedMediaDetailsLayoutStyle = style
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.MEDIA_DETAILS_LAYOUT_STYLE] = style.id
+        }
+    }
+
+    @Volatile
+    var cachedEpisodeLayoutStyle: EpisodeLayoutStyle = EpisodeLayoutStyle.HORIZONTAL
+        private set
+
+    val episodeLayoutStyle: Flow<EpisodeLayoutStyle> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            EpisodeLayoutStyle.fromId(preferences[PreferencesKeys.EPISODE_LAYOUT_STYLE]).also {
+                cachedEpisodeLayoutStyle = it
+            }
+        }
+
+    suspend fun setEpisodeLayoutStyle(style: EpisodeLayoutStyle) {
+        cachedEpisodeLayoutStyle = style
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.EPISODE_LAYOUT_STYLE] = style.id
         }
     }
 
@@ -1458,6 +1578,56 @@ class PreferencesRepository private constructor(
         }
     }
 
+    val audioDecoderMode: Flow<String> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            com.tavro.ui.player.AudioDecoderMode.fromPreference(
+                preferences[PreferencesKeys.AUDIO_DECODER_MODE]
+            ).prefValue
+        }
+        .distinctUntilChanged()
+
+    suspend fun setAudioDecoderMode(mode: String) {
+        val normalized = com.tavro.ui.player.AudioDecoderMode.fromPreference(mode).prefValue
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.AUDIO_DECODER_MODE] = normalized
+        }
+    }
+
+    val preferredAudioLanguage: Flow<String> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE]?.takeIf { it.isNotBlank() } ?: "en"
+        }
+        .distinctUntilChanged()
+
+    suspend fun setPreferredAudioLanguage(code: String) {
+        val normalized = code.trim().lowercase().ifBlank { "en" }
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] = normalized
+        }
+    }
+
+    val preferredSubtitleLanguage: Flow<String> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE]?.takeIf { it.isNotBlank() } ?: "en"
+        }
+        .distinctUntilChanged()
+
+    suspend fun setPreferredSubtitleLanguage(code: String) {
+        val normalized = code.trim().lowercase().ifBlank { "en" }
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE] = normalized
+        }
+    }
+
     val libraryLastTab: Flow<Int> = context.preferencesDataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
@@ -1524,6 +1694,36 @@ class PreferencesRepository private constructor(
             appLanguageTag = clean,
             regionPresets = com.tavro.core.util.TmdbBridge.activeRegionPresets
         )
+    }
+
+    val typographyState: Flow<TypographyPreferencesState> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            val sync = AppFontManager.readSyncState(context)
+            TypographyPreferencesState(
+                selectedFontId = preferences[PreferencesKeys.APP_FONT_ID] ?: sync.selectedFontId,
+                useCondensedMetadata = preferences[PreferencesKeys.USE_CONDENSED_METADATA] ?: sync.useCondensedMetadata,
+                textScale = AppTextScale.fromId(preferences[PreferencesKeys.APP_TEXT_SCALE] ?: sync.textScale.id),
+                customFontScope = CustomFontScope.fromId(preferences[PreferencesKeys.CUSTOM_FONT_SCOPE] ?: sync.customFontScope.id),
+                customFonts = AppFontManager.decodeRecords(preferences[PreferencesKeys.CUSTOM_FONTS_JSON] ?: AppFontManager.encodeRecords(sync.customFonts)),
+                displayNormalizeEnabled = preferences[PreferencesKeys.DISPLAY_NORMALIZE_ENABLED] ?: sync.displayNormalizeEnabled
+            )
+        }
+        .distinctUntilChanged()
+
+    suspend fun setTypographyState(state: TypographyPreferencesState) {
+        AppFontManager.saveSyncState(context, state)
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.APP_FONT_ID] = state.selectedFontId
+            preferences[PreferencesKeys.USE_CONDENSED_METADATA] = state.useCondensedMetadata
+            preferences[PreferencesKeys.APP_TEXT_SCALE] = state.textScale.id
+            preferences[PreferencesKeys.CUSTOM_FONT_SCOPE] = state.customFontScope.id
+            preferences[PreferencesKeys.CUSTOM_FONTS_JSON] = AppFontManager.encodeRecords(state.customFonts)
+            preferences[PreferencesKeys.DISPLAY_NORMALIZE_ENABLED] = state.displayNormalizeEnabled
+        }
+        AppFontManager.applyTypography(context, state)
     }
 
     val smartFailoverEnabled: Flow<Boolean> = context.preferencesDataStore.data
@@ -2116,6 +2316,9 @@ class PreferencesRepository private constructor(
         prefs[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE]?.let { result["preferred_subtitle_language"] = it }
         prefs[PreferencesKeys.SUBTITLE_MODE]?.let { result["subtitle_mode"] = it }
         prefs[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED]?.let { result["hardware_acceleration_enabled"] = it.toString() }
+        prefs[PreferencesKeys.AUDIO_DECODER_MODE]?.let { result["audio_decoder_mode"] = it }
+        prefs[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE]?.let { result["preferred_audio_language"] = it }
+        prefs[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE]?.let { result["preferred_subtitle_language"] = it }
         prefs[PreferencesKeys.SMART_FAILOVER_ENABLED]?.let { result["smart_failover_enabled"] = it.toString() }
         prefs[PreferencesKeys.AUDIO_PASSTHROUGH_ENABLED]?.let { result["audio_passthrough_enabled"] = it.toString() }
         prefs[PreferencesKeys.WIFI_ONLY_DOWNLOADS]?.let { result["wifi_only_downloads"] = it.toString() }
@@ -2126,6 +2329,9 @@ class PreferencesRepository private constructor(
         prefs[PreferencesKeys.AUTO_CLEAR_P2P_ON_EXIT]?.let { result["auto_clear_p2p_on_exit"] = it.toString() }
         prefs[PreferencesKeys.EXTRA_CONTENT_ENABLED]?.let { result["extra_content_enabled"] = it.toString() }
         prefs[PreferencesKeys.REDUCE_MOTION]?.let { result["reduce_motion"] = it.toString() }
+        prefs[PreferencesKeys.HAPTIC_FEEDBACK_ENABLED]?.let { result["haptic_feedback_enabled"] = it.toString() }
+        prefs[PreferencesKeys.MEDIA_DETAILS_LAYOUT_STYLE]?.let { result["media_details_layout_style"] = it }
+        prefs[PreferencesKeys.EPISODE_LAYOUT_STYLE]?.let { result["episode_layout_style"] = it }
         result["hidden_default_avatar_ids"] = (prefs[PreferencesKeys.HIDDEN_DEFAULT_AVATAR_IDS] ?: emptySet()).sorted().joinToString(",")
         result["favorite_media_ids"] = prefs[PreferencesKeys.FAVORITE_MEDIA_IDS] ?: ""
         result["media_reactions"] = prefs[PreferencesKeys.MEDIA_REACTIONS] ?: ""
@@ -2233,6 +2439,15 @@ class PreferencesRepository private constructor(
             }
             settings["external_subtitles_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED] = it }
             settings["hardware_acceleration_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED] = it }
+            settings["audio_decoder_mode"]?.let {
+                prefs[PreferencesKeys.AUDIO_DECODER_MODE] = com.tavro.ui.player.AudioDecoderMode.fromPreference(it).prefValue
+            }
+            settings["preferred_audio_language"]?.takeIf { it.isNotBlank() }?.let {
+                prefs[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] = it.trim().lowercase()
+            }
+            settings["preferred_subtitle_language"]?.takeIf { it.isNotBlank() }?.let {
+                prefs[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE] = it.trim().lowercase()
+            }
             settings["smart_failover_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.SMART_FAILOVER_ENABLED] = it }
             settings["audio_passthrough_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.AUDIO_PASSTHROUGH_ENABLED] = it }
             settings["wifi_only_downloads"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.WIFI_ONLY_DOWNLOADS] = it }
@@ -2247,6 +2462,13 @@ class PreferencesRepository private constructor(
             settings["auto_clear_p2p_on_exit"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.AUTO_CLEAR_P2P_ON_EXIT] = it }
             settings["extra_content_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.EXTRA_CONTENT_ENABLED] = it }
             settings["reduce_motion"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.REDUCE_MOTION] = it }
+            settings["haptic_feedback_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.HAPTIC_FEEDBACK_ENABLED] = it }
+            settings["media_details_layout_style"]?.let {
+                prefs[PreferencesKeys.MEDIA_DETAILS_LAYOUT_STYLE] = MediaDetailsLayoutStyle.fromId(it).id
+            }
+            settings["episode_layout_style"]?.let {
+                prefs[PreferencesKeys.EPISODE_LAYOUT_STYLE] = EpisodeLayoutStyle.fromId(it).id
+            }
 
             settings["favorite_media_ids"]?.let { remoteFavsRaw ->
                 if (isInitialRestore) {

@@ -4,10 +4,7 @@ This directory contains the Phase 1 backend deliverables: schema migrations,
 row-level security, the nine client-facing RPCs, the `mint-gift-receipt`
 Edge Function, and an automated test suite.
 
-**Status:** code + tests are green in CI. Nothing here has been deployed to a
-Supabase project yet. Cloud sync is **not** operational until the deployment
-steps below are completed and an end-to-end sign-in + sync check passes on a
-real device. Do not treat this folder as "the backend is live".
+**Status:** the original four migrations and gift function have been deployed to the TAVRO-owned Supabase project. Google and email auth are configured. The newer playback acknowledgement migration is repository-only until deployed and verified; the previous RPC remains compatible. Physical-device checks remain required for each build.
 
 ## Layout
 
@@ -18,7 +15,8 @@ supabase/
 │   ├── 20261209000001_phase1_core_tables.sql   # 8 core tables, FKs, triggers, grants
 │   ├── 20261209000002_phase1_rls.sql           # RLS: owner policies on 7 tables + catalog
 │   ├── 20261209000003_phase1_sync_rpcs.sql     # merge_user_settings, playback/addons batch, pull_sync_bundle
-│   └── 20261209000004_phase1_gifts.sql         # gift tables + 4 gift RPCs + supporter wall
+│   ├── 20261209000004_phase1_gifts.sql         # gift tables + 4 gift RPCs + supporter wall
+│   └── 20261223000005_playback_batch_ack.sql  # accepted keys, backward-compatible
 ├── functions/mint-gift-receipt/
 │   ├── index.ts               # Deno.serve entrypoint (secrets read at runtime)
 │   ├── handler.ts             # all logic — identity from verified JWT only

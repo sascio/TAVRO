@@ -1,10 +1,7 @@
 package com.tavro.ui.search
 
 import com.tavro.core.model.MediaItem
-import java.util.Locale
-
-private val NON_ALNUM_REGEX = Regex("[^\\p{L}\\p{N}\\s]")
-private val MULTI_SPACE_REGEX = Regex("\\s+")
+import com.tavro.core.util.FuzzySearchMatcher
 
 /**
  * Locale-independent diacritic fold (NFD + combining-mark removal) so
@@ -20,34 +17,10 @@ internal fun foldDiacritics(input: String): String =
         .replace("ß", "ss")
 
 internal fun normalizeSearchText(input: String): String =
-    input.trim()
-        .lowercase(Locale.US)
-        .let { foldDiacritics(it) }
-        .replace(NON_ALNUM_REGEX, " ")
-        .replace(MULTI_SPACE_REGEX, " ")
-        .trim()
+    FuzzySearchMatcher.normalize(input)
 
-internal fun matchesSearchTokens(
-    title: String,
-    query: String,
-    altTitles: List<String> = emptyList(),
-): Boolean {
-    val rawQuery = query.trim().lowercase(Locale.US)
-    val normQuery = normalizeSearchText(query)
-    if (normQuery.length < 2 && rawQuery.length < 2) return false
-    if (titleMatchesQuery(title, rawQuery, normQuery)) return true
-    // Alternate/original/romaji/synonym titles count as matches too.
-    return altTitles.any { titleMatchesQuery(it, rawQuery, normQuery) }
-}
-
-private fun titleMatchesQuery(title: String, rawQuery: String, normQuery: String): Boolean {
-    val rawTitle = title.trim().lowercase(Locale.US)
-    val normTitle = normalizeSearchText(title)
-    if (normQuery.isNotBlank() && normTitle.contains(normQuery)) return true
-    if (rawQuery.isNotBlank() && rawTitle.contains(rawQuery)) return true
-    val tokens = normQuery.split(' ').filter { it.isNotBlank() }
-    return tokens.isNotEmpty() && tokens.all { normTitle.contains(it) }
-}
+internal fun matchesSearchTokens(title: String, query: String, altTitles: List<String> = emptyList()): Boolean =
+    FuzzySearchMatcher.matches(title, query) || altTitles.any { FuzzySearchMatcher.matches(it, query) }
 
 private fun parseRecencyScore(item: MediaItem): Int {
     val date = item.releaseDate?.trim()
@@ -63,11 +36,15 @@ private fun parseRecencyScore(item: MediaItem): Int {
     return (item.year ?: 0) * 10000
 }
 
-fun rankSearchResultsBestMatch(items: List<MediaItem>, query: String): List<MediaItem> {
+fun rankSearchResultsBestMatch(
+    items: List<MediaItem>,
+    query: String,
+    correctedQuery: String? = null
+): List<MediaItem> {
     if (items.size <= 1) return items
-    val rawQuery = query.trim().lowercase(Locale.US)
-    val normQuery = normalizeSearchText(query)
-    if (normQuery.isBlank()) {
+    val normQuery = FuzzySearchMatcher.normalize(query)
+    val normCorrected = correctedQuery?.let { FuzzySearchMatcher.normalize(it) }.orEmpty()
+    if (normQuery.isBlank() && normCorrected.isBlank()) {
         return items.sortedWith(
             compareByDescending<MediaItem> { if (!it.posterUrl.isNullOrBlank() && (it.rating?.toFloatOrNull() ?: 0f) > 0f) 1 else 0 }
                 .thenByDescending { parseRecencyScore(it) }
@@ -75,29 +52,15 @@ fun rankSearchResultsBestMatch(items: List<MediaItem>, query: String): List<Medi
                 .thenBy { it.title.length }
         )
     }
-    val queryTokens = normQuery.split(' ').filter { it.isNotBlank() }
-
-    fun tierFor(normTitle: String, rawTitle: String): Int = when {
-        normTitle == normQuery -> 4
-        normTitle.startsWith("$normQuery ") -> 3
-        normTitle.startsWith(normQuery) -> 2
-        (queryTokens.isNotEmpty() && queryTokens.all { normTitle.contains(it) }) ||
-            (rawQuery.isNotBlank() && rawTitle.contains(rawQuery)) -> 1
-        else -> 0
-    }
 
     fun matchTier(item: MediaItem): Int {
-        val ownTier = tierFor(
-            normalizeSearchText(item.title),
-            item.title.trim().lowercase(Locale.US),
+        fun matchCanonical(title: String): Int = maxOf(
+            if (normQuery.isNotBlank()) FuzzySearchMatcher.matchTier(title, query) else 0,
+            if (normCorrected.isNotBlank()) FuzzySearchMatcher.matchTier(title, correctedQuery!!) else 0
         )
-        if (ownTier >= 4) return ownTier
-        // Alternate/original/romaji/synonym titles compete at one tier lower
-        // so canonical-title matches still win deterministically.
-        val altTier = item.altTitles.maxOfOrNull { alt ->
-            tierFor(normalizeSearchText(alt), alt.trim().lowercase(Locale.US))
-        } ?: 0
-        return maxOf(ownTier, if (altTier > 0) altTier - 1 else 0)
+        val ownTier = matchCanonical(item.title)
+        val altTier = item.altTitles.maxOfOrNull(::matchCanonical) ?: 0
+        return maxOf(ownTier, (altTier - 1).coerceAtLeast(0))
     }
 
     return items.sortedWith(

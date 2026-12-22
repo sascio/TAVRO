@@ -290,6 +290,10 @@ fun HomeScreen(
             val unopenedGiftsCount by giftManager.unopenedGiftsCount.collectAsState()
             val needsHomeHaze = liquidBackdropController == null ||
                 quickActionItem != null ||
+                addToPlaylistMedia != null ||
+                watchlistSheetMedia != null ||
+                showUpdateDialog ||
+                showDonationDialog ||
                 updateState is UpdateCheckState.UpdateAvailable ||
                 (onOpenGiftBox != null && unopenedGiftsCount > 0)
             Box(
@@ -724,8 +728,9 @@ fun HomeScreen(
                                 val rowKey = "${selectedTab}_${row.title}_${row.subtitle.orEmpty()}"
                                 val stagger = index + 3
                                 if (row.items.isEmpty()) {
+                                    val localizedRowTitle = rememberLocalizedCatalogHeader(row).title
                                     CompactErrorState(
-                                        message = stringResource(R.string.home_row_load_error, row.title),
+                                        message = stringResource(R.string.home_row_load_error, localizedRowTitle),
                                         onRetry = { viewModel.refreshCatalog() },
                                         modifier = Modifier.gpuStaggeredEntrance(
                                             key = rowKey,
@@ -739,11 +744,21 @@ fun HomeScreen(
                                         sectionLabelStyle = sectionLabelStyle,
                                         onItemClick = { onMediaClick(it) },
                                         onItemLongClick = { quickActionItem = it },
-                                        modifier = Modifier.gpuStaggeredEntrance(
-                                            key = rowKey,
-                                            index = stagger,
-                                            revealedKeys = revealedRowKeys
-                                        )
+                                        modifier = Modifier
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                fadeOutSpec = null,
+                                                placementSpec = if (isReducedMotion) {
+                                                    QuietRecedeMotionTokens.ReduceMotionPlacementSpec
+                                                } else {
+                                                    spring(dampingRatio = 1.0f, stiffness = 280f)
+                                                }
+                                            )
+                                            .gpuStaggeredEntrance(
+                                                key = rowKey,
+                                                index = stagger,
+                                                revealedKeys = revealedRowKeys
+                                            )
                                     )
                                 }
                             }

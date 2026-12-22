@@ -108,6 +108,17 @@ data class AudioTrackDescriptor(
 
 @Immutable
 @Serializable
+data class MediaTrailer(
+    val id: String,
+    val url: String,
+    val title: String,
+    val type: String? = null,
+    val thumbnailUrl: String? = null,
+    val youtubeKey: String? = null
+)
+
+@Immutable
+@Serializable
 data class MediaDetail(
     val id: String,
     val title: String,
@@ -130,6 +141,8 @@ data class MediaDetail(
     val rottenTomatoesRating: String? = null,
     val recommendations: List<MediaItem> = emptyList(),
     val trailerUrl: String? = null,
+    val trailers: List<MediaTrailer> = emptyList(),
+    val seasonPosters: Map<Int, String> = emptyMap(),
     val directors: List<String> = emptyList(),
     /** AniList average score (0-100) — shown on the details rating chip. */
     val anilistScore: Double? = null,
@@ -157,7 +170,8 @@ data class EpisodeItem(
     val description: String? = null,
     val duration: String? = null,
     val audioType: AudioReleaseType = AudioReleaseType.SUB,
-    val availableLanguages: List<String> = emptyList()
+    val availableLanguages: List<String> = emptyList(),
+    val rating: String? = null
 )
 
 enum class StreamContainer {

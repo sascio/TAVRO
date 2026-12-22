@@ -129,6 +129,26 @@ internal object SyncEfficiencyPolicy {
         return inferredType to url
     }
 
+    fun effectiveLocalTimestampMs(clientUpdatedAtMs: Long, lastWatchedTimestamp: Long): Long =
+        maxOf(clientUpdatedAtMs, lastWatchedTimestamp)
+
+    fun preservedWatchTimestampForRemote(
+        localLastWatchedTimestamp: Long?,
+        remoteLastWatchedTimestamp: Long,
+        remoteIsDismissed: Boolean,
+        remoteIsDeleted: Boolean
+    ): Long = if ((remoteIsDismissed || remoteIsDeleted) && localLastWatchedTimestamp != null && localLastWatchedTimestamp > 0L) {
+        localLastWatchedTimestamp
+    } else {
+        remoteLastWatchedTimestamp
+    }
+
+    fun normalizePlaybackKey(profileId: String, provider: String, mediaId: String): String {
+        val cleanProfile = profileId.trim().let { if (it.isBlank() || it == "primary_profile") "default_user" else it }
+        val cleanProvider = provider.trim().ifBlank { "default" }.lowercase()
+        return "$cleanProfile|$cleanProvider|$mediaId"
+    }
+
     fun shouldApplyRemotePlayback(
         localIsDirty: Boolean,
         localIsDeleted: Boolean,
@@ -140,7 +160,15 @@ internal object SyncEfficiencyPolicy {
         remoteLastWatchedTs: Long,
         remotePositionMs: Long
     ): Boolean {
-        if (!localIsDirty) return true
+        if (!localIsDirty) {
+            if (remoteLastWatchedTs > localClientUpdatedAtMs) return true
+            if (localIsDeleted || localIsDismissed) return false
+            if (remoteIsDeleted || remoteIsDismissed) return true
+            if (remoteLastWatchedTs == localClientUpdatedAtMs) {
+                return remotePositionMs >= localPositionMs
+            }
+            return false
+        }
         if (remoteLastWatchedTs > localClientUpdatedAtMs) return true
         if (localIsDeleted || localIsDismissed) return false
         if (remoteIsDeleted || remoteIsDismissed) {
@@ -678,11 +706,14 @@ class SupabaseSyncManager private constructor(
         return if (trimmed.isBlank() || trimmed == "primary_profile") "default_user" else trimmed
     }
 
+    @Volatile private var lastRejectedReconcileAtMs: Long = 0L
+
     private suspend fun pushDirtyPlaybackBatches(userId: String): Result<Unit> {
         val dirtyRows = playbackHistoryDao.getDirtyRows()
             .sortedByDescending { it.clientUpdatedAtMs.takeIf { ts -> ts > 0L } ?: it.lastWatchedTimestamp }
         if (dirtyRows.isEmpty()) return Result.success(Unit)
 
+        val rejectedPairs = mutableListOf<Pair<PlaybackHistoryEntity, String>>()
         for (chunk in dirtyRows.chunked(50)) {
             val cloudItems = chunk.map { entity ->
                 val cleanProvider = (entity.provider?.trim()?.ifBlank { null } ?: "default").lowercase()
@@ -709,16 +740,42 @@ class SupabaseSyncManager private constructor(
                     lastWatchedTimestamp = entity.clientUpdatedAtMs.takeIf { it > 0L } ?: entity.lastWatchedTimestamp
                 )
             }
-            val pushRes = restClient.upsertPlaybackBatch(cloudItems)
+            val pushRes = restClient.upsertPlaybackBatchWithAccepted(cloudItems)
             if (pushRes.isSuccess) {
-                Log.i(TAG, "Successfully pushed ${chunk.size} playback items to cloud")
-                for (row in chunk) {
-                    playbackHistoryDao.markCleanExact(row.id, row.clientUpdatedAtMs)
+                val acceptedKeys = pushRes.getOrThrow()
+                var acceptedCount = 0
+                for ((row, cloud) in chunk.zip(cloudItems)) {
+                    val key = SyncEfficiencyPolicy.normalizePlaybackKey(cloud.profileId, cloud.provider, cloud.mediaId)
+                    if (key in acceptedKeys) {
+                        playbackHistoryDao.markCleanExact(row.id, row.clientUpdatedAtMs)
+                        acceptedCount++
+                    } else {
+                        rejectedPairs.add(row to key)
+                    }
                 }
+                Log.i(TAG, "Pushed playback batch: $acceptedCount/${chunk.size} accepted by cloud")
             } else {
                 val err = pushRes.exceptionOrNull() ?: IOException("Push playback failed")
                 Log.e(TAG, "Failed to push playback batch: ${err.message}")
                 return Result.failure(err)
+            }
+        }
+        val nowMs = System.currentTimeMillis()
+        if (rejectedPairs.isNotEmpty() && nowMs - lastRejectedReconcileAtMs >= 5 * 60_000L) {
+            lastRejectedReconcileAtMs = nowMs
+            Log.w(TAG, "${rejectedPairs.size} playback row(s) rejected by server timestamp guard; reconciling from cloud")
+            val reconcilePull = restClient.pullPlaybackDelta(userId, null)
+            if (reconcilePull.isSuccess) {
+                val remoteItems = reconcilePull.getOrThrow()
+                applyRemotePlaybackItems(remoteItems, preferencesRepository.supabasePlaybackWatermark.first())
+                val remoteKeys = remoteItems.map { remote ->
+                    SyncEfficiencyPolicy.normalizePlaybackKey(remote.profileId, remote.provider, remote.mediaId)
+                }.toSet()
+                for ((rejectedRow, normalizedKey) in rejectedPairs) {
+                    if (normalizedKey in remoteKeys) {
+                        playbackHistoryDao.markCleanExact(rejectedRow.id, rejectedRow.clientUpdatedAtMs)
+                    }
+                }
             }
         }
         return Result.success(Unit)
@@ -953,6 +1010,15 @@ class SupabaseSyncManager private constructor(
                             }
                             if (syncPlayback) {
                                 applyRemotePlaybackItems(bundle.playback, playbackWatermark)
+                                val nextWm = bundle.playback.mapNotNull { it.updatedAt }.maxOrNull()
+                                if (bundle.playback.size >= 500 && nextWm != null) {
+                                    val extraRes = restClient.pullPlaybackDelta(userId, nextWm)
+                                    if (extraRes.isSuccess) {
+                                        applyRemotePlaybackItems(extraRes.getOrThrow(), nextWm)
+                                    } else {
+                                        recordFailure(extraRes.exceptionOrNull())
+                                    }
+                                }
                             }
                             if (syncWatchlist) {
                                 applyRemoteWatchlistItems(bundle.watchlist, watchlistWatermark)
@@ -1187,6 +1253,9 @@ class SupabaseSyncManager private constructor(
                 remote.profileId
             )
             val local = playbackHistoryDao.getProgress(localId) ?: playbackHistoryDao.getRawById(localId)
+            val effectiveLocalTs = local?.let {
+                SyncEfficiencyPolicy.effectiveLocalTimestampMs(it.clientUpdatedAtMs, it.lastWatchedTimestamp)
+            } ?: 0L
             val shouldUpdate = if (local == null) {
                 true
             } else {
@@ -1194,7 +1263,7 @@ class SupabaseSyncManager private constructor(
                     localIsDirty = local.isDirty,
                     localIsDeleted = local.isDeleted,
                     localIsDismissed = local.isDismissedFromContinueWatching,
-                    localClientUpdatedAtMs = local.clientUpdatedAtMs,
+                    localClientUpdatedAtMs = effectiveLocalTs,
                     localPositionMs = local.currentPositionMs,
                     remoteIsDeleted = remote.isDeleted,
                     remoteIsDismissed = remote.isDismissed,
@@ -1204,6 +1273,12 @@ class SupabaseSyncManager private constructor(
             }
 
             if (shouldUpdate) {
+                val preservedWatchTs = SyncEfficiencyPolicy.preservedWatchTimestampForRemote(
+                    localLastWatchedTimestamp = local?.lastWatchedTimestamp,
+                    remoteLastWatchedTimestamp = remote.lastWatchedTimestamp,
+                    remoteIsDismissed = remote.isDismissed,
+                    remoteIsDeleted = remote.isDeleted
+                )
                 val merged = PlaybackHistoryEntity(
                     id = localId,
                     mediaId = cleanMediaId,
@@ -1218,13 +1293,13 @@ class SupabaseSyncManager private constructor(
                     durationMs = maxOf(remote.durationMs, local?.durationMs ?: 0L),
                     currentPositionMs = remote.currentPositionMs,
                     isCompleted = if (remote.isDeleted) remote.isCompleted else (remote.isCompleted || (local?.isCompleted == true)),
-                    lastWatchedTimestamp = remote.lastWatchedTimestamp,
+                    lastWatchedTimestamp = preservedWatchTs,
                     provider = cleanProvider,
                     episodeData = remote.episodeData ?: local?.episodeData,
                     isDismissedFromContinueWatching = remote.isDismissed,
                     isDirty = false,
                     isDeleted = remote.isDeleted,
-                    clientUpdatedAtMs = remote.lastWatchedTimestamp
+                    clientUpdatedAtMs = maxOf(remote.lastWatchedTimestamp, preservedWatchTs)
                 )
                 playbackHistoryDao.upsert(merged)
             }

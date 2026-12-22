@@ -71,6 +71,7 @@ For setup details, see [First-party setup](FIRST_PARTY_SETUP.md) and [Supabase d
 - [Changelog](CHANGELOG.md)
 - [Privacy policy](PRIVACY.md)
 - [Release signing](RELEASE_SIGNING.md)
+- [Development verification](docs/PORT_VERIFICATION.md)
 - [Attribution and third-party notices](NOTICE.md)
 
 ## Support

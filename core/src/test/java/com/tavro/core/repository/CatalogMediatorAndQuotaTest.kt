@@ -592,4 +592,134 @@ class CatalogMediatorAndQuotaTest {
         assertNull(missing)
         assertEquals(0, vaultCalls.get())
     }
+
+    @Test
+    fun searchGlobalProgressive_autoCorrectsMisspelledQueryViaImdbAndNuvio_withZeroCloudflareCalls() = runBlocking {
+        val vaultCalls = AtomicInteger(0)
+        val mockClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                if (chain.request().url.host.contains("tavro-vault")) {
+                    vaultCalls.incrementAndGet()
+                }
+                jsonResponse(chain, 404, "{}")
+            }
+            .build()
+
+        val nuvioBreakingBadSeries = """
+            {
+              "metas": [
+                {
+                  "id": "tt0903747",
+                  "type": "series",
+                  "name": "Breaking Bad",
+                  "releaseInfo": "2008",
+                  "imdbRating": "9.5",
+                  "poster": "https://image.tmdb.org/t/p/w500/bb.jpg",
+                  "genres": ["Drama", "Crime"]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val imdbSuggestionPayload = """
+            {
+              "d": [
+                {
+                  "id": "tt0903747",
+                  "l": "Breaking Bad",
+                  "qid": "tvSeries",
+                  "y": 2008,
+                  "i": { "imageUrl": "https://m.media-amazon.com/images/M/bb._V1_.jpg" }
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val repo = ProviderRepository(PluginRegistry()).apply {
+            clearSearchAndMetaCachesForTesting()
+            metadataClientFactory = { mockClient }
+            addonHttpGet = { url ->
+                when {
+                    url.contains("search=braking", ignoreCase = true) -> AddonHttpResult(200, """{"metas":[]}""")
+                    url.contains("/catalog/series/") && url.contains("Breaking%20Bad", ignoreCase = true) ->
+                        AddonHttpResult(200, nuvioBreakingBadSeries)
+                    else -> AddonHttpResult(200, """{"metas":[]}""")
+                }
+            }
+            suggestionHttpGet = { _ -> AddonHttpResult(200, imdbSuggestionPayload) }
+        }
+
+        val finalSnapshot = repo.searchGlobalProgressive("braking bad").toList().last()
+        assertFalse(finalSnapshot.isRefining)
+        assertFalse(finalSnapshot.usedDeepCatalog)
+        assertEquals("Breaking Bad", finalSnapshot.correctedQuery)
+        assertTrue(finalSnapshot.items.any { it.id == "tt0903747" && it.rating == "9.5" })
+        assertEquals("Typo search must resolve via IMDb + Nuvio with 0 Cloudflare calls", 0, vaultCalls.get())
+    }
+
+    @Test
+    fun nuvioSeriesMeta_extractsSeasonPostersRuntimesAndTmdbLink_andMarksSeasonLoaded() = runBlocking {
+        val vaultCalls = AtomicInteger(0)
+        val mockClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                if (chain.request().url.host.contains("tavro-vault")) {
+                    vaultCalls.incrementAndGet()
+                }
+                jsonResponse(chain, 404, "{}")
+            }
+            .build()
+
+        val esrefNuvioPayload = """
+            {
+              "meta": {
+                "id": "tt47723123",
+                "type": "series",
+                "name": "Eshref Tek",
+                "poster": "https://image.tmdb.org/t/p/w500/esref.jpg",
+                "background": "https://image.tmdb.org/t/p/w1280/esref_bg.jpg",
+                "description": "Crime drama.",
+                "links": [
+                  { "name": "TMDB", "category": "source", "url": "https://www.themoviedb.org/tv/337372" }
+                ],
+                "app_extras": {
+                  "seasonPosters": [
+                    "https://image.tmdb.org/t/p/w500/esref_s1.jpg"
+                  ]
+                },
+                "videos": [
+                  {
+                    "id": "tt47723123:1:1",
+                    "title": "Episode 1",
+                    "season": 1,
+                    "episode": 1,
+                    "rating": "9.6",
+                    "runtime": "1h53min",
+                    "thumbnail": "https://image.tmdb.org/t/p/w500/ep1.jpg",
+                    "seasonPoster": "https://image.tmdb.org/t/p/w500/esref_s1.jpg"
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val repo = ProviderRepository(PluginRegistry()).apply {
+            clearSearchAndMetaCachesForTesting()
+            metadataClientFactory = { mockClient }
+            addonHttpGet = { url ->
+                if (url.endsWith("/meta/series/tmdb:337372.json")) {
+                    AddonHttpResult(200, esrefNuvioPayload)
+                } else {
+                    AddonHttpResult(404, "")
+                }
+            }
+        }
+
+        val detail = repo.getDetails(mediaId = "337372", type = MediaType.TV_SERIES, providerName = "tmdb")
+        assertEquals("https://image.tmdb.org/t/p/w500/esref_s1.jpg", detail.seasonPosters[1])
+        assertEquals("9.6", detail.episodes.first().rating)
+        assertEquals("1h53min", detail.episodes.first().duration)
+        assertEquals("337372", TmdbBridge.getCachedTmdbIdByImdb("tt47723123"))
+        assertTrue("Addon-delivered episodes with ratings/stills must count as loaded", repo.isSeasonLoaded(detail, 1))
+        assertEquals(0, vaultCalls.get())
+    }
 }

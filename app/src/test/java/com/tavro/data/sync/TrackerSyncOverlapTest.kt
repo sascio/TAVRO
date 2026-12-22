@@ -154,11 +154,23 @@ class TrackerSyncOverlapTest {
             )
         )
 
+        // Within 5s clock skew guard stays dismissed
+        assertEquals(
+            TrackerReconciliationPolicy.PlaybackPullAction.SKIP_LOCAL_DELETED_OR_DISMISSED,
+            TrackerReconciliationPolicy.decidePlaybackPull(
+                localRowsForMedia = listOf(dismissedRow),
+                remoteEventTsMs = 1_504_999L,
+                remoteIsCompleted = false,
+                isSyntheticPlaceholder = false
+            )
+        )
+
+        // Strictly newer remote pause (> +5s) resumes
         assertEquals(
             TrackerReconciliationPolicy.PlaybackPullAction.APPLY_REMOTE,
             TrackerReconciliationPolicy.decidePlaybackPull(
                 localRowsForMedia = listOf(dismissedRow),
-                remoteEventTsMs = 1_500_001L,
+                remoteEventTsMs = 1_505_001L,
                 remoteIsCompleted = false,
                 isSyntheticPlaceholder = false
             )

@@ -38,6 +38,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import com.tavro.data.local.PlaybackHistoryEntity
 import com.tavro.data.repository.LibraryRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 import com.tavro.ui.util.UserError
 import com.tavro.ui.util.toUserError
@@ -99,6 +103,7 @@ class HomeViewModel(
     val keepContinueWatchingShelfAlive: StateFlow<Boolean> = _keepContinueWatchingShelfAlive.asStateFlow()
 
     private var removalTxCounter = 0L
+    private val continueWatchingMutationMutex = Mutex()
 
     val top10Style: StateFlow<com.tavro.data.preferences.Top10Style> = preferencesRepository.top10Style
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.tavro.data.preferences.Top10Style.PosterTinted)
@@ -452,14 +457,27 @@ class HomeViewModel(
         onUndoAvailable: (undoAction: () -> Unit) -> Unit
     ) {
         _pendingRemovalContinueWatchingIds.update { it + id }
-        val job = viewModelScope.launch {
-            delay(5000L)
-            libraryRepository.dismissFromContinueWatching(id)
+        var affectedIds: List<String> = emptyList()
+        var undoRequestedBeforeCommit = false
+        val dismissJob = viewModelScope.launch {
+            continueWatchingMutationMutex.withLock {
+                if (!undoRequestedBeforeCommit) {
+                    affectedIds = libraryRepository.dismissFromContinueWatching(id)
+                }
+            }
             _pendingRemovalContinueWatchingIds.update { it - id }
         }
         onUndoAvailable {
-            job.cancel()
-            _pendingRemovalContinueWatchingIds.update { it - id }
+            viewModelScope.launch {
+                continueWatchingMutationMutex.withLock {
+                    undoRequestedBeforeCommit = true
+                    if (affectedIds.isNotEmpty()) {
+                        libraryRepository.undismissContinueWatchingIds(affectedIds)
+                    }
+                }
+                dismissJob.join()
+                _pendingRemovalContinueWatchingIds.update { it - id }
+            }
         }
     }
 
@@ -467,15 +485,27 @@ class HomeViewModel(
         onUndoAvailable: (undoAction: () -> Unit) -> Unit
     ) {
         _pendingClearContinueWatching.value = true
-        val job = viewModelScope.launch {
-            delay(5000L)
-            val currentProvider = repository.activePlugin.value.name
-            libraryRepository.clearContinueWatching(currentProvider)
+        var affectedIds: List<String> = emptyList()
+        var undoRequestedBeforeCommit = false
+        val clearJob = viewModelScope.launch {
+            continueWatchingMutationMutex.withLock {
+                if (!undoRequestedBeforeCommit) {
+                    affectedIds = libraryRepository.clearContinueWatching(null)
+                }
+            }
             _pendingClearContinueWatching.value = false
         }
         onUndoAvailable {
-            job.cancel()
-            _pendingClearContinueWatching.value = false
+            viewModelScope.launch {
+                continueWatchingMutationMutex.withLock {
+                    undoRequestedBeforeCommit = true
+                    if (affectedIds.isNotEmpty()) {
+                        libraryRepository.undismissContinueWatchingIds(affectedIds)
+                    }
+                }
+                clearJob.join()
+                _pendingClearContinueWatching.value = false
+            }
         }
     }
 
@@ -498,12 +528,13 @@ class HomeViewModel(
             _isContinueWatchingShelfCollapsed.value = false
             _continueWatchingRemovalStates.update { it + (id to ItemRemovalVisualState.Exiting(txId, 0L)) }
 
-            var pendingDbJob: Job? = null
+            var affectedIds: List<String> = emptyList()
+            var undoRequested = false
             lateinit var coordinatorJob: Job
 
             val undoAction: () -> Unit = {
+                undoRequested = true
                 coordinatorJob.cancel()
-                pendingDbJob?.cancel()
                 val restoreTxId = ++removalTxCounter
                 _isContinueWatchingClearing.value = false
                 _isContinueWatchingShelfCollapsed.value = false
@@ -511,6 +542,11 @@ class HomeViewModel(
                 _continueWatchingRemovalStates.update { it + (id to ItemRemovalVisualState.Restoring(restoreTxId, 0L)) }
                 _pendingRemovalContinueWatchingIds.update { it - id }
                 viewModelScope.launch {
+                    continueWatchingMutationMutex.withLock {
+                        if (affectedIds.isNotEmpty()) {
+                            libraryRepository.undismissContinueWatchingIds(affectedIds)
+                        }
+                    }
                     delay(QuietRecedeMotionTokens.RestoreCleanupDelayMs)
                     _continueWatchingRemovalStates.update { state ->
                         state.filterValues { (it as? ItemRemovalVisualState.Restoring)?.transactionId != restoreTxId }
@@ -541,26 +577,35 @@ class HomeViewModel(
                 _keepContinueWatchingShelfAlive.value = false
                 _isContinueWatchingShelfCollapsed.value = false
 
-                pendingDbJob = viewModelScope.launch {
-                    delay(5000L)
-                    libraryRepository.dismissFromContinueWatching(id)
-                    _pendingRemovalContinueWatchingIds.update { it - id }
+                continueWatchingMutationMutex.withLock {
+                    if (!undoRequested) {
+                        affectedIds = withContext(NonCancellable) {
+                            libraryRepository.dismissFromContinueWatching(id)
+                        }
+                    }
                 }
+                _pendingRemovalContinueWatchingIds.update { it - id }
             }
             return
         }
 
         _continueWatchingRemovalStates.update { it + (id to ItemRemovalVisualState.Exiting(txId, 0L)) }
-        var pendingDbJob: Job? = null
+        var affectedIds: List<String> = emptyList()
+        var undoRequested = false
         lateinit var exitJob: Job
 
         val undoAction: () -> Unit = {
+            undoRequested = true
             exitJob.cancel()
-            pendingDbJob?.cancel()
             val restoreTxId = ++removalTxCounter
             _continueWatchingRemovalStates.update { it + (id to ItemRemovalVisualState.Restoring(restoreTxId, 0L)) }
             _pendingRemovalContinueWatchingIds.update { it - id }
             viewModelScope.launch {
+                continueWatchingMutationMutex.withLock {
+                    if (affectedIds.isNotEmpty()) {
+                        libraryRepository.undismissContinueWatchingIds(affectedIds)
+                    }
+                }
                 delay(QuietRecedeMotionTokens.RestoreCleanupDelayMs)
                 _continueWatchingRemovalStates.update { state ->
                     state.filterValues { (it as? ItemRemovalVisualState.Restoring)?.transactionId != restoreTxId }
@@ -579,12 +624,15 @@ class HomeViewModel(
             _continueWatchingRemovalStates.update { state ->
                 state.filterValues { (it as? ItemRemovalVisualState.Exiting)?.transactionId != txId }
             }
-            onUndoAvailable(undoAction)
-            pendingDbJob = viewModelScope.launch {
-                delay(5000L)
-                libraryRepository.dismissFromContinueWatching(id)
-                _pendingRemovalContinueWatchingIds.update { it - id }
+            continueWatchingMutationMutex.withLock {
+                if (!undoRequested) {
+                    affectedIds = withContext(NonCancellable) {
+                        libraryRepository.dismissFromContinueWatching(id)
+                    }
+                }
             }
+            _pendingRemovalContinueWatchingIds.update { it - id }
+            onUndoAvailable(undoAction)
         }
     }
 
@@ -612,12 +660,13 @@ class HomeViewModel(
             state + allIds.associateWith { ItemRemovalVisualState.Exiting(txId, staggers[it] ?: 0L) }
         }
 
-        var pendingDbJob: Job? = null
+        var affectedIds: List<String> = emptyList()
+        var undoRequested = false
         lateinit var coordinatorJob: Job
 
         val undoAction: () -> Unit = {
+            undoRequested = true
             coordinatorJob.cancel()
-            pendingDbJob?.cancel()
             val restoreTxId = ++removalTxCounter
             val restoreStaggers = if (reduceMotion) {
                 allIds.associateWith { 0L }
@@ -632,6 +681,11 @@ class HomeViewModel(
             }
             _pendingClearContinueWatching.value = false
             viewModelScope.launch {
+                continueWatchingMutationMutex.withLock {
+                    if (affectedIds.isNotEmpty()) {
+                        libraryRepository.undismissContinueWatchingIds(affectedIds)
+                    }
+                }
                 delay(QuietRecedeMotionTokens.RestoreCleanupDelayMs + 48L)
                 _continueWatchingRemovalStates.update { state ->
                     state.filterValues { (it as? ItemRemovalVisualState.Restoring)?.transactionId != restoreTxId }
@@ -661,12 +715,14 @@ class HomeViewModel(
             _keepContinueWatchingShelfAlive.value = false
             _isContinueWatchingShelfCollapsed.value = false
 
-            pendingDbJob = viewModelScope.launch {
-                delay(5000L)
-                val currentProvider = repository.activePlugin.value.name
-                libraryRepository.clearContinueWatching(currentProvider)
-                _pendingClearContinueWatching.value = false
+            continueWatchingMutationMutex.withLock {
+                if (!undoRequested) {
+                    affectedIds = withContext(NonCancellable) {
+                        libraryRepository.clearContinueWatching(null)
+                    }
+                }
             }
+            _pendingClearContinueWatching.value = false
         }
     }
 

@@ -297,6 +297,8 @@ class MainActivity : ComponentActivity() {
         PipController.setInPipMode(isInPictureInPictureMode)
         if (isInPictureInPictureMode) {
             updatePipActions(PipController.isPlaying())
+        } else if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+            PipController.onPipDismissed?.invoke()
         }
     }
 

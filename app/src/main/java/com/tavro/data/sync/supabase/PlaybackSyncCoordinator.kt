@@ -67,7 +67,7 @@ class PlaybackSyncCoordinator(
         heartbeatJob?.cancel()
         heartbeatJob = scope.launch {
             while (isActive && isSessionActive.get()) {
-                delay(15 * 60 * 1000L) // 15-minute coalesced heartbeat to prevent DB update bloat
+                delay(2 * 60 * 1000L) // 2-minute coalesced heartbeat to avoid losing progress on process kill
                 try {
                     syncManager.syncPlaybackDirty()
                 } catch (_: Exception) {

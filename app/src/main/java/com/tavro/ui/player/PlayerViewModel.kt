@@ -215,6 +215,8 @@ data class PlayerUiState(
     val aspectRatioMode: AspectRatioMode = AspectRatioMode.FIT,
     val videoDecoderMode: VideoDecoderMode = VideoDecoderMode.AUTO,
     val activeVideoDecoderName: String? = null,
+    val audioDecoderMode: AudioDecoderMode = AudioDecoderMode.AUTO,
+    val activeAudioDecoderName: String? = null,
     val playerInstanceVersion: Int = 0,
     val controlsVisible: Boolean = true,
     val hasPrevEpisode: Boolean = false,
@@ -315,6 +317,21 @@ class PlayerViewModel(
     private var activePlaybackSubtitles: List<SubtitleTrack> = emptyList()
     private var activePlaybackIsOffline: Boolean = false
     private var attemptedSoftwareFallbackForCurrentSource: Boolean = false
+    private var attemptedFfmpegAudioFallbackForCurrentSource: Boolean = false
+    private val resumeGuard = SessionResumeGuard()
+    private val hasExitedPlayer = java.util.concurrent.atomic.AtomicBoolean(false)
+    private var activePlayerListener: Player.Listener? = null
+    private var lastTickerWallMs: Long = 0L
+    private var readySettleElapsedMs: Long = 0L
+    private var awaitingReadySettle: Boolean = false
+    private var unseekableNoticeShown: Boolean = false
+    private var shorterCutNoticeShown: Boolean = false
+    private var userPreferredSubtitleLanguage: String = "en"
+    private val sessionServerPositions = mutableMapOf<String, Long>()
+    private var preloadedNextEpisodeKey: String? = null
+    private var preloadedNextEpisodeJob: Job? = null
+    private var preloadedNextEpisodeStreams: List<StreamSource> = emptyList()
+    private var episodeProgressJob: Job? = null
     private var userDefaultQuality: String = "Auto"
     private var streamJob: Job? = null
     private var tickerJob: Job? = null
@@ -578,6 +595,26 @@ class PlayerViewModel(
             }
         }
         viewModelScope.launch {
+            preferencesRepository.audioDecoderMode.collect { raw ->
+                val mode = AudioDecoderMode.fromPreference(raw)
+                _uiState.update { it.copy(audioDecoderMode = mode) }
+            }
+        }
+        viewModelScope.launch {
+            preferencesRepository.preferredAudioLanguage.collect { code ->
+                if (userPreferredAudioLanguage == null) {
+                    userPreferredAudioLanguage = code.takeIf { it != "auto" }
+                }
+                applyPreferredTrackLanguages()
+            }
+        }
+        viewModelScope.launch {
+            preferencesRepository.preferredSubtitleLanguage.collect { code ->
+                userPreferredSubtitleLanguage = code
+                applyPreferredTrackLanguages()
+            }
+        }
+        viewModelScope.launch {
             preferencesRepository.autoPlayNextEpisode.collect { enabled ->
                 isAutoPlayNextEnabled = enabled
                 if (!enabled && upNextJob != null) {
@@ -650,11 +687,16 @@ class PlayerViewModel(
         }
     }
 
-    private fun initExoPlayer(decoderModeOverride: VideoDecoderMode? = null) {
+    private fun initExoPlayer(
+        decoderModeOverride: VideoDecoderMode? = null,
+        audioDecoderModeOverride: AudioDecoderMode? = null
+    ) {
         val context = getApplication<Application>()
 
         tickerJob?.cancel()
         exoPlayer?.let { previous ->
+            activePlayerListener?.let { runCatching { previous.removeListener(it) } }
+            activePlayerListener = null
             runCatching { previous.stop() }
             runCatching { previous.release() }
         }
@@ -676,7 +718,23 @@ class PlayerViewModel(
                 VideoDecoderMode.AUTO
             }
         }
-        val hwAccel = activeDecoderMode != VideoDecoderMode.SOFTWARE
+        val activeAudioDecoderMode = audioDecoderModeOverride ?: kotlinx.coroutines.runBlocking {
+            try {
+                AudioDecoderMode.fromPreference(preferencesRepository.audioDecoderMode.first())
+            } catch (_: Throwable) {
+                AudioDecoderMode.AUTO
+            }
+        }
+        val initialPrefAudioLang = kotlinx.coroutines.runBlocking {
+            try { preferencesRepository.preferredAudioLanguage.first() } catch (_: Throwable) { "en" }
+        }
+        val initialPrefSubLang = kotlinx.coroutines.runBlocking {
+            try { preferencesRepository.preferredSubtitleLanguage.first() } catch (_: Throwable) { "en" }
+        }
+        if (userPreferredAudioLanguage == null) {
+            userPreferredAudioLanguage = initialPrefAudioLang.takeIf { it != "auto" }
+        }
+        userPreferredSubtitleLanguage = initialPrefSubLang
         val audioPassthrough = kotlinx.coroutines.runBlocking {
             try {
                 preferencesRepository.audioPassthroughEnabled.first()
@@ -742,18 +800,31 @@ class PlayerViewModel(
                     out
                 )
 
-                // 2. Fallback: Register FfmpegAudioRenderer as software fallback for codecs
-                // not natively licensed or supported by device platform HAL (AC-3, E-AC-3, TrueHD, DTS).
-                if (out.none { it.javaClass.name.contains("FfmpegAudioRenderer") }) {
-                    try {
-                        val ffmpegRenderer = androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer(
-                            eventHandler,
-                            eventListener,
-                            audioSink
-                        )
-                        out.add(ffmpegRenderer)
-                    } catch (t: Throwable) {
-                        android.util.Log.w("PlayerViewModel", "Could not instantiate FfmpegAudioRenderer: ${t.message}")
+                // 2. Register FfmpegAudioRenderer according to AudioDecoderMode (type-safe check avoids R8 obfuscation)
+                val existingFfmpegIndex = out.indexOfFirst {
+                    it is androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
+                }
+                val preferFfmpeg = activeAudioDecoderMode == AudioDecoderMode.FFMPEG
+                val allowFfmpeg = activeAudioDecoderMode != AudioDecoderMode.SYSTEM
+                if (allowFfmpeg) {
+                    if (existingFfmpegIndex < 0) {
+                        try {
+                            val ffmpegRenderer = androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer(
+                                eventHandler,
+                                eventListener,
+                                audioSink
+                            )
+                            if (preferFfmpeg) {
+                                out.add(0, ffmpegRenderer)
+                            } else {
+                                out.add(ffmpegRenderer)
+                            }
+                        } catch (t: Throwable) {
+                            android.util.Log.w("PlayerViewModel", "Could not instantiate FfmpegAudioRenderer: ${t.message}")
+                        }
+                    } else if (preferFfmpeg && existingFfmpegIndex > 0) {
+                        val ffmpeg = out.removeAt(existingFfmpegIndex)
+                        out.add(0, ffmpeg)
                     }
                 }
             }
@@ -860,10 +931,10 @@ class PlayerViewModel(
             }
         }.apply {
             setMediaCodecSelector(VideoDecoderMediaCodecSelector(activeDecoderMode))
-            if (hwAccel) {
-                setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-            } else {
-                setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            when (activeAudioDecoderMode) {
+                AudioDecoderMode.FFMPEG -> setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+                AudioDecoderMode.SYSTEM -> setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+                AudioDecoderMode.AUTO -> setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             }
             setEnableDecoderFallback(true)
             // Use high-precision software Sonic WSOLA audio time-stretching for 100% jitter-free speed changes at 1.25x, 1.5x, 2x
@@ -871,14 +942,22 @@ class PlayerViewModel(
         }
 
         val trackSelector = DefaultTrackSelector(context).apply {
-            setParameters(
-                buildUponParameters()
-                    .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true)
-                    .setAllowVideoMixedMimeTypeAdaptiveness(true)
-                    .setAllowVideoNonSeamlessAdaptiveness(true)
-                    .setAllowAudioMixedMimeTypeAdaptiveness(true)
-                    .setAllowAudioMixedChannelCountAdaptiveness(true)
-            )
+            val paramsBuilder = buildUponParameters()
+                .setAllowInvalidateSelectionsOnRendererCapabilitiesChange(true)
+                .setAllowVideoMixedMimeTypeAdaptiveness(true)
+                .setAllowVideoNonSeamlessAdaptiveness(true)
+                .setAllowAudioMixedMimeTypeAdaptiveness(true)
+                .setAllowAudioMixedChannelCountAdaptiveness(true)
+            userPreferredAudioLanguage?.takeIf { it.isNotBlank() && it != "auto" }?.let {
+                paramsBuilder.setPreferredAudioLanguage(it)
+            }
+            when (userPreferredSubtitleLanguage.lowercase()) {
+                "off" -> paramsBuilder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                "auto", "" -> paramsBuilder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                else -> paramsBuilder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .setPreferredTextLanguage(userPreferredSubtitleLanguage)
+            }
+            setParameters(paramsBuilder)
         }
 
         val okHttpDataSourceFactory = OkHttpDataSource.Factory(com.tavro.core.network.PlayerPlaybackNetworking.playbackHttpClient)
@@ -933,7 +1012,7 @@ class PlayerViewModel(
             audioDspManager.setAudioSessionId(initSessionId)
         }
 
-        player.addListener(object : Player.Listener {
+        val listener = object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 if (audioSessionId != C.AUDIO_SESSION_ID_UNSET && audioSessionId > 0) {
                     audioDspManager.setAudioSessionId(audioSessionId)
@@ -989,30 +1068,50 @@ class PlayerViewModel(
                         _uiState.update { it.copy(isBuffering = true) }
                     }
                     Player.STATE_READY -> {
-                        val deferredSeek = pendingDeferredSeekMs
-                        if (deferredSeek != null && deferredSeek > 0L) {
-                            pendingDeferredSeekMs = null
-                            player.seekTo(deferredSeek)
-                            _uiState.update { it.copy(isBuffering = true, currentPositionMs = deferredSeek) }
-                            return
-                        }
-
                         starvationConsecutiveSeconds = 0
                         val duration = player.duration.takeIf { it > 0 } ?: _uiState.value.durationMs
+                        val isLiveOrOffline = activePlaybackIsOffline || _uiState.value.isOfflinePlayback ||
+                            currentType == MediaType.LIVE_TV || isCurrentLiveStream || _uiState.value.isLiveStream
 
-                        // Honeypot Resilience: detect short warning/honeypot clips (< 95s) for full Movies/TV/Anime (only if auto-selected)
-                        if (_uiState.value.smartFailoverEnabled && !userExplicitServerSelection && duration in 1000L..95000L && _uiState.value.mediaType in listOf(MediaType.MOVIE, MediaType.TV_SERIES, MediaType.ANIME)) {
+                        // Classify duration BEFORE any deferred seek so bogus notice/short clips never mark complete or auto-advance.
+                        val clipClass = if (_uiState.value.mediaType in listOf(MediaType.MOVIE, MediaType.TV_SERIES, MediaType.ANIME)) {
+                            resumeGuard.classifyActiveDuration(duration, isLiveOrOffline = isLiveOrOffline)
+                        } else {
+                            ClipDurationClass.NORMAL
+                        }
+
+                        if (clipClass == ClipDurationClass.BOGUS_SHORT) {
                             val badServer = _uiState.value.selectedServer
                             if (badServer != null && badServer.id !in failedServerIds) {
                                 failedServerIds.add(badServer.id)
-                                val remaining = _uiState.value.availableServers.filterNot { it.id in failedServerIds }
-                                if (remaining.isNotEmpty()) {
-                                    val nextServer = remaining.first()
-                                    showToast("Notice/warning clip detected (${duration / 1000}s). Switching to ${nextServer.serverName}...")
-                                    selectServer(nextServer)
-                                    return
-                                }
                             }
+                            val remaining = _uiState.value.availableServers.filterNot { it.id in failedServerIds }
+                            if (remaining.isNotEmpty()) {
+                                val nextServer = remaining.first()
+                                showToast("Short/notice clip detected (${duration / 1000}s). Switching to ${nextServer.serverName}...")
+                                selectServer(nextServer, isUserExplicit = false)
+                                return
+                            } else {
+                                showToast("Warning: this source is only ${duration / 1000}s — saved progress is protected.")
+                            }
+                        } else if (clipClass == ClipDurationClass.PLAUSIBLE_SHORTER_CUT && !shorterCutNoticeShown) {
+                            shorterCutNoticeShown = true
+                            showToast("Different cut length detected — adjusting resume safely.")
+                        }
+
+                        val deferredSeek = pendingDeferredSeekMs
+                        if (deferredSeek != null && deferredSeek > 0L) {
+                            pendingDeferredSeekMs = null
+                            val safeSeek = if (duration > 0L) resumeGuard.clampTargetForDuration(deferredSeek, duration) else deferredSeek
+                            readySettleElapsedMs = 0L
+                            awaitingReadySettle = true
+                            player.seekTo(safeSeek)
+                            _uiState.update { it.copy(isBuffering = true, currentPositionMs = safeSeek, durationMs = if (duration > 0L) duration else it.durationMs) }
+                            return
+                        }
+
+                        if (resumeGuard.phase == ResumeGuardPhase.SEEKING_RESUME || resumeGuard.phase == ResumeGuardPhase.SEEKING_USER) {
+                            awaitingReadySettle = true
                         }
 
                         _uiState.update {
@@ -1036,17 +1135,32 @@ class PlayerViewModel(
                     }
                     Player.STATE_ENDED -> {
                         _uiState.update { it.copy(isBuffering = false, isPlaying = false) }
-                        val endSaveJob = savePlaybackProgress(
-                            notifyCloud = false,
-                            triggerScrobble = true,
-                            scrobbleAction = "stop"
-                        )
-                        playbackSyncCoordinator.onPlaybackEndedOrExited(endSaveJob)
-                        if (_uiState.value.selectedSleepTimer == SleepTimerOption.END_OF_EPISODE) {
-                            _uiState.update { it.copy(selectedSleepTimer = SleepTimerOption.OFF) }
-                            showToast("Bedtime sleep timer: paused at end of episode")
-                        } else if (isAutoPlayNextEnabled && _uiState.value.hasNextEpisode) {
-                            playNextEpisode()
+                        if (resumeGuard.clipClass == ClipDurationClass.BOGUS_SHORT) {
+                            val badServer = _uiState.value.selectedServer
+                            if (badServer != null) failedServerIds.add(badServer.id)
+                            val remaining = _uiState.value.availableServers.filterNot { it.id in failedServerIds }
+                            if (remaining.isNotEmpty()) {
+                                val nextServer = remaining.first()
+                                showToast("Notice/short clip ended — trying ${nextServer.serverName}...")
+                                selectServer(nextServer, isUserExplicit = false)
+                            }
+                            return
+                        }
+                        if (resumeGuard.canTriggerUpNextOrAutoAdvance()) {
+                            val endSaveJob = savePlaybackProgress(
+                                notifyCloud = false,
+                                triggerScrobble = true,
+                                scrobbleAction = "stop"
+                            )
+                            playbackSyncCoordinator.onPlaybackEndedOrExited(endSaveJob)
+                            if (_uiState.value.selectedSleepTimer == SleepTimerOption.END_OF_EPISODE) {
+                                _uiState.update { it.copy(selectedSleepTimer = SleepTimerOption.OFF) }
+                                showToast("Bedtime sleep timer: paused at end of episode")
+                            } else if (isAutoPlayNextEnabled && _uiState.value.hasNextEpisode) {
+                                playNextEpisode()
+                            }
+                        } else {
+                            showToast("Playback ended before resume position — saved progress is protected.")
                         }
                     }
                     Player.STATE_IDLE -> {
@@ -1072,11 +1186,13 @@ class PlayerViewModel(
                         applyNightModeDrc()
                     }
                     playbackSyncCoordinator.onPlaybackResumed()
-                    val pos = exoPlayer?.currentPosition ?: _uiState.value.currentPositionMs
-                    val dur = exoPlayer?.duration?.takeIf { it > 0L } ?: _uiState.value.durationMs
+                    val pos = exoPlayer?.currentPosition?.takeIf { it > 0L } ?: _playbackProgress.value.currentPositionMs
+                    val dur = exoPlayer?.duration?.takeIf { it > 0L } ?: _playbackProgress.value.durationMs.takeIf { it > 0L } ?: _uiState.value.durationMs
                     val pct = if (dur > 0L) (pos.toFloat() / dur.toFloat()) * 100f else 0f
-                    persistenceScope.launch {
-                        dispatchScrobble("start", pct, forceAction = false)
+                    if (resumeGuard.canTriggerScrobble("start")) {
+                        persistenceScope.launch {
+                            dispatchScrobble("start", pct, forceAction = false)
+                        }
                     }
                 } else {
                     savePlaybackProgress(
@@ -1084,7 +1200,9 @@ class PlayerViewModel(
                         triggerScrobble = true,
                         scrobbleAction = "pause"
                     )
-                    playbackSyncCoordinator.onPlaybackPaused()
+                    if (resumeGuard.phase == ResumeGuardPhase.LANDED) {
+                        playbackSyncCoordinator.onPlaybackPaused()
+                    }
                 }
             }
 
@@ -1093,7 +1211,7 @@ class PlayerViewModel(
                 newPosition: Player.PositionInfo,
                 reason: Int
             ) {
-                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK && resumeGuard.phase == ResumeGuardPhase.LANDED) {
                     playbackSyncCoordinator.onPlaybackSeeked()
                 }
             }
@@ -1148,7 +1266,7 @@ class PlayerViewModel(
                                         )
                                         val updatedServer = server.copy(streamSource = updatedSource)
                                         _uiState.update { it.copy(selectedServer = updatedServer) }
-                                        playStreamSource(updatedSource, streamResult?.subtitles ?: emptyList(), seekToPosition = exoPlayer?.currentPosition ?: _uiState.value.currentPositionMs)
+                                        playStreamSource(updatedSource, streamResult?.subtitles ?: emptyList(), seekToPosition = resolveResumePositionForSwitch())
                                     }
                                 }
                                 return
@@ -1170,7 +1288,7 @@ class PlayerViewModel(
                             )
                             val updatedServer = server.copy(streamSource = updatedSource)
                             _uiState.update { it.copy(selectedServer = updatedServer) }
-                            playStreamSource(updatedSource, streamResult?.subtitles ?: emptyList(), seekToPosition = exoPlayer?.currentPosition ?: _uiState.value.currentPositionMs)
+                            playStreamSource(updatedSource, streamResult?.subtitles ?: emptyList(), seekToPosition = resolveResumePositionForSwitch())
                             return
                         }
                     }
@@ -1212,15 +1330,19 @@ class PlayerViewModel(
                     } catch (_: Throwable) {}
                 }
 
-                // 1. Audio Decoder / Audio Renderer Recovery
-                val isAudioError = error.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
-                        error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
-                        error.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
-                        error.errorCode == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED ||
+                // 1. Audio Decoder / Audio Renderer Recovery (strictly scoped to audio so video failures never mute audio)
+                val looksExplicitlyVideo = error.cause is androidx.media3.exoplayer.video.MediaCodecVideoDecoderException ||
+                        error.message?.contains("MediaCodecVideoRenderer", ignoreCase = true) == true ||
+                        error.message?.contains("video/", ignoreCase = true) == true
+                val looksAudioCause = error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
+                        error.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED ||
                         error.message?.contains("MediaCodecAudioRenderer", ignoreCase = true) == true ||
                         error.message?.contains("AudioRenderer", ignoreCase = true) == true ||
+                        error.message?.contains("AudioTrack", ignoreCase = true) == true ||
                         error.message?.contains("audio/", ignoreCase = true) == true ||
-                        error.cause?.message?.contains("Audio", ignoreCase = true) == true
+                        error.cause?.message?.contains("Audio", ignoreCase = true) == true ||
+                        error.cause?.message?.contains("audio/", ignoreCase = true) == true
+                val isAudioError = !looksExplicitlyVideo && looksAudioCause
 
                 if (isAudioError) {
                     val tracks = exoPlayer?.currentTracks
@@ -1257,6 +1379,19 @@ class PlayerViewModel(
                         selectAudioTrack(fallback)
                         exoPlayer?.prepare()
                         exoPlayer?.play()
+                        return
+                    } else if (_uiState.value.audioDecoderMode != AudioDecoderMode.FFMPEG &&
+                        !attemptedFfmpegAudioFallbackForCurrentSource &&
+                        activePlaybackSource != null
+                    ) {
+                        attemptedFfmpegAudioFallbackForCurrentSource = true
+                        val resumePos = resolveResumePositionForSwitch()
+                        showToast("Audio codec unsupported — retrying with FFmpeg decoder...")
+                        switchAudioDecoderRuntime(
+                            mode = AudioDecoderMode.FFMPEG,
+                            persistPreference = false,
+                            resumePositionMs = resumePos
+                        )
                         return
                     } else {
                         // Disable audio track to allow uninterrupted video playback rather than failing completely
@@ -1320,7 +1455,7 @@ class PlayerViewModel(
                         activePlaybackSource != null
                     ) {
                         attemptedSoftwareFallbackForCurrentSource = true
-                        val resumePos = (pendingDeferredSeekMs ?: exoPlayer?.currentPosition?.takeIf { it > 0L } ?: _uiState.value.currentPositionMs).coerceAtLeast(0L)
+                        val resumePos = resolveResumePositionForSwitch()
                         android.util.Log.w(
                             "PlayerViewModel",
                             "Hardware video decoder failed (${error.errorCodeName}). Switching live to Software (SW) at ${resumePos}ms"
@@ -1379,7 +1514,8 @@ class PlayerViewModel(
                                 )
                                 val updatedServer = currentServer.copy(streamSource = updatedSource)
                                 _uiState.update { it.copy(selectedServer = updatedServer) }
-                                playStreamSource(updatedSource, streamResult?.subtitles ?: emptyList(), seekToPosition = exoPlayer?.currentPosition ?: _uiState.value.currentPositionMs)
+                                com.tavro.ui.player.sequential.SequentialStreamManager.clearPinnedUrls()
+                                playStreamSource(updatedSource, streamResult?.subtitles ?: emptyList(), seekToPosition = resolveResumePositionForSwitch())
                             }
                             return@launch
                         } else {
@@ -1404,7 +1540,7 @@ class PlayerViewModel(
 
                 if (isTransientIo && currentServer != null && transientIoRetryCount < 3) {
                     transientIoRetryCount++
-                    val resumePos = (pendingDeferredSeekMs ?: exoPlayer?.currentPosition?.takeIf { it > 0L } ?: _uiState.value.currentPositionMs).coerceAtLeast(0L)
+                    val resumePos = resolveResumePositionForSwitch()
                     android.util.Log.i("PlayerViewModel", "Transient playback IO error ($transientIoRetryCount/3) on ${currentServer.serverName}. Auto-recovering at ${resumePos}ms...")
                     viewModelScope.launch {
                         kotlinx.coroutines.delay(200L)
@@ -1444,7 +1580,9 @@ class PlayerViewModel(
                     }
                 }
             }
-        })
+        }
+        activePlayerListener = listener
+        player.addListener(listener)
 
         // Diagnostic AnalyticsListener for format tracking, decoder initialization, and playback state monitoring
         player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
@@ -1492,6 +1630,7 @@ class PlayerViewModel(
                     "PlayerAnalytics",
                     "onAudioDecoderInitialized: decoder=$decoderName, durationMs=$initializationDurationMs"
                 )
+                _uiState.update { it.copy(activeAudioDecoderName = decoderName) }
             }
 
             override fun onPlayerError(
@@ -1525,10 +1664,104 @@ class PlayerViewModel(
             it.copy(
                 videoDecoderMode = activeDecoderMode,
                 activeVideoDecoderName = null,
+                audioDecoderMode = activeAudioDecoderMode,
+                activeAudioDecoderName = null,
                 playerInstanceVersion = it.playerInstanceVersion + 1
             )
         }
         startPositionTicker()
+    }
+
+    fun setAudioDecoderMode(mode: AudioDecoderMode) {
+        val currentMode = _uiState.value.audioDecoderMode
+        if (currentMode == mode && _uiState.value.userError == null) {
+            resetAutoHideTimer()
+            return
+        }
+        attemptedFfmpegAudioFallbackForCurrentSource = mode == AudioDecoderMode.FFMPEG
+        val toastText = when (mode) {
+            AudioDecoderMode.FFMPEG -> "Switched to FFmpeg audio decoder"
+            AudioDecoderMode.SYSTEM -> "Switched to System audio decoder"
+            AudioDecoderMode.AUTO -> "Audio decoder set to Auto (System + FFmpeg fallback)"
+        }
+        showToast(toastText)
+        switchAudioDecoderRuntime(mode = mode, persistPreference = true)
+        resetAutoHideTimer()
+    }
+
+    private fun switchAudioDecoderRuntime(
+        mode: AudioDecoderMode,
+        persistPreference: Boolean,
+        resumePositionMs: Long? = null
+    ) {
+        if (persistPreference) {
+            viewModelScope.launch {
+                preferencesRepository.setAudioDecoderMode(mode.prefValue)
+            }
+        }
+        val savedSource = activePlaybackSource ?: _uiState.value.selectedServer?.streamSource
+        val savedSubtitles = activePlaybackSubtitles
+        val savedOffline = activePlaybackIsOffline || _uiState.value.isOfflinePlayback
+        val savedPos = resumePositionMs ?: resolveResumePositionForSwitch()
+        val savedSpeed = _uiState.value.playbackSpeed.coerceIn(0.25f, 3.0f)
+
+        _uiState.update {
+            it.copy(
+                audioDecoderMode = mode,
+                activeAudioDecoderName = null,
+                isLoading = savedSource != null,
+                isBuffering = savedSource != null,
+                userError = null,
+                errorMessage = null
+            )
+        }
+
+        initExoPlayer(
+            decoderModeOverride = _uiState.value.videoDecoderMode,
+            audioDecoderModeOverride = mode
+        )
+        if (savedSpeed != 1.0f) {
+            exoPlayer?.playbackParameters = PlaybackParameters(savedSpeed)
+        }
+        if (savedSource != null) {
+            playStreamSourceInternal(
+                source = savedSource,
+                subtitles = savedSubtitles,
+                seekToPosition = savedPos.takeIf { it > 0L },
+                isOffline = savedOffline
+            )
+        }
+    }
+
+    private fun applyPreferredTrackLanguages() {
+        val player = exoPlayer ?: return
+        val builder = player.trackSelectionParameters.buildUpon()
+        val audioPref = userPreferredAudioLanguage
+        if (!audioPref.isNullOrBlank() && audioPref != "auto") {
+            builder.setPreferredAudioLanguage(audioPref)
+        }
+        when (userPreferredSubtitleLanguage.lowercase()) {
+            "off" -> builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            "auto", "" -> builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            else -> builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setPreferredTextLanguage(userPreferredSubtitleLanguage)
+        }
+        player.trackSelectionParameters = builder.build()
+    }
+
+    private fun shouldAutoSelectSubtitle(language: String?): Boolean {
+        val pref = userPreferredSubtitleLanguage.trim().lowercase()
+        if (pref == "off") return false
+        if (pref == "auto" || pref.isBlank()) return true
+        return PlaybackLanguageOptions.matchesLanguage(language, pref)
+    }
+
+    private fun resolveResumePositionForSwitch(): Long {
+        return resumeGuard.resolveResumePositionForSwitch(
+            pendingSeekTargetMs = pendingDeferredSeekMs ?: pendingSeekTargetMs,
+            playerPositionMs = exoPlayer?.currentPosition,
+            liveProgressMs = _playbackProgress.value.currentPositionMs
+        )
     }
 
     fun setVideoDecoderMode(mode: VideoDecoderMode) {
@@ -1562,10 +1795,7 @@ class PlayerViewModel(
         val savedSource = activePlaybackSource ?: _uiState.value.selectedServer?.streamSource
         val savedSubtitles = activePlaybackSubtitles
         val savedOffline = activePlaybackIsOffline || _uiState.value.isOfflinePlayback
-        val savedPos = (resumePositionMs
-            ?: pendingDeferredSeekMs
-            ?: exoPlayer?.currentPosition?.takeIf { it > 0L }
-            ?: _uiState.value.currentPositionMs).coerceAtLeast(0L)
+        val savedPos = (resumePositionMs ?: resolveResumePositionForSwitch()).coerceAtLeast(0L)
         val savedSpeed = _uiState.value.playbackSpeed.coerceIn(0.25f, 3.0f)
 
         _uiState.update {
@@ -1579,7 +1809,10 @@ class PlayerViewModel(
             )
         }
 
-        initExoPlayer(decoderModeOverride = mode)
+        initExoPlayer(
+            decoderModeOverride = mode,
+            audioDecoderModeOverride = _uiState.value.audioDecoderMode
+        )
         if (savedSpeed != 1.0f) {
             exoPlayer?.playbackParameters = PlaybackParameters(savedSpeed)
         }
@@ -1626,7 +1859,7 @@ class PlayerViewModel(
             activePlaybackSource != null
         ) {
             attemptedSoftwareFallbackForCurrentSource = true
-            val resumePos = (pendingDeferredSeekMs ?: exoPlayer?.currentPosition?.takeIf { it > 0L } ?: _uiState.value.currentPositionMs).coerceAtLeast(0L)
+            val resumePos = resolveResumePositionForSwitch()
             android.util.Log.w("PlayerViewModel", "Offline playback error (${error.errorCodeName}); retrying with Software (SW) decoder at ${resumePos}ms")
             showToast("Retrying download with Software (SW) decoder…")
             switchDecoderRuntime(
@@ -1711,7 +1944,27 @@ class PlayerViewModel(
     ) {
         val isTv = (type == MediaType.TV_SERIES || type == MediaType.ANIME) && type != MediaType.LIVE_TV
         val isSameShowTransition = isTv && !currentMediaId.isNullOrBlank() && currentMediaId == mediaId
+        hasExitedPlayer.set(false)
+        unseekableNoticeShown = false
+        shorterCutNoticeShown = false
+        awaitingReadySettle = false
+        readySettleElapsedMs = 0L
+        attemptedFfmpegAudioFallbackForCurrentSource = false
+        if (!isSameShowTransition) {
+            currentOriginalLanguage = null
+            sessionServerPositions.clear()
+        }
         val nextSessionSpeed = if (isSameShowTransition) pre2xSpeed.coerceIn(0.25f, 3.0f) else 1.0f
+        val requestedEpisodeKey = "${mediaId}_s${season ?: 0}_e${episode ?: 0}"
+        val consumedPreloadedStreams = if (preloadedNextEpisodeKey == requestedEpisodeKey && preloadedNextEpisodeStreams.isNotEmpty()) {
+            preloadedNextEpisodeStreams
+        } else {
+            emptyList()
+        }
+        preloadedNextEpisodeJob?.cancel()
+        preloadedNextEpisodeJob = null
+        preloadedNextEpisodeKey = null
+        preloadedNextEpisodeStreams = emptyList()
         val targetEpisodeData = when {
             isTv && season != null && episode != null -> {
                 if (!episodeData.isNullOrBlank() && episodeData.contains(":")) episodeData else "$mediaId:$season:$episode"
@@ -1793,6 +2046,7 @@ class PlayerViewModel(
         } catch (_: Throwable) {}
         p2pStateJob?.cancel()
         streamJob?.cancel()
+        episodeProgressJob?.cancel()
         subtitleJob?.cancel()
         currentLoadedDetail = null
         lastReportedTracks = null
@@ -1847,7 +2101,8 @@ class PlayerViewModel(
         _playbackProgress.value = PlaybackProgressState()
 
         streamJob = viewModelScope.launch(Dispatchers.IO) {
-            val historyId = PlaybackHistoryEntity.buildId(provider, mediaId, season, episode)
+            val activeProfileId = com.tavro.data.profile.ProfileManager.getInstance(getApplication()).activeProfile.value?.id ?: "default_user"
+            val historyId = PlaybackHistoryEntity.buildId(provider, mediaId, season, episode, activeProfileId)
             val legacyId = if (isTv && season != null && episode != null) "${mediaId}_s${season}_e${episode}" else mediaId
             val savedProgress = libraryRepository.getPlaybackProgress(historyId, provider, mediaId, season, episode)
                 ?: libraryRepository.getPlaybackProgress(legacyId)
@@ -1859,14 +2114,16 @@ class PlayerViewModel(
                     currentBackdropUrl = savedProgress.backdropUrl?.takeIf { it.isNotBlank() } ?: savedProgress.posterUrl?.takeIf { it.isNotBlank() }
                 }
             }
-            val resumePosition = if (savedProgress != null && savedProgress.currentPositionMs > 5000L && !savedProgress.isCompleted) {
-                savedProgress.currentPositionMs
-            } else {
-                null
-            }
 
             val effectiveEnriched = cachedEnriched
                 ?: com.tavro.core.util.TmdbBridge.loadCachedEnrichedDetails(mediaId, isTv)
+            val initialMetadataRuntimeMs = (effectiveEnriched?.runtimeMinutes?.takeIf { it > 0 }?.toLong() ?: 0L) * 60_000L
+            resumeGuard.beginSession(
+                savedPositionMs = if (savedProgress != null && !savedProgress.isCompleted) savedProgress.currentPositionMs else 0L,
+                savedDurationMs = savedProgress?.durationMs ?: 0L,
+                metadataDurationMs = initialMetadataRuntimeMs
+            )
+            val resumePosition = resumeGuard.coldResumeTargetMs
             if (cachedEnriched == null && effectiveEnriched != null) {
                 if (currentImdbId == null && !effectiveEnriched.imdbId.isNullOrBlank()) {
                     currentImdbId = effectiveEnriched.imdbId
@@ -1906,6 +2163,12 @@ class PlayerViewModel(
                         val currentEpItem = loadedEpisodes.firstOrNull {
                             it.seasonNumber == curSeason && it.episodeNumber == curEpisode
                         }
+                        val epExpectedMs = StreamDurationGuard.parseDurationTextToMs(currentEpItem?.duration)
+                            .takeIf { it > 0L }
+                            ?: StreamDurationGuard.parseDurationTextToMs(detail.duration)
+                        if (epExpectedMs > resumeGuard.expectedDurationMs) {
+                            resumeGuard.updateExpectedDurationMs(epExpectedMs)
+                        }
                         val nextEp = findNextEpisode(loadedEpisodes, curSeason, curEpisode)
                         val prevEp = findPrevEpisode(loadedEpisodes, curSeason, curEpisode)
 
@@ -1933,7 +2196,8 @@ class PlayerViewModel(
                         _uiState.update { it.copy(isEpisodesLoading = false) }
                     }
                 }
-                launch {
+                episodeProgressJob?.cancel()
+                episodeProgressJob = viewModelScope.launch(Dispatchers.IO) {
                     libraryRepository.getPlaybackForMedia(mediaId).collect { list ->
                         val map = list.mapNotNull { item ->
                             val s = item.seasonNumber
@@ -2159,6 +2423,40 @@ class PlayerViewModel(
                     MediaType.MOVIE -> "movie"
                 }
 
+                if (consumedPreloadedStreams.isNotEmpty()) {
+                    val preloadedOptions = consumedPreloadedStreams.mapIndexed { idx, s ->
+                        collectedStreams.add(s)
+                        createServerSourceOption(
+                            s = s,
+                            sIndex = idx + 1,
+                            originalLanguage = currentOriginalLanguage,
+                            mediaType = currentType,
+                            hasDebrid = hasDebrid
+                        )
+                    }
+                    streamResult = StreamResult(collectedStreams, collectedSubtitles)
+                    val sortedPreloaded = deduplicateAndSortServers(preloadedOptions, hasDebrid = hasDebrid)
+                    val prefHeight = qualityPreferenceHeight(preferencesRepository.defaultQuality.firstOrNull() ?: "Auto")
+                    val bestPreloaded = sortedPreloaded.maxByOrNull { scoreServerForInitialAutoPlay(it, hasDebrid, prefHeight) }
+                    if (bestPreloaded != null) {
+                        hasStartedPlayback = true
+                        playbackStartTimestampMs = System.currentTimeMillis()
+                        withContext(Dispatchers.Main) {
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    userError = null,
+                                    errorMessage = null,
+                                    availableServers = sortedPreloaded,
+                                    selectedServer = bestPreloaded
+                                )
+                            }
+                            playStreamSource(bestPreloaded.streamSource, collectedSubtitles, seekToPosition = resumePosition)
+                        }
+                        rebuildUnifiedQualityOptions()
+                    }
+                }
+
                 repository.getStreamFlow(
                     episodeData = targetEpisodeData,
                     providerName = provider,
@@ -2313,8 +2611,8 @@ class PlayerViewModel(
                                         url = emission.track.url,
                                         headers = emission.track.headers
                                     )
-                                    val isEng = emission.track.language.contains("eng", ignoreCase = true)
-                                    val shouldAutoSelect = _uiState.value.selectedSubtitle.id == "off" && (isEng || collectedSubtitles.size == 1)
+                                    val shouldAutoSelect = _uiState.value.selectedSubtitle.id == "off" &&
+                                        shouldAutoSelectSubtitle(emission.track.language)
                                     _uiState.update { state ->
                                         state.copy(
                                             availableSubtitles = (state.availableSubtitles + opt).distinctBy { it.url ?: it.id },
@@ -2348,7 +2646,41 @@ class PlayerViewModel(
 
                         if (backupEp != null && backupEp.data.isNotBlank() && backupEp.data != targetEpisodeData) {
                             android.util.Log.i("PlayerViewModel", "Retrying getStreamFlow with fresh episode data for S${curSeason}E$curEpisode")
-                            repository.getStreamFlow(
+                            if (consumedPreloadedStreams.isNotEmpty()) {
+                    val preloadedOptions = consumedPreloadedStreams.mapIndexed { idx, s ->
+                        collectedStreams.add(s)
+                        createServerSourceOption(
+                            s = s,
+                            sIndex = idx + 1,
+                            originalLanguage = currentOriginalLanguage,
+                            mediaType = currentType,
+                            hasDebrid = hasDebrid
+                        )
+                    }
+                    streamResult = StreamResult(collectedStreams, collectedSubtitles)
+                    val sortedPreloaded = deduplicateAndSortServers(preloadedOptions, hasDebrid = hasDebrid)
+                    val prefHeight = qualityPreferenceHeight(preferencesRepository.defaultQuality.firstOrNull() ?: "Auto")
+                    val bestPreloaded = sortedPreloaded.maxByOrNull { scoreServerForInitialAutoPlay(it, hasDebrid, prefHeight) }
+                    if (bestPreloaded != null) {
+                        hasStartedPlayback = true
+                        playbackStartTimestampMs = System.currentTimeMillis()
+                        withContext(Dispatchers.Main) {
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    userError = null,
+                                    errorMessage = null,
+                                    availableServers = sortedPreloaded,
+                                    selectedServer = bestPreloaded
+                                )
+                            }
+                            playStreamSource(bestPreloaded.streamSource, collectedSubtitles, seekToPosition = resumePosition)
+                        }
+                        rebuildUnifiedQualityOptions()
+                    }
+                }
+
+                repository.getStreamFlow(
                                 episodeData = backupEp.data,
                                 providerName = provider,
                                 mediaType = candidateMediaType,
@@ -2424,8 +2756,8 @@ class PlayerViewModel(
                                                     url = emission.track.url,
                                                     headers = emission.track.headers
                                                 )
-                                                val isEng = emission.track.language.contains("eng", ignoreCase = true)
-                                                val shouldAutoSelect = _uiState.value.selectedSubtitle.id == "off" && (isEng || collectedSubtitles.size == 1)
+                                                val shouldAutoSelect = _uiState.value.selectedSubtitle.id == "off" &&
+                                                    shouldAutoSelectSubtitle(emission.track.language)
                                                 _uiState.update { state ->
                                                     state.copy(
                                                         availableSubtitles = (state.availableSubtitles + opt).distinctBy { it.url ?: it.id },
@@ -2807,6 +3139,11 @@ class PlayerViewModel(
         fastStartJob?.cancel()
         fastStartJob = null
         attemptedSoftwareFallbackForCurrentSource = false
+        attemptedFfmpegAudioFallbackForCurrentSource = false
+        awaitingReadySettle = false
+        readySettleElapsedMs = 0L
+        unseekableNoticeShown = false
+        shorterCutNoticeShown = false
         _uiState.update { it.copy(userError = null, errorMessage = null) }
 
         val activeScraper = com.tavro.core.js.JsPluginStorage.getInstanceOrNull()?.scrapersFlow?.value?.find {
@@ -3346,7 +3683,7 @@ class PlayerViewModel(
                 headers = sub.headers
             )
             subtitleOptions.add(opt)
-            if (defaultSubtitle == null && (sub.language.contains("eng", ignoreCase = true) || idx == 0)) {
+            if (defaultSubtitle == null && shouldAutoSelectSubtitle(sub.language)) {
                 defaultSubtitle = opt
             }
         }
@@ -4444,7 +4781,32 @@ class PlayerViewModel(
         failedServerIds.remove(serverOption.id)
         failedAudioTrackIds.clear()
 
-        val currentPos = (pendingDeferredSeekMs ?: exoPlayer?.currentPosition?.takeIf { it > 0L } ?: _uiState.value.currentPositionMs).coerceAtLeast(0L)
+        if (isUserExplicit && serverOption.resolutionLabel.isNotBlank() && !serverOption.resolutionLabel.contains("Auto", ignoreCase = true)) {
+            val estimated = com.tavro.core.network.BandwidthEstimator.Default.getEstimatedBandwidthBps(getApplication())
+            val conflict = com.tavro.core.network.BandwidthEstimator.Default.checkQualityConflict(serverOption.resolutionLabel, estimated)
+            if (conflict != null) {
+                pendingServerOption = serverOption
+                _uiState.update { it.copy(qualityConflictNotice = conflict) }
+                return
+            }
+        }
+
+        val previousServerId = _uiState.value.selectedServer?.id
+        val currentPos = resolveResumePositionForSwitch()
+        if (previousServerId != null && resumeGuard.phase == ResumeGuardPhase.LANDED && currentPos > 0L) {
+            sessionServerPositions[previousServerId] = currentPos
+        }
+        val targetPosForNewServer = if (resumeGuard.phase == ResumeGuardPhase.LANDED) {
+            currentPos
+        } else {
+            resumeGuard.canonicalProgressMs.coerceAtLeast(currentPos)
+        }
+        resumeGuard.prepareSourceSwitch(targetPosForNewServer.takeIf { it > 5_000L })
+        unseekableNoticeShown = false
+        shorterCutNoticeShown = false
+        readySettleElapsedMs = 0L
+        awaitingReadySettle = false
+        lastTickerWallMs = 0L
 
         // 1. Immediately stop playback & clear media items to prevent old audio/video bleed
         exoPlayer?.stop()
@@ -4462,16 +4824,6 @@ class PlayerViewModel(
         p2pStateJob?.cancel()
         p2pStateJob = null
         com.tavro.ui.player.sequential.SequentialStreamManager.releaseActiveSession()
-
-        if (isUserExplicit && serverOption.resolutionLabel.isNotBlank() && !serverOption.resolutionLabel.contains("Auto", ignoreCase = true)) {
-            val estimated = com.tavro.core.network.BandwidthEstimator.Default.getEstimatedBandwidthBps(getApplication())
-            val conflict = com.tavro.core.network.BandwidthEstimator.Default.checkQualityConflict(serverOption.resolutionLabel, estimated)
-            if (conflict != null) {
-                pendingServerOption = serverOption
-                _uiState.update { it.copy(qualityConflictNotice = conflict) }
-                return
-            }
-        }
 
         val defaultAutoQuality = VideoQualityOption(
             id = "auto",
@@ -4497,7 +4849,7 @@ class PlayerViewModel(
         playStreamSource(
             source = serverOption.streamSource,
             subtitles = streamResult?.subtitles ?: emptyList(),
-            seekToPosition = currentPos
+            seekToPosition = targetPosForNewServer.takeIf { it > 0L }
         )
         updateMediaFormatInfo()
         if (!isUserExplicit) {
@@ -4586,13 +4938,13 @@ class PlayerViewModel(
         pendingServerOption = null
     }
 
-    private fun applyQuality(option: VideoQualityOption) {
+    private fun applyQuality(option: VideoQualityOption, isUserExplicit: Boolean = true) {
         _uiState.update { it.copy(selectedQuality = option) }
 
         if (option.isServerSwitch && option.linkedServerId != null) {
             val targetServer = _uiState.value.availableServers.find { it.id == option.linkedServerId }
             if (targetServer != null && targetServer.id != _uiState.value.selectedServer?.id) {
-                selectServer(targetServer, isUserExplicit = true)
+                selectServer(targetServer, isUserExplicit = isUserExplicit)
             }
             return
         }
@@ -4648,7 +5000,7 @@ class PlayerViewModel(
         if (nextOption != null) {
             android.util.Log.w("PlayerViewModel", "Sub-bitrate starvation detected: stepping down from ${curOpt.label} to ${nextOption.label}")
             showQualityIndicator(nextOption, isAutoStepDown = true)
-            applyQuality(nextOption)
+            applyQuality(nextOption, isUserExplicit = false)
         }
     }
 
@@ -5007,6 +5359,36 @@ class PlayerViewModel(
         }
     }
 
+    fun restartFromBeginning() {
+        val player = exoPlayer ?: return
+        seekDebounceJob?.cancel()
+        pendingSeekTargetMs = null
+        pendingDeferredSeekMs = null
+        awaitingReadySettle = false
+        readySettleElapsedMs = 0L
+        unseekableNoticeShown = false
+        resumeGuard.restartFromBeginning()
+        player.seekTo(0L)
+        updatePlaybackProgressState(positionMs = 0L)
+        _uiState.update { it.copy(currentPositionMs = 0L, isScrubbing = false) }
+        updateSubtitleForPosition(0L)
+        resetAutoHideTimer()
+    }
+
+    fun onAppStoppedWhileVisible() {
+        val player = exoPlayer
+        if (player != null && player.isPlaying) {
+            player.pause()
+        } else {
+            val saveJob = savePlaybackProgress(notifyCloud = false, triggerScrobble = true, scrobbleAction = "pause")
+            playbackSyncCoordinator.onPlaybackEndedOrExited(saveJob)
+        }
+    }
+
+    fun onPipDismissed() {
+        onAppStoppedWhileVisible()
+    }
+
     fun seekTo(positionMs: Long) {
         val player = exoPlayer ?: return
         seekDebounceJob?.cancel()
@@ -5014,13 +5396,15 @@ class PlayerViewModel(
         pendingDeferredSeekMs = null
         val effectiveDuration = player.duration.takeIf { it > 0 } ?: _playbackProgress.value.durationMs.takeIf { it > 0L } ?: _uiState.value.durationMs
         val clamped = if (effectiveDuration > 0) positionMs.coerceIn(0L, effectiveDuration) else positionMs.coerceAtLeast(0L)
+        resumeGuard.onUserSeekRequested(clamped)
+        awaitingReadySettle = true
+        readySettleElapsedMs = 0L
         android.util.Log.d("PlayerViewModel", "seekTo: target=$positionMs, clamped=$clamped, duration=$effectiveDuration, isSeekable=${player.isCurrentMediaItemSeekable}")
         player.seekTo(clamped)
         updatePlaybackProgressState(positionMs = clamped, durationMs = effectiveDuration)
         _uiState.update { it.copy(currentPositionMs = clamped, isScrubbing = false) }
         updateSubtitleForPosition(clamped)
         resetAutoHideTimer()
-        savePlaybackProgress(notifyCloud = false, triggerScrobble = false)
     }
 
     fun seekRelative(deltaMs: Long) {
@@ -5041,11 +5425,15 @@ class PlayerViewModel(
         seekDebounceJob = viewModelScope.launch {
             delay(300L)
             val seekTarget = pendingSeekTargetMs ?: newPos
+            resumeGuard.onUserSeekRequested(seekTarget)
+            awaitingReadySettle = true
+            readySettleElapsedMs = 0L
             player.seekTo(seekTarget)
             delay(200L)
             if (pendingSeekTargetMs == seekTarget) {
                 pendingSeekTargetMs = null
             }
+            savePlaybackProgress(notifyCloud = false, triggerScrobble = false)
         }
     }
 
@@ -5170,7 +5558,8 @@ class PlayerViewModel(
     }
 
     fun playNextEpisode() {
-        savePlaybackProgress(notifyCloud = false, triggerScrobble = true)
+        val saveJob = savePlaybackProgress(notifyCloud = false, triggerScrobble = true)
+        playbackSyncCoordinator.onPlaybackEndedOrExited(saveJob)
         val curSeason = _uiState.value.seasonNumber ?: 1
         val curEpisode = _uiState.value.episodeNumber ?: 1
         val eps = loadedEpisodes.ifEmpty { _uiState.value.availableEpisodes }
@@ -5189,7 +5578,8 @@ class PlayerViewModel(
     }
 
     fun playPrevEpisode() {
-        savePlaybackProgress(notifyCloud = false, triggerScrobble = true)
+        val saveJob = savePlaybackProgress(notifyCloud = false, triggerScrobble = true)
+        playbackSyncCoordinator.onPlaybackEndedOrExited(saveJob)
         val curSeason = _uiState.value.seasonNumber ?: 1
         val curEpisode = _uiState.value.episodeNumber ?: 1
         val eps = loadedEpisodes.ifEmpty { _uiState.value.availableEpisodes }
@@ -5406,7 +5796,8 @@ class PlayerViewModel(
             setEpisodeSelectorOpen(false)
             return
         }
-        savePlaybackProgress(notifyCloud = false, triggerScrobble = true)
+        val saveJob = savePlaybackProgress(notifyCloud = false, triggerScrobble = true)
+        playbackSyncCoordinator.onPlaybackEndedOrExited(saveJob)
         _uiState.update {
             it.copy(
                 isEpisodeSelectorOpen = false,
@@ -5713,7 +6104,39 @@ class PlayerViewModel(
                             }
                         }
                         if (!currentState.isLiveStream && !isCurrentLiveStream) {
-                            checkAndTriggerUpNext(effectivePos, resolvedDurationMs)
+                            val tickNow = System.currentTimeMillis()
+                            val deltaWallMs = if (lastTickerWallMs > 0L) (tickNow - lastTickerWallMs).coerceIn(0L, 2_000L) else 0L
+                            lastTickerWallMs = tickNow
+                            if (deferred == null && player.playbackState == Player.STATE_READY) {
+                                val seqBridgeState = com.tavro.ui.player.sequential.SequentialStreamManager.getActiveSession()?.bridgeState?.value
+                                if (seqBridgeState is com.tavro.ui.player.sequential.BridgeState.SeekClamped) {
+                                    resumeGuard.onSeekClampedByEngine(pos)
+                                }
+                                if (awaitingReadySettle) {
+                                    readySettleElapsedMs += deltaWallMs
+                                }
+                                val prevPhase = resumeGuard.phase
+                                resumeGuard.onPlaybackPositionObserved(
+                                    actualPositionMs = pos,
+                                    actualDurationMs = resolvedDurationMs,
+                                    isPlaying = player.isPlaying,
+                                    deltaWallMs = deltaWallMs,
+                                    hasPassedReadySettle = awaitingReadySettle && readySettleElapsedMs >= 2_500L
+                                )
+                                if (resumeGuard.phase == ResumeGuardPhase.LANDED) {
+                                    awaitingReadySettle = false
+                                    readySettleElapsedMs = 0L
+                                } else if (resumeGuard.phase == ResumeGuardPhase.BLOCKED_UNSEEKABLE && prevPhase != ResumeGuardPhase.BLOCKED_UNSEEKABLE && !unseekableNoticeShown) {
+                                    unseekableNoticeShown = true
+                                    awaitingReadySettle = false
+                                    val protectedTime = formatTimecode(resumeGuard.canonicalProgressMs)
+                                    showToast("This source can't resume at $protectedTime — saved progress is protected.")
+                                }
+                            }
+                            if (resumeGuard.canTriggerUpNextOrAutoAdvance()) {
+                                checkAndTriggerUpNext(effectivePos, resolvedDurationMs)
+                            }
+                            preloadNextEpisodeIfNeeded(effectivePos, resolvedDurationMs)
                             checkSkipIntroAndOutro(effectivePos, resolvedDurationMs)
                         }
                     }
@@ -5722,8 +6145,10 @@ class PlayerViewModel(
 
                     val now = System.currentTimeMillis()
                     if (now - lastProgressSaveTimestamp >= 5000L && player.isPlaying && pos > 0L && deferred == null) {
-                        lastProgressSaveTimestamp = now
-                        savePlaybackProgress(notifyCloud = false, triggerScrobble = false)
+                        if (resumeGuard.canPersistProgress(pos)) {
+                            lastProgressSaveTimestamp = now
+                            savePlaybackProgress(notifyCloud = false, triggerScrobble = false)
+                        }
                     }
                 }
                 val currentSpeed = exoPlayer?.playbackParameters?.speed ?: 1.0f
@@ -5901,7 +6326,84 @@ class PlayerViewModel(
         return findNextEpisode(eps, curSeason, curEpisode)
     }
 
+    private fun preloadNextEpisodeIfNeeded(pos: Long, duration: Long) {
+        if (!_uiState.value.hasNextEpisode || duration <= 0L || isCurrentLiveStream || _uiState.value.isLiveStream) return
+        val remaining = duration - pos
+        if (remaining !in 1L..90_000L) return
+        val nextEp = _uiState.value.upNextEpisode ?: getNextEpisode() ?: return
+        val mediaId = currentMediaId ?: return
+        val key = "${mediaId}_s${nextEp.seasonNumber}_e${nextEp.episodeNumber}"
+        if (preloadedNextEpisodeKey == key) return
+        preloadedNextEpisodeKey = key
+        preloadedNextEpisodeJob?.cancel()
+        preloadedNextEpisodeJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val cType = if (currentType == MediaType.ANIME || currentType == MediaType.TV_SERIES) "tv" else "movie"
+                val snapshot = com.tavro.core.streams.StreamsRepository.fetchStreamsSnapshot(
+                    type = cType,
+                    videoId = mediaId,
+                    season = nextEp.seasonNumber,
+                    episode = nextEp.episodeNumber,
+                    title = _uiState.value.mediaTitle,
+                    year = currentYear,
+                    originalLanguage = currentOriginalLanguage,
+                    imdbId = currentImdbId,
+                    timeoutMs = 25_000L
+                )
+                val mapped = snapshot.mapNotNull { item ->
+                    val rawUrl = item.url?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val subTracks = item.subtitles.map { sub ->
+                        SubtitleTrack(
+                            language = sub.name ?: sub.language,
+                            url = sub.url,
+                            headers = sub.headers ?: emptyMap()
+                        )
+                    }
+                    StreamSource(
+                        serverName = item.server ?: item.addonName ?: "Server",
+                        url = rawUrl,
+                        quality = item.quality ?: "Auto",
+                        isM3u8 = item.container == com.tavro.core.model.StreamContainer.HLS || rawUrl.contains(".m3u8", ignoreCase = true),
+                        headers = item.headers,
+                        subtitles = subTracks,
+                        infoHash = item.infoHash,
+                        seeders = item.seeders,
+                        fileIdx = item.fileIdx,
+                        addonId = item.addonId,
+                        season = nextEp.seasonNumber,
+                        episode = nextEp.episodeNumber,
+                        responseHeaders = item.responseHeaders,
+                        resolutionLabel = item.quality ?: "",
+                        matchScore = item.matchScore,
+                        size = item.size,
+                        isCached = item.isCached,
+                        addonName = item.addonName,
+                        container = item.container,
+                        trackers = item.trackers,
+                        isLive = item.isLive,
+                        description = item.description,
+                        primaryServer = item.server,
+                        subServer = item.subServer,
+                        streamType = item.streamType,
+                        isAdaptive = item.isAdaptive,
+                        audioFormat = item.audioFormat,
+                        sourceType = item.sourceType,
+                        tags = item.tags,
+                        language = item.audioLanguages.firstOrNull(),
+                        isOfficialProvider = item.isOfficialProvider
+                    )
+                }
+                if (preloadedNextEpisodeKey == key) {
+                    preloadedNextEpisodeStreams = mapped
+                    android.util.Log.i("PlayerViewModel", "Preloaded ${mapped.size} stream(s) for next episode $key")
+                }
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     private fun checkAndTriggerUpNext(pos: Long, duration: Long) {
+        if (!resumeGuard.canTriggerUpNextOrAutoAdvance()) return
         if (!isAutoPlayNextEnabled || isUpNextDismissed || upNextJob != null || !_uiState.value.hasNextEpisode || duration <= 0L || _uiState.value.selectedSleepTimer == SleepTimerOption.END_OF_EPISODE) return
         val remaining = duration - pos
         if (remaining in 1L..35_000L) {
@@ -6322,7 +6824,8 @@ class PlayerViewModel(
                 episode = episode,
                 imdbId = imdb,
                 videoSize = vSize,
-                filename = fname
+                filename = fname,
+                preferredLanguage = userPreferredSubtitleLanguage
             )
             if (foundSubs.isNotEmpty()) {
                 val existingUrls = _uiState.value.availableSubtitles.mapNotNull { it.url }.toSet()
@@ -6337,8 +6840,8 @@ class PlayerViewModel(
                 if (newOptions.isNotEmpty()) {
                     withContext(Dispatchers.Main) {
                         val shouldAutoSelect = _uiState.value.selectedSubtitle.id == "off"
-                        val autoSub = if (shouldAutoSelect) {
-                            newOptions.firstOrNull { it.language?.contains("eng", ignoreCase = true) == true } ?: newOptions.first()
+                        val autoSub = if (shouldAutoSelect && userPreferredSubtitleLanguage.lowercase() != "off") {
+                            newOptions.firstOrNull { shouldAutoSelectSubtitle(it.language) }
                         } else null
 
                         _uiState.update { state ->
@@ -6364,9 +6867,11 @@ class PlayerViewModel(
         if (isCurrentLiveStream || currentType == MediaType.LIVE_TV || _uiState.value.isLiveStream) return null
         val mediaId = currentMediaId ?: return null
         if (pendingDeferredSeekMs != null) return null
-        val pos = exoPlayer?.currentPosition ?: _playbackProgress.value.currentPositionMs.takeIf { it > 0L } ?: _uiState.value.currentPositionMs
+        val pos = exoPlayer?.currentPosition?.takeIf { it > 0L }
+            ?: _playbackProgress.value.currentPositionMs.takeIf { it > 0L }
+            ?: _uiState.value.currentPositionMs
         val duration = exoPlayer?.duration?.takeIf { it > 0L } ?: _playbackProgress.value.durationMs.takeIf { it > 0L } ?: _uiState.value.durationMs
-        if (pos <= 0L) return null
+        if (!resumeGuard.canPersistProgress(pos)) return null
 
         val isTv = currentType == MediaType.TV_SERIES ||
             (currentType == MediaType.ANIME && (_uiState.value.seasonNumber != null || _uiState.value.episodeNumber != null || _uiState.value.availableEpisodes.isNotEmpty()))
@@ -6375,14 +6880,14 @@ class PlayerViewModel(
         val epTitle = if (isTv) _uiState.value.episodeTitle else null
 
         val progressPercent = if (duration > 0L) (pos.toFloat() / duration.toFloat()) * 100f else 0f
-        val isCompletedThreshold = duration > 0L && pos >= duration * 0.9f
+        val isCompletedThreshold = resumeGuard.canMarkCompleted(pos, duration)
         val resolvedAction = when {
             isCompletedThreshold -> "stop"
-            scrobbleAction != null -> scrobbleAction
+            scrobbleAction != null && scrobbleAction != "stop" -> scrobbleAction
             else -> "pause"
         }
 
-        if (triggerScrobble) {
+        if (triggerScrobble && resumeGuard.canTriggerScrobble(resolvedAction)) {
             dispatchScrobble(
                 action = resolvedAction,
                 progressPercent = progressPercent,
@@ -6404,7 +6909,8 @@ class PlayerViewModel(
                 provider = currentProvider ?: _uiState.value.providerName,
                 mediaType = currentType.name,
                 episodeData = currentEpisodeData,
-                notifyCloud = notifyCloud
+                notifyCloud = notifyCloud,
+                allowComplete = isCompletedThreshold
             )
         }
     }
@@ -6422,6 +6928,7 @@ class PlayerViewModel(
     }
 
     fun onExitPlayer() {
+        if (!hasExitedPlayer.compareAndSet(false, true)) return
         val saveJob = savePlaybackProgress(notifyCloud = false, triggerScrobble = true)
         playbackSyncCoordinator.onPlaybackEndedOrExited(saveJob)
         seekDebounceJob?.cancel()
@@ -6431,6 +6938,8 @@ class PlayerViewModel(
         sourcePrepJob?.cancel()
         fastStartJob?.cancel()
         streamJob?.cancel()
+        episodeProgressJob?.cancel()
+        preloadedNextEpisodeJob?.cancel()
         try {
             com.tavro.core.network.PlayerPlaybackNetworking.cancelLoopbackPlaybackCalls()
         } catch (_: Throwable) {}
@@ -6467,8 +6976,12 @@ class PlayerViewModel(
             loudnessEnhancer?.release()
         } catch (_: Exception) {}
         loudnessEnhancer = null
-        exoPlayer?.pause()
-        exoPlayer?.release()
+        exoPlayer?.let { player ->
+            activePlayerListener?.let { runCatching { player.removeListener(it) } }
+            activePlayerListener = null
+            runCatching { player.pause() }
+            runCatching { player.release() }
+        }
         exoPlayer = null
         try {
             com.tavro.ui.player.sequential.SequentialStreamManager.releaseActiveSession()

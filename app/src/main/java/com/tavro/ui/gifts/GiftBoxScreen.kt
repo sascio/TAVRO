@@ -334,62 +334,14 @@ fun GiftBoxScreen(
             Spacer(modifier = Modifier.height(Dimens.spacing8))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 unopenedGrants.forEach { grant ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(ShapeCard)
-                            .settingsGlass(shape = ShapeCard, hazeState = hazeState)
-                            .border(TavroGlassTokens.HairlineWidth, GoldAccent.copy(alpha = 0.50f), ShapeCard)
-                            .padding(Dimens.spacing16),
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = categoryDisplayBadge(grant.categoryEnum, grant.presentation.badgeText).uppercase(),
-                                style = AppGlassTypography.caption.copy(
-                                    color = GoldAccent,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 10.sp,
-                                    letterSpacing = 0.6.sp,
-                                ),
-                            )
-                            Spacer(modifier = Modifier.height(Dimens.spacing4))
-                            Text(
-                                text = grant.title,
-                                style = AppGlassTypography.sheetTitle.copy(fontSize = 17.sp),
-                            )
-                            if (!grant.creatorNote.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.height(Dimens.spacing8))
-                                Text(
-                                    text = "\"${grant.creatorNote}\"",
-                                    style = AppGlassTypography.caption.copy(
-                                        color = TavroColors.TextWhite88,
-                                        fontSize = 12.sp,
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(ShapeM)
-                                        .background(Color.White.copy(alpha = 0.05f))
-                                        .border(TavroGlassTokens.HairlineWidth, TavroGlassTokens.HairlineBorder, ShapeM)
-                                        .padding(horizontal = Dimens.spacing12, vertical = 10.dp),
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(Dimens.spacing12))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = Dimens.minTouchTarget)
-                                    .clip(ShapeFull)
-                                    .background(Color.White)
-                                    .pressable(
-                                        scaleDown = TavroMotionTokens.PressScaleLarge,
-                                        role = Role.Button,
-                                        onClick = {
-                                            if (grant.hasPendingChoices) {
-                                                choicePickerGrant = grant
-                                                return@pressable
-                                            }
-                                            val uid = currentSession?.userId ?: return@pressable
-                                            if (unwrappingGrantId != null) return@pressable
+                    UnopenedDropRevealCard(
+                        grant = grant,
+                        isUnwrapping = unwrappingGrantId == grant.id,
+                        hazeState = hazeState,
+                        onChooseRewards = { choicePickerGrant = grant },
+                        onRequestUnwrap = {
+                                            val uid = currentSession?.userId ?: return@UnopenedDropRevealCard
+                                            if (unwrappingGrantId != null) return@UnopenedDropRevealCard
                                             unwrappingGrantId = grant.id
                                             coroutineScope.launch {
                                                 val res = giftManager.unboxGift(
@@ -419,26 +371,8 @@ fun GiftBoxScreen(
                                                     },
                                                 )
                                             }
-                                        },
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = when {
-                                        grant.hasPendingChoices -> "Choose Rewards"
-                                        unwrappingGrantId == grant.id -> "Unwrapping..."
-                                        else -> "Unwrap Gift"
-                                    },
-                                    style = TextStyle(
-                                        fontFamily = AppFontFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 13.sp,
-                                        color = TavroColors.TextDark,
-                                    ),
-                                )
-                            }
                         }
-                    }
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(Dimens.spacing20))

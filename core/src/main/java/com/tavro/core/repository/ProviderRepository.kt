@@ -44,7 +44,8 @@ data class GlobalSearchSnapshot(
      */
     val tmdbFailed: Boolean = false,
     /** True when results came from the deeper (Cloudflare TMDB) catalog pass. */
-    val usedDeepCatalog: Boolean = false
+    val usedDeepCatalog: Boolean = false,
+    val correctedQuery: String? = null
 )
 
 internal fun normalizeSearchTitle(title: String): String = title
@@ -130,7 +131,8 @@ open class ProviderRepository(
     private data class CachedSearchEntry(
         val timestampMs: Long,
         val items: List<MediaItem>,
-        val usedDeepCatalog: Boolean
+        val usedDeepCatalog: Boolean,
+        val correctedQuery: String? = null
     )
 
     private val searchGate = Semaphore(permits = 6)
@@ -385,17 +387,18 @@ open class ProviderRepository(
                 !TmdbBridge.isQuotaLimited()
 
             if (!needsCloudflareFailover) {
+                val (resolved, correction) = enrichTypoSearch(clean, primaryMerged, enabledAddons)
                 putSearchCache(
                     stdKey,
-                    CachedSearchEntry(System.currentTimeMillis(), primaryMerged, usedDeepCatalog = false)
+                    CachedSearchEntry(System.currentTimeMillis(), resolved, usedDeepCatalog = false, correctedQuery = correction)
                 )
-                primaryMerged
+                resolved
             } else {
                 val tmdbLeg = launchTmdbGlobalSearch(clean).await()
-                val finalItems = deduplicateSearchResults(tmdbLeg.items + primaryMerged)
+                val (finalItems, correction) = enrichTypoSearch(clean, deduplicateSearchResults(tmdbLeg.items + primaryMerged), enabledAddons)
                 putSearchCache(
                     deepKey,
-                    CachedSearchEntry(System.currentTimeMillis(), finalItems, usedDeepCatalog = true)
+                    CachedSearchEntry(System.currentTimeMillis(), finalItems, usedDeepCatalog = true, correctedQuery = correction)
                 )
                 finalItems
             }
@@ -415,7 +418,7 @@ open class ProviderRepository(
 
         val (stdKey, deepKey) = searchCacheKeys(clean)
         (getFreshSearchCache(deepKey) ?: getFreshSearchCache(stdKey))?.let { cached ->
-            send(GlobalSearchSnapshot(cached.items, isRefining = false, usedDeepCatalog = cached.usedDeepCatalog))
+            send(GlobalSearchSnapshot(cached.items, isRefining = false, usedDeepCatalog = cached.usedDeepCatalog, correctedQuery = cached.correctedQuery))
             return@channelFlow
         }
 
@@ -444,7 +447,8 @@ open class ProviderRepository(
                     GlobalSearchSnapshot(
                         items = shared.items,
                         isRefining = false,
-                        usedDeepCatalog = shared.usedDeepCatalog
+                        usedDeepCatalog = shared.usedDeepCatalog,
+                        correctedQuery = shared.correctedQuery
                     )
                 )
                 return@channelFlow
@@ -465,7 +469,8 @@ open class ProviderRepository(
                     GlobalSearchSnapshot(
                         items = shared.items,
                         isRefining = false,
-                        usedDeepCatalog = shared.usedDeepCatalog
+                        usedDeepCatalog = shared.usedDeepCatalog,
+                        correctedQuery = shared.correctedQuery
                     )
                 )
                 return@channelFlow
@@ -482,7 +487,10 @@ open class ProviderRepository(
                 val secondaryDeferred = launchSecondaryGlobalSearches(clean, skipNuvioCatalog = true)
 
                 val primaryResult = primaryDeferred.await()
-                val needsCloudflareFailover = (!primaryResult.succeeded || primaryResult.items.isEmpty()) &&
+                val (earlyItems, earlyCorrection) = if (primaryResult.succeeded && primaryResult.items.isEmpty()) {
+                    enrichTypoSearch(clean, localHits, enabledAddons)
+                } else emptyList<MediaItem>() to null
+                val needsCloudflareFailover = (!primaryResult.succeeded || (primaryResult.items.isEmpty() && earlyCorrection == null)) &&
                     !TmdbBridge.isQuotaLimited()
 
                 // TAVRO two-phase emission contract: the TMDB/deep leg runs in
@@ -496,7 +504,7 @@ open class ProviderRepository(
                         async { TmdbBridge.TmdbSearchResult(emptyList(), failed = false) }
                     }
 
-                val primaryOnly = deduplicateSearchResults(localHits + primaryResult.items)
+                val primaryOnly = deduplicateSearchResults(localHits + primaryResult.items + earlyItems)
                 val tmdbLeg = tmdbDeferred.await()
 
                 if ((tmdbLeg.items.isNotEmpty() || primaryOnly.isNotEmpty()) && !secondaryDeferred.isCompleted) {
@@ -506,6 +514,7 @@ open class ProviderRepository(
                             isRefining = true,
                             usedDeepCatalog = false,
                             tmdbFailed = tmdbLeg.failed,
+                            correctedQuery = earlyCorrection,
                         )
                     )
                 }
@@ -516,11 +525,14 @@ open class ProviderRepository(
                     secondaryDeferred.await()
                 } ?: emptyList()
 
-                val finalItems = deduplicateSearchResults(tmdbLeg.items + primaryOnly + secondaryItems)
+                val merged = deduplicateSearchResults(tmdbLeg.items + primaryOnly + secondaryItems)
+                val (finalItems, correction) = if (earlyCorrection != null) merged to earlyCorrection
+                    else enrichTypoSearch(clean, merged, enabledAddons)
                 val entryResult = CachedSearchEntry(
                     timestampMs = System.currentTimeMillis(),
                     items = finalItems,
-                    usedDeepCatalog = needsCloudflareFailover
+                    usedDeepCatalog = needsCloudflareFailover,
+                    correctedQuery = correction
                 )
                 putSearchCache(if (needsCloudflareFailover) deepKey else stdKey, entryResult)
                 send(
@@ -529,6 +541,7 @@ open class ProviderRepository(
                         isRefining = false,
                         usedDeepCatalog = needsCloudflareFailover,
                         tmdbFailed = tmdbLeg.failed,
+                        correctedQuery = correction,
                     )
                 )
                 entryResult
@@ -595,6 +608,21 @@ open class ProviderRepository(
         } else {
             emptyList()
         }
+    }
+
+    internal var suggestionHttpGet: suspend (String) -> AddonHttpResult = { url -> executeMediatorHttpGet(metadataClientFactory(), url) }
+
+    /** Resolve typo/collapsed titles without replacing exact alternate-title matches. */
+    private suspend fun enrichTypoSearch(query: String, base: List<MediaItem>, enabledAddons: List<ManagedAddon>): Pair<List<MediaItem>, String?> {
+        if (query.length < 3 || base.any { item ->
+                (listOf(item.title) + item.altTitles).any { com.tavro.core.util.FuzzySearchMatcher.matchTier(it, query) >= 3 }
+            }) return base to null
+        val suggestion = com.tavro.core.addons.ImdbSuggestionClient.suggest(query, suggestionHttpGet)
+        val corrected = suggestion.suggestedQuery
+        val catalog = if (!corrected.isNullOrBlank() && !CatalogMetadataMediator.isPrimaryCircuitOpen()) {
+            CatalogMetadataMediator.searchPrimaryAddon(corrected, enabledAddons, addonHttpGet).items
+        } else emptyList()
+        return deduplicateSearchResults(catalog + base + suggestion.items) to corrected
     }
 
     private fun searchCacheKeys(cleanQuery: String): Pair<String, String> {
@@ -1366,11 +1394,30 @@ open class ProviderRepository(
         ) {
             return true
         }
-        return detail.episodes.any { ep ->
-            ep.seasonNumber == seasonNumber && (
-                !ep.description.isNullOrBlank() ||
+        val seasonEps = detail.episodes.filter { it.seasonNumber == seasonNumber }
+        if (seasonEps.isEmpty()) return false
+
+        // Episodes delivered by primary/Stremio catalog addons (e.g. Nuvio, Cinemeta) arrive with
+        // their full meta.videos payload already attached. Don't burn a duplicate Cloudflare TMDB
+        // season call just because foreign/upcoming episodes are titled "Episode 1" with no overview.
+        val isAddonDelivered = !detail.provider.isNullOrBlank() &&
+            !detail.provider.equals("tmdb", ignoreCase = true)
+        if (isAddonDelivered && seasonEps.any { ep ->
+                !ep.rating.isNullOrBlank() ||
+                    !ep.duration.isNullOrBlank() ||
+                    !ep.description.isNullOrBlank() ||
+                    (!ep.thumbnail.isNullOrBlank() && ep.thumbnail != detail.backdropUrl) ||
                     (ep.title.isNotBlank() && ep.title != "Episode ${ep.episodeNumber}")
-                )
+            }
+        ) {
+            return true
+        }
+
+        return seasonEps.any { ep ->
+            !ep.description.isNullOrBlank() ||
+                !ep.rating.isNullOrBlank() ||
+                !ep.duration.isNullOrBlank() ||
+                (ep.title.isNotBlank() && ep.title != "Episode ${ep.episodeNumber}")
         }
     }
 
@@ -1836,6 +1883,7 @@ open class ProviderRepository(
         cast = if (base.cast.isNotEmpty()) base.cast else enriched.cast,
         recommendations = if (base.recommendations.isNotEmpty()) base.recommendations else enriched.recommendations,
         trailerUrl = base.trailerUrl ?: enriched.trailerUrl,
+        trailers = if (base.trailers.isNotEmpty()) base.trailers else com.tavro.core.util.TmdbMediaExtrasClient.resolveTrailers(base.copy(trailerUrl = base.trailerUrl ?: enriched.trailerUrl)),
         logoUrl = base.logoUrl ?: enriched.logoUrl,
         genres = if (base.genres.isNotEmpty()) base.genres else enriched.genres,
         directors = if (base.directors.isNotEmpty()) base.directors else enriched.directors,

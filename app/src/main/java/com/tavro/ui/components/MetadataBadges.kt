@@ -157,7 +157,13 @@ fun ReleaseStatusBadge(
 
     val context = LocalContext.current
     val isCinemas = status == ReleaseStatus.IN_CINEMAS
+    val cardScale = LocalCardScaleMode.current
+    val isCompactCard = cardScale == com.tavro.data.preferences.CardScaleMode.COMPACT
     val pillShape = CircleShape
+    val badgePadH = if (isCompactCard) 6.dp else if (cardScale == com.tavro.data.preferences.CardScaleMode.BALANCED) 7.dp else Dimens.spacing8
+    val badgePadV = if (isCompactCard) 2.5.dp else 3.dp
+    val badgeTextSp = if (isCompactCard) 9.5.sp else if (cardScale == com.tavro.data.preferences.CardScaleMode.BALANCED) 10.sp else 10.5.sp
+    val dotSize = if (isCompactCard) 5.dp else 5.5.dp
     val isAmoled = LocalAmoledMode.current
     val uiBlurEnabled = LocalUiBlurEnabled.current
     val isLowEnd = remember(context) { context.isLowEndHardware() }
@@ -215,7 +221,7 @@ fun ReleaseStatusBadge(
                 )
             }
         )
-        .padding(horizontal = Dimens.spacing8, vertical = Dimens.spacing4)
+        .padding(horizontal = badgePadH, vertical = badgePadV)
 
     Box(
         modifier = surfaceModifier,
@@ -223,20 +229,20 @@ fun ReleaseStatusBadge(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
+            horizontalArrangement = Arrangement.spacedBy(if (isCompactCard) 3.5.dp else Dimens.spacing4)
         ) {
             if (isCinemas) {
                 Box(
                     modifier = Modifier
-                        .size(6.dp)
+                        .size(dotSize)
                         .clip(CircleShape)
                         .background(TavroColors.Error)
                 )
                 Text(
-                    text = "In Cinemas",
+                    text = androidx.compose.ui.res.stringResource(com.tavro.R.string.badge_in_cinemas),
                     style = TextStyle(
                         fontFamily = AppFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = badgeTextSp,
                         fontWeight = FontWeight.SemiBold,
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                     ),
@@ -250,13 +256,17 @@ fun ReleaseStatusBadge(
                     imageVector = LucideIcons.Clock,
                     contentDescription = null,
                     tint = TavroColors.TextWhite88,
-                    modifier = Modifier.size(Dimens.iconXS)
+                    modifier = Modifier.size(if (isCompactCard) 10.dp else Dimens.iconXS)
                 )
                 Text(
-                    text = if (formattedDate == "Soon") "Coming Soon" else formattedDate,
+                    text = if (formattedDate == "Soon") {
+                        androidx.compose.ui.res.stringResource(com.tavro.R.string.badge_coming_soon)
+                    } else {
+                        formattedDate
+                    },
                     style = TextStyle(
                         fontFamily = AppFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = badgeTextSp,
                         fontWeight = FontWeight.SemiBold,
                         fontFeatureSettings = "tnum",
                         platformStyle = PlatformTextStyle(includeFontPadding = false)

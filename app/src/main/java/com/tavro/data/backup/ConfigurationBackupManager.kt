@@ -102,6 +102,11 @@ class ConfigurationBackupManager(private val context: Context) {
             "skipped_update_version" to KeyType.STRING,
             "last_app_version" to KeyType.STRING,
             "glass_style" to KeyType.STRING,
+            "media_details_layout_style" to KeyType.STRING,
+            "episode_layout_style" to KeyType.STRING,
+            "audio_decoder_mode" to KeyType.STRING,
+            "preferred_audio_language" to KeyType.STRING,
+            "preferred_subtitle_language" to KeyType.STRING,
 
             // Boolean preferences
             "auto_play_next_episode" to KeyType.BOOLEAN,
@@ -113,6 +118,7 @@ class ConfigurationBackupManager(private val context: Context) {
             "extra_content_enabled" to KeyType.BOOLEAN,
             "first_run_completed" to KeyType.BOOLEAN,
             "reduce_motion" to KeyType.BOOLEAN,
+            "haptic_feedback_enabled" to KeyType.BOOLEAN,
             "library_offline_only" to KeyType.BOOLEAN,
             "trakt_scrobble_enabled" to KeyType.BOOLEAN,
             "simkl_scrobble_enabled" to KeyType.BOOLEAN,

@@ -74,6 +74,15 @@ class PlaybackSettingsViewModel(application: Application) : AndroidViewModel(app
     private val _audioPassthrough = MutableStateFlow(false)
     val audioPassthrough: StateFlow<Boolean> = _audioPassthrough.asStateFlow()
 
+    private val _audioDecoderMode = MutableStateFlow(com.tavro.ui.player.AudioDecoderMode.AUTO)
+    val audioDecoderMode: StateFlow<com.tavro.ui.player.AudioDecoderMode> = _audioDecoderMode.asStateFlow()
+
+    private val _preferredAudioLanguage = MutableStateFlow("en")
+    val preferredAudioLanguage: StateFlow<String> = _preferredAudioLanguage.asStateFlow()
+
+    private val _preferredSubtitleLanguage = MutableStateFlow("en")
+    val preferredSubtitleLanguage: StateFlow<String> = _preferredSubtitleLanguage.asStateFlow()
+
     private val _p2pStreamsEnabled = MutableStateFlow(com.tavro.core.p2p.P2pSettingsRepository.isP2pEnabled())
     val p2pStreamsEnabled: StateFlow<Boolean> = _p2pStreamsEnabled.asStateFlow()
 
@@ -108,6 +117,13 @@ class PlaybackSettingsViewModel(application: Application) : AndroidViewModel(app
         viewModelScope.launch { prefs.hardwareAccelerationEnabled.collect { _hardwareAcceleration.value = it } }
         viewModelScope.launch { prefs.smartFailoverEnabled.collect { _smartFailover.value = it } }
         viewModelScope.launch { prefs.audioPassthroughEnabled.collect { _audioPassthrough.value = it } }
+        viewModelScope.launch {
+            prefs.audioDecoderMode.collect {
+                _audioDecoderMode.value = com.tavro.ui.player.AudioDecoderMode.fromPreference(it)
+            }
+        }
+        viewModelScope.launch { prefs.preferredAudioLanguage.collect { _preferredAudioLanguage.value = it } }
+        viewModelScope.launch { prefs.preferredSubtitleLanguage.collect { _preferredSubtitleLanguage.value = it } }
         viewModelScope.launch { prefs.p2pStreamsEnabled.collect { _p2pStreamsEnabled.value = it } }
         viewModelScope.launch { prefs.preferredAudioLanguage.collect { _preferredAudioLanguage.value = it } }
         viewModelScope.launch { prefs.preferredSubtitleLanguage.collect { _preferredSubtitleLanguage.value = it } }
@@ -286,6 +302,23 @@ class PlaybackSettingsViewModel(application: Application) : AndroidViewModel(app
         viewModelScope.launch { prefs.setAudioPassthroughEnabled(enabled) }
     }
 
+    fun setAudioDecoderMode(mode: com.tavro.ui.player.AudioDecoderMode) {
+        _audioDecoderMode.value = mode
+        viewModelScope.launch { prefs.setAudioDecoderMode(mode.prefValue) }
+    }
+
+    fun setPreferredAudioLanguage(code: String) {
+        val clean = code.trim().lowercase().ifBlank { "en" }
+        _preferredAudioLanguage.value = clean
+        viewModelScope.launch { prefs.setPreferredAudioLanguage(clean) }
+    }
+
+    fun setPreferredSubtitleLanguage(code: String) {
+        val clean = code.trim().lowercase().ifBlank { "en" }
+        _preferredSubtitleLanguage.value = clean
+        viewModelScope.launch { prefs.setPreferredSubtitleLanguage(clean) }
+    }
+
     fun setP2pStreamsEnabled(enabled: Boolean) {
         _p2pStreamsEnabled.value = enabled
         viewModelScope.launch {
@@ -304,6 +337,9 @@ class PlaybackSettingsViewModel(application: Application) : AndroidViewModel(app
         setHardwareAcceleration(true)
         setSmartFailover(false)
         setAudioPassthrough(false)
+        setAudioDecoderMode(com.tavro.ui.player.AudioDecoderMode.AUTO)
+        setPreferredAudioLanguage("en")
+        setPreferredSubtitleLanguage("en")
         setP2pStreamsEnabled(true)
         setSeekInterval(10)
         setAutoPlayNext(true)

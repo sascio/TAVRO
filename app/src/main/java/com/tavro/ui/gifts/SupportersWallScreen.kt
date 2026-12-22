@@ -1,138 +1,154 @@
 package com.tavro.ui.gifts
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.CardGiftcard
-import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Coffee
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.outlined.WorkspacePremium
+import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.tavro.R
 import com.tavro.core.BuildConfig as CoreBuildConfig
 import com.tavro.core.gifts.BmacSupporterEntry
+import com.tavro.core.gifts.SupporterConfig
 import com.tavro.data.gifts.GiftManager
-import com.tavro.data.preferences.GlassStyle
 import com.tavro.data.sync.supabase.SupabaseSyncManager
-import com.tavro.ui.settings.components.OpenSettingsSectionHeader
-import com.tavro.ui.settings.components.SettingsScaffold
-import com.tavro.ui.settings.components.SettingsTokens
+import com.tavro.ui.components.TavroStickyHeaderBar
+import com.tavro.ui.components.HeaderGlassActionButton
+import com.tavro.ui.components.PrimaryButton
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.AppGlassTypography
-import com.tavro.ui.theme.AppTypography
+import com.tavro.ui.theme.AppSmallFontFamily
+import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
 import com.tavro.ui.theme.TavroGlassTokens
+import com.tavro.ui.theme.TavroHeaderTokens
 import com.tavro.ui.theme.TavroMotionTokens
 import com.tavro.ui.theme.GoldAccent
 import com.tavro.ui.theme.LocalAmoledMode
-import com.tavro.ui.theme.LocalGlassStyle
-import com.tavro.ui.theme.LocalLiquidLightState
 import com.tavro.ui.theme.LocalReduceMotion
 import com.tavro.ui.theme.Motion
-import com.tavro.ui.theme.ShapeCard
 import com.tavro.ui.theme.ShapeFull
 import com.tavro.ui.theme.adaptiveGlassPressable
+import com.tavro.ui.theme.adaptiveGlassSurface
+import com.tavro.ui.theme.adaptiveHorizontalSafePadding
 import com.tavro.ui.theme.animateLiquidPressProgress
-import com.tavro.ui.theme.liquidGlassButtonEdgeOverlay
+import com.tavro.ui.theme.liquidBackdropSource
+import com.tavro.ui.theme.liquidButtonIconMotion
 import com.tavro.ui.theme.pressable
+import com.tavro.ui.theme.rememberActiveScreenLiquidBackdropController
 import com.tavro.ui.theme.rememberLiquidPressState
+import com.tavro.ui.theme.rememberWindowDimensions
 import com.tavro.ui.theme.tabularNumbers
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 import kotlinx.coroutines.launch
 
-private enum class SupporterFilterTab(val label: String) {
+private val PearlIvory = Color(0xFFF4EFE6)
+private val BrassBright = Color(0xFFF2D47D)
+
+private enum class ReelFilterTab(val label: String) {
     ALL("All"),
     MEMBERS("Members"),
     SUPPORTERS("Supporters"),
 }
 
-private data class SupporterCardTheme(
-    val primaryGlow: Color,
-    val secondaryGlow: Color,
-    val borderColor: Color,
-    val borderWidth: Dp,
-    val chipFill: Color,
-    val chipBorder: Color,
-    val chipInk: Color,
-    val chipSymbol: String,
-    val ringColors: List<Color>,
-    val quoteStripe: Color,
-    val crestIcon: ImageVector?,
-    val avatarSize: Dp,
-)
-
-private val AuroraRose = Color(0xFFFF6B9D)
-private val AuroraViolet = Color(0xFFB388FF)
-private val AuroraCyan = Color(0xFF46D2FF)
-private val AuroraMint = Color(0xFF5CE1C0)
-private val AuroraCardShape = RoundedCornerShape(18.dp)
-private val HeroAuroraShape = RoundedCornerShape(20.dp)
-private val QuoteBubbleShape = RoundedCornerShape(11.dp)
-
-private val MonogramPalettes: List<Pair<Color, Color>> = listOf(
-    Color(0xFFFFB84D) to Color(0xFFFF5E7E),
-    Color(0xFF8E54E9) to Color(0xFFFF6B9D),
-    Color(0xFF00B4DB) to Color(0xFF4776E6),
-    Color(0xFF11998E) to Color(0xFF38EF7D),
-    Color(0xFFFF758C) to Color(0xFFFF7EB3),
-    Color(0xFF46D2FF) to Color(0xFFB388FF),
-)
-
+/**
+ * Supporters Wall — "The Final Reel": theatrical cinema end-credits layout with
+ * Executive Producer billing for Monthly Members, dual-column Associate Producers,
+ * classic justified Special Thanks roll, vsync-locked Play/Pause/Speed auto-crawl,
+ * instant touch-to-pause, and full Tavro Liquid/Frosted glass header support.
+ */
 @Composable
 fun SupportersWallScreen(
     onBack: () -> Unit,
@@ -140,21 +156,51 @@ fun SupportersWallScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val syncManager = remember(context) { SupabaseSyncManager.getInstance(context) }
     val giftManager = remember(context) { GiftManager.getInstance(context) }
+
     val reduceMotion = LocalReduceMotion.current
     val isAmoled = LocalAmoledMode.current
-    val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
-    val lightState = LocalLiquidLightState.current
+    val windowDims = rememberWindowDimensions()
+    val hazeState = remember { HazeState() }
+    val ambientHazeState = remember { HazeState() }
+    val wallBackdropController = rememberActiveScreenLiquidBackdropController()
+    val scrollState = rememberScrollState()
+    val isUserDragging by scrollState.interactionSource.collectIsDraggedAsState()
 
     val session by syncManager.sessionFlow.collectAsState()
     val wall by giftManager.supportersWall.collectAsState()
     var isLoading by remember { mutableStateOf(wall == null) }
     var isRefreshing by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
-    var activeFilter by remember { mutableStateOf(SupporterFilterTab.ALL) }
+    var activeFilter by remember { mutableStateOf(ReelFilterTab.ALL) }
+    var expandedNoteId by remember { mutableStateOf<String?>(null) }
+
+
+    var isRolling by remember { mutableStateOf(false) }
+    var rollSpeedMultiplier by remember { mutableIntStateOf(1) }
+
+    val screenBg = if (isAmoled) Color.Black else Color(0xFF06070B)
+    val topBarHeight = TavroHeaderTokens.barHeight(windowDims.isCompactHeight)
+    val headerFadePx = with(density) { 80.dp.toPx() }
+    val headerGlassFraction by remember {
+        derivedStateOf {
+            TavroHeaderTokens.smootherStep(scrollState.value.toFloat() / headerFadePx)
+        }
+    }
+
+    // One-shot calm opening reveal (never replays on scroll)
+    val heroReveal = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) {
+            heroReveal.snapTo(1f)
+        } else if (heroReveal.value < 1f) {
+            heroReveal.animateTo(1f, tween(durationMillis = 360, easing = Motion.EaseOutQuint))
+        }
+    }
 
     fun loadWall(isManual: Boolean) {
         coroutineScope.launch {
@@ -165,7 +211,7 @@ fun SupportersWallScreen(
             isRefreshing = false
             res.exceptionOrNull()?.let {
                 if (wall == null) {
-                    loadError = "Unable to load the supporters wall right now."
+                    loadError = "Unable to load the credits right now."
                 }
             }
         }
@@ -175,246 +221,1033 @@ fun SupportersWallScreen(
         loadWall(isManual = false)
     }
 
+    // Pause auto-crawl the instant the user touches/drags
+    LaunchedEffect(isUserDragging) {
+        if (isUserDragging && isRolling) {
+            isRolling = false
+        }
+    }
+
+    // Vsync-locked smooth credit crawl (respects Reduce Motion and stops cleanly at end of reel)
+    val basePxPerSecond = with(density) { 38.dp.toPx() }
+    LaunchedEffect(isRolling, rollSpeedMultiplier, reduceMotion, basePxPerSecond) {
+        if (!isRolling || reduceMotion) return@LaunchedEffect
+        var lastNanos = 0L
+        while (isRolling) {
+            val frameDeltaSec = withFrameNanos { now ->
+                val dt = if (lastNanos == 0L) 0f else ((now - lastNanos) / 1_000_000_000f).coerceAtMost(0.05f)
+                lastNanos = now
+                dt
+            }
+            if (frameDeltaSec <= 0f) continue
+            if (scrollState.value >= scrollState.maxValue && scrollState.maxValue > 0) {
+                isRolling = false
+                break
+            }
+            val consumed = scrollState.dispatchRawDelta(frameDeltaSec * basePxPerSecond * rollSpeedMultiplier)
+            if (scrollState.value >= scrollState.maxValue && consumed == 0f) {
+                isRolling = false
+                break
+            }
+        }
+    }
+
     val members = remember(wall) { wall?.members.orEmpty() }
     val donators = remember(wall) { wall?.donators.orEmpty() }
-    val membersCount = wall?.membersCount ?: members.size
-    val supportersCount = wall?.donatorsCount ?: donators.size
-    val totalCount = members.size + donators.size
+    val associateProducers = remember(donators) {
+        donators.filter { isAssociateProducer(it) }
+    }
+    val specialThanks = remember(donators) {
+        donators.filterNot { isAssociateProducer(it) }
+    }
+    val totalListed = members.size + donators.size
+    val totalHeadline = (wall?.membersCount ?: members.size) + (wall?.donatorsCount ?: donators.size)
+    val hasBottomDock = onOpenGiftBox != null
+    val canRoll = !reduceMotion && totalListed > 0
 
-    val cardBaseFill = if (isAmoled) Color(0xFF0A0B10) else Color(0xFF10131C)
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(screenBg),
+    ) {
+        SupportersWallScrollBody(
+            screenBg = screenBg,
+            topBarHeight = topBarHeight,
+            hasBottomDock = hasBottomDock,
+            isAmoled = isAmoled,
+            reduceMotion = reduceMotion,
+            hazeState = hazeState,
+            ambientHazeState = ambientHazeState,
+            wallBackdropController = wallBackdropController,
+            scrollState = scrollState,
+            heroRevealProgress = heroReveal.value,
+            totalHeadline = totalHeadline,
+            totalListed = totalListed,
+            canRoll = canRoll,
+            isRolling = isRolling,
+            rollSpeedMultiplier = rollSpeedMultiplier,
+            activeFilter = activeFilter,
+            isLoading = isLoading,
+            loadError = loadError,
+            members = members,
+            donatorsCount = donators.size,
+            associateProducers = associateProducers,
+            specialThanks = specialThanks,
+            expandedNoteId = expandedNoteId,
+            onToggleRoll = {
+                try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Throwable) {}
+                if (!isRolling && scrollState.value >= scrollState.maxValue - 4 && scrollState.maxValue > 0) {
+                    coroutineScope.launch {
+                        scrollState.animateScrollTo(0, tween(340, easing = Motion.EaseOutQuint))
+                        isRolling = true
+                    }
+                } else {
+                    isRolling = !isRolling
+                }
+            },
+            onToggleSpeed = {
+                try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Throwable) {}
+                rollSpeedMultiplier = if (rollSpeedMultiplier == 1) 2 else 1
+            },
+            onResetTop = {
+                isRolling = false
+                coroutineScope.launch {
+                    if (reduceMotion) scrollState.scrollTo(0)
+                    else scrollState.animateScrollTo(0, tween(380, easing = Motion.EaseOutQuint))
+                }
+            },
+            onSelectFilter = { tab ->
+                if (activeFilter != tab) {
+                    isRolling = false
+                    try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Throwable) {}
+                    activeFilter = tab
+                    expandedNoteId = null
+                }
+            },
+            onRetry = { loadWall(isManual = true) },
+            onToggleExpandedNote = { keyId ->
+                expandedNoteId = if (expandedNoteId == keyId) null else keyId
+            },
+            onOpenSupportChooser = { onOpenGiftBox?.invoke() },
+        )
 
-    SettingsScaffold(
-        title = "Supporters",
-        onBack = onBack,
-        modifier = modifier,
-    ) { _ ->
-        // 1. Aurora Hero Honor Card (Gold + Violet soft corner glows over obsidian glass)
+        SupportersWallHeader(
+            headerGlassFraction = headerGlassFraction,
+            hazeState = hazeState,
+            wallBackdropController = wallBackdropController,
+            reduceMotion = reduceMotion,
+            totalHeadline = totalHeadline,
+            isRefreshing = isRefreshing,
+            onBack = {
+                isRolling = false
+                onBack()
+            },
+            onRefresh = { if (!isRefreshing) loadWall(isManual = true) },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .zIndex(20f),
+        )
+
+        if (hasBottomDock) {
+            SupportersWallBottomDock(
+                screenBg = screenBg,
+                hazeState = hazeState,
+                isAmoled = isAmoled,
+                onOpenGiftBox = onOpenGiftBox?.let { callback ->
+                    {
+                        isRolling = false
+                        callback()
+                    }
+                },
+                onJoinCredits = {
+                    isRolling = false
+                    onOpenGiftBox?.invoke()
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .zIndex(24f),
+            )
+        }
+    }
+
+
+}
+
+@Composable
+private fun SupportersWallScrollBody(
+    screenBg: Color,
+    topBarHeight: androidx.compose.ui.unit.Dp,
+    hasBottomDock: Boolean,
+    isAmoled: Boolean,
+    reduceMotion: Boolean,
+    hazeState: HazeState,
+    ambientHazeState: HazeState,
+    wallBackdropController: com.tavro.ui.theme.LiquidBackdropController?,
+    scrollState: androidx.compose.foundation.ScrollState,
+    heroRevealProgress: Float,
+    totalHeadline: Int,
+    totalListed: Int,
+    canRoll: Boolean,
+    isRolling: Boolean,
+    rollSpeedMultiplier: Int,
+    activeFilter: ReelFilterTab,
+    isLoading: Boolean,
+    loadError: String?,
+    members: List<BmacSupporterEntry>,
+    donatorsCount: Int,
+    associateProducers: List<BmacSupporterEntry>,
+    specialThanks: List<BmacSupporterEntry>,
+    expandedNoteId: String?,
+    onToggleRoll: () -> Unit,
+    onToggleSpeed: () -> Unit,
+    onResetTop: () -> Unit,
+    onSelectFilter: (ReelFilterTab) -> Unit,
+    onRetry: () -> Unit,
+    onToggleExpandedNote: (String) -> Unit,
+    onOpenSupportChooser: () -> Unit,
+) {
+    // Outer source feeds sticky header (Haze + AGSL LiquidBackdropController).
+    // Inner sibling Box feeds ambient glass controls with zero self-nesting.
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .hazeSource(state = hazeState)
+            .liquidBackdropSource(wallBackdropController, active = wallBackdropController != null),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (!isAmoled) Modifier.hazeSource(state = ambientHazeState) else Modifier)
+                .drawBehind {
+                    drawRect(screenBg)
+                    // Quiet projection-lamp glow from top center (no rainbow neon blobs)
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            0.0f to GoldAccent.copy(alpha = if (isAmoled) 0.11f else 0.16f),
+                            0.45f to PearlIvory.copy(alpha = if (isAmoled) 0.025f else 0.04f),
+                            1.0f to Color.Transparent,
+                            center = Offset(size.width * 0.5f, 88.dp.toPx()),
+                            radius = size.width * 0.92f,
+                        ),
+                    )
+                },
+        )
+
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(HeroAuroraShape)
-                .background(cardBaseFill)
-                .drawWithCache {
-                    val goldBrush = Brush.radialGradient(
-                        colors = listOf(GoldAccent.copy(alpha = 0.22f), Color.Transparent),
-                        center = Offset(size.width * 0.90f, size.height * 0.12f),
-                        radius = size.width * 0.65f,
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .windowInsetsPadding(
+                    WindowInsets.statusBars.union(
+                        WindowInsets.displayCutout.only(WindowInsetsSides.Top)
                     )
-                    val violetBrush = Brush.radialGradient(
-                        colors = listOf(AuroraViolet.copy(alpha = 0.18f), Color.Transparent),
-                        center = Offset(size.width * 0.10f, size.height * 0.92f),
-                        radius = size.width * 0.60f,
+                )
+                .navigationBarsPadding()
+                .adaptiveHorizontalSafePadding(baseStart = 18.dp, baseEnd = 18.dp, includeRailClearance = false)
+                .padding(
+                    top = topBarHeight + 12.dp,
+                    bottom = if (hasBottomDock) 114.dp else 36.dp,
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Opening Theatrical Title Card
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp, bottom = 6.dp)
+                        .graphicsLayer {
+                            alpha = heroRevealProgress
+                            translationY = (1f - heroRevealProgress) * 14.dp.toPx()
+                        },
+                ) {
+                    Text(
+                        text = "AN INDEPENDENT ANDROID APP",
+                        style = TextStyle(
+                            fontFamily = AppSmallFontFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 10.sp,
+                            letterSpacing = 3.2.sp,
+                            color = TavroColors.TextWhite42,
+                        ),
+                        maxLines = 1,
                     )
-                    onDrawBehind {
-                        drawRect(brush = goldBrush)
-                        drawRect(brush = violetBrush)
+                    Spacer(modifier = Modifier.height(7.dp))
+                    Text(
+                        text = "BACKED BY YOU",
+                        style = TextStyle(
+                            fontFamily = AppSmallFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 40.sp,
+                            lineHeight = 40.sp,
+                            letterSpacing = 1.6.sp,
+                            color = PearlIvory,
+                        ),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = if (totalHeadline > 0) {
+                            "Zero ads. Zero locked streams. Kept alive by $totalHeadline ${if (totalHeadline == 1) "real person" else "real people"}."
+                        } else {
+                            "Zero ads. Zero locked streams. Built independently and powered by the community."
+                        },
+                        style = AppGlassTypography.caption.tabularNumbers().copy(
+                            fontSize = 12.sp,
+                            lineHeight = 16.5.sp,
+                            color = TavroColors.TextWhite72,
+                        ),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.widthIn(max = 280.dp),
+                    )
+
+                    if (canRoll) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        ReelTransportControls(
+                            isRolling = isRolling,
+                            speedMultiplier = rollSpeedMultiplier,
+                            hazeState = if (!isAmoled) ambientHazeState else null,
+                            isAmoled = isAmoled,
+                            reduceMotion = reduceMotion,
+                            onToggleRoll = onToggleRoll,
+                            onToggleSpeed = onToggleSpeed,
+                            onResetTop = onResetTop,
+                        )
                     }
                 }
-                .border(0.65.dp, GoldAccent.copy(alpha = 0.30f), HeroAuroraShape)
-                .padding(16.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween,
+
+                ReelHairlineRule(modifier = Modifier.padding(vertical = 14.dp))
+
+                // Compact sliding filter pill once there are enough supporters to filter
+                if (totalListed >= 4) {
+                    ReelSegmentedFilter(
+                        active = activeFilter,
+                        allCount = totalListed,
+                        membersCount = members.size,
+                        supportersCount = donatorsCount,
+                        hazeState = if (!isAmoled) ambientHazeState else null,
+                        isAmoled = isAmoled,
+                        reduceMotion = reduceMotion,
+                        onSelect = onSelectFilter,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+
+                SupportersWallReelStates(
+                    isLoading = isLoading,
+                    loadError = loadError,
+                    totalListed = totalListed,
+                    activeFilter = activeFilter,
+                    members = members,
+                    donatorsCount = donatorsCount,
+                    associateProducers = associateProducers,
+                    specialThanks = specialThanks,
+                    expandedNoteId = expandedNoteId,
+                    reduceMotion = reduceMotion,
+                    onRetry = onRetry,
+                    onToggleExpandedNote = onToggleExpandedNote,
+                    onOpenSupportChooser = onOpenSupportChooser,
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = "Names, avatars, and public notes come from verified supporter contributions. Emails remain strictly private.",
+                    style = AppGlassTypography.caption.copy(
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp,
+                        color = TavroColors.TextWhite42,
+                    ),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(max = 310.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SupportersWallReelStates(
+    isLoading: Boolean,
+    loadError: String?,
+    totalListed: Int,
+    activeFilter: ReelFilterTab,
+    members: List<BmacSupporterEntry>,
+    donatorsCount: Int,
+    associateProducers: List<BmacSupporterEntry>,
+    specialThanks: List<BmacSupporterEntry>,
+    expandedNoteId: String?,
+    reduceMotion: Boolean,
+    onRetry: () -> Unit,
+    onToggleExpandedNote: (String) -> Unit,
+    onOpenSupportChooser: () -> Unit,
+) {
+    when {
+        isLoading -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 48.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator(
+                    color = GoldAccent,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(22.dp),
+                )
+                Text(
+                    text = "THREADING THE REEL",
+                    style = TextStyle(
+                        fontFamily = AppSmallFontFamily,
+                        fontSize = 10.sp,
+                        letterSpacing = 2.2.sp,
+                        color = TavroColors.TextWhite54,
+                    ),
+                )
+            }
+        }
+
+        loadError != null && totalListed == 0 -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Text(
-                    text = "Independent, ad-free, and powered directly by our community.",
-                    style = AppGlassTypography.body.copy(
-                        fontSize = 13.5.sp,
-                        lineHeight = 19.sp,
-                        color = Color.White.copy(alpha = 0.86f),
-                    ),
-                    modifier = Modifier.weight(1f),
+                    text = loadError,
+                    style = AppGlassTypography.body.copy(color = TavroColors.TextWhite72),
+                    textAlign = TextAlign.Center,
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .border(SettingsTokens.HairlineWidth, Color.White.copy(alpha = 0.14f), CircleShape)
-                        .adaptiveGlassPressable(
-                            liquidSwellScale = 1.08f,
-                            frostedScaleDown = TavroMotionTokens.PressScaleCompact,
-                            role = Role.Button,
-                            onClickLabel = "Refresh supporters wall",
-                            onClick = { if (!isRefreshing) loadWall(isManual = true) },
-                        ),
-                    contentAlignment = Alignment.Center,
+                PrimaryButton(
+                    text = "Try again",
+                    onClick = onRetry,
+                    ambientGlowColor = GoldAccent,
+                    modifier = Modifier.widthIn(min = 160.dp),
+                )
+            }
+        }
+
+        totalListed == 0 -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 26.dp, horizontal = 18.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.025f))
+                    .border(0.6.dp, GoldAccent.copy(alpha = 0.30f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "OPENING NIGHT",
+                    style = TextStyle(
+                        fontFamily = AppSmallFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 11.sp,
+                        letterSpacing = 2.6.sp,
+                        color = BrassBright,
+                    ),
+                )
+                Text(
+                    text = "Be the first name on the credits.",
+                    style = TextStyle(
+                        fontFamily = AppFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.sp,
+                        color = Color.White,
+                    ),
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = "Recognized community members appear here with optional notes. Emails stay private.",
+                    style = AppGlassTypography.caption.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 16.5.sp,
+                        color = TavroColors.TextWhite54,
+                    ),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+
+        else -> {
+            val showMembers = activeFilter != ReelFilterTab.SUPPORTERS && members.isNotEmpty()
+            val showAssociates = activeFilter != ReelFilterTab.MEMBERS && associateProducers.isNotEmpty()
+            val showSpecialThanks = activeFilter != ReelFilterTab.MEMBERS && specialThanks.isNotEmpty()
+
+            // 1. EXECUTIVE PRODUCERS (Monthly Members)
+            if (showMembers) {
+                CreditSectionTitle(text = "EXECUTIVE PRODUCERS · MONTHLY")
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    if (isRefreshing) {
-                        CircularProgressIndicator(
-                            color = GoldAccent,
-                            strokeWidth = 1.75.dp,
-                            modifier = Modifier.size(15.dp),
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Outlined.Refresh,
-                            contentDescription = "Refresh",
-                            tint = SettingsTokens.TextWhite72,
-                            modifier = Modifier.size(16.dp),
-                        )
+                    members.forEach { member ->
+                        ExecutiveProducerBilling(supporter = member)
                     }
+                }
+                if (showAssociates || showSpecialThanks) {
+                    ReelHairlineRule(modifier = Modifier.padding(vertical = 16.dp))
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Vibrant Tier Stat Pills
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AuroraStatPill(
-                    icon = Icons.Outlined.StarOutline,
-                    label = "$membersCount ${if (membersCount == 1) "Member" else "Members"}",
-                    fill = GoldAccent.copy(alpha = 0.14f),
-                    border = GoldAccent.copy(alpha = 0.40f),
-                    ink = Color(0xFFFFD58A),
-                )
-                AuroraStatPill(
-                    icon = Icons.Outlined.FavoriteBorder,
-                    label = "$supportersCount ${if (supportersCount == 1) "Supporter" else "Supporters"}",
-                    fill = AuroraCyan.copy(alpha = 0.12f),
-                    border = AuroraCyan.copy(alpha = 0.34f),
-                    ink = Color(0xFF9BE6FF),
-                )
-            }
-
-            // Primary Support + Gift Box Actions
-            if (CoreBuildConfig.IS_SIDELOAD_BUILD || onOpenGiftBox != null) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
+            // 2. ASSOCIATE PRODUCERS (Featured / Full Vault)
+            if (showAssociates) {
+                CreditSectionTitle(text = "ASSOCIATE PRODUCERS")
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    if (onOpenGiftBox != null) {
-                        val giftPressState = rememberLiquidPressState()
-                        val giftPressProgress = animateLiquidPressProgress(
-                            isPressed = giftPressState.isPressed,
-                            enabled = isLiquidGlass,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(46.dp)
-                                .adaptiveGlassPressable(
-                                    pressState = giftPressState,
-                                    liquidSwellScale = 1.03f,
-                                    frostedScaleDown = TavroMotionTokens.PressScaleLarge,
-                                    role = Role.Button,
-                                    onClickLabel = "Open Gift Box",
-                                    onClick = onOpenGiftBox,
-                                )
-                                .clip(ShapeFull)
-                                .background(
-                                    if (isLiquidGlass) Color.White.copy(alpha = 0.09f)
-                                    else Color.White.copy(alpha = 0.07f),
-                                )
-                                .then(
-                                    if (isLiquidGlass) {
-                                        Modifier.liquidGlassButtonEdgeOverlay(
-                                            shape = ShapeFull,
-                                            isAmoled = isAmoled,
-                                            pressProgress = giftPressProgress,
-                                            touchNormalized = giftPressState.touchNormalized,
-                                            lightState = lightState,
-                                        )
-                                    } else {
-                                        Modifier.border(
-                                            TavroGlassTokens.HairlineWidth,
-                                            TavroGlassTokens.HairlineBorder,
-                                            ShapeFull,
-                                        )
-                                    },
-                                )
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center,
+                    associateProducers.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top,
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CardGiftcard,
-                                    contentDescription = null,
-                                    tint = GoldAccent,
-                                    modifier = Modifier.size(15.dp),
+                            pair.forEach { supporter ->
+                                val keyId = supporter.id.ifBlank { supporter.displayName }
+                                AssociateProducerItem(
+                                    supporter = supporter,
+                                    expanded = expandedNoteId == keyId,
+                                    reduceMotion = reduceMotion,
+                                    onClick = {
+                                        if (!supporter.publicNote.isNullOrBlank()) {
+                                            onToggleExpandedNote(keyId)
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
                                 )
-                                Text(
-                                    text = "Gift Box",
-                                    style = TextStyle(
-                                        fontFamily = AppFontFamily,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 13.sp,
-                                        color = Color.White,
-                                    ),
-                                    maxLines = 1,
-                                )
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
                             }
                         }
                     }
                 }
-            }
-        }
-
-        // 2. Crisp Monochrome Segmented Filter Bar
-        Spacer(modifier = Modifier.height(18.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(ShapeFull)
-                .background(TavroColors.SurfaceSubtle)
-                .border(SettingsTokens.HairlineWidth, SettingsTokens.HairlineDivider, ShapeFull)
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            SupporterFilterTab.entries.forEach { tab ->
-                val count = when (tab) {
-                    SupporterFilterTab.ALL -> totalCount
-                    SupporterFilterTab.MEMBERS -> members.size
-                    SupporterFilterTab.SUPPORTERS -> donators.size
+                if (showSpecialThanks) {
+                    ReelHairlineRule(modifier = Modifier.padding(vertical = 16.dp))
                 }
-                val selected = activeFilter == tab
-                val pillBg by animateColorAsState(
-                    targetValue = if (selected) Color.White else Color.Transparent,
-                    animationSpec = if (reduceMotion) snap() else tween(Motion.DurationMicro, easing = Motion.EaseOutQuint),
-                    label = "supporterTabBg_${tab.name}",
-                )
-                val pillInk by animateColorAsState(
-                    targetValue = if (selected) TavroColors.TextDark else SettingsTokens.TextWhite72,
-                    animationSpec = if (reduceMotion) snap() else tween(Motion.DurationMicro, easing = Motion.EaseOutQuint),
-                    label = "supporterTabInk_${tab.name}",
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(36.dp)
-                        .clip(ShapeFull)
-                        .background(pillBg)
-                        .pressable(
-                            scaleDown = TavroMotionTokens.PressScaleCompact,
-                            role = Role.Tab,
+            }
+
+            // 3. SPECIAL THANKS (Curators & Supporters — dual-column theatrical roll)
+            if (showSpecialThanks) {
+                CreditSectionTitle(text = "SPECIAL THANKS")
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    specialThanks.forEach { supporter ->
+                        val keyId = supporter.id.ifBlank { "${supporter.displayName}_${supporter.supportedAtMs}" }
+                        SpecialThanksCreditLine(
+                            supporter = supporter,
+                            expanded = expandedNoteId == keyId,
+                            reduceMotion = reduceMotion,
                             onClick = {
-                                if (!selected) {
-                                    try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
-                                    activeFilter = tab
+                                if (!supporter.publicNote.isNullOrBlank()) {
+                                    onToggleExpandedNote(keyId)
                                 }
                             },
                         )
+                    }
+                }
+            }
+
+            val filteredEmpty = (activeFilter == ReelFilterTab.MEMBERS && members.isEmpty()) ||
+                (activeFilter == ReelFilterTab.SUPPORTERS && donatorsCount == 0)
+            if (filteredEmpty) {
+                Text(
+                    text = if (activeFilter == ReelFilterTab.MEMBERS) {
+                        "No active monthly members listed yet."
+                    } else {
+                        "No one-time supporters listed yet."
+                    },
+                    style = AppGlassTypography.body.copy(
+                        fontSize = 13.sp,
+                        color = TavroColors.TextWhite54,
+                    ),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(vertical = 28.dp),
+                )
+            }
+
+            // End-of-Reel Endcap
+            Spacer(modifier = Modifier.height(24.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.022f))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.11f), RoundedCornerShape(14.dp))
+                    .then(
+                        if (false) {
+                            Modifier.pressable(
+                                scaleDown = TavroMotionTokens.PressScaleCard,
+                                role = Role.Button,
+                                onClick = onOpenSupportChooser,
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "END OF REEL · HOUSE LIGHTS UP",
+                    style = TextStyle(
+                        fontFamily = AppSmallFontFamily,
+                        fontSize = 9.5.sp,
+                        letterSpacing = 2.4.sp,
+                        color = TavroColors.TextWhite42,
+                    ),
+                )
+                Text(
+                    text = if (false) "Thank you for watching" else "Thank you for watching",
+                    style = TextStyle(
+                        fontFamily = AppFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.5.sp,
+                        color = Color.White,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SupportersWallHeader(
+    headerGlassFraction: Float,
+    hazeState: HazeState,
+    wallBackdropController: com.tavro.ui.theme.LiquidBackdropController?,
+    reduceMotion: Boolean,
+    totalHeadline: Int,
+    isRefreshing: Boolean,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Canonical Tavro Glass Sticky Header (AGSL Liquid Glass OR Frosted Haze per setting)
+    TavroStickyHeaderBar(
+        modifier = modifier
+            .then(
+                if (headerGlassFraction > 0.25f) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { /* Absorb header taps while scrolled */ }
+                } else {
+                    Modifier
+                }
+            ),
+        visible = true,
+        glassFraction = { headerGlassFraction },
+        hazeState = hazeState,
+        liquidBackdropController = wallBackdropController,
+        showArtworkScrim = false,
+        horizontalBasePadding = Dimens.spacing16,
+        includeRailClearance = false,
+    ) { isFloatingOverArtwork ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            HeaderGlassActionButton(
+                onClickLabel = stringResource(R.string.onboarding_back),
+                onClick = onBack,
+                floatingOverArtwork = isFloatingOverArtwork,
+                hazeState = hazeState,
+                scrollDockFraction = headerGlassFraction,
+            ) { pressProgress ->
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.onboarding_back),
+                    tint = Color.White.copy(alpha = 0.96f),
+                    modifier = Modifier
+                        .size(20.dp)
+                        .liquidButtonIconMotion(
+                            pressProgress = pressProgress,
+                            nudgeX = (-2).dp,
+                            scaleBoost = 0.16f,
+                            reduceMotion = reduceMotion,
+                        ),
+                )
+            }
+            Text(
+                text = "Credits",
+                style = TextStyle(
+                    fontFamily = AppFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp,
+                    letterSpacing = (-0.25).sp,
+                    color = Color.White,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .graphicsLayer { alpha = (0.86f + 0.14f * headerGlassFraction).coerceIn(0f, 1f) },
+            )
+            if (totalHeadline > 0) {
+                Box(
+                    modifier = Modifier
+                        .height(22.dp)
+                        .clip(ShapeFull)
+                        .background(GoldAccent.copy(alpha = 0.13f))
+                        .border(0.5.dp, GoldAccent.copy(alpha = 0.40f), ShapeFull)
                         .padding(horizontal = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (totalCount > 0) "${tab.label} · $count" else tab.label,
+                        text = "$totalHeadline CREDITED",
+                        style = TextStyle(
+                            fontFamily = AppSmallFontFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.7.sp,
+                            color = BrassBright,
+                        ).tabularNumbers(),
+                        maxLines = 1,
+                    )
+                }
+            }
+            HeaderGlassActionButton(
+                onClickLabel = "Refresh supporters wall",
+                onClick = onRefresh,
+                floatingOverArtwork = isFloatingOverArtwork,
+                hazeState = hazeState,
+                scrollDockFraction = headerGlassFraction,
+            ) { pressProgress ->
+                if (isRefreshing) {
+                    CircularProgressIndicator(
+                        color = BrassBright,
+                        strokeWidth = 1.75.dp,
+                        modifier = Modifier.size(15.dp),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = "Refresh",
+                        tint = Color.White,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .liquidButtonIconMotion(
+                                pressProgress = pressProgress,
+                                scaleBoost = 0.16f,
+                                reduceMotion = reduceMotion,
+                            ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SupportersWallBottomDock(
+    screenBg: Color,
+    hazeState: HazeState,
+    isAmoled: Boolean,
+    onOpenGiftBox: (() -> Unit)?,
+    onJoinCredits: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Bottom Floating Support / Gift Box Dock (with soft vignette fade so rolling credits dissolve behind it)
+    Box(
+        modifier = modifier
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { /* Block taps behind the dock */ }
+            .background(
+                Brush.verticalGradient(
+                    0.0f to Color.Transparent,
+                    0.32f to screenBg.copy(alpha = 0.88f),
+                    1.0f to screenBg.copy(alpha = 0.99f),
+                ),
+            )
+            .navigationBarsPadding()
+            .adaptiveHorizontalSafePadding(baseStart = 16.dp, baseEnd = 16.dp, includeRailClearance = false)
+            .padding(top = 18.dp, bottom = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onOpenGiftBox != null) {
+                val giftPress = rememberLiquidPressState()
+                val giftProgress = animateLiquidPressProgress(isPressed = giftPress.isPressed)
+                Box(
+                    modifier = Modifier
+                        .height(48.dp)
+                        .adaptiveGlassPressable(
+                            pressState = giftPress,
+                            liquidSwellScale = 1.025f,
+                            frostedScaleDown = TavroMotionTokens.PressScaleLarge,
+                            role = Role.Button,
+                            onClickLabel = "Open Gift Box",
+                            onClick = onOpenGiftBox,
+                        )
+                        .adaptiveGlassSurface(
+                            shape = ShapeFull,
+                            cornerRadius = 24.dp,
+                            hazeState = hazeState,
+                            pressProgress = giftProgress,
+                            appleHazeMaterial = TavroGlassTokens.AppleHazeMaterial.THIN,
+                            isAmoled = isAmoled,
+                        )
+                        .padding(horizontal = 15.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CardGiftcard,
+                            contentDescription = null,
+                            tint = BrassBright,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Gift Box",
+                            style = TextStyle(
+                                fontFamily = AppFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 13.sp,
+                                color = Color.White,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            if (false) {
+                PrimaryButton(
+                    text = "Join the Credits",
+                    icon = Icons.Outlined.Coffee,
+                    ambientGlowColor = GoldAccent,
+                    onClick = onJoinCredits,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReelTransportControls(
+    isRolling: Boolean,
+    speedMultiplier: Int,
+    hazeState: HazeState?,
+    isAmoled: Boolean,
+    reduceMotion: Boolean,
+    onToggleRoll: () -> Unit,
+    onToggleSpeed: () -> Unit,
+    onResetTop: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .height(34.dp)
+            .adaptiveGlassSurface(
+                shape = ShapeFull,
+                cornerRadius = 17.dp,
+                hazeState = hazeState,
+                appleHazeMaterial = TavroGlassTokens.AppleHazeMaterial.ULTRA_THIN,
+                isAmoled = isAmoled,
+            )
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val playBg by animateColorAsState(
+            targetValue = if (isRolling) Color.White else Color.Transparent,
+            animationSpec = if (reduceMotion) snap() else tween(180, easing = Motion.EaseOutQuint),
+            label = "reelPlayBg",
+        )
+        val playInk by animateColorAsState(
+            targetValue = if (isRolling) TavroColors.TextDark else PearlIvory,
+            animationSpec = if (reduceMotion) snap() else tween(180, easing = Motion.EaseOutQuint),
+            label = "reelPlayInk",
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxHeight()
+                .clip(ShapeFull)
+                .background(playBg)
+                .pressable(
+                    scaleDown = TavroMotionTokens.PressScaleCompact,
+                    role = Role.Button,
+                    onClickLabel = if (isRolling) "Pause credits" else "Roll credits",
+                    onClick = onToggleRoll,
+                )
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = if (isRolling) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                contentDescription = null,
+                tint = playInk,
+                modifier = Modifier.size(14.dp),
+            )
+            AnimatedContent(
+                targetState = if (isRolling) "PAUSE" else "ROLL CREDITS",
+                transitionSpec = {
+                    if (reduceMotion) fadeIn(snap()) togetherWith fadeOut(snap())
+                    else fadeIn(tween(140, easing = Motion.EaseOutQuint)) togetherWith fadeOut(tween(90))
+                },
+                label = "reelRollLabel",
+            ) { label ->
+                Text(
+                    text = label,
+                    style = TextStyle(
+                        fontFamily = AppSmallFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.5.sp,
+                        letterSpacing = 0.8.sp,
+                        color = playInk,
+                    ),
+                    maxLines = 1,
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .clip(ShapeFull)
+                .background(if (speedMultiplier > 1) GoldAccent.copy(alpha = 0.18f) else Color.Transparent)
+                .pressable(
+                    scaleDown = TavroMotionTokens.PressScaleCompact,
+                    role = Role.Button,
+                    onClickLabel = "Toggle roll speed",
+                    onClick = onToggleSpeed,
+                )
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "${speedMultiplier}×",
+                style = TextStyle(
+                    fontFamily = AppSmallFontFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 10.5.sp,
+                    color = if (speedMultiplier > 1) BrassBright else TavroColors.TextWhite72,
+                ).tabularNumbers(),
+                maxLines = 1,
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .pressable(
+                    scaleDown = TavroMotionTokens.PressScaleCompact,
+                    role = Role.Button,
+                    onClickLabel = "Back to top",
+                    onClick = onResetTop,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Replay,
+                contentDescription = "Top",
+                tint = TavroColors.TextWhite72,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReelSegmentedFilter(
+    active: ReelFilterTab,
+    allCount: Int,
+    membersCount: Int,
+    supportersCount: Int,
+    hazeState: HazeState?,
+    isAmoled: Boolean,
+    reduceMotion: Boolean,
+    onSelect: (ReelFilterTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeIdx = active.ordinal
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .adaptiveGlassSurface(
+                shape = ShapeFull,
+                cornerRadius = 17.dp,
+                hazeState = hazeState,
+                appleHazeMaterial = TavroGlassTokens.AppleHazeMaterial.ULTRA_THIN,
+                isAmoled = isAmoled,
+            )
+            .padding(3.dp),
+    ) {
+        val segWidth = maxWidth / 3f
+        val thumbOffset by animateDpAsState(
+            targetValue = segWidth * activeIdx,
+            animationSpec = if (reduceMotion) snap() else TavroMotionTokens.SpringToggleKnob,
+            label = "reelFilterThumb",
+        )
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .width(segWidth)
+                .fillMaxHeight()
+                .clip(ShapeFull)
+                .background(Color.White),
+        )
+        Row(modifier = Modifier.fillMaxSize()) {
+            ReelFilterTab.entries.forEach { tab ->
+                val count = when (tab) {
+                    ReelFilterTab.ALL -> allCount
+                    ReelFilterTab.MEMBERS -> membersCount
+                    ReelFilterTab.SUPPORTERS -> supportersCount
+                }
+                val isSelected = tab == active
+                val ink by animateColorAsState(
+                    targetValue = if (isSelected) TavroColors.TextDark else TavroColors.TextWhite72,
+                    animationSpec = if (reduceMotion) snap() else tween(170, easing = Motion.EaseOutQuint),
+                    label = "reelFilterInk_${tab.name}",
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .pressable(
+                            scaleDown = 0.96f,
+                            role = Role.Tab,
+                            onClick = { onSelect(tab) },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "${tab.label} · $count",
                         style = TextStyle(
                             fontFamily = AppFontFamily,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            fontSize = 12.sp,
-                            color = pillInk,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            fontSize = 11.sp,
+                            color = ink,
                         ).tabularNumbers(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -422,528 +1255,436 @@ fun SupportersWallScreen(
                 }
             }
         }
-
-        // 3. Aurora Honor Cards Body
-        when {
-            isLoading -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    CircularProgressIndicator(
-                        color = GoldAccent,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Loading verified supporters...",
-                        style = AppGlassTypography.caption.copy(color = SettingsTokens.TextWhite54),
-                    )
-                }
-            }
-
-            loadError != null && totalCount == 0 -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp),
-                    horizontalAlignment = Alignment.Start,
-                ) {
-                    Text(
-                        text = loadError.orEmpty(),
-                        style = AppGlassTypography.body.copy(color = SettingsTokens.TextWhite72),
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 40.dp)
-                            .adaptiveGlassPressable(
-                                liquidSwellScale = 1.03f,
-                                frostedScaleDown = TavroMotionTokens.PressScaleLarge,
-                                role = Role.Button,
-                                onClick = { loadWall(isManual = true) },
-                            )
-                            .clip(ShapeFull)
-                            .background(Color.White)
-                            .padding(horizontal = 18.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "Try again",
-                            style = AppGlassTypography.primaryButton.copy(fontSize = 13.sp),
-                        )
-                    }
-                }
-            }
-
-            totalCount == 0 -> {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 20.dp)
-                        .clip(ShapeCard)
-                        .background(cardBaseFill)
-                        .drawWithCache {
-                            val glow = Brush.radialGradient(
-                                colors = listOf(GoldAccent.copy(alpha = 0.14f), Color.Transparent),
-                                center = Offset(size.width * 0.15f, 0f),
-                                radius = size.width * 0.70f,
-                            )
-                            onDrawBehind { drawRect(brush = glow) }
-                        }
-                        .border(SettingsTokens.HairlineWidth, GoldAccent.copy(alpha = 0.28f), ShapeCard)
-                        .padding(20.dp),
-                ) {
-                    Text(
-                        text = "The honor roll is open",
-                        style = AppTypography.titleSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                        ),
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Verified members and one-time supporters appear here automatically with their badge. Email addresses are never displayed.",
-                        style = AppGlassTypography.body.copy(
-                            fontSize = 13.sp,
-                            color = SettingsTokens.TextWhite72,
-                        ),
-                    )
-                }
-            }
-
-            else -> {
-                if (activeFilter != SupporterFilterTab.SUPPORTERS && members.isNotEmpty()) {
-                    OpenSettingsSectionHeader(title = "Monthly members (${members.size})")
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        members.forEach { supporter ->
-                            AuroraSupporterCard(
-                                supporter = supporter,
-                                baseFill = cardBaseFill,
-                            )
-                        }
-                    }
-                }
-
-                if (activeFilter != SupporterFilterTab.MEMBERS && donators.isNotEmpty()) {
-                    OpenSettingsSectionHeader(title = "Community supporters (${donators.size})")
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        donators.forEach { supporter ->
-                            AuroraSupporterCard(
-                                supporter = supporter,
-                                baseFill = cardBaseFill,
-                            )
-                        }
-                    }
-                }
-
-                val filteredEmpty = (activeFilter == SupporterFilterTab.MEMBERS && members.isEmpty()) ||
-                    (activeFilter == SupporterFilterTab.SUPPORTERS && donators.isEmpty())
-                if (filteredEmpty) {
-                    Text(
-                        text = if (activeFilter == SupporterFilterTab.MEMBERS) {
-                            "No active monthly members listed yet."
-                        } else {
-                            "No one-time supporters listed yet."
-                        },
-                        style = AppGlassTypography.body.copy(
-                            fontSize = 13.sp,
-                            color = SettingsTokens.TextWhite54,
-                        ),
-                        modifier = Modifier.padding(vertical = 28.dp),
-                    )
-                }
-            }
-        }
-
-        // Quiet privacy footer
-        Spacer(modifier = Modifier.height(22.dp))
-        Text(
-            text = "Names, avatars, and public notes come from verified supporter contributions. Emails remain strictly private.",
-            style = AppGlassTypography.caption.copy(
-                fontSize = 11.sp,
-                color = SettingsTokens.TextWhite42,
-            ),
-        )
     }
-
 }
 
 @Composable
-private fun AuroraStatPill(
-    icon: ImageVector,
-    label: String,
-    fill: Color,
-    border: Color,
-    ink: Color,
-) {
-    Row(
+private fun ReelHairlineRule(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth(0.70f)
+            .height(0.8.dp)
+            .background(
+                Brush.horizontalGradient(
+                    0.0f to Color.Transparent,
+                    0.5f to GoldAccent.copy(alpha = 0.50f),
+                    1.0f to Color.Transparent,
+                ),
+            ),
+    )
+}
+
+@Composable
+private fun CreditSectionTitle(text: String) {
+    Text(
+        text = text,
+        style = TextStyle(
+            fontFamily = AppSmallFontFamily,
+            fontWeight = FontWeight.Medium,
+            fontSize = 10.sp,
+            letterSpacing = 2.6.sp,
+            color = GoldAccent,
+        ),
+        textAlign = TextAlign.Center,
         modifier = Modifier
-            .clip(ShapeFull)
-            .background(fill)
-            .border(0.5.dp, border, ShapeFull)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 12.dp),
+    )
+}
+
+@Composable
+private fun ExecutiveProducerBilling(supporter: BmacSupporterEntry) {
+    val dateText = remember(supporter.supportedAtMs) { formatCreditDate(supporter.supportedAtMs) }
+    val providerTag = remember(supporter.provider) { formatCreditProvider(supporter.provider) }
+    val metaLine = remember(providerTag, dateText) {
+        listOfNotNull(providerTag, dateText?.let { "SINCE ${it.uppercase(Locale.US)}" }).joinToString(" · ")
+    }
+    val tier = remember(supporter.tierLabel) {
+        supporter.tierLabel.trim().ifEmpty { "Monthly Member" }
+    }
+    val note = supporter.publicNote?.trim().orEmpty()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = ink,
-            modifier = Modifier.size(13.dp),
-        )
+        if (metaLine.isNotEmpty()) {
+            Text(
+                text = metaLine,
+                style = TextStyle(
+                    fontFamily = AppSmallFontFamily,
+                    fontSize = 9.5.sp,
+                    letterSpacing = 1.9.sp,
+                    color = TavroColors.TextWhite42,
+                ).tabularNumbers(),
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 4.dp),
+        ) {
+            SupporterMonochromeAvatar(
+                displayName = supporter.displayName,
+                avatarUrl = supporter.avatarUrl,
+                sizeDp = 34,
+                ringColor = GoldAccent.copy(alpha = 0.72f),
+            )
+            Text(
+                text = supporter.displayName.uppercase(Locale.US),
+                style = TextStyle(
+                    fontFamily = AppSmallFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 27.sp,
+                    lineHeight = 30.sp,
+                    letterSpacing = 0.8.sp,
+                    color = Color.White,
+                ),
+                textAlign = TextAlign.Start,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 260.dp),
+            )
+        }
+        if (note.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = "“$note”",
+                style = TextStyle(
+                    fontFamily = AppFontFamily,
+                    fontStyle = FontStyle.Italic,
+                    fontSize = 11.8.sp,
+                    lineHeight = 16.5.sp,
+                    color = TavroColors.TextWhite72,
+                ),
+                textAlign = TextAlign.Center,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 290.dp),
+            )
+        }
+        Spacer(modifier = Modifier.height(5.dp))
         Text(
-            text = label,
+            text = "✦ ${tier.uppercase(Locale.US)}",
             style = TextStyle(
-                fontFamily = AppFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 11.5.sp,
-                color = ink,
-            ).tabularNumbers(),
+                fontFamily = AppSmallFontFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 10.sp,
+                letterSpacing = 1.2.sp,
+                color = BrassBright.copy(alpha = 0.86f),
+            ),
             maxLines = 1,
         )
     }
 }
 
 @Composable
-private fun AuroraSupporterCard(
+private fun AssociateProducerItem(
     supporter: BmacSupporterEntry,
-    baseFill: Color,
+    expanded: Boolean,
+    reduceMotion: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val theme = remember(supporter.supporterKind, supporter.tierLabel, supporter.badgeKey, supporter.isFeatured, supporter.accentHex) {
-        resolveSupporterTheme(supporter)
-    }
-    val dateText = remember(supporter.supportedAtMs) { formatSupporterDate(supporter.supportedAtMs) }
-    val providerTag = remember(supporter.provider) { formatProviderChip(supporter.provider) }
-    val displayTier = remember(supporter.tierLabel, supporter.isMembership) {
-        supporter.tierLabel.trim().ifEmpty { if (supporter.isMembership) "Monthly Member" else "Supporter" }
-    }
+    val providerTag = remember(supporter.provider) { formatCreditProvider(supporter.provider) }
+    val dateText = remember(supporter.supportedAtMs) { formatCreditDate(supporter.supportedAtMs) }
+    val tier = remember(supporter.tierLabel) { supporter.tierLabel.trim().ifEmpty { "Legend" } }
+    val note = supporter.publicNote?.trim().orEmpty()
+    val hasNote = note.isNotEmpty()
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(AuroraCardShape)
-            .background(baseFill)
-            .drawWithCache {
-                val topLeftGlow = Brush.radialGradient(
-                    colors = listOf(theme.primaryGlow, Color.Transparent),
-                    center = Offset(0f, 0f),
-                    radius = size.width * 0.62f,
-                )
-                val bottomRightGlow = Brush.radialGradient(
-                    colors = listOf(theme.secondaryGlow, Color.Transparent),
-                    center = Offset(size.width, size.height),
-                    radius = size.width * 0.56f,
-                )
-                onDrawBehind {
-                    drawRect(brush = topLeftGlow)
-                    drawRect(brush = bottomRightGlow)
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .then(
+                if (hasNote) {
+                    Modifier.pressable(
+                        scaleDown = TavroMotionTokens.PressScaleCompact,
+                        role = Role.Button,
+                        onClickLabel = "Read note from ${supporter.displayName}",
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
                 }
-            }
-            .border(theme.borderWidth, theme.borderColor, AuroraCardShape)
-            .padding(14.dp),
+            )
+            .padding(horizontal = 6.dp, vertical = 6.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            SupporterAvatarMedallion(
+            SupporterMonochromeAvatar(
                 displayName = supporter.displayName,
                 avatarUrl = supporter.avatarUrl,
-                ringColors = theme.ringColors,
-                crestIcon = theme.crestIcon,
-                crestBorderColor = theme.chipBorder,
-                crestTint = theme.chipInk,
-                size = theme.avatarSize,
-                gapColor = baseFill,
+                sizeDp = 24,
+                ringColor = PearlIvory.copy(alpha = 0.34f),
             )
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+            Text(
+                text = supporter.displayName.uppercase(Locale.US),
+                style = TextStyle(
+                    fontFamily = AppSmallFontFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 17.sp,
+                    lineHeight = 20.sp,
+                    letterSpacing = 0.4.sp,
+                    color = PearlIvory,
+                ),
+                textAlign = TextAlign.Start,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = listOfNotNull(tier.uppercase(Locale.US), providerTag).joinToString(" · "),
+            style = TextStyle(
+                fontFamily = AppSmallFontFamily,
+                fontSize = 9.5.sp,
+                letterSpacing = 0.9.sp,
+                color = TavroColors.TextWhite42,
+            ),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (hasNote) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = if (reduceMotion) fadeIn(snap()) else fadeIn(tween(180, easing = Motion.EaseOutQuint)) + expandVertically(tween(220, easing = Motion.EaseOutQuint)),
+                exit = if (reduceMotion) fadeOut(snap()) else fadeOut(tween(120)) + shrinkVertically(tween(160, easing = Motion.DrawerCurve)),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(top = 5.dp),
                 ) {
                     Text(
-                        text = supporter.displayName,
+                        text = "“$note”",
                         style = TextStyle(
                             fontFamily = AppFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = Color.White,
+                            fontStyle = FontStyle.Italic,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            color = TavroColors.TextWhite72,
                         ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
                     )
                     if (dateText != null) {
-                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = dateText,
-                            style = AppGlassTypography.caption.copy(
-                                fontSize = 11.sp,
-                                color = SettingsTokens.TextWhite42,
-                            ).tabularNumbers(),
-                            maxLines = 1,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(5.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(ShapeFull)
-                            .background(theme.chipFill)
-                            .border(0.5.dp, theme.chipBorder, ShapeFull)
-                            .padding(horizontal = 8.dp, vertical = 2.5.dp),
-                    ) {
-                        Text(
-                            text = "${theme.chipSymbol} $displayTier",
                             style = TextStyle(
-                                fontFamily = AppFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 10.5.sp,
-                                color = theme.chipInk,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                                fontFamily = AppSmallFontFamily,
+                                fontSize = 9.sp,
+                                color = TavroColors.TextWhite42,
+                            ).tabularNumbers(),
+                            modifier = Modifier.padding(top = 2.dp),
                         )
                     }
-
-                    if (providerTag != null) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color.White.copy(alpha = 0.06f))
-                                .border(0.5.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(6.dp))
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                text = providerTag,
-                                style = TextStyle(
-                                    fontFamily = AppFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 9.5.sp,
-                                    letterSpacing = 0.4.sp,
-                                    color = SettingsTokens.TextWhite54,
-                                ),
-                                maxLines = 1,
-                            )
-                        }
-                    }
                 }
-            }
-        }
-
-        val cleanNote = supporter.publicNote?.trim().orEmpty()
-        if (cleanNote.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(QuoteBubbleShape)
-                    .background(Color.Black.copy(alpha = 0.32f))
-                    .drawWithCache {
-                        val stripeW = 2.5.dp.toPx()
-                        val stripeColor = theme.quoteStripe
-                        onDrawBehind {
-                            drawRoundRect(
-                                color = stripeColor,
-                                topLeft = Offset.Zero,
-                                size = Size(stripeW, size.height),
-                                cornerRadius = CornerRadius(stripeW, stripeW),
-                            )
-                        }
-                    }
-                    .padding(start = 12.dp, end = 11.dp, top = 8.dp, bottom = 8.dp),
-            ) {
-                Text(
-                    text = "\"$cleanNote\"",
-                    style = AppGlassTypography.body.copy(
-                        fontSize = 12.5.sp,
-                        lineHeight = 17.5.sp,
-                        color = Color.White.copy(alpha = 0.86f),
-                    ),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }
 }
 
 @Composable
-private fun SupporterAvatarMedallion(
+private fun SpecialThanksCreditLine(
+    supporter: BmacSupporterEntry,
+    expanded: Boolean,
+    reduceMotion: Boolean,
+    onClick: () -> Unit,
+) {
+    val tier = remember(supporter.tierLabel) { supporter.tierLabel.trim().ifEmpty { "Supporter" } }
+    val providerTag = remember(supporter.provider) { formatCreditProvider(supporter.provider) }
+    val dateText = remember(supporter.supportedAtMs) { formatCreditDate(supporter.supportedAtMs) }
+    val note = supporter.publicNote?.trim().orEmpty()
+    val hasNote = note.isNotEmpty()
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .then(
+                if (hasNote) {
+                    Modifier.pressable(
+                        scaleDown = TavroMotionTokens.PressScaleCompact,
+                        role = Role.Button,
+                        onClickLabel = "Toggle note from ${supporter.displayName}",
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .padding(horizontal = 6.dp, vertical = 5.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = tier.uppercase(Locale.US),
+                style = TextStyle(
+                    fontFamily = AppSmallFontFamily,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.1.sp,
+                    color = TavroColors.TextWhite42,
+                ),
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "·",
+                style = TextStyle(
+                    fontFamily = AppSmallFontFamily,
+                    fontSize = 11.sp,
+                    color = GoldAccent.copy(alpha = 0.60f),
+                ),
+                modifier = Modifier.padding(horizontal = 10.dp),
+            )
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                SupporterMonochromeAvatar(
+                    displayName = supporter.displayName,
+                    avatarUrl = supporter.avatarUrl,
+                    sizeDp = 20,
+                    ringColor = Color.White.copy(alpha = 0.24f),
+                )
+                Text(
+                    text = supporter.displayName,
+                    style = TextStyle(
+                        fontFamily = AppFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.5.sp,
+                        color = Color.White.copy(alpha = 0.92f),
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (hasNote) {
+                    Text(
+                        text = if (expanded) "▴" else "▾",
+                        style = TextStyle(
+                            fontSize = 10.sp,
+                            color = GoldAccent.copy(alpha = 0.72f),
+                        ),
+                    )
+                }
+            }
+        }
+
+        if (hasNote) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = if (reduceMotion) fadeIn(snap()) else fadeIn(tween(180, easing = Motion.EaseOutQuint)) + expandVertically(tween(220, easing = Motion.EaseOutQuint)),
+                exit = if (reduceMotion) fadeOut(snap()) else fadeOut(tween(120)) + shrinkVertically(tween(160, easing = Motion.DrawerCurve)),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 4.dp, start = 18.dp, end = 18.dp),
+                ) {
+                    Text(
+                        text = "“$note”",
+                        style = TextStyle(
+                            fontFamily = AppFontFamily,
+                            fontStyle = FontStyle.Italic,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            color = TavroColors.TextWhite72,
+                        ),
+                        textAlign = TextAlign.Center,
+                    )
+                    val meta = listOfNotNull(providerTag, dateText).joinToString(" · ")
+                    if (meta.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = meta,
+                            style = TextStyle(
+                                fontFamily = AppSmallFontFamily,
+                                fontSize = 9.5.sp,
+                                letterSpacing = 0.8.sp,
+                                color = TavroColors.TextWhite42,
+                            ).tabularNumbers(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SupporterMonochromeAvatar(
     displayName: String,
     avatarUrl: String?,
-    ringColors: List<Color>,
-    crestIcon: ImageVector?,
-    crestBorderColor: Color,
-    crestTint: Color,
-    size: Dp,
-    gapColor: Color,
+    sizeDp: Int,
+    ringColor: Color,
 ) {
     val context = LocalContext.current
-    val initials = remember(displayName) { computeMonogram(displayName) }
-    val monogramGrad = remember(displayName) {
-        val idx = abs(displayName.lowercase(Locale.US).hashCode()) % MonogramPalettes.size
-        MonogramPalettes[idx]
-    }
+    val initials = remember(displayName) { computeSupporterInitials(displayName) }
     val validUrl = remember(avatarUrl) {
         avatarUrl?.trim()?.takeIf { it.startsWith("https://", ignoreCase = true) }
     }
     var photoFailed by remember(validUrl) { mutableStateOf(false) }
 
-    Box(modifier = Modifier.size(size)) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(CircleShape)
-                .background(Brush.linearGradient(ringColors))
-                .padding(2.dp)
-                .clip(CircleShape)
-                .background(gapColor)
-                .padding(1.5.dp)
-                .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(monogramGrad.first, monogramGrad.second))),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (validUrl != null && !photoFailed) {
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(validUrl)
-                        .size(160)
-                        .crossfade(true)
-                        .build(),
-                    contentDescription = "$displayName avatar",
-                    contentScale = ContentScale.Crop,
-                    onError = { photoFailed = true },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Text(
-                    text = initials,
-                    style = TextStyle(
-                        fontFamily = AppFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = if (size >= 44.dp) 14.sp else 13.sp,
-                        letterSpacing = 0.4.sp,
-                        color = Color.White,
-                    ),
-                    maxLines = 1,
-                )
-            }
-        }
+    val ringWidth = if (sizeDp >= 30) 1.dp else 0.7.dp
+    val ringGap = if (sizeDp >= 30) 2.dp else 1.2.dp
+    val initialSp = (sizeDp * 0.34f).coerceIn(8f, 12f).sp
 
-        if (crestIcon != null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(17.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF12131B))
-                    .border(0.85.dp, crestBorderColor, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = crestIcon,
-                    contentDescription = null,
-                    tint = crestTint,
-                    modifier = Modifier.size(10.5.dp),
-                )
-            }
+    Box(
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .clip(CircleShape)
+            .border(ringWidth, ringColor, CircleShape)
+            .padding(ringGap)
+            .clip(CircleShape)
+            .background(Color(0xFF151821)),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (validUrl != null && !photoFailed) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(validUrl)
+                    .size(160)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = "$displayName avatar",
+                contentScale = ContentScale.Crop,
+                onError = { photoFailed = true },
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Text(
+                text = initials,
+                style = TextStyle(
+                    fontFamily = AppSmallFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = initialSp,
+                    letterSpacing = 0.4.sp,
+                    color = PearlIvory.copy(alpha = 0.86f),
+                ),
+                maxLines = 1,
+            )
         }
     }
 }
 
-private fun resolveSupporterTheme(supporter: BmacSupporterEntry): SupporterCardTheme {
-    val tierLower = supporter.tierLabel.lowercase(Locale.US)
-    val badgeLower = supporter.badgeKey.orEmpty().lowercase(Locale.US)
+private fun isAssociateProducer(supporter: BmacSupporterEntry): Boolean =
+    SupporterConfig.isHighTierSupporter(supporter)
 
-    // 1. Monthly Member — Gold & Rose Aurora
-    if (supporter.isMembership || badgeLower == "bmac_member") {
-        return SupporterCardTheme(
-            primaryGlow = GoldAccent.copy(alpha = 0.20f),
-            secondaryGlow = AuroraRose.copy(alpha = 0.13f),
-            borderColor = GoldAccent.copy(alpha = 0.40f),
-            borderWidth = 0.75.dp,
-            chipFill = GoldAccent.copy(alpha = 0.16f),
-            chipBorder = GoldAccent.copy(alpha = 0.46f),
-            chipInk = Color(0xFFFFD07A),
-            chipSymbol = "✦",
-            ringColors = listOf(Color(0xFFFFE29F), GoldAccent, AuroraRose),
-            quoteStripe = GoldAccent.copy(alpha = 0.72f),
-            crestIcon = Icons.Outlined.WorkspacePremium,
-            avatarSize = 46.dp,
-        )
-    }
-
-    // 2. Tier 3 Legend / Featured — Violet & Gold Aurora
-    if (supporter.isFeatured || badgeLower == "supporter_tier3" || tierLower.contains("tier 3") || tierLower.contains("legend") || tierLower.contains("full vault")) {
-        return SupporterCardTheme(
-            primaryGlow = AuroraViolet.copy(alpha = 0.20f),
-            secondaryGlow = GoldAccent.copy(alpha = 0.13f),
-            borderColor = AuroraViolet.copy(alpha = 0.38f),
-            borderWidth = 0.75.dp,
-            chipFill = AuroraViolet.copy(alpha = 0.16f),
-            chipBorder = AuroraViolet.copy(alpha = 0.46f),
-            chipInk = Color(0xFFD4BFFF),
-            chipSymbol = "★",
-            ringColors = listOf(AuroraCyan, AuroraViolet, GoldAccent),
-            quoteStripe = AuroraViolet.copy(alpha = 0.78f),
-            crestIcon = Icons.Outlined.AutoAwesome,
-            avatarSize = 44.dp,
-        )
-    }
-
-    // 3. Tier 2 Curator — Electric Cyan Aurora
-    if (tierLower.contains("tier 2") || tierLower.contains("curator")) {
-        return SupporterCardTheme(
-            primaryGlow = AuroraCyan.copy(alpha = 0.16f),
-            secondaryGlow = AuroraViolet.copy(alpha = 0.10f),
-            borderColor = AuroraCyan.copy(alpha = 0.30f),
-            borderWidth = 0.6.dp,
-            chipFill = AuroraCyan.copy(alpha = 0.14f),
-            chipBorder = AuroraCyan.copy(alpha = 0.38f),
-            chipInk = Color(0xFF9CE7FF),
-            chipSymbol = "◆",
-            ringColors = listOf(AuroraCyan, AuroraViolet),
-            quoteStripe = AuroraCyan.copy(alpha = 0.70f),
-            crestIcon = null,
-            avatarSize = 40.dp,
-        )
-    }
-
-    // 4. Tier 1 / Community Supporter — Fresh Mint & Cyan Aurora
-    return SupporterCardTheme(
-        primaryGlow = AuroraMint.copy(alpha = 0.15f),
-        secondaryGlow = AuroraCyan.copy(alpha = 0.09f),
-        borderColor = AuroraMint.copy(alpha = 0.26f),
-        borderWidth = 0.6.dp,
-        chipFill = AuroraMint.copy(alpha = 0.14f),
-        chipBorder = AuroraMint.copy(alpha = 0.36f),
-        chipInk = Color(0xFF96F5DC),
-        chipSymbol = "●",
-        ringColors = listOf(AuroraMint, AuroraCyan),
-        quoteStripe = AuroraMint.copy(alpha = 0.68f),
-        crestIcon = null,
-        avatarSize = 40.dp,
-    )
-}
-
-private fun computeMonogram(displayName: String): String {
+private fun computeSupporterInitials(displayName: String): String {
     val clean = displayName.trim()
     if (clean.isEmpty()) return "EU"
     val tokens = clean.split(Regex("[\\s_\\-.]+")).filter { it.isNotEmpty() }
@@ -954,15 +1695,10 @@ private fun computeMonogram(displayName: String): String {
     }
 }
 
-private fun formatProviderChip(provider: String?): String? = when (provider?.trim()?.lowercase(Locale.US)) {
-    "bmac" -> "BMAC"
-    "razorpay" -> "UPI"
-    "kofi" -> "KO-FI"
-    "patreon" -> "PATREON"
-    else -> null
-}
+private fun formatCreditProvider(provider: String?): String? =
+    SupporterConfig.formatProviderShortTag(provider)
 
-private fun formatSupporterDate(supportedAtMs: Long): String? {
+private fun formatCreditDate(supportedAtMs: Long): String? {
     if (supportedAtMs <= 0L) return null
     return SimpleDateFormat("MMM d, yyyy", Locale.US).format(Date(supportedAtMs))
 }

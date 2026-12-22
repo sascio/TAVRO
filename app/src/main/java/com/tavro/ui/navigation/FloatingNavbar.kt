@@ -8,8 +8,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -207,6 +209,7 @@ fun FloatingNavbar(
     isVisible: Boolean = true,
     profileAvatarId: String = com.tavro.data.profile.DEFAULT_AVATAR_ID,
     profileName: String = "",
+    onProfileLongPress: (() -> Unit)? = null,
 ) {
     val hazeState = LocalNavbarHazeState.current
     val reduceMotion = LocalReduceMotion.current
@@ -215,7 +218,7 @@ fun FloatingNavbar(
     val effectivelyVisible = isVisible && !isImeVisible
 
     val isLiquidChrome = LocalGlassStyle.current == GlassStyle.LIQUID && style == NavbarStyle.FLOATING
-    val barHeightForHide = Dimens.spacing56
+    val barHeightForHide = Dimens.navBarHeight
     val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val hideDistancePx = with(density) {
         val clearance = when (style) {
@@ -357,7 +360,7 @@ fun FloatingNavbar(
     } else {
         0f
     }
-    val effectiveBarHeight = Dimens.spacing56
+    val effectiveBarHeight = Dimens.navBarHeight
 
     Box(
         modifier = modifier
@@ -415,7 +418,7 @@ fun FloatingNavbar(
                 Box(
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .widthIn(min = 216.dp, max = 284.dp)
+                        .widthIn(min = 232.dp, max = 304.dp)
                         .registerAsOverlayHazeSource(
                             hazeState = overlayHaze,
                             zIndex = 2f,
@@ -463,13 +466,14 @@ fun FloatingNavbar(
                             onAnyTabPressedChanged = { navAnyTabPressed = it },
                             onTabRipple = triggerTabRipple,
                             onTabSelected = onTabSelected,
-                            onTabReselected = onTabReselected
+                            onTabReselected = onTabReselected,
+                            onProfileLongPress = onProfileLongPress
                         )
                     }
                 }
 
                 DetachedProfileAvatarOrb(
-                    orbDiameter = effectiveBarHeight,
+                    orbDiameter = 64.dp,
                     isSelected = isProfileSelected,
                     profileAvatarId = profileAvatarId,
                     profileName = profileName,
@@ -484,7 +488,8 @@ fun FloatingNavbar(
                         } else {
                             onTabSelected(NavTab.PROFILE)
                         }
-                    }
+                    },
+                    onLongClick = onProfileLongPress
                 )
             }
         } else {
@@ -543,7 +548,8 @@ fun FloatingNavbar(
                             onAnyTabPressedChanged = { navAnyTabPressed = it },
                             onTabRipple = triggerTabRipple,
                             onTabSelected = onTabSelected,
-                            onTabReselected = onTabReselected
+                            onTabReselected = onTabReselected,
+                            onProfileLongPress = onProfileLongPress
                         )
                     }
                 }
@@ -552,6 +558,7 @@ fun FloatingNavbar(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DetachedProfileAvatarOrb(
     orbDiameter: androidx.compose.ui.unit.Dp,
@@ -565,6 +572,7 @@ private fun DetachedProfileAvatarOrb(
     reduceMotion: Boolean,
     reportWalkthroughTarget: Boolean = true,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
@@ -671,12 +679,22 @@ private fun DetachedProfileAvatarOrb(
                     this.selected = isSelected
                     this.contentDescription = a11yLabel
                 }
-                .selectable(
-                    selected = isSelected,
+                .combinedClickable(
                     interactionSource = interaction,
                     indication = null,
                     role = Role.Tab,
-                    onClick = handleActivate
+                    onClick = handleActivate,
+                    onLongClickLabel = if (onLongClick != null) "Switch profile" else null,
+                    onLongClick = if (onLongClick != null) {
+                        {
+                            try {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            } catch (_: Exception) {}
+                            onLongClick()
+                        }
+                    } else {
+                        null
+                    }
                 )
                 .tvFocusable(
                     shape = CircleShape,
@@ -698,6 +716,7 @@ private fun DetachedProfileAvatarOrb(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun NavbarRow(
     tabs: List<NavTab>,
@@ -715,7 +734,8 @@ private fun NavbarRow(
     onAnyTabPressedChanged: (Boolean) -> Unit = {},
     onTabRipple: (Int) -> Unit = {},
     onTabSelected: (NavTab) -> Unit,
-    onTabReselected: ((NavTab) -> Unit)?
+    onTabReselected: ((NavTab) -> Unit)?,
+    onProfileLongPress: (() -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -1050,6 +1070,23 @@ private fun NavbarRow(
                 } else Modifier
 
                 val tabLabel = stringResource(tab.labelRes)
+                val handleTabClick: () -> Unit = {
+                    onTabRipple(i)
+                    if (isSelected) {
+                        onTabReselected?.invoke(tab)
+                    } else {
+                        try {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                        } catch (_: Exception) {}
+                        if (tab == NavTab.PROFILE) {
+                            com.tavro.ui.walkthrough.WalkthroughCoordinator.instance.onTargetTapped(
+                                com.tavro.ui.walkthrough.WalkthroughStep.STEP_1_PROFILE
+                            )
+                        }
+                        onTabSelected(tab)
+                    }
+                }
+                val isProfileLongPressEnabled = tab == NavTab.PROFILE && onProfileLongPress != null
 
                 Column(
                     modifier = Modifier
@@ -1062,27 +1099,33 @@ private fun NavbarRow(
                         }
                         .semantics {
                             this.contentDescription = tabLabel
+                            if (isProfileLongPressEnabled) {
+                                this.selected = isSelected
+                            }
                         }
-                        .selectable(
-                            selected = isSelected,
-                            interactionSource = interaction,
-                            indication = null,
-                            role = Role.Tab,
-                            onClick = {
-                                onTabRipple(i)
-                                if (isSelected) {
-                                    onTabReselected?.invoke(tab)
-                                } else {
-                                    try {
-                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    } catch (_: Exception) {}
-                                    if (tab == NavTab.PROFILE) {
-                                        com.tavro.ui.walkthrough.WalkthroughCoordinator.instance.onTargetTapped(
-                                            com.tavro.ui.walkthrough.WalkthroughStep.STEP_1_PROFILE
-                                        )
+                        .then(
+                            if (isProfileLongPressEnabled) {
+                                Modifier.combinedClickable(
+                                    interactionSource = interaction,
+                                    indication = null,
+                                    role = Role.Tab,
+                                    onClick = handleTabClick,
+                                    onLongClickLabel = "Switch profile",
+                                    onLongClick = {
+                                        try {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        } catch (_: Exception) {}
+                                        onProfileLongPress?.invoke()
                                     }
-                                    onTabSelected(tab)
-                                }
+                                )
+                            } else {
+                                Modifier.selectable(
+                                    selected = isSelected,
+                                    interactionSource = interaction,
+                                    indication = null,
+                                    role = Role.Tab,
+                                    onClick = handleTabClick
+                                )
                             }
                         )
                         .padding(horizontal = Dimens.spacing4, vertical = Dimens.spacing4)
@@ -1105,7 +1148,7 @@ private fun NavbarRow(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(if (tab == NavTab.PROFILE && style == NavbarStyle.DOCKED) 32.dp else 28.dp)
                             .drawBehind {
                                 val sAlpha = iconShineAlpha.value
                                 if (sAlpha > 0.01f) {
@@ -1130,7 +1173,7 @@ private fun NavbarRow(
                         if (tab == NavTab.PROFILE && style == NavbarStyle.DOCKED) {
                             ProfileAvatarImage(
                                 avatarId = profileAvatarId,
-                                size = 28.dp,
+                                size = 32.dp,
                                 borderColor = if (isSelected) Color.White.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.24f),
                                 borderWidth = if (isSelected) 1.75.dp else 0.75.dp,
                                 contentDescription = null,
@@ -1464,6 +1507,7 @@ fun FrostedNavigationRail(
     modifier: Modifier = Modifier,
     profileAvatarId: String = com.tavro.data.profile.DEFAULT_AVATAR_ID,
     profileName: String = "",
+    onProfileLongPress: (() -> Unit)? = null,
 ) {
     val hazeState = LocalNavbarHazeState.current
     val reduceMotion = LocalReduceMotion.current
@@ -1678,7 +1722,8 @@ fun FrostedNavigationRail(
                             } else {
                                 onTabSelected(NavTab.PROFILE)
                             }
-                        }
+                        },
+                        onLongClick = onProfileLongPress
                     )
                 }
             }

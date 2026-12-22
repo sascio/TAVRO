@@ -254,6 +254,7 @@ fun PlayerScreen(
     DisposableEffect(viewModel, uiState.isPlaying, uiState.seekIntervalSeconds) {
         PipController.onTogglePlayPause = { viewModel.togglePlayPause() }
         PipController.onSeekRelative = { deltaMs -> viewModel.seekRelative(deltaMs) }
+        PipController.onPipDismissed = { viewModel.onPipDismissed() }
         PipController.seekIntervalMs = uiState.seekIntervalSeconds * 1000L
         PipController.isPlaying = { uiState.isPlaying }
         (activity as? MainActivity)?.updatePipActions(uiState.isPlaying)
@@ -267,7 +268,7 @@ fun PlayerScreen(
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
                 if (!PipController.isInPipMode()) {
-                    viewModel.pause()
+                    viewModel.onAppStoppedWhileVisible()
                 }
             }
         }
@@ -1095,6 +1096,9 @@ fun PlayerScreen(
                 videoDecoderMode = uiState.videoDecoderMode,
                 activeVideoDecoderName = uiState.activeVideoDecoderName,
                 onSelectVideoDecoderMode = { mode -> viewModel.setVideoDecoderMode(mode) },
+                audioDecoderMode = uiState.audioDecoderMode,
+                activeAudioDecoderName = uiState.activeAudioDecoderName,
+                onSelectAudioDecoderMode = { mode -> viewModel.setAudioDecoderMode(mode) },
                 onOpenSleepTimer = { viewModel.openSidePanel(PlayerSidePanelType.SLEEP_TIMER) },
                 isPipSupported = isPipSupported,
                 onEnterPip = {
@@ -1139,7 +1143,7 @@ fun PlayerScreen(
             ResumeNoticeSnackbar(
                 resumeNotice = if (isEpisodeOverlayActive) null else uiState.resumeNotice,
                 onStartOver = {
-                    viewModel.seekTo(0L)
+                    viewModel.restartFromBeginning()
                     viewModel.dismissResumeNotice()
                 },
                 modifier = Modifier
