@@ -21,7 +21,7 @@ An independently maintained, open-source Android cinema & tracking client.
 
 ## What is TAVRO?
 
-**TAVRO** is a modern, Netflix-style Android app for discovering and watching **movies, TV series and anime**. It is a fully independent application — its own identity, repository, build, and release lineage — while preserving the complete feature set, screens, and behavior of its authorized source project, [Euthopiar](https://github.com/TheARCreactorGUY/Euthopiar) (v1.9.2).
+**TAVRO** is an independently maintained Android app for discovering and watching **movies, TV series and anime**. Built around a cinematic interface, powerful playback, flexible plugins and cloud sync, TAVRO has its own identity, infrastructure, builds and release lineage. See [NOTICE.md](NOTICE.md) for project provenance and original authorship.
 
 Dark cinematic design. Huge posters. Buttery navigation. Plugin-powered sources. Find something to watch in **seconds**, not minutes.
 
@@ -124,7 +124,7 @@ Deep-link schemes: `tavro://auth/{trakt,simkl}`, `tavro://gift`, `tavro-tv://pai
 
 ## 🙏 Attribution
 
-TAVRO is an independently maintained derivative of **[Euthopiar](https://github.com/TheARCreactorGUY/Euthopiar)** by **TheARCreactorGUY**, developed under explicit permission from the original project owner. The original author retains credit for the original work — see [NOTICE.md](NOTICE.md). If you find TAVRO useful, consider [supporting the original author](https://buymeacoffee.com/TheARCreactorGUY).
+TAVRO is an independently maintained, authorized derivative. Original authorship is credited to **TheARCreactorGUY**; see [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE) for the source, permission and third-party credits. You can also [support the original author](https://buymeacoffee.com/TheARCreactorGUY).
 
 TAVRO uses Trakt and Simkl but is not endorsed or certified by either service.
 

@@ -22,8 +22,7 @@ base. If you enjoy this software, consider supporting the original author:
 
 ## Preserved historical records
 
-- `CHANGELOG.md` retains the upstream release history (Euthopiar v1.x notes)
-  as the heritage of this code base, with a TAVRO section prepended.
+- [CHANGELOG.md](CHANGELOG.md) documents TAVRO releases and links to the preserved original release history in [docs/source-release-history.md](docs/source-release-history.md).
 - Upstream asset URLs (screenshots, gift artwork) hosted in the original
   repository are referenced as-is where they remain the canonical location.
 
