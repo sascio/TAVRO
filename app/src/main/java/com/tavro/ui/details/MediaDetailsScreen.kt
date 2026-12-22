@@ -1278,7 +1278,8 @@ fun MediaDetailsScreen(
                                     AppTabRow(
                                         tabs = tabTitles,
                                         selectedTabIndex = selectedTabIndex,
-                                        onTabSelected = { selectedTabIndex = it }
+                                        onTabSelected = { selectedTabIndex = it },
+                                        indicatorColor = Accent
                                     )
                                 }
                             }
@@ -3212,7 +3213,8 @@ private fun DetailsTabsContent(
             AppTabRow(
                 tabs = tabTitles,
                 selectedTabIndex = selectedTabIndex,
-                onTabSelected = onTabSelected
+                onTabSelected = onTabSelected,
+                indicatorColor = Accent
             )
         } else {
             // Keep identical height space when tab row is pinned outside to avoid jump
