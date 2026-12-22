@@ -22,6 +22,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.tavro.R
+import com.tavro.core.sync.supabase.SupabaseSession
 import com.tavro.data.sync.supabase.SupabaseSyncManager
 import kotlinx.coroutines.launch
 
@@ -34,7 +35,11 @@ private enum class EmailMode(val title: Int, val action: Int) {
 }
 
 @Composable
-internal fun CloudEmailAuthDialog(syncManager: SupabaseSyncManager, onClose: () -> Unit) {
+internal fun CloudEmailAuthDialog(
+    syncManager: SupabaseSyncManager,
+    onClose: () -> Unit,
+    onAuthenticated: (SupabaseSession) -> Unit = {},
+) {
     // Never save passwords or one-time codes across app/process recreation.
     var mode by remember { mutableStateOf(EmailMode.LOGIN) }
     var email by remember { mutableStateOf("") }
@@ -139,16 +144,22 @@ internal fun CloudEmailAuthDialog(syncManager: SupabaseSyncManager, onClose: () 
                     val submittedCode = code
                     scope.launch {
                         try {
+                            var authenticatedSession: SupabaseSession? = null
                             val outcome = when (submittedMode) {
-                                EmailMode.LOGIN -> syncManager.signInWithEmail(address, submittedPassword).map { Unit }
+                                EmailMode.LOGIN -> syncManager.signInWithEmail(address, submittedPassword).map { authenticatedSession = it }
                                 EmailMode.SIGNUP -> syncManager.authClient.signUpWithPassword(address, submittedPassword)
-                                EmailMode.CONFIRM -> syncManager.verifyCloudSignup(address, submittedCode).map { Unit }
+                                EmailMode.CONFIRM -> syncManager.verifyCloudSignup(address, submittedCode).map { authenticatedSession = it }
                                 EmailMode.RECOVER -> syncManager.authClient.requestPasswordReset(address)
                                 EmailMode.RESET -> syncManager.authClient.resetPasswordWithCode(address, submittedCode, submittedPassword)
                             }
                             outcome.fold(onSuccess = {
                                 when (submittedMode) {
-                                    EmailMode.LOGIN, EmailMode.CONFIRM -> { password = ""; code = ""; onClose() }
+                                    EmailMode.LOGIN, EmailMode.CONFIRM -> {
+                                        password = ""
+                                        code = ""
+                                        onClose()
+                                        authenticatedSession?.let(onAuthenticated)
+                                    }
                                     EmailMode.SIGNUP -> changeMode(EmailMode.CONFIRM, R.string.cloud_email_signup_sent)
                                     EmailMode.RECOVER -> changeMode(EmailMode.RESET, R.string.cloud_email_reset_sent)
                                     EmailMode.RESET -> changeMode(EmailMode.LOGIN, R.string.cloud_email_password_updated)

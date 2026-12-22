@@ -124,6 +124,7 @@ import coil3.request.error
 import coil3.request.fallback
 import com.tavro.R
 import com.tavro.core.model.ContentRegionPreset
+import com.tavro.core.sync.supabase.SupabaseSession
 import com.tavro.core.util.TmdbBridge
 import com.tavro.data.preferences.AppLanguage
 import com.tavro.data.preferences.AppLocaleManager
@@ -139,6 +140,7 @@ import com.tavro.data.profile.hashPin
 import com.tavro.data.sync.supabase.SupabaseSyncManager
 import com.tavro.ui.icons.TavroIcons
 import com.tavro.ui.settings.components.AppLanguagePickerDialog
+import com.tavro.ui.settings.components.CloudEmailAuthDialog
 import com.tavro.ui.profile.AvatarWithThinRing
 import com.tavro.ui.profile.DashedCircleButton
 import com.tavro.ui.profile.DetroitCircleCropDialog
@@ -196,7 +198,7 @@ private enum class OnboardingRegionTab {
 /**
  * 5-Page First-Launch Onboarding Flow for Tavro.
  *
- * Page 1: Welcome (Edge-to-edge drifting poster collage + manifesto + Google / Guest actions)
+ * Page 1: Welcome (Edge-to-edge drifting poster collage + manifesto + Google / Email / Guest actions)
  * Page 2: Profile Creation (Avatar, Supporter cosmetics, Name, Role, Kids toggle, PIN lock)
  * Page 3: Content Regions (Focused regional feed selection with category tabs)
  * Page 4: Look & Feel (Live preview + Posters size, Theme, and Liquid/Frosted glass style)
@@ -248,6 +250,8 @@ fun OnboardingScreen(
     val giftManager = remember { com.tavro.data.gifts.GiftManager.getInstance(context) }
     val activeSession by syncManager.sessionFlow.collectAsState()
     var isSigningInWithGoogle by remember { mutableStateOf(false) }
+    var showEmailAuth by remember { mutableStateOf(false) }
+    var isFinishingEmailSignIn by remember { mutableStateOf(false) }
     var googleSignInError by remember { mutableStateOf<String?>(null) }
     val googleSignInFailedMsg = stringResource(R.string.onboarding_google_failed)
     val googleSignInUnavailableMsg = stringResource(R.string.onboarding_google_unavailable)
@@ -361,6 +365,34 @@ fun OnboardingScreen(
         if (clamped != currentPage) {
             previousPage = currentPage
             currentPage = clamped
+        }
+    }
+
+    // Both Google and email auth restore the same profile before continuing.
+    suspend fun completeCloudSignIn(session: SupabaseSession) {
+        signedInEmail = session.email
+        val currentEnt = giftManager.entitlements.value
+        if (currentEnt.verifiedAtMs <= 0L || currentEnt.userId != session.userId) {
+            runCatching {
+                giftManager.syncWithServer(
+                    giftClient = syncManager.giftClient,
+                    expectedUserId = session.userId,
+                    forceRefresh = true
+                )
+            }
+        }
+        val restoredPrimary = profileManager.profiles.value.firstOrNull { it.id == "default_user" }
+        val restoredName = restoredPrimary?.name?.takeIf { it.isNotBlank() && it != "Primary" }
+            ?: session.displayName
+            ?: session.email?.substringBefore("@")
+            ?: "Primary"
+        profileName = restoredName
+        if (restoredPrimary != null) {
+            profileAvatarId = com.tavro.data.profile.normalizeProfileAvatarId(restoredPrimary.avatarId)
+            profileBannerKey = restoredPrimary.equippedPixelBannerKey()
+            profileRole = restoredPrimary.type
+            isKidsProfile = restoredPrimary.isKidsProfile
+            profilePinHash = restoredPrimary.pinHash
         }
     }
 
@@ -486,7 +518,8 @@ fun OnboardingScreen(
                             topRowPosters = postersState.topRowPosters,
                             bottomRowPosters = postersState.bottomRowPosters,
                             isLoading = postersState.isLoading,
-                            isSigningIn = isSigningInWithGoogle,
+                            isSigningIn = isSigningInWithGoogle || isFinishingEmailSignIn,
+                            onEmailSignIn = { showEmailAuth = true },
                             signInError = googleSignInError,
                             onGoogleSignIn = {
                                 val act = context.findActivity()
@@ -496,31 +529,7 @@ fun OnboardingScreen(
                                     coroutineScope.launch {
                                         val res = syncManager.signInWithGoogle(act)
                                         if (res.isSuccess) {
-                                            val session = res.getOrThrow()
-                                            signedInEmail = session.email
-                                            val currentEnt = giftManager.entitlements.value
-                                            if (currentEnt.verifiedAtMs <= 0L || currentEnt.userId != session.userId) {
-                                                runCatching {
-                                                    giftManager.syncWithServer(
-                                                        giftClient = syncManager.giftClient,
-                                                        expectedUserId = session.userId,
-                                                        forceRefresh = true
-                                                    )
-                                                }
-                                            }
-                                            val restoredPrimary = profileManager.profiles.value.firstOrNull { it.id == "default_user" }
-                                            val restoredName = restoredPrimary?.name?.takeIf { it.isNotBlank() && it != "Primary" }
-                                                ?: session.displayName
-                                                ?: session.email?.substringBefore("@")
-                                                ?: "Primary"
-                                            profileName = restoredName
-                                            if (restoredPrimary != null) {
-                                                profileAvatarId = com.tavro.data.profile.normalizeProfileAvatarId(restoredPrimary.avatarId)
-                                                profileBannerKey = restoredPrimary.equippedPixelBannerKey()
-                                                profileRole = restoredPrimary.type
-                                                isKidsProfile = restoredPrimary.isKidsProfile
-                                                profilePinHash = restoredPrimary.pinHash
-                                            }
+                                            completeCloudSignIn(res.getOrThrow())
                                             isSigningInWithGoogle = false
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             navigateToPage(1)
@@ -646,6 +655,26 @@ fun OnboardingScreen(
                 }
             }
 
+            if (showEmailAuth && currentPage == 0) {
+                CloudEmailAuthDialog(
+                    syncManager = syncManager,
+                    onClose = { showEmailAuth = false },
+                    onAuthenticated = { session ->
+                        isFinishingEmailSignIn = true
+                        googleSignInError = null
+                        coroutineScope.launch {
+                            try {
+                                completeCloudSignIn(session)
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                navigateToPage(1)
+                            } finally {
+                                isFinishingEmailSignIn = false
+                            }
+                        }
+                    }
+                )
+            }
+
             if (showLanguagePicker) {
                 AppLanguagePickerDialog(
                     selectedTag = selectedLanguageTag,
@@ -665,7 +694,7 @@ fun OnboardingScreen(
 
 /**
  * PAGE 1: WELCOME
- * Full-bleed poster collage + crisp manifesto + Google / Guest actions.
+ * Full-bleed poster collage + crisp manifesto + Google / Email / Guest actions.
  */
 @Composable
 private fun OnboardingPage1Welcome(
@@ -676,6 +705,7 @@ private fun OnboardingPage1Welcome(
     isSigningIn: Boolean = false,
     signInError: String? = null,
     onGoogleSignIn: () -> Unit = {},
+    onEmailSignIn: () -> Unit,
     onGetStarted: () -> Unit,
 ) {
     val windowDims = rememberWindowDimensions()
@@ -749,6 +779,13 @@ private fun OnboardingPage1Welcome(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    Spacer(modifier = Modifier.height(Dimens.spacing8))
+                    OnboardingEmailSignInButton(
+                        enabled = !isSigningIn,
+                        onClick = onEmailSignIn,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
                     if (!signInError.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(Dimens.spacing8))
                         Text(
@@ -764,6 +801,7 @@ private fun OnboardingPage1Welcome(
                     OnboardingWhitePillButton(
                         text = stringResource(R.string.onboarding_continue_guest),
                         onClick = onGetStarted,
+                        enabled = !isSigningIn,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -785,7 +823,7 @@ private fun OnboardingPage1Welcome(
             bottomRowItems = bottomRowPosters,
             isLoading = isLoading,
             isActive = isActive,
-            compact = windowDims.heightDp < 740.dp,
+            compact = windowDims.heightDp < 820.dp,
         )
 
         Box(
@@ -799,6 +837,7 @@ private fun OnboardingPage1Welcome(
                 modifier = Modifier
                     .widthIn(max = 480.dp)
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(bottom = Dimens.spacing24),
             ) {
                 Text(
@@ -823,6 +862,13 @@ private fun OnboardingPage1Welcome(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                Spacer(modifier = Modifier.height(Dimens.spacing8))
+                OnboardingEmailSignInButton(
+                    enabled = !isSigningIn,
+                    onClick = onEmailSignIn,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
                 if (!signInError.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(Dimens.spacing8))
                     Text(
@@ -838,6 +884,7 @@ private fun OnboardingPage1Welcome(
                 OnboardingWhitePillButton(
                     text = stringResource(R.string.onboarding_continue_guest),
                     onClick = onGetStarted,
+                    enabled = !isSigningIn,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -3638,6 +3685,39 @@ private fun OnboardingLivePreviewCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun OnboardingEmailSignInButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticFeedback.current
+    Box(
+        modifier = modifier
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(TavroColors.SurfaceSubtle)
+            .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, CircleShape)
+            .clickable(enabled = enabled, role = Role.Button) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            }
+            .padding(horizontal = Dimens.spacing16),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.cloud_auth_email_option),
+            style = AppTypography.labelLarge.copy(
+                fontWeight = FontWeight.Medium,
+                fontSize = 15.sp,
+                color = Color.White,
+            ),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

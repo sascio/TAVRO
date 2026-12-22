@@ -23,6 +23,21 @@ class OnboardingScreenTest {
     val composeTestRule = createComposeRule()
 
     @Test
+    fun testEmailAuthReachableFromWelcome() {
+        composeTestRule.setContent {
+            TavroTheme { OnboardingScreen(onComplete = {}) }
+        }
+
+        composeTestRule.onNodeWithText("Sign in with Google").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Continue as Guest").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Email + Password").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Create account").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Forgot password?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Create account").performClick()
+        composeTestRule.onNodeWithText("Use at least 8 characters.").assertExists()
+    }
+
+    @Test
     fun testOnboardingPagingButtonVisibility() {
         var completed = false
         composeTestRule.setContent {
