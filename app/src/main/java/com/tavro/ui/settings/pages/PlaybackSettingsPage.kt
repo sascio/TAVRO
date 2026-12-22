@@ -112,8 +112,6 @@ fun PlaybackSettingsPage(
     val smartFailover by viewModel.smartFailover.collectAsState()
     val audioPassthrough by viewModel.audioPassthrough.collectAsState()
     val audioDecoderMode by viewModel.audioDecoderMode.collectAsState()
-    val preferredAudioLanguage by viewModel.preferredAudioLanguage.collectAsState()
-    val preferredSubtitleLanguage by viewModel.preferredSubtitleLanguage.collectAsState()
     val p2pStreamsEnabled by viewModel.p2pStreamsEnabled.collectAsState()
     val preferredAudioLanguage by viewModel.preferredAudioLanguage.collectAsState()
     val preferredSubtitleLanguage by viewModel.preferredSubtitleLanguage.collectAsState()
@@ -133,22 +131,6 @@ fun PlaybackSettingsPage(
 
     val audioDecoderOptions = remember { com.tavro.ui.player.AudioDecoderMode.entries }
 
-    val preferredAudioOptions = remember {
-        com.tavro.ui.player.PlaybackLanguageOptions.audioLanguages.map { (code, label) ->
-            PopoverOption(code, label, if (code == "auto") "Use stream default track" else "Prefer $label audio when available")
-        }
-    }
-
-    val preferredSubtitleOptions = remember {
-        com.tavro.ui.player.PlaybackLanguageOptions.subtitleLanguages.map { (code, label) ->
-            val desc = when (code) {
-                "off" -> "Keep subtitles off unless manually turned on"
-                "auto" -> "Use stream default subtitle track"
-                else -> "Prefer $label subtitles; stay off if unavailable"
-            }
-            PopoverOption(code, label, desc)
-        }
-    }
 
     val seekOptions = remember {
         listOf(
@@ -406,21 +388,6 @@ fun PlaybackSettingsPage(
                 labelProvider = { it.label }
             )
         }
-
-        // 5c. Default Audio Language Row
-        OpenSettingsRow(
-            title = "Default audio language",
-            subtitle = "Preferred audio track when multiple languages exist",
-            trailingContent = {
-                FrostedGlassDropdown(
-                    options = preferredAudioOptions,
-                    selected = preferredAudioLanguage,
-                    onSelected = { viewModel.setPreferredAudioLanguage(it) },
-                    hazeState = hazeState,
-                    popoverWidth = 240.dp
-                )
-            }
-        )
 
         // 6. Allow P2P Torrent Streams Row
         OpenSettingsToggleRow(
@@ -892,20 +859,6 @@ fun PlaybackSettingsPage(
             hazeState = hazeState
         )
 
-        // 10. Default Subtitle Language Row
-        OpenSettingsRow(
-            title = "Default subtitle language",
-            subtitle = "Preferred subtitle language (stays off if unavailable)",
-            trailingContent = {
-                FrostedGlassDropdown(
-                    options = preferredSubtitleOptions,
-                    selected = preferredSubtitleLanguage,
-                    onSelected = { viewModel.setPreferredSubtitleLanguage(it) },
-                    hazeState = hazeState,
-                    popoverWidth = 240.dp
-                )
-            }
-        )
 
         // Bottom "Reset playback defaults" pill
         SettingsResetPill(

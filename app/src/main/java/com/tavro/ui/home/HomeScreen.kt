@@ -293,7 +293,6 @@ fun HomeScreen(
                 addToPlaylistMedia != null ||
                 watchlistSheetMedia != null ||
                 showUpdateDialog ||
-                showDonationDialog ||
                 updateState is UpdateCheckState.UpdateAvailable ||
                 (onOpenGiftBox != null && unopenedGiftsCount > 0)
             Box(

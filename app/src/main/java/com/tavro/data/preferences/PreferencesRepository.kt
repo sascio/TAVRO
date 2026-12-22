@@ -212,8 +212,6 @@ class PreferencesRepository private constructor(
         val SKIP_OUTRO_DURATION_SECONDS = intPreferencesKey("skip_outro_duration_seconds")
         val COUNTDOWN_NEXT_EPISODE_SECONDS = intPreferencesKey("countdown_next_episode_seconds")
         val EXTERNAL_SUBTITLES_ENABLED = booleanPreferencesKey("external_subtitles_enabled")
-        val PREFERRED_AUDIO_LANGUAGE = stringPreferencesKey("preferred_audio_language")
-        val PREFERRED_SUBTITLE_LANGUAGE = stringPreferencesKey("preferred_subtitle_language")
         val SUBTITLE_MODE = stringPreferencesKey("subtitle_mode")
         val TOP_10_STYLE = stringPreferencesKey("top_10_style")
         val SECTION_LABEL_STYLE = stringPreferencesKey("section_label_style")
@@ -1171,6 +1169,9 @@ class PreferencesRepository private constructor(
 
     /** Preferred audio language code ("" = automatic/system default). */
     val preferredAudioLanguage: Flow<String> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
         .map { it[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] ?: "" }
         .distinctUntilChanged()
 
@@ -1180,6 +1181,9 @@ class PreferencesRepository private constructor(
 
     /** Preferred subtitle language code ("" = automatic per subtitle mode). */
     val preferredSubtitleLanguage: Flow<String> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
         .map { it[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE] ?: "" }
         .distinctUntilChanged()
 
@@ -1596,37 +1600,7 @@ class PreferencesRepository private constructor(
         }
     }
 
-    val preferredAudioLanguage: Flow<String> = context.preferencesDataStore.data
-        .catch { exception ->
-            if (exception is IOException) emit(emptyPreferences()) else throw exception
-        }
-        .map { preferences ->
-            preferences[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE]?.takeIf { it.isNotBlank() } ?: "en"
-        }
-        .distinctUntilChanged()
 
-    suspend fun setPreferredAudioLanguage(code: String) {
-        val normalized = code.trim().lowercase().ifBlank { "en" }
-        context.preferencesDataStore.edit { preferences ->
-            preferences[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] = normalized
-        }
-    }
-
-    val preferredSubtitleLanguage: Flow<String> = context.preferencesDataStore.data
-        .catch { exception ->
-            if (exception is IOException) emit(emptyPreferences()) else throw exception
-        }
-        .map { preferences ->
-            preferences[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE]?.takeIf { it.isNotBlank() } ?: "en"
-        }
-        .distinctUntilChanged()
-
-    suspend fun setPreferredSubtitleLanguage(code: String) {
-        val normalized = code.trim().lowercase().ifBlank { "en" }
-        context.preferencesDataStore.edit { preferences ->
-            preferences[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE] = normalized
-        }
-    }
 
     val libraryLastTab: Flow<Int> = context.preferencesDataStore.data
         .catch { exception ->
@@ -2312,8 +2286,6 @@ class PreferencesRepository private constructor(
         prefs[PreferencesKeys.SUBTITLE_HORIZONTAL_ALIGN]?.let { result["subtitle_horizontal_align"] = it }
         prefs[PreferencesKeys.SUBTITLE_VERTICAL_OFFSET_PCT]?.let { result["subtitle_vertical_offset_pct"] = it.toString() }
         prefs[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED]?.let { result["external_subtitles_enabled"] = it.toString() }
-        prefs[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE]?.let { result["preferred_audio_language"] = it }
-        prefs[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE]?.let { result["preferred_subtitle_language"] = it }
         prefs[PreferencesKeys.SUBTITLE_MODE]?.let { result["subtitle_mode"] = it }
         prefs[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED]?.let { result["hardware_acceleration_enabled"] = it.toString() }
         prefs[PreferencesKeys.AUDIO_DECODER_MODE]?.let { result["audio_decoder_mode"] = it }
@@ -2441,12 +2413,6 @@ class PreferencesRepository private constructor(
             settings["hardware_acceleration_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED] = it }
             settings["audio_decoder_mode"]?.let {
                 prefs[PreferencesKeys.AUDIO_DECODER_MODE] = com.tavro.ui.player.AudioDecoderMode.fromPreference(it).prefValue
-            }
-            settings["preferred_audio_language"]?.takeIf { it.isNotBlank() }?.let {
-                prefs[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] = it.trim().lowercase()
-            }
-            settings["preferred_subtitle_language"]?.takeIf { it.isNotBlank() }?.let {
-                prefs[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE] = it.trim().lowercase()
             }
             settings["smart_failover_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.SMART_FAILOVER_ENABLED] = it }
             settings["audio_passthrough_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.AUDIO_PASSTHROUGH_ENABLED] = it }

@@ -326,7 +326,7 @@ class PlayerViewModel(
     private var awaitingReadySettle: Boolean = false
     private var unseekableNoticeShown: Boolean = false
     private var shorterCutNoticeShown: Boolean = false
-    private var userPreferredSubtitleLanguage: String = "en"
+    private var userPreferredSubtitleLanguage: String = ""
     private val sessionServerPositions = mutableMapOf<String, Long>()
     private var preloadedNextEpisodeKey: String? = null
     private var preloadedNextEpisodeJob: Job? = null
@@ -552,11 +552,13 @@ class PlayerViewModel(
         viewModelScope.launch {
             preferencesRepository.preferredAudioLanguage.collect { code ->
                 preferredAudioLanguagePref = code
+                applyPreferredTrackLanguages()
             }
         }
         viewModelScope.launch {
             preferencesRepository.preferredSubtitleLanguage.collect { code ->
                 preferredSubtitleLanguagePref = code
+                userPreferredSubtitleLanguage = code
             }
         }
         viewModelScope.launch {
@@ -598,20 +600,6 @@ class PlayerViewModel(
             preferencesRepository.audioDecoderMode.collect { raw ->
                 val mode = AudioDecoderMode.fromPreference(raw)
                 _uiState.update { it.copy(audioDecoderMode = mode) }
-            }
-        }
-        viewModelScope.launch {
-            preferencesRepository.preferredAudioLanguage.collect { code ->
-                if (userPreferredAudioLanguage == null) {
-                    userPreferredAudioLanguage = code.takeIf { it != "auto" }
-                }
-                applyPreferredTrackLanguages()
-            }
-        }
-        viewModelScope.launch {
-            preferencesRepository.preferredSubtitleLanguage.collect { code ->
-                userPreferredSubtitleLanguage = code
-                applyPreferredTrackLanguages()
             }
         }
         viewModelScope.launch {
@@ -726,14 +714,13 @@ class PlayerViewModel(
             }
         }
         val initialPrefAudioLang = kotlinx.coroutines.runBlocking {
-            try { preferencesRepository.preferredAudioLanguage.first() } catch (_: Throwable) { "en" }
+            try { preferencesRepository.preferredAudioLanguage.first() } catch (_: Throwable) { "" }
         }
         val initialPrefSubLang = kotlinx.coroutines.runBlocking {
-            try { preferencesRepository.preferredSubtitleLanguage.first() } catch (_: Throwable) { "en" }
+            try { preferencesRepository.preferredSubtitleLanguage.first() } catch (_: Throwable) { "" }
         }
-        if (userPreferredAudioLanguage == null) {
-            userPreferredAudioLanguage = initialPrefAudioLang.takeIf { it != "auto" }
-        }
+        preferredAudioLanguagePref = initialPrefAudioLang
+        preferredSubtitleLanguagePref = initialPrefSubLang
         userPreferredSubtitleLanguage = initialPrefSubLang
         val audioPassthrough = kotlinx.coroutines.runBlocking {
             try {
@@ -948,15 +935,12 @@ class PlayerViewModel(
                 .setAllowVideoNonSeamlessAdaptiveness(true)
                 .setAllowAudioMixedMimeTypeAdaptiveness(true)
                 .setAllowAudioMixedChannelCountAdaptiveness(true)
-            userPreferredAudioLanguage?.takeIf { it.isNotBlank() && it != "auto" }?.let {
+            (userPreferredAudioLanguage ?: preferredAudioLanguagePref).takeIf { it.isNotBlank() && it != "auto" }?.let {
                 paramsBuilder.setPreferredAudioLanguage(it)
             }
-            when (userPreferredSubtitleLanguage.lowercase()) {
-                "off" -> paramsBuilder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                "auto", "" -> paramsBuilder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                else -> paramsBuilder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                    .setPreferredTextLanguage(userPreferredSubtitleLanguage)
-            }
+            // TAVRO's subtitle-mode resolver selects a track only after tracks
+            // are detected. Start with text disabled to avoid overriding OFF.
+            paramsBuilder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             setParameters(paramsBuilder)
         }
 
@@ -1736,24 +1720,27 @@ class PlayerViewModel(
     private fun applyPreferredTrackLanguages() {
         val player = exoPlayer ?: return
         val builder = player.trackSelectionParameters.buildUpon()
-        val audioPref = userPreferredAudioLanguage
-        if (!audioPref.isNullOrBlank() && audioPref != "auto") {
-            builder.setPreferredAudioLanguage(audioPref)
-        }
-        when (userPreferredSubtitleLanguage.lowercase()) {
-            "off" -> builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-            "auto", "" -> builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-            else -> builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                .setPreferredTextLanguage(userPreferredSubtitleLanguage)
-        }
+        val audioPref = (userPreferredAudioLanguage ?: preferredAudioLanguagePref)
+            .takeIf { it.isNotBlank() && it != "auto" }
+        builder.setPreferredAudioLanguage(audioPref)
         player.trackSelectionParameters = builder.build()
     }
 
+    /** Progressive provider subtitles obey the same mode as embedded/sidecar tracks.
+     * Never auto-enable subtitles after a manual choice or in OFF mode. */
     private fun shouldAutoSelectSubtitle(language: String?): Boolean {
-        val pref = userPreferredSubtitleLanguage.trim().lowercase()
-        if (pref == "off") return false
-        if (pref == "auto" || pref.isBlank()) return true
-        return PlaybackLanguageOptions.matchesLanguage(language, pref)
+        if (subtitleUserChosen) return false
+        val preferred = when (subtitleModePref) {
+            "OFF" -> return false
+            "PREFERRED_LANGUAGE" -> preferredSubtitleLanguagePref
+            "ORIGINAL_LANGUAGE" -> {
+                val audio = _uiState.value.selectedAudioTrack
+                audio.language?.takeIf { it.isNotBlank() && it != "und" }
+                    ?: audio.isoCode.takeIf { it.isNotBlank() && it != "und" && it != "auto" }.orEmpty()
+            }
+            else -> return true
+        }
+        return preferred.isBlank() || com.tavro.core.util.LanguageMatching.bestIndex(preferred, listOf(language)) >= 0
     }
 
     private fun resolveResumePositionForSwitch(): Long {
@@ -6839,10 +6826,8 @@ class PlayerViewModel(
                 }
                 if (newOptions.isNotEmpty()) {
                     withContext(Dispatchers.Main) {
-                        val shouldAutoSelect = _uiState.value.selectedSubtitle.id == "off"
-                        val autoSub = if (shouldAutoSelect && userPreferredSubtitleLanguage.lowercase() != "off") {
-                            newOptions.firstOrNull { shouldAutoSelectSubtitle(it.language) }
-                        } else null
+                        val shouldAutoSelect = !subtitleUserChosen && _uiState.value.selectedSubtitle.id == "off"
+                        val autoSub = if (shouldAutoSelect) resolveSubtitleModeSelection(newOptions) else null
 
                         _uiState.update { state ->
                             state.copy(
