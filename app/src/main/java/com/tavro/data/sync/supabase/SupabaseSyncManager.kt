@@ -194,6 +194,11 @@ class SupabaseSyncManager private constructor(
     private val lastInitialRestoreTimestamp = java.util.concurrent.atomic.AtomicLong(0L)
     private val hasPendingDirtySync = java.util.concurrent.atomic.AtomicBoolean(false)
     private val sessionGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+    @Volatile private var lastAuthRestoredProfiles: Pair<String, Set<String>>? = null
+
+    /** Null means the initial pull did not confirm the remote profile inventory. */
+    fun restoredProfileIdsForAuth(userId: String): Set<String>? =
+        lastAuthRestoredProfiles?.takeIf { it.first == userId }?.second
 
     val tokenAuthenticator = SupabaseTokenAuthenticator(
         authClient = authClient,
@@ -365,6 +370,7 @@ class SupabaseSyncManager private constructor(
     }
 
     private suspend fun installAuthenticatedSession(session: SupabaseSession, lastUserId: String?) {
+        lastAuthRestoredProfiles = null
         sessionGeneration.incrementAndGet()
         isInitialRestoreInProgress.set(true)
         SyncCoordinator.isGoogleInitialRestoreActive.set(true)
@@ -1073,6 +1079,12 @@ class SupabaseSyncManager private constructor(
                     return@withLock Result.success(Unit)
                 }
 
+                if (isInitialSignInRestore) {
+                    pulledProfiles?.let { remoteProfiles ->
+                        lastAuthRestoredProfiles = userId to remoteProfiles.filterNot { it.isDeleted }
+                            .map { if (it.profileId == "primary_profile") "default_user" else it.profileId }.toSet()
+                    }
+                }
                 val pushProfilesRes = syncProfilesUpstreamIfDirty(
                     session = session,
                     forcePush = false,

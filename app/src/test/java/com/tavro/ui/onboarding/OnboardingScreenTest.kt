@@ -1,6 +1,12 @@
 package com.tavro.ui.onboarding
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -33,6 +39,22 @@ class OnboardingScreenTest {
         composeTestRule.onNodeWithText("Email address").assertIsDisplayed()
         composeTestRule.onNodeWithText("Password").assertIsDisplayed()
         composeTestRule.onNodeWithText("Sign In").assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithText("Sign In", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                action(layouts)
+                assertEquals(Color(0xFFB1AFB5), layouts.single().layoutInput.style.color)
+            }
+        // Enter synthetic credentials only; do not call the live auth service.
+        composeTestRule.onAllNodes(hasSetTextAction())[0].performTextInput("tester@example.test")
+        composeTestRule.onAllNodes(hasSetTextAction())[1].performTextInput("testPassword123")
+        composeTestRule.onNodeWithText("Sign In").performScrollTo().assertIsEnabled()
+        composeTestRule.onNodeWithText("Sign In", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                action(layouts)
+                assertEquals(Color.Black, layouts.single().layoutInput.style.color)
+            }
         composeTestRule.onNodeWithContentDescription("Show password").performClick()
         composeTestRule.onNodeWithContentDescription("Hide password").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithText("Sign in with Google").performScrollTo().assertIsDisplayed()

@@ -34,6 +34,11 @@ import com.tavro.R
 import com.tavro.data.sync.supabase.SupabaseSyncManager
 import com.tavro.ui.components.LocalSnackbarController
 import com.tavro.ui.profile.SettingsHairlineRow
+import com.tavro.core.sync.supabase.SupabaseSession
+import com.tavro.ui.onboarding.PostAuthDestination
+import com.tavro.ui.onboarding.PostAuthProfileSelector
+import com.tavro.ui.onboarding.PostAuthProfileSetup
+import com.tavro.ui.onboarding.postAuthDestination
 import com.tavro.ui.settings.components.CloudAccountSyncCard
 import com.tavro.ui.settings.components.CloudEmailAuthDialog
 import com.tavro.ui.settings.models.SettingsPage
@@ -170,15 +175,15 @@ private fun AccountAction(text: String, onClick: () -> Unit, modifier: Modifier 
         enabled = enabled,
         modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 60.dp),
         shape = RoundedCornerShape(18.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = if (primary) Color.White else Color(0xFF2A2A2A), contentColor = if (primary) Color.Black else Color.White),
+        colors = ButtonDefaults.buttonColors(containerColor = if (primary) Color.White else Color(0xFF2A2A2A), contentColor = if (primary) Color.Black else Color.White, disabledContainerColor = Color(0xFF3B383D), disabledContentColor = Color(0xFFB1AFB5)),
     ) {
-        Text(text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(text, color = if (!enabled) Color(0xFFB1AFB5) else if (primary) Color.Black else Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 
 /** The same full-screen email flow used in onboarding, without restarting onboarding. */
 @Composable
-fun AccountSignInPage(onBack: () -> Unit) {
+fun AccountSignInPage(onBack: () -> Unit, onProfileComplete: () -> Unit = onBack) {
     val context = LocalContext.current
     val syncManager = remember(context) { SupabaseSyncManager.getInstance(context) }
     val scope = rememberCoroutineScope()
@@ -186,12 +191,34 @@ fun AccountSignInPage(onBack: () -> Unit) {
     var googleError by remember { mutableStateOf<String?>(null) }
     val unavailable = stringResource(R.string.settings_account_google_unavailable)
     val failed = stringResource(R.string.cloud_email_failed)
+    var authenticatedSession by remember { mutableStateOf<SupabaseSession?>(null) }
+    var destination by remember { mutableStateOf<PostAuthDestination?>(null) }
+    var authRestoredIds by remember { mutableStateOf<Set<String>?>(null) }
+    fun afterAuth(session: SupabaseSession, confirmedSignup: Boolean) {
+        val ids = syncManager.restoredProfileIdsForAuth(session.userId)
+        authenticatedSession = session
+        authRestoredIds = ids
+        destination = postAuthDestination(confirmedSignup, ids)
+    }
+    val session = authenticatedSession
+    when (destination) {
+        PostAuthDestination.SELECT_PROFILE -> {
+            PostAuthProfileSelector(restoredIds = authRestoredIds, onSelected = onProfileComplete)
+            return
+        }
+        PostAuthDestination.SET_UP_PROFILE -> {
+            PostAuthProfileSetup(email = session?.email, suggestedName = session?.displayName, onComplete = onProfileComplete)
+            return
+        }
+        null -> Unit
+    }
     CloudEmailAuthDialog(
         syncManager = syncManager,
         asScreen = true,
         closeOnLoginBack = true,
         onClose = onBack,
         onGuest = onBack,
+        onAuthenticated = ::afterAuth,
         externalBusy = connecting,
         externalError = googleError,
         onGoogleSignIn = {
@@ -205,7 +232,7 @@ fun AccountSignInPage(onBack: () -> Unit) {
                     scope.launch {
                         try {
                             val result = syncManager.signInWithGoogle(activity)
-                            if (result.isSuccess) onBack() else googleError = result.exceptionOrNull()?.message ?: failed
+                            if (result.isSuccess) afterAuth(result.getOrThrow(), false) else googleError = result.exceptionOrNull()?.message ?: failed
                         } finally {
                             connecting = false
                         }

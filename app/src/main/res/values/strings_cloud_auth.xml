@@ -53,4 +53,7 @@
     <string name="settings_account_signed_out_message">Signed out of TAVRO</string>
     <string name="settings_account_sign_out_failed">Could not sign out. Please try again.</string>
     <string name="settings_account_google_unavailable">Google sign-in is unavailable here. Please reopen TAVRO and retry.</string>
+    <string name="post_auth_whos_watching">Who’s watching?</string>
+    <string name="post_auth_profile_locked">PIN-locked profile</string>
+    <string name="post_auth_profiles_unavailable">Your profiles are not available yet.</string>
 </resources>

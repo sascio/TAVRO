@@ -79,7 +79,7 @@ private enum class EmailMode(val title: Int, val action: Int) {
 internal fun CloudEmailAuthDialog(
     syncManager: SupabaseSyncManager,
     onClose: () -> Unit,
-    onAuthenticated: (SupabaseSession) -> Unit = {},
+    onAuthenticated: ((SupabaseSession, Boolean) -> Unit)? = null,
     asScreen: Boolean = false,
     closeOnLoginBack: Boolean = false,
     externalBusy: Boolean = false,
@@ -247,8 +247,10 @@ internal fun CloudEmailAuthDialog(
                         EmailMode.LOGIN, EmailMode.CONFIRM -> {
                             password = ""
                             code = ""
-                            onClose()
-                            authenticatedSession?.let(onAuthenticated)
+                            val session = authenticatedSession
+                            if (onAuthenticated != null && session != null) {
+                                onAuthenticated(session, submittedMode == EmailMode.CONFIRM)
+                            } else onClose()
                         }
                         EmailMode.SIGNUP -> changeMode(EmailMode.CONFIRM, R.string.cloud_email_signup_sent)
                         EmailMode.RECOVER -> changeMode(EmailMode.RESET, R.string.cloud_email_reset_sent)
@@ -353,7 +355,7 @@ internal fun CloudEmailAuthDialog(
                             EmailMode.LOGIN -> R.string.cloud_email_sign_in_action
                             EmailMode.SIGNUP -> R.string.cloud_email_create_title
                             else -> mode.action
-                        }), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        }), color = if (canSubmit) Color.Black else Color(0xFFB1AFB5), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     }
                     if (mode == EmailMode.LOGIN || mode == EmailMode.SIGNUP) {
                         val login = mode == EmailMode.LOGIN
@@ -421,6 +423,6 @@ private fun AuthSecondaryButton(text: String, enabled: Boolean, onClick: () -> U
             Image(painterResource(R.drawable.ic_google_logo), contentDescription = null, modifier = Modifier.size(22.dp))
             Spacer(Modifier.width(12.dp))
         }
-        Text(text, fontSize = 16.sp, textAlign = TextAlign.Center)
+        Text(text, color = if (enabled) Color.White else Color(0xFF9CA0A7), fontSize = 16.sp, textAlign = TextAlign.Center)
     }
 }

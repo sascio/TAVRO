@@ -2,6 +2,10 @@ package com.tavro.ui.settings
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -45,6 +49,13 @@ class AccountSettingsFlowTest {
             }
         }
         compose.onNodeWithText("Anonymous").assertIsDisplayed()
+        // Inspect the rendered text style, not just its accessibility label.
+        compose.onNodeWithText("Sign In with an Account", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                action(layouts)
+                assertEquals(Color.Black, layouts.single().layoutInput.style.color)
+            }
         compose.onNodeWithTag("account_start_sign_in").performClick()
         compose.onNodeWithText("Sign In with an Account?").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()

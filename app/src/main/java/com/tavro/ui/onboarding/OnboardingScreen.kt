@@ -265,6 +265,8 @@ fun OnboardingScreen(
     var profilePinHash by remember { mutableStateOf<String?>(null) }
     var profilePlainPin by remember { mutableStateOf<String?>(null) }
     var signedInEmail by remember { mutableStateOf<String?>(null) }
+    var showRestoredProfileSelection by remember { mutableStateOf(false) }
+    var restoredAuthProfileIds by remember { mutableStateOf<Set<String>?>(null) }
 
     LaunchedEffect(activeSession?.userId) {
         val sess = activeSession ?: return@LaunchedEffect
@@ -395,11 +397,40 @@ fun OnboardingScreen(
         }
     }
 
+    fun finishRestoredAccount() {
+        if (isSubmitting) return
+        isSubmitting = true
+        coroutineScope.launch {
+            withContext(Dispatchers.IO) {
+                context.getSharedPreferences("tavro_settings", Context.MODE_PRIVATE)
+                    .edit().putBoolean("first_run_completed", true).commit()
+            }
+            onComplete()
+            if (!reduceMotion) kotlinx.coroutines.delay(Motion.DurationExit.toLong())
+            preferencesRepository.setFirstRunCompleted(true)
+        }
+    }
+
+    fun continueAfterAuthentication(session: SupabaseSession, confirmedSignup: Boolean) {
+        val ids = syncManager.restoredProfileIdsForAuth(session.userId)
+        if (postAuthDestination(confirmedSignup, ids) == PostAuthDestination.SET_UP_PROFILE) {
+            navigateToPage(1)
+        } else {
+            restoredAuthProfileIds = ids
+            showRestoredProfileSelection = true
+        }
+    }
+
     BackHandler(enabled = currentPage > 0) {
         if (currentPage > 0) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             navigateToPage(currentPage - 1)
         }
+    }
+
+    if (showRestoredProfileSelection && currentPage == 0) {
+        PostAuthProfileSelector(restoredIds = restoredAuthProfileIds, onSelected = ::finishRestoredAccount)
+        return
     }
 
     // Authentication is the actual first screen, with no intermediary welcome button.
@@ -421,9 +452,10 @@ fun OnboardingScreen(
                         try {
                             val res = syncManager.signInWithGoogle(act)
                             if (res.isSuccess) {
-                                completeCloudSignIn(res.getOrThrow())
+                                val session = res.getOrThrow()
+                                completeCloudSignIn(session)
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                navigateToPage(1)
+                                continueAfterAuthentication(session, confirmedSignup = false)
                             } else {
                                 googleSignInError = res.exceptionOrNull()?.message ?: googleSignInFailedMsg
                             }
@@ -442,14 +474,14 @@ fun OnboardingScreen(
                     navigateToPage(1)
                 }
             },
-            onAuthenticated = { session ->
+            onAuthenticated = { session, confirmedSignup ->
                 isFinishingEmailSignIn = true
                 googleSignInError = null
                 coroutineScope.launch {
                     try {
                         completeCloudSignIn(session)
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        navigateToPage(1)
+                        continueAfterAuthentication(session, confirmedSignup)
                     } finally {
                         isFinishingEmailSignIn = false
                     }
@@ -709,7 +741,7 @@ fun OnboardingScreen(
  * from the Settings Profile Studio experience.
  */
 @Composable
-private fun OnboardingPage2Profile(
+internal fun OnboardingPage2Profile(
     profileName: String,
     onProfileNameChange: (String) -> Unit,
     avatarId: String,

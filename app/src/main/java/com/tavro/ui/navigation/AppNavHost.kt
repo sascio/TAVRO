@@ -446,7 +446,7 @@ fun AppNavHost(
             return@CompositionLocalProvider
         }
 
-        if (!isCurrentProfileUnlocked) {
+        if (!isCurrentProfileUnlocked && currentRoute != "settings/account/sign_in") {
             val isPinRevealReady by com.tavro.ui.splash.AppLaunchCoordinator.isHeaderRevealReady.collectAsState()
             val isPinIgnitionActive by com.tavro.ui.splash.AppLaunchCoordinator.isIgnitionActive.collectAsState()
             CompositionLocalProvider(
@@ -1447,7 +1447,10 @@ fun AppNavHost(
                 popEnterTransition = { TavroNavTransitions.lateralPopEnter(reduceMotion) },
                 popExitTransition = { TavroNavTransitions.lateralPopExit(reduceMotion) }
             ) {
-                com.tavro.ui.settings.pages.AccountSignInPage(onBack = { navController.popBackStack() })
+                com.tavro.ui.settings.pages.AccountSignInPage(
+                    onBack = { navController.popBackStack() },
+                    onProfileComplete = { navController.popBackStack(NavTab.HOME.route, inclusive = false) },
+                )
             }
 
             composable(
