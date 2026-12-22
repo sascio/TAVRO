@@ -97,7 +97,6 @@ import coil3.request.crossfade
 import com.tavro.R
 import com.tavro.core.BuildConfig as CoreBuildConfig
 import com.tavro.core.gifts.BmacSupporterEntry
-import com.tavro.core.gifts.SupporterConfig
 import com.tavro.data.gifts.GiftManager
 import com.tavro.data.sync.supabase.SupabaseSyncManager
 import com.tavro.ui.components.TavroStickyHeaderBar
@@ -1681,12 +1680,16 @@ private fun SupporterMonochromeAvatar(
     }
 }
 
-private fun isAssociateProducer(supporter: BmacSupporterEntry): Boolean =
-    SupporterConfig.isHighTierSupporter(supporter)
+private fun isAssociateProducer(supporter: BmacSupporterEntry): Boolean {
+    val tier = supporter.tierLabel.lowercase(Locale.US)
+    val badge = supporter.badgeKey.orEmpty().lowercase(Locale.US)
+    return supporter.isFeatured || badge == "supporter_tier3" || badge == "member_plus" ||
+        listOf("member plus", "tier 3", "legend", "full vault", "executive").any(tier::contains)
+}
 
 private fun computeSupporterInitials(displayName: String): String {
     val clean = displayName.trim()
-    if (clean.isEmpty()) return "EU"
+    if (clean.isEmpty()) return "TV"
     val tokens = clean.split(Regex("[\\s_\\-.]+")).filter { it.isNotEmpty() }
     return when {
         tokens.size >= 2 -> "${tokens[0].first().uppercaseChar()}${tokens[1].first().uppercaseChar()}"
@@ -1695,8 +1698,14 @@ private fun computeSupporterInitials(displayName: String): String {
     }
 }
 
-private fun formatCreditProvider(provider: String?): String? =
-    SupporterConfig.formatProviderShortTag(provider)
+private fun formatCreditProvider(provider: String?): String? = when (provider?.trim()?.lowercase(Locale.US)) {
+    "bmac", "buymeacoffee" -> "BMAC"
+    "kofi", "ko-fi" -> "KO-FI"
+    "github", "github_sponsors", "github-sponsors" -> "GITHUB"
+    "razorpay", "upi" -> "UPI"
+    "patreon" -> "PATREON"
+    else -> null
+}
 
 private fun formatCreditDate(supportedAtMs: Long): String? {
     if (supportedAtMs <= 0L) return null
