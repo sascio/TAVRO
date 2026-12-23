@@ -185,6 +185,12 @@ dependencies {
     // (full CSS/JS/cookies) instead of any embedded WebView.
     implementation(libs.androidx.browser)
 
+    // Device regression tests exercise real Media3 playback and artwork frames.
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+
     // Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation(platform(libs.androidx.compose.bom))

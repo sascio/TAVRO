@@ -331,14 +331,6 @@ fun HeroCarousel(
         !windowDimensions.isCompactHeight && !windowDimensions.isTV
     val trailerSource = rememberHomeTrailerSource(currentSlideItem, previewFocused && !previewFinished)
     val previewTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 70.dp
-    val officialArtworkMode = trailerSource is TrailerPreviewSource.YouTube && !previewFinished &&
-        previewEnvironmentAllowed && !windowDimensions.isCompactHeight && !windowDimensions.isTV
-    val officialGeometry = TrailerPreviewPolicy.officialArtworkGeometry(
-        configuration.screenWidthDp.toFloat(), with(density) { 200.toDp().value },
-        previewTopInset.value, 220f * maxOf(1f, density.fontScale))
-    val embeddedArtworkHeight = officialGeometry.artwork.dp
-    val officialFooterTop = officialGeometry.artworkBottom.dp
-    val displayedHeroHeight = if (officialArtworkMode) officialGeometry.totalHeight.dp else carouselHeight
     // Soft color haze derived from current slide's identity via genuine poster swatch extraction
     val targetHazeColor = if (currentSlideItem != null) {
         rememberPosterTint(
@@ -359,7 +351,7 @@ fun HeroCarousel(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .heroStretchHeight(displayedHeroHeight, if (officialArtworkMode) ({ 0f }) else stretchPx)
+            .heroStretchHeight(carouselHeight, stretchPx)
             .background(baseBg)
             .onFocusChanged { hasFocus = it.hasFocus }
     ) {
@@ -395,7 +387,7 @@ fun HeroCarousel(
                     .fillMaxSize()
                     .hazeSource(state = heroHazeState)
             ) {
-                if (!officialArtworkMode) visiblePages.forEach { layer ->
+                visiblePages.forEach { layer ->
                     key(layer.page) {
                         val item = items[layer.itemIndex]
                         val isCurrentItem = layer.page == currentVirtualPage
@@ -427,7 +419,7 @@ fun HeroCarousel(
                         )
                     }
                 }
-                if (!officialArtworkMode) HeroScrimsOverlay(
+                HeroScrimsOverlay(
                     baseBg = baseBg,
                     animatedHazeColor = animatedHazeColor,
                     isAmoled = isAmoled,
@@ -441,9 +433,7 @@ fun HeroCarousel(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (officialArtworkMode) Modifier.padding(top = officialFooterTop) else
-                        Modifier.heroStretchContentCompress(stretchPx, maxStretchPx))
-                    .clipToBounds()
+                    .heroStretchContentCompress(stretchPx, maxStretchPx)
             ) {
                 visiblePages.forEach { layer ->
                     key(layer.page) {
@@ -477,8 +467,7 @@ fun HeroCarousel(
                         currentPageOffsetFractionProvider = { pagerState.currentPageOffsetFraction },
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .padding(top = if (officialArtworkMode) 8.dp else 56.dp,
-                                bottom = if (officialArtworkMode) 8.dp else 104.dp, end = 5.dp)
+                            .padding(top = 56.dp, bottom = 104.dp, end = 5.dp)
                     )
                 }
             }
@@ -507,8 +496,7 @@ fun HeroCarousel(
                         clip = false
                         alpha = (1f - (scrollOffsetPx() / 320.dp.toPx())).coerceIn(0f, 1f)
                     }
-                    .then(if (officialArtworkMode) Modifier.padding(top = officialFooterTop) else
-                        Modifier.heroStretchContentCompress(stretchPx, maxStretchPx))
+                    .heroStretchContentCompress(stretchPx, maxStretchPx)
             ) {
                 HeroStationaryActionRow(
                     item = currentSlideItem,
@@ -544,22 +532,11 @@ fun HeroCarousel(
                 modifier = Modifier.align(Alignment.TopStart).padding(top = previewTopInset, start = 12.dp)
             )
         }
-        if (trailerSource is TrailerPreviewSource.YouTube && officialArtworkMode && embeddedArtworkHeight > 0.dp) {
-            key(currentVirtualPage, trailerSource) {
-                OfficialTrailerArtwork(
-                    source = trailerSource,
-                    posterUrl = currentSlideItem?.backdropUrl ?: currentSlideItem?.posterUrl,
-                    eligible = previewFocused,
-                    startWithSound = previewSettings.startWithSound,
-                    delaySeconds = previewSettings.delaySeconds,
-                    modifier = Modifier.align(Alignment.TopCenter)
-                        .padding(top = previewTopInset)
-                        .fillMaxWidth().height(embeddedArtworkHeight),
-                    onBusyChanged = { previewBusy = it },
-                    onFinished = { previewFinished = true },
-                    onFailure = { previewFinished = true }
-                )
-            }
+        if (trailerSource is TrailerPreviewSource.YouTube && previewSettings.enabled && previewFocused) {
+            ManualTrailerButton(
+                source = trailerSource,
+                modifier = Modifier.align(Alignment.TopStart).padding(top = previewTopInset, start = 12.dp)
+            )
         }
     }
 }

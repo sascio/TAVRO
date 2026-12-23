@@ -66,7 +66,8 @@ object TrailerPreviewPolicy {
                 ?: return@mapNotNull null
             val label = "${candidate.type.orEmpty()} ${candidate.title.orEmpty()}".lowercase(Locale.US)
             val score = when {
-                "official" in label && "trailer" in label -> 40
+                listOf("fan-made", "fan made", "fan trailer", "unofficial", "mirror", "concept trailer").any { it in label } -> -20
+                Regex("\\bofficial\\b").containsMatchIn(label) && "trailer" in label -> 40
                 "trailer" in label -> 30
                 "teaser" in label -> 20
                 "clip" in label || "featurette" in label -> 0
@@ -79,20 +80,11 @@ object TrailerPreviewPolicy {
     fun mayPreview(enabled: Boolean, resumed: Boolean, online: Boolean, powerSaver: Boolean, reduceMotion: Boolean): Boolean =
         enabled && resumed && online && !powerSaver && !reduceMotion
 
-    /** Official embed occupies the entire replacement artwork, at native 16:9 or
-     * minimum required viewport, with app navigation and metadata outside it. */
-    fun officialArtworkHeight(width: Float, minimumViewportHeight: Float): Float =
-        if (width <= 0f) 0f else maxOf(width * 9f / 16f, minimumViewportHeight.coerceAtLeast(0f))
-
-    /** All coordinates use the same units; no poster-only gaps are allocated. */
-    data class OfficialArtworkGeometry(val header: Float, val artwork: Float, val footer: Float) {
-        val artworkTop get() = header
-        val artworkBottom get() = header + artwork
-        val totalHeight get() = artworkBottom + footer
-    }
-
-    fun officialArtworkGeometry(width: Float, minimumViewportHeight: Float, header: Float, footer: Float) =
-        OfficialArtworkGeometry(header.coerceAtLeast(0f), officialArtworkHeight(width, minimumViewportHeight), footer.coerceAtLeast(0f))
+    /** Native artwork never mounts a YouTube player. Keep a manually opened
+     * official video only when no compatible explicit native trailer is present. */
+    fun selectArtworkOrManual(candidates: List<TrailerPreviewCandidate>): TrailerPreviewSource? =
+        select(candidates.filter { directMediaUrl(it.url) != null })
+            ?: select(candidates.filter { youtubeId(it.url) != null })
 
     /** Prevent preview playback while the user is touching, scrolling, or transitioning. */
     fun atSettledArtworkTop(scrollOffsetPx: Float, scrolling: Boolean, touching: Boolean = false): Boolean =

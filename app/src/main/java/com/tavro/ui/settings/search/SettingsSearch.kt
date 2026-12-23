@@ -216,7 +216,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(
         id = "home_trailer_previews",
         title = "Home Hero Trailer Playback",
-        description = "Autoplay trailers in the Home hero, start with sound and trailer delay",
+        description = "Autoplay compatible direct trailers in the Home hero, start with sound and trailer delay",
         category = SettingsCategory.General,
         page = SettingsPage.Appearance,
         keywords = listOf("trailer", "autoplay", "preview", "hero", "details", "home"),
@@ -225,7 +225,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(
         id = "details_trailer_previews",
         title = "Detail Page Hero Trailer Playback",
-        description = "Autoplay trailers in the details hero; configure sound and start delay",
+        description = "Autoplay compatible direct trailers in the details hero; configure sound and start delay",
         category = SettingsCategory.General,
         page = SettingsPage.Appearance,
         keywords = listOf("trailer", "autoplay", "preview", "hero", "details", "delay", "sound"),
