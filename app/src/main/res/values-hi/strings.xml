@@ -1023,4 +1023,6 @@
     <string name="settings_trailer_instant">तुरंत</string>
     <string name="settings_trailer_seconds">%1$d सेकंड</string>
     <string name="settings_trailer_mobile_data">मोबाइल डेटा और एम्बेडेड प्लेयर का उपयोग होगा।</string>
+    <string name="trailer_manual_watch">ट्रेलर देखें</string>
+    <string name="trailer_manual_unavailable">इस ट्रेलर को खोलने के लिए कोई ऐप उपलब्ध नहीं है।</string>
 </resources>

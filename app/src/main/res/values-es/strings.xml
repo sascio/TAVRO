@@ -1015,12 +1015,14 @@
     <string name="settings_auto_trailer_previews_title">Reproducción de tráilers destacados</string>
     <string name="settings_trailer_home_layout">Diseño de Inicio</string>
     <string name="settings_trailer_detail_page">Página de detalles</string>
-    <string name="settings_trailer_home_description">Reproduce tráilers automáticamente en el carrusel. Al activarlo, solo avanza al deslizar.</string>
-    <string name="settings_trailer_detail_description">Reproduce tráilers en la portada de detalles cuando estén disponibles.</string>
+    <string name="settings_trailer_home_description">Reproduce automáticamente tráilers compatibles con enlaces directos de vídeo en el carrusel. Los tráilers de YouTube se abren manualmente. Cuando está activo, el carrusel solo avanza al deslizar.</string>
+    <string name="settings_trailer_detail_description">Reproduce automáticamente tráilers compatibles con enlaces directos de vídeo en la imagen de la página de detalles. Los tráilers de YouTube se abren manualmente.</string>
     <string name="settings_trailer_start_sound">Empezar con sonido</string>
     <string name="settings_trailer_sound_description">Inicia con sonido; usa el control del altavoz para cambiarlo.</string>
     <string name="settings_trailer_start_delay">Retraso de inicio</string>
     <string name="settings_trailer_instant">Instantáneo</string>
     <string name="settings_trailer_seconds">%1$d segundos</string>
     <string name="settings_trailer_mobile_data">Utiliza datos móviles y carga el reproductor integrado.</string>
+    <string name="trailer_manual_watch">Ver tráiler</string>
+    <string name="trailer_manual_unavailable">No hay ninguna aplicación disponible para abrir este tráiler.</string>
 </resources>

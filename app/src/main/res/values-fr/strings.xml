@@ -961,12 +961,14 @@
     <string name="settings_auto_trailer_previews_title">Lecture des bandes-annonces</string>
     <string name="settings_trailer_home_layout">Disposition de l’accueil</string>
     <string name="settings_trailer_detail_page">Page de détails</string>
-    <string name="settings_trailer_home_description">Lance les bandes-annonces automatiquement. Le carrousel avance uniquement en balayant.</string>
-    <string name="settings_trailer_detail_description">Lit les aperçus sur la page de détails si disponibles.</string>
+    <string name="settings_trailer_home_description">Lance automatiquement les bandes-annonces compatibles avec des liens vidéo directs dans le carrousel. Les bandes-annonces YouTube s’ouvrent manuellement. Lorsque cette option est activée, le carrousel avance uniquement par balayage.</string>
+    <string name="settings_trailer_detail_description">Lance automatiquement les bandes-annonces compatibles avec des liens vidéo directs dans le visuel de la fiche. Les bandes-annonces YouTube s’ouvrent manuellement.</string>
     <string name="settings_trailer_start_sound">Démarrer avec le son</string>
     <string name="settings_trailer_sound_description">Démarre avec le son ; utilisez le contrôle du lecteur pour le changer.</string>
     <string name="settings_trailer_start_delay">Délai de démarrage</string>
     <string name="settings_trailer_instant">Instantané</string>
     <string name="settings_trailer_seconds">%1$d secondes</string>
     <string name="settings_trailer_mobile_data">Utilise les données mobiles et le lecteur intégré.</string>
+    <string name="trailer_manual_watch">Regarder la bande-annonce</string>
+    <string name="trailer_manual_unavailable">Aucune application ne permet d’ouvrir cette bande-annonce.</string>
 </resources>

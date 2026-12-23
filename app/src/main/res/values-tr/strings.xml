@@ -961,12 +961,14 @@
     <string name="settings_auto_trailer_previews_title">Hero fragman oynatma</string>
     <string name="settings_trailer_home_layout">Ana ekran düzeni</string>
     <string name="settings_trailer_detail_page">Ayrıntı sayfası</string>
-    <string name="settings_trailer_home_description">Fragmanları otomatik oynatır. Açıkken atlıkarınca yalnızca kaydırarak ilerler.</string>
-    <string name="settings_trailer_detail_description">Varsa ayrıntılar hero alanında fragman önizlemesini oynatır.</string>
+    <string name="settings_trailer_home_description">Uyumlu doğrudan video bağlantılı fragmanları ana ekran karuselinde otomatik oynat. YouTube fragmanları elle açılır. Açıkken karusel yalnızca kaydırarak ilerler.</string>
+    <string name="settings_trailer_detail_description">Uyumlu doğrudan video bağlantılı fragmanları detay sayfasının ana görselinde otomatik oynat. YouTube fragmanları elle açılır.</string>
     <string name="settings_trailer_start_sound">Sesle başlat</string>
     <string name="settings_trailer_sound_description">Sesle başlatır; oynatıcıdaki ses düğmesiyle değiştirin.</string>
     <string name="settings_trailer_start_delay">Fragman başlangıç gecikmesi</string>
     <string name="settings_trailer_instant">Anında</string>
     <string name="settings_trailer_seconds">%1$d saniye</string>
     <string name="settings_trailer_mobile_data">Mobil veri ve gömülü oynatıcı kullanır.</string>
+    <string name="trailer_manual_watch">Fragmanı izle</string>
+    <string name="trailer_manual_unavailable">Bu fragmanı açabilecek bir uygulama bulunamadı.</string>
 </resources>

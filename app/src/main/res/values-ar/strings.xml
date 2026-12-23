@@ -1015,12 +1015,14 @@
     <string name="settings_auto_trailer_previews_title">تشغيل مقاطع الواجهة الدعائية</string>
     <string name="settings_trailer_home_layout">تخطيط الصفحة الرئيسية</string>
     <string name="settings_trailer_detail_page">صفحة التفاصيل</string>
-    <string name="settings_trailer_home_description">تشغيل المقاطع الدعائية تلقائيًا في الواجهة. عند التفعيل، تتحرك الواجهة فقط عند التمرير.</string>
-    <string name="settings_trailer_detail_description">تشغيل معاينة المقطع الدعائي في واجهة التفاصيل عند توفره.</string>
+    <string name="settings_trailer_home_description">شغّل المقاطع الدعائية المتوافقة ذات روابط الفيديو المباشرة تلقائيًا في واجهة العرض. تُفتح مقاطع YouTube يدويًا. عند التفعيل، تتنقل الواجهة فقط بالسحب.</string>
+    <string name="settings_trailer_detail_description">شغّل المقاطع الدعائية المتوافقة ذات روابط الفيديو المباشرة تلقائيًا في واجهة التفاصيل. تُفتح مقاطع YouTube يدويًا.</string>
     <string name="settings_trailer_start_sound">البدء بالصوت</string>
     <string name="settings_trailer_sound_description">تشغيل المقاطع بصوت بدلًا من كتمه. استخدم زر الصوت في المشغل لتغييره.</string>
     <string name="settings_trailer_start_delay">تأخير بدء المقطع الدعائي</string>
     <string name="settings_trailer_instant">فوري</string>
     <string name="settings_trailer_seconds">%1$d ثانية</string>
     <string name="settings_trailer_mobile_data">يستخدم بيانات الهاتف المحمول والمشغل المضمّن.</string>
+    <string name="trailer_manual_watch">شاهد الإعلان التشويقي</string>
+    <string name="trailer_manual_unavailable">لا يوجد تطبيق متاح لفتح هذا الإعلان التشويقي.</string>
 </resources>
