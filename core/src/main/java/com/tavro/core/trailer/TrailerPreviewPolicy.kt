@@ -79,9 +79,20 @@ object TrailerPreviewPolicy {
     fun mayPreview(enabled: Boolean, resumed: Boolean, online: Boolean, powerSaver: Boolean, reduceMotion: Boolean): Boolean =
         enabled && resumed && online && !powerSaver && !reduceMotion
 
-    /** An overlay-free player fits inside, and never expands, the existing artwork. */
-    fun unobscuredArtworkHeight(artworkHeight: Float, headerHeight: Float, actionHeight: Float): Float =
-        (artworkHeight - headerHeight.coerceAtLeast(0f) - actionHeight.coerceAtLeast(0f)).coerceAtLeast(0f)
+    /** Official embed occupies the entire replacement artwork, at native 16:9 or
+     * minimum required viewport, with app navigation and metadata outside it. */
+    fun officialArtworkHeight(width: Float, minimumViewportHeight: Float): Float =
+        if (width <= 0f) 0f else maxOf(width * 9f / 16f, minimumViewportHeight.coerceAtLeast(0f))
+
+    /** All coordinates use the same units; no poster-only gaps are allocated. */
+    data class OfficialArtworkGeometry(val header: Float, val artwork: Float, val footer: Float) {
+        val artworkTop get() = header
+        val artworkBottom get() = header + artwork
+        val totalHeight get() = artworkBottom + footer
+    }
+
+    fun officialArtworkGeometry(width: Float, minimumViewportHeight: Float, header: Float, footer: Float) =
+        OfficialArtworkGeometry(header.coerceAtLeast(0f), officialArtworkHeight(width, minimumViewportHeight), footer.coerceAtLeast(0f))
 
     /** Prevent preview playback while the user is touching, scrolling, or transitioning. */
     fun atSettledArtworkTop(scrollOffsetPx: Float, scrolling: Boolean, touching: Boolean = false): Boolean =

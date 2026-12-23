@@ -215,6 +215,7 @@ import com.tavro.ui.components.rememberPosterTint
 import com.tavro.ui.components.tvFocusable
 import com.tavro.ui.components.TrailerPlayerSurface
 import com.tavro.ui.components.AutomaticTrailerPreview
+import com.tavro.ui.components.OfficialTrailerArtwork
 import com.tavro.ui.components.rememberTrailerPreviewAllowed
 import com.tavro.core.trailer.TrailerPreviewSource
 import com.tavro.core.trailer.TrailerPreviewPolicy
@@ -1059,6 +1060,12 @@ fun MediaDetailsScreen(
                             !isNavigatingAway
 
                         val phonePreviewTopInset = topBarHeight
+                        val officialArtworkMode = previewSource is TrailerPreviewSource.YouTube &&
+                            previewEnvironmentAllowed && isBackdropTrailerEnabled && !hasTrailerFailed
+                        val officialGeometry = TrailerPreviewPolicy.officialArtworkGeometry(
+                            configuration.screenWidthDp.toFloat(), with(density) { 200.toDp().value },
+                            phonePreviewTopInset.value, 0f)
+                        val officialArtworkHeight = officialGeometry.artwork.dp
                         val phoneKeyArtTrailerHeight = baseHeroHeight
                         val isKeyArtTrailerTarget = isKeyArtStage &&
                             !hasTrailerFailed &&
@@ -1088,8 +1095,9 @@ fun MediaDetailsScreen(
                         }
 
                         val heroHeightState = animateDpAsState(
-                            targetValue = if (isKeyArtHeroExpandedForTrailer) phoneKeyArtTrailerHeight else baseHeroHeight,
-                            animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.84f, stiffness = 320f),
+                            targetValue = if (officialArtworkMode) officialGeometry.totalHeight.dp
+                                else if (isKeyArtHeroExpandedForTrailer) phoneKeyArtTrailerHeight else baseHeroHeight,
+                            animationSpec = if (reduceMotion || officialArtworkMode) snap() else spring(dampingRatio = 0.84f, stiffness = 320f),
                             label = "keyArtHeroHeight"
                         )
                         val headerFadeDistancePx = with(density) { 44.dp.toPx() }
@@ -1201,7 +1209,7 @@ fun MediaDetailsScreen(
                                             translationY = -offset * 0.35f
                                         }
                                 ) {
-                                    DetailsBackdropHero(
+                                    if (!officialArtworkMode) DetailsBackdropHero(
                                         backdropUrl = detail.backdropUrl ?: detail.posterUrl,
                                         posterUrl = if (isKeyArtStage) (detail.posterUrl ?: detail.backdropUrl) else null,
                                         showBackdropLayer = !isKeyArtStage || isKeyArtHeroExpandedForTrailer,
@@ -1243,23 +1251,21 @@ fun MediaDetailsScreen(
                                     state = lazyListState,
                                     modifier = Modifier.fillMaxSize()
                                 ) {
-                                    // Keep the original, fixed hero artwork layout. Only official
-                                    // embeds need a foreground touchable region outside title/header.
+                                    // Official embeds replace the full artwork with one 16:9 plane.
+                                    // Metadata and app navigation sit outside that plane.
                                     item(key = "hero_spacer") {
                                         Box(modifier = Modifier.fillMaxWidth().height(heroHeightState.value)) {
-                                            val embeddedHeight = TrailerPreviewPolicy.unobscuredArtworkHeight(
-                                                heroHeightState.value.value, phonePreviewTopInset.value, if (isKeyArtStage) 112f else 0f).dp
-                                            if (previewSource is TrailerPreviewSource.YouTube && canPlayAmbientTrailer &&
-                                                TrailerPreviewPolicy.atSettledArtworkTop(lazyListState.firstVisibleItemScrollOffset.toFloat(),
-                                                    lazyListState.isScrollInProgress) && embeddedHeight > 0.dp) {
-                                                AutomaticTrailerPreview(
+                                            if (previewSource is TrailerPreviewSource.YouTube && officialArtworkMode) {
+                                                OfficialTrailerArtwork(
                                                     source = previewSource,
-                                                    eligible = !lazyListState.isScrollInProgress,
+                                                    posterUrl = detail.backdropUrl ?: detail.posterUrl,
+                                                    eligible = canPlayAmbientTrailer && TrailerPreviewPolicy.atSettledArtworkTop(
+                                                        lazyListState.firstVisibleItemScrollOffset.toFloat(), lazyListState.isScrollInProgress),
                                                     startWithSound = detailPreviewSettings.startWithSound,
                                                     delaySeconds = detailPreviewSettings.delaySeconds,
                                                     modifier = Modifier.align(Alignment.TopCenter)
                                                         .padding(top = phonePreviewTopInset)
-                                                        .fillMaxWidth().height(embeddedHeight),
+                                                        .fillMaxWidth().height(officialArtworkHeight),
                                                     onBusyChanged = { isTrailerPlaybackActive = it },
                                                     onFinished = { hasTrailerFailed = true; isTrailerPlaybackActive = false },
                                                     onFailure = { hasTrailerFailed = true; isTrailerPlaybackActive = false }
@@ -1342,6 +1348,10 @@ fun MediaDetailsScreen(
                                             label = "phoneDetailsLayoutPresetTransition"
                                         ) { activeStyle ->
                                             Column(modifier = Modifier.fillMaxWidth()) {
+                                                if (officialArtworkMode && activeStyle == MediaDetailsLayoutStyle.KEY_ART_STAGE) {
+                                                    KeyArtStageHeroCaption(detail, sanitizeTitle(detail.title), { bigLogoAlpha })
+                                                    Spacer(Modifier.height(Dimens.spacing12))
+                                                }
                                                 if (activeStyle == MediaDetailsLayoutStyle.CLASSIC) {
                                                     DetailsTitleHeader(
                                                         title = detail.title,
@@ -2498,6 +2508,35 @@ private fun DetailsBackdropHero(
         (configuration.screenHeightDp * 0.38f).coerceIn(240f, 340f).dp
     }
 
+    if (trailerSource is TrailerPreviewSource.YouTube && canPlayTrailer && !hasFailed) {
+        val density = LocalDensity.current
+        // Header protection is solid background, not retained poster artwork.
+        Column(modifier.fillMaxWidth().background(screenBg)) {
+            Spacer(Modifier.height(56.dp))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val artworkHeight = TrailerPreviewPolicy.officialArtworkHeight(
+                    maxWidth.value, with(density) { 200.toDp().value }).dp
+                OfficialTrailerArtwork(
+                    source = trailerSource,
+                    posterUrl = backdropUrl ?: posterUrl,
+                    eligible = true,
+                    startWithSound = trailerStartWithSound,
+                    delaySeconds = trailerDelaySeconds,
+                    modifier = Modifier.fillMaxWidth().height(artworkHeight),
+                    onBusyChanged = onPlaybackActive,
+                    onFinished = onPlaybackError,
+                    onFailure = onPlaybackError
+                )
+            }
+            if (captionOverlay != null) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = Dimens.spacing16, vertical = 12.dp)) {
+                    captionOverlay()
+                }
+            }
+        }
+        return
+    }
+
     val baseArtworkUrl = posterUrl?.takeIf { it.isNotBlank() } ?: backdropUrl?.takeIf { it.isNotBlank() }
     val overlayBackdropUrl = backdropUrl?.takeIf { it.isNotBlank() && it != baseArtworkUrl }
     var isOverlayBackdropLoaded by remember(overlayBackdropUrl) { mutableStateOf(false) }
@@ -2633,23 +2672,6 @@ private fun DetailsBackdropHero(
             ) {
                 captionOverlay()
             }
-        }
-
-        // Wide layouts show the unobscured official preview only with a
-        // sufficient viewport and room for navigation at the top.
-        val previewCaptionReserve = if (captionOverlay != null) 112.dp else 0.dp
-        val widePreviewHeight = TrailerPreviewPolicy.unobscuredArtworkHeight(heroHeight.value, 56f, previewCaptionReserve.value).dp
-        if (trailerSource is TrailerPreviewSource.YouTube && canPlayTrailer && !hasFailed && widePreviewHeight > 0.dp) {
-            AutomaticTrailerPreview(
-                source = trailerSource,
-                eligible = true,
-                startWithSound = trailerStartWithSound,
-                delaySeconds = trailerDelaySeconds,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp).fillMaxWidth().height(widePreviewHeight),
-                onBusyChanged = onPlaybackActive,
-                onFinished = onPlaybackError,
-                onFailure = onPlaybackError
-            )
         }
 
         // Frosted / Liquid Mute Button overlay (TopEnd when captionOverlay is present so they never overlap)

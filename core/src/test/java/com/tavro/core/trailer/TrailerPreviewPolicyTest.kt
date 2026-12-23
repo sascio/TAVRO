@@ -68,10 +68,17 @@ class TrailerPreviewPolicyTest {
         assertNull(TrailerPreviewPolicy.select(listOf(TrailerPreviewCandidate("https://example.org"))))
     }
     @Test fun previewRespectsArtworkGeometryAndUserInteractions() {
-        val artwork = 560f
-        assertEquals(282f, TrailerPreviewPolicy.unobscuredArtworkHeight(artwork, 94f, 184f), 0f)
-        assertEquals(0f, TrailerPreviewPolicy.unobscuredArtworkHeight(150f, 94f, 184f), 0f)
-        assertEquals(artwork, TrailerPreviewPolicy.unobscuredArtworkHeight(artwork, 0f, 0f), 0f)
+        val home = TrailerPreviewPolicy.officialArtworkGeometry(360f, 100f, 94f, 220f)
+        assertEquals(202.5f, home.artwork, 0f)
+        assertEquals(94f, home.artworkTop, 0f)
+        assertEquals(296.5f, home.artworkBottom, 0f)
+        assertEquals(home.artworkBottom + 220f, home.totalHeight, 0f)
+        val details = TrailerPreviewPolicy.officialArtworkGeometry(360f, 100f, 60f, 0f)
+        assertEquals(202.5f, details.artwork, 0f)
+        assertEquals(60f, details.artworkTop, 0f)
+        assertEquals(details.artworkBottom, details.totalHeight, 0f)
+        assertEquals(200f, TrailerPreviewPolicy.officialArtworkHeight(320f, 200f), 0f)
+        assertEquals(0f, TrailerPreviewPolicy.officialArtworkHeight(0f, 200f), 0f)
         assertTrue(TrailerPreviewPolicy.atSettledArtworkTop(2f, false))
         assertFalse(TrailerPreviewPolicy.atSettledArtworkTop(3f, false))
         assertFalse(TrailerPreviewPolicy.atSettledArtworkTop(0f, true))

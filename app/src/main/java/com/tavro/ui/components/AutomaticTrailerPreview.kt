@@ -16,6 +16,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.annotation.OptIn
@@ -144,6 +146,34 @@ internal fun rememberHomeTrailerSource(item: MediaItem?, enabled: Boolean): Trai
         Log.d("TavroHeroTrailer", if (found != null) "Home metadata trailer ready" else "Home metadata has no supported trailer")
     }
     return trailer
+}
+
+/**
+ * A single full-width artwork plane. The fallback image is exactly the
+ * player bounds, not an additional poster surrounding the video. Neither
+ * app chrome nor scrims obscure the official embed.
+ */
+@Composable
+internal fun OfficialTrailerArtwork(
+    source: TrailerPreviewSource.YouTube,
+    posterUrl: String?,
+    eligible: Boolean,
+    startWithSound: Boolean,
+    delaySeconds: Int,
+    modifier: Modifier,
+    onBusyChanged: (Boolean) -> Unit,
+    onFinished: () -> Unit,
+    onFailure: () -> Unit
+) {
+    Box(modifier.background(Color.Black)) {
+        AsyncImage(model = posterUrl, contentDescription = null,
+            contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        AutomaticTrailerPreview(
+            source = source, eligible = eligible, startWithSound = startWithSound,
+            delaySeconds = delaySeconds, modifier = Modifier.fillMaxSize(),
+            onBusyChanged = onBusyChanged, onFinished = onFinished, onFailure = onFailure
+        )
+    }
 }
 
 /**
