@@ -1,1224 +1,165 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#000000">
-    <title>TAVRO: Open-Source Android Cinema &amp; Tracking Client</title>
-    <meta name="description" content="An open-source Android cinema client built on Media3, two-way Trakt & Simkl sync, modular plugins, and offline downloads.">
-    <link rel="icon" type="image/png" href="./assets/tavro-logo.png">
-    <link rel="preconnect" href="https://api.fontshare.com">
-    <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
-    <link href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg: #000000;
-            --surface: #0c0c0c;
-            --surface-alt: #161616;
-            --surface-hover: #222222;
-            --ink: #ffffff;
-            --ink-body: #e5e5e5;
-            --muted: #9e9e9e;
-            --accent: #e50914;
-            --pill-bg: #ffffff;
-            --pill-ink: #000000;
-            --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-            /* Strict 5-step type system */
-            --step-small: 0.875rem;
-            --step-body: 1.0625rem;
-            --step-lead: clamp(1.1875rem, 1.1rem + 0.4vw, 1.375rem);
-            --step-head: clamp(1.5rem, 1.2rem + 1.2vw, 2.25rem);
-            --step-display: clamp(2.5rem, 1.7rem + 3vw, 4.125rem);
-            --gutter: clamp(20px, 4vw, 56px);
-            --radius-btn: 999px;
-            --radius-card: 16px;
-        }
-
-        *, *::before, *::after {
-            box-sizing: border-box;
-            -webkit-tap-highlight-color: transparent;
-        }
-
-        html {
-            scroll-behavior: smooth;
-            background-color: var(--bg);
-            color: var(--ink);
-            scrollbar-color: rgba(255, 255, 255, 0.22) var(--bg);
-        }
-
-        body {
-            margin: 0;
-            background-color: var(--bg);
-            color: var(--ink-body);
-            font-family: "General Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            font-size: var(--step-body);
-            line-height: 1.58;
-            -webkit-font-smoothing: antialiased;
-            overflow-x: clip;
-        }
-
-        ::selection {
-            background-color: var(--accent);
-            color: #ffffff;
-        }
-
-        a {
-            color: inherit;
-            text-decoration: none;
-            touch-action: manipulation;
-        }
-
-        button {
-            font: inherit;
-            color: inherit;
-            cursor: pointer;
-            border: 0;
-            touch-action: manipulation;
-        }
-
-        a:focus-visible,
-        button:focus-visible,
-        input:focus-visible {
-            outline: 2px solid #ffffff;
-            outline-offset: 3px;
-        }
-
-        /* Solid top bar */
-        .site-header {
-            position: sticky;
-            top: 0;
-            z-index: 30;
-            background-color: var(--bg);
-        }
-
-        .header-inner {
-            max-width: 1320px;
-            margin: 0 auto;
-            padding: 16px var(--gutter);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 16px;
-        }
-
-        .brand {
-            display: inline-flex;
-            align-items: center;
-            gap: 10px;
-            font-weight: 700;
-            font-size: var(--step-lead);
-            color: var(--ink);
-            letter-spacing: -0.015em;
-            white-space: nowrap;
-        }
-
-        .brand img {
-            width: 30px;
-            height: 30px;
-            border-radius: 8px;
-            display: block;
-            object-fit: cover;
-            flex-shrink: 0;
-        }
-
-        .nav-links {
-            display: flex;
-            align-items: center;
-            gap: 24px;
-            font-size: var(--step-small);
-            color: var(--muted);
-            font-weight: 500;
-        }
-
-        .nav-links a {
-            white-space: nowrap;
-            transition: color 160ms var(--ease-out);
-            padding: 6px 2px;
-        }
-
-        .nav-links a:hover {
-            color: var(--ink);
-        }
-
-        .nav-cta {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            background-color: var(--pill-bg);
-            color: var(--pill-ink);
-            font-weight: 600;
-            font-size: var(--step-small);
-            padding: 10px 18px;
-            border-radius: var(--radius-btn);
-            white-space: nowrap;
-            flex-shrink: 0;
-            transition: transform 140ms var(--ease-out), opacity 140ms var(--ease-out);
-        }
-
-        .nav-cta:hover {
-            opacity: 0.92;
-        }
-
-        .nav-cta:active {
-            transform: scale(0.97);
-        }
-
-        /* Split Stage: Hero + Scroll Showcase */
-        .split-section {
-            max-width: 1320px;
-            margin: 0 auto;
-            padding: 0 var(--gutter) clamp(56px, 8vh, 88px);
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-            gap: clamp(32px, 5vw, 72px);
-            align-items: start;
-        }
-
-        .split-reading,
-        .split-stage {
-            min-width: 0;
-        }
-
-        .split-reading {
-            padding-top: clamp(32px, 5vh, 64px);
-        }
-
-        .hero-block {
-            padding-bottom: clamp(48px, 7vh, 80px);
-        }
-
-        h1 {
-            margin: 0 0 20px;
-            font-size: var(--step-display);
-            font-weight: 700;
-            line-height: 1.02;
-            letter-spacing: -0.03em;
-            color: var(--ink);
-            max-width: 13ch;
-        }
-
-        .hero-copy {
-            margin: 0 0 28px;
-            font-size: var(--step-lead);
-            color: var(--ink-body);
-            max-width: 44ch;
-            line-height: 1.48;
-        }
-
-        .hero-actions {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .btn-primary {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-            background-color: var(--pill-bg);
-            color: var(--pill-ink);
-            font-weight: 600;
-            font-size: var(--step-body);
-            padding: 13px 24px;
-            border-radius: var(--radius-btn);
-            white-space: nowrap;
-            transition: transform 140ms var(--ease-out), opacity 140ms var(--ease-out);
-        }
-
-        .btn-primary:hover {
-            opacity: 0.92;
-        }
-
-        .btn-primary:active {
-            transform: scale(0.97);
-        }
-
-        .btn-secondary {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            background-color: var(--surface-alt);
-            color: var(--ink);
-            font-weight: 500;
-            font-size: var(--step-body);
-            padding: 13px 22px;
-            border-radius: var(--radius-btn);
-            white-space: nowrap;
-            transition: transform 140ms var(--ease-out), background-color 160ms var(--ease-out);
-        }
-
-        .btn-secondary:hover {
-            background-color: var(--surface-hover);
-        }
-
-        .btn-secondary:active {
-            transform: scale(0.97);
-        }
-
-        .meta-line {
-            margin: 22px 0 0;
-            font-size: var(--step-small);
-            color: var(--muted);
-        }
-
-        /* Editorial Open Chapters (no card boxes — crisp whitespace + red bar indicator) */
-        .chapters {
-            display: flex;
-            flex-direction: column;
-            gap: clamp(40px, 6vh, 64px);
-        }
-
-        .chapter {
-            padding: 8px 0 8px 20px;
-            border-left: 3px solid rgba(255, 255, 255, 0.12);
-            transition: border-color 220ms var(--ease-out), opacity 220ms var(--ease-out);
-            cursor: pointer;
-            opacity: 0.72;
-        }
-
-        .chapter.is-active,
-        .chapter:hover {
-            border-left-color: var(--accent);
-            opacity: 1;
-        }
-
-        .chapter h2 {
-            margin: 0 0 10px;
-            font-size: var(--step-head);
-            font-weight: 600;
-            line-height: 1.15;
-            letter-spacing: -0.02em;
-            color: var(--ink);
-        }
-
-        .chapter p {
-            margin: 0;
-            color: var(--ink-body);
-            max-width: 46ch;
-        }
-
-        /* Sticky Right Stage */
-        .split-stage {
-            position: sticky;
-            top: 84px;
-            height: calc(100svh - 108px);
-            min-height: 540px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            padding: 24px;
-            background-color: var(--surface);
-            border-radius: 20px;
-            margin-top: clamp(20px, 3vh, 36px);
-        }
-
-        .stage-tabs {
-            display: flex;
-            flex-wrap: nowrap;
-            justify-content: center;
-            gap: 6px;
-            margin-bottom: 18px;
-            max-width: 100%;
-            overflow-x: auto;
-            scrollbar-width: none;
-        }
-
-        .stage-tabs::-webkit-scrollbar {
-            display: none;
-        }
-
-        .stage-tab {
-            background: transparent;
-            color: var(--muted);
-            font-size: var(--step-small);
-            font-weight: 500;
-            padding: 7px 14px;
-            border-radius: var(--radius-btn);
-            white-space: nowrap;
-            flex-shrink: 0;
-            transition: color 160ms var(--ease-out), background-color 160ms var(--ease-out), transform 140ms var(--ease-out);
-        }
-
-        .stage-tab:hover {
-            color: var(--ink);
-        }
-
-        .stage-tab:active {
-            transform: scale(0.96);
-        }
-
-        .stage-tab[aria-selected="true"] {
-            background-color: var(--pill-bg);
-            color: var(--pill-ink);
-            font-weight: 600;
-        }
-
-        .phone-frame {
-            position: relative;
-            height: min(64svh, 580px);
-            max-width: 100%;
-            aspect-ratio: 460 / 1024;
-            border-radius: 24px;
-            overflow: hidden;
-            background-color: #000000;
-        }
-
-        .phone-frame img {
-            position: absolute;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            opacity: 0;
-            transform: scale(1.015);
-            transition: opacity 260ms var(--ease-out), transform 360ms var(--ease-out);
-            pointer-events: none;
-        }
-
-        .phone-frame img.is-visible {
-            opacity: 1;
-            transform: scale(1);
-        }
-
-        .stage-caption {
-            margin: 14px 0 0;
-            font-size: var(--step-small);
-            color: var(--muted);
-            text-align: center;
-        }
-
-        /* Screen Filmstrip Gallery (raw visible product shots, no card boxes) */
-        .gallery-section {
-            max-width: 1320px;
-            margin: 0 auto;
-            padding: clamp(24px, 4vh, 48px) var(--gutter) clamp(64px, 9vh, 104px);
-        }
-
-        .gallery-head {
-            display: flex;
-            flex-wrap: wrap;
-            align-items: baseline;
-            justify-content: space-between;
-            gap: 16px;
-            margin-bottom: 28px;
-        }
-
-        .gallery-head h2 {
-            margin: 0;
-            font-size: var(--step-head);
-            font-weight: 700;
-            letter-spacing: -0.025em;
-            line-height: 1.1;
-            color: var(--ink);
-        }
-
-        .gallery-head p {
-            margin: 0;
-            color: var(--muted);
-            font-size: var(--step-body);
-        }
-
-        .gallery-grid {
-            display: grid;
-            grid-template-columns: repeat(5, minmax(0, 1fr));
-            gap: clamp(14px, 2vw, 22px);
-        }
-
-        .screen-shot {
-            margin: 0;
-            padding: 0;
-            cursor: pointer;
-            transition: transform 200ms var(--ease-out);
-        }
-
-        .screen-shot:hover {
-            transform: translateY(-4px);
-        }
-
-        .screen-shot img {
-            width: 100%;
-            height: auto;
-            display: block;
-            border-radius: 14px;
-            aspect-ratio: 460 / 1024;
-            object-fit: cover;
-        }
-
-        .screen-shot figcaption {
-            margin-top: 10px;
-            font-size: var(--step-small);
-            font-weight: 500;
-            color: var(--ink-body);
-            text-align: center;
-        }
-
-        /* Full-width Workflow Break Section */
-        .band-section {
-            background-color: var(--surface);
-        }
-
-        .band-inner {
-            max-width: 1320px;
-            margin: 0 auto;
-            padding: clamp(64px, 10vh, 104px) var(--gutter);
-        }
-
-        .workflow-grid {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-            gap: clamp(32px, 5vw, 72px);
-            align-items: start;
-        }
-
-        .workflow-heading {
-            margin: 0 0 16px;
-            font-size: var(--step-head);
-            font-weight: 700;
-            line-height: 1.12;
-            letter-spacing: -0.025em;
-            color: var(--ink);
-            max-width: 18ch;
-        }
-
-        .workflow-lead {
-            margin: 0 0 28px;
-            color: var(--ink-body);
-            max-width: 44ch;
-        }
-
-        .stage-slider-wrap {
-            margin-top: 24px;
-        }
-
-        .stage-range {
-            -webkit-appearance: none;
-            appearance: none;
-            width: 100%;
-            height: 6px;
-            background: rgba(255, 255, 255, 0.16);
-            border-radius: 999px;
-            cursor: pointer;
-        }
-
-        .stage-range::-webkit-slider-thumb {
-            -webkit-appearance: none;
-            appearance: none;
-            width: 22px;
-            height: 22px;
-            border-radius: 50%;
-            background: var(--accent);
-            border: 3px solid #ffffff;
-            cursor: pointer;
-            transition: transform 140ms var(--ease-out);
-        }
-
-        .stage-range::-webkit-slider-thumb:hover {
-            transform: scale(1.1);
-        }
-
-        .stage-stops {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 8px;
-            margin-top: 16px;
-        }
-
-        .stop-btn {
-            text-align: left;
-            background: transparent;
-            padding: 8px 4px;
-            font-size: var(--step-small);
-            color: var(--muted);
-            font-weight: 500;
-            transition: color 160ms var(--ease-out);
-        }
-
-        .stop-btn.is-active {
-            color: var(--ink);
-            font-weight: 600;
-        }
-
-        .workflow-detail {
-            background-color: var(--bg);
-            border-radius: var(--radius-card);
-            padding: clamp(24px, 3vw, 36px);
-        }
-
-        .workflow-detail h3 {
-            margin: 0 0 12px;
-            font-size: var(--step-lead);
-            font-weight: 600;
-            letter-spacing: -0.015em;
-            color: var(--ink);
-        }
-
-        .workflow-detail p {
-            margin: 0 0 24px;
-            color: var(--ink-body);
-        }
-
-        .spec-table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: var(--step-small);
-        }
-
-        .spec-table tr:nth-child(odd) {
-            background-color: var(--surface);
-        }
-
-        .spec-table td {
-            padding: 12px 14px;
-        }
-
-        .spec-table td:first-child {
-            color: var(--muted);
-        }
-
-        .spec-table td:last-child {
-            color: var(--ink);
-            font-weight: 500;
-            text-align: right;
-        }
-
-        /* Privacy & FAQ Section */
-        .section-wrap {
-            max-width: 1320px;
-            margin: 0 auto;
-            padding: clamp(64px, 10vh, 104px) var(--gutter);
-        }
-
-        .faq-layout {
-            display: grid;
-            grid-template-columns: minmax(0, 0.36fr) minmax(0, 1fr);
-            gap: clamp(32px, 5vw, 72px);
-            align-items: start;
-        }
-
-        .faq-aside h2 {
-            margin: 0 0 14px;
-            font-size: var(--step-head);
-            font-weight: 700;
-            line-height: 1.15;
-            letter-spacing: -0.02em;
-            color: var(--ink);
-        }
-
-        .faq-aside p {
-            margin: 0 0 22px;
-            color: var(--ink-body);
-            max-width: 32ch;
-        }
-
-        .faq-columns {
-            columns: 2;
-            column-gap: clamp(28px, 4vw, 56px);
-        }
-
-        .faq-item {
-            margin: 0 0 24px;
-            break-inside: avoid;
-            color: var(--ink-body);
-            font-size: var(--step-body);
-            line-height: 1.62;
-        }
-
-        .faq-item strong {
-            color: var(--ink);
-            font-weight: 600;
-        }
-
-        .faq-link {
-            color: #ff4d57;
-            font-weight: 500;
-        }
-
-        .faq-link:hover {
-            text-decoration: underline;
-        }
-
-        /* Closing CTA */
-        .cta-band {
-            background-color: var(--surface);
-        }
-
-        .cta-inner {
-            max-width: 1320px;
-            margin: 0 auto;
-            padding: clamp(64px, 9vh, 100px) var(--gutter);
-            display: flex;
-            flex-wrap: wrap;
-            align-items: flex-end;
-            justify-content: space-between;
-            gap: 32px;
-        }
-
-        .cta-inner h2 {
-            margin: 0 0 12px;
-            font-size: var(--step-head);
-            font-weight: 700;
-            line-height: 1.08;
-            letter-spacing: -0.025em;
-            color: var(--ink);
-            max-width: 16ch;
-        }
-
-        .cta-inner p {
-            margin: 0;
-            color: var(--ink-body);
-            max-width: 44ch;
-        }
-
-        /* Quiet Footer Strip */
-        .site-footer {
-            background-color: var(--bg);
-        }
-
-        .footer-inner {
-            max-width: 1320px;
-            margin: 0 auto;
-            padding: 32px var(--gutter);
-            display: grid;
-            grid-template-columns: 1fr auto 1fr;
-            align-items: center;
-            gap: 20px;
-            font-size: var(--step-small);
-            color: var(--muted);
-        }
-
-        .footer-links {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 24px;
-            color: var(--ink);
-            font-weight: 500;
-        }
-
-        .footer-links a:hover {
-            text-decoration: underline;
-            text-underline-offset: 4px;
-        }
-
-        .footer-notice {
-            text-align: right;
-        }
-
-        /* Scroll reveal transitions */
-        .reveal {
-            transition: opacity 420ms var(--ease-out), transform 420ms var(--ease-out);
-        }
-
-        .reveal.is-pending {
-            opacity: 0;
-            transform: translateY(18px);
-        }
-
-        /* Responsive */
-        @media (max-width: 960px) {
-            .split-section {
-                grid-template-columns: minmax(0, 1fr);
-                gap: 28px;
-            }
-
-            .split-stage {
-                position: relative;
-                top: 0;
-                height: auto;
-                min-height: 0;
-                margin-top: 8px;
-                padding: 20px 16px;
-            }
-
-            .stage-tabs {
-                justify-content: flex-start;
-            }
-
-            .phone-frame {
-                height: auto;
-                width: min(72vw, 300px);
-            }
-
-            .gallery-grid {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
-
-            .workflow-grid,
-            .faq-layout {
-                grid-template-columns: minmax(0, 1fr);
-            }
-
-            .faq-columns {
-                columns: 1;
-            }
-
-            .footer-inner {
-                grid-template-columns: minmax(0, 1fr);
-                text-align: left;
-            }
-
-            .footer-links {
-                justify-content: flex-start;
-            }
-
-            .footer-notice {
-                text-align: left;
-            }
-        }
-
-        @media (max-width: 820px) {
-            .nav-links {
-                display: none;
-            }
-
-            .stage-stops {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-            html {
-                scroll-behavior: auto;
-            }
-            .phone-frame img,
-            .chapter,
-            .btn-primary,
-            .btn-secondary,
-            .reveal,
-            .screen-shot {
-                transition: none;
-                transform: none;
-                opacity: 1;
-            }
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#09090b">
+<meta name="description" content="Discover movies, series and anime, organize your library and enjoy a cinematic Android media client. Explore TAVRO's real app screens and download the current public release.">
+<meta property="og:title" content="TAVRO — Cinema, on your terms.">
+<meta property="og:description" content="Discover. Watch. Make it yours. Free, ad-free Android media discovery and playback.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://sascio.github.io/TAVRO/">
+<title>TAVRO — Cinema, on your terms.</title>
+<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/sascio/TAVRO/b7f8cfe81ddf8f428036680e2718c301bf16d9ad/assets/tavro-logo.png">
+<style>
+:root{color-scheme:dark;--bg:#09090b;--surface:#141416;--ink:#f9f7f7;--muted:#b9b5bb;--red:#e50914;--red-light:#ff5261;--edge:#ffffff19;--max:1250px;--gutter:clamp(16px,4.5vw,64px);--ease:cubic-bezier(.22,1,.36,1)}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:104px}body{margin:0;color:var(--ink);background:var(--bg);font:16px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}button,a{-webkit-tap-highlight-color:transparent;touch-action:manipulation}button{font:inherit;color:inherit;cursor:pointer}a{color:inherit;text-decoration:none}a:focus-visible,button:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid #ffd3d6;outline-offset:4px}button:disabled{cursor:default;opacity:.55}img{max-width:100%;display:block}h1,h2,h3,p{margin:0}h1,h2,h3{line-height:1.08;letter-spacing:-.045em}::selection{background:#d60b17;color:white}.wrap{max-width:var(--max);margin:auto;padding-inline:var(--gutter)}.skip{position:absolute;top:8px;left:8px;transform:translateY(-160%);z-index:100;background:#fff;color:#000;padding:12px;border-radius:8px}.skip:focus{transform:none}
+.masthead{position:sticky;top:0;z-index:20;background:#09090bde;border-bottom:1px solid var(--edge);backdrop-filter:blur(18px)}.navrow{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{display:flex;align-items:center;gap:11px;font-size:1.1rem;font-weight:800;letter-spacing:.16em}.brand img{width:40px;height:40px;border-radius:11px}.navlinks{display:flex;align-items:center;gap:clamp(15px,2vw,32px);font-size:.87rem;color:var(--muted);font-weight:650}.navlinks a{padding:8px 1px;white-space:nowrap}.navlinks a:hover{color:#fff}.nav-download{white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:11px 20px;gap:10px;border-radius:999px;font-size:.93rem;font-weight:750;letter-spacing:-.01em;line-height:1.2;transition:transform .18s var(--ease),background .18s,border-color .18s}.btn:hover{transform:translateY(-2px)}.btn:active{transform:translateY(0)}.btn.primary{color:#fff;background:#c50c18;border:1px solid #f94550;box-shadow:0 10px 35px #d20b1830}.btn.primary:hover{background:#a70913}.btn.secondary{background:#ffffff0b;border:1px solid #ffffff30;color:#fff}.btn.secondary:hover{border-color:#ffffff6b;background:#ffffff13}.btn.small{min-height:42px;padding:10px 15px;font-size:.83rem}.icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.hero{position:relative;isolation:isolate;overflow:hidden;border-bottom:1px solid var(--edge);background:radial-gradient(ellipse at 83% 30%,#590c15 0%,transparent 51%),radial-gradient(ellipse at 0% 95%,#240b0e 0%,transparent 45%),#09090b}.hero::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(110deg,#09090b 3%,#09090bc7 34%,transparent 83%)}.hero::after{content:"";position:absolute;inset:0;z-index:-2;opacity:.17;pointer-events:none;background:repeating-linear-gradient(135deg,transparent 0,transparent 48px,#ffffff21 49px,#ffffff21 50px)}.hero-grid{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:clamp(28px,4vw,70px);align-items:center;min-height:calc(100svh - 76px);padding-block:clamp(48px,6vw,90px)}
+.eyebrow{display:flex;align-items:center;gap:10px;font-size:.75rem;letter-spacing:.14em;font-weight:750;text-transform:uppercase;color:#ffc8cb}.eyebrow::before{content:"";width:7px;height:7px;background:#ff4d59;border-radius:100%;box-shadow:0 0 20px #ff2634}.hero h1{font-size:clamp(3.35rem,6.2vw,6.4rem);font-weight:850;line-height:.98;letter-spacing:-.073em;margin:24px 0}.hero h1 span{display:block;color:#ff5663}.hero-copy{color:#ded8df;font-size:clamp(1.02rem,1.45vw,1.27rem);line-height:1.65;max-width:38rem}.hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin:28px 0 18px}.release-note{color:#c3b9be;font-size:.81rem;line-height:1.5;max-width:38rem}.facts{display:flex;gap:12px 20px;flex-wrap:wrap;margin-top:34px;border-top:1px solid var(--edge);padding-top:22px;color:#dfd9df}.fact{display:flex;align-items:center;gap:7px;font-size:.82rem;font-weight:600}.fact .icon{color:#ff6871;width:16px;height:16px}
+.stage{min-width:0;position:relative}.stage-card{position:relative;overflow:hidden;padding:20px clamp(12px,2.2vw,28px);border:1px solid #ffb1b925;border-radius:32px;background:linear-gradient(145deg,#1e1116bd,#101013b3 60%,#180b10e6);box-shadow:0 30px 100px #0009,inset 0 1px #ffffff10}.stage-card::before{content:"";position:absolute;top:16%;left:50%;width:80%;aspect-ratio:1;transform:translate(-50%,0);background:radial-gradient(circle,#ef122b1d,transparent 68%);pointer-events:none}.stage-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:19px;position:relative}.stage-label{font-size:.72rem;font-weight:800;letter-spacing:.13em;text-transform:uppercase;color:#f2c2c6}.stage-counter{font-variant-numeric:tabular-nums;font-size:.74rem;color:#c9b6bd}
+.preview-row{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:clamp(7px,1.3vw,16px);position:relative}.arrow{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;border:1px solid #ffffff25;background:#1c181c;transition:background .18s,border-color .18s}.arrow:hover{background:#3c141c;border-color:#ff7c87}.arrow svg{width:20px;height:20px}.phone{position:relative;justify-self:center;width:min(100%,292px);padding:7px;aspect-ratio:654/1436;border-radius:34px;background:#252124;border:1px solid #817079;box-shadow:0 24px 70px #000a,inset 0 0 0 2px #000;touch-action:pan-y;user-select:none;outline-offset:5px}.screen{position:relative;overflow:hidden;border-radius:27px;width:100%;height:100%;background:#10080d}.screen img{width:100%;height:100%;object-fit:contain;object-position:center;transition:opacity .18s var(--ease);background:#000}.screen img.loading{opacity:.45}.screen-fallback{display:grid;place-items:center;position:absolute;inset:0;text-align:center;padding:18px;background:#171116;font-size:.9rem;color:#fff}.screen-fallback[hidden]{display:none}.screen-fallback a{color:#ffb4ba;text-decoration:underline}
+.preview-caption{position:relative;text-align:center;min-height:90px;margin:17px auto 0;max-width:31rem}.preview-caption h2{font-size:1.38rem;letter-spacing:-.04em}.preview-caption p{font-size:.85rem;color:#beb4bd;line-height:1.5;margin-top:6px}.preview-actions{position:relative;display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap;margin-top:4px}.tour{display:inline-flex;align-items:center;gap:8px;border:1px solid #ffffff26;border-radius:999px;padding:8px 13px;min-height:42px;background:#ffffff0b;font-size:.77rem;font-weight:650}.tour:hover{border-color:#ffadb4}.tour .icon{width:15px;height:15px}.full-link{color:#e8bfc3;text-decoration:underline;text-underline-offset:3px;font-size:.77rem;padding:10px 5px}
+.screen-tabs{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-top:18px}.screen-tab{background:#ffffff08;border:1px solid #ffffff13;border-radius:11px;min-width:0;display:flex;flex-direction:column;align-items:center;gap:7px;padding:8px 4px 7px;font-size:.7rem;font-weight:650;color:#c9c0c7;line-height:1.2;min-height:44px;transition:background .18s,border-color .18s}.screen-tab:hover{background:#ffffff10}.screen-tab[aria-pressed=true]{color:#fff;background:#6b14203b;border-color:#f84250}.screen-tab img{border-radius:6px;width:40px;height:65px;object-fit:cover;object-position:top;background:#08080a}.stage-disclaimer{font-size:.72rem;text-align:center;color:#c4a9ae;margin-top:12px;line-height:1.4}
+.section{padding-block:clamp(62px,8vw,112px);border-bottom:1px solid var(--edge)}.section-head{display:flex;justify-content:space-between;align-items:flex-end;gap:25px;margin-bottom:32px;flex-wrap:wrap}.section-head h2,.section-title{font-size:clamp(2.1rem,4.5vw,4rem);font-weight:820;letter-spacing:-.062em;margin-top:13px}.section-head p{color:var(--muted);max-width:35rem;font-size:1rem}
+.feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.feature{background:linear-gradient(145deg,#18171a,#101113);border:1px solid var(--edge);padding:clamp(20px,2.5vw,30px);border-radius:22px;min-height:190px}.feature .tag{color:#ff8c95;font-size:.72rem;text-transform:uppercase;font-weight:800;letter-spacing:.1em;margin-bottom:18px}.feature h3{font-size:1.46rem;font-weight:760;margin-bottom:10px}.feature p{color:var(--muted);line-height:1.58;font-size:.92rem}
+.flow{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,70px);align-items:start}.flow .lead{font-size:1.05rem;color:var(--muted);margin-top:20px;max-width:34rem}.steps{display:grid;gap:10px}.step{display:grid;grid-template-columns:48px minmax(0,1fr);gap:15px;padding:17px;background:#151517;border:1px solid var(--edge);border-radius:16px;align-items:center}.num{display:grid;place-items:center;width:43px;height:43px;border-radius:50%;font-size:1rem;font-weight:800;color:#ffadb4;background:#5e101b61}.step h3{font-size:1.05rem;letter-spacing:-.02em;margin-bottom:4px}.step p{font-size:.87rem;color:var(--muted);line-height:1.5}.notice{border-left:3px solid var(--red-light);background:#ffffff08;margin-top:24px;padding:15px 18px;border-radius:0 12px 12px 0;color:#d3cbd3;font-size:.86rem}
+.faq-grid{display:grid;grid-template-columns:.75fr 1.25fr;gap:clamp(25px,5vw,70px)}.faq-grid .lead{color:var(--muted);margin-top:18px;max-width:31rem}.questions{display:grid;gap:8px}details{border:1px solid var(--edge);background:#141416;border-radius:15px;padding:0 18px}summary{list-style:none;cursor:pointer;padding:17px 24px 17px 0;position:relative;font-weight:720;line-height:1.45}summary::-webkit-details-marker{display:none}summary::after{content:"+";position:absolute;right:0;top:15px;color:#ff8891;font-size:1.15rem}details[open] summary::after{content:"−"}details p{padding-bottom:16px;color:var(--muted);font-size:.9rem;line-height:1.6}details a,.privacy a{color:#ff959d;text-decoration:underline;text-underline-offset:3px}
+.final-cta{padding:clamp(58px,8vw,100px) 0;background:radial-gradient(ellipse at 50% 0,#4e0b13,transparent 75%),#101014;border-bottom:1px solid var(--edge);text-align:center}.final-cta h2{font-size:clamp(2.4rem,5vw,4.5rem);font-weight:830;letter-spacing:-.065em;margin:15px 0}.final-cta p{color:#d4c4cb;margin:10px auto 24px;max-width:38rem}.final-cta .hero-actions{justify-content:center;margin:0 0 16px}.privacy{padding-top:22px;margin-top:26px;border-top:1px solid #ffffff15;color:#d1c4cb;max-width:48rem;text-align:left;margin-inline:auto;font-size:.83rem;line-height:1.65}.privacy p{margin:0 0 8px}.footer{padding-block:34px;color:var(--muted);font-size:.83rem}.footer-row{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center}.footer-row .brand{font-size:.95rem;color:var(--ink)}.footer-row .brand img{width:32px;height:32px}.footer-links{display:flex;gap:16px;flex-wrap:wrap}.footer-links a:hover{text-decoration:underline}.fineprint{max-width:53rem;margin-top:18px;color:#aaa2ab;font-size:.76rem}
+@media(max-width:880px){.hero-grid{grid-template-columns:minmax(0,1fr);min-height:auto;padding-block:40px 52px;gap:34px}.hero h1{font-size:clamp(3rem,9vw,5rem);max-width:13ch}.stage{max-width:560px;width:100%;margin:auto}.feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.flow,.faq-grid{grid-template-columns:1fr}.navrow{gap:12px}.navlinks{gap:16px}}
+@media(max-width:560px){html{scroll-padding-top:128px}.navrow{min-height:0;padding-block:12px;flex-wrap:wrap}.brand{font-size:1rem;gap:9px}.brand img{width:35px;height:35px}.navlinks{order:3;flex-basis:100%;overflow-x:auto;gap:20px;justify-content:flex-start;padding-bottom:2px;scrollbar-width:none}.navlinks::-webkit-scrollbar{display:none}.navlinks a{font-size:.84rem;padding:5px 0}.nav-download{font-size:.77rem;min-height:38px;padding:8px 12px}.hero-grid{padding-top:34px;gap:28px}.hero h1{font-size:clamp(2.9rem,11vw,4rem);margin:20px 0}.hero-copy{font-size:1rem}.hero-actions{gap:9px;margin-top:24px}.btn{font-size:.86rem;padding:12px 15px}.facts{margin-top:23px;gap:8px 15px;padding-top:15px}.fact{font-size:.78rem}.stage-card{border-radius:23px;padding:14px 10px 16px}.stage-top{margin-bottom:13px;padding-inline:4px}.preview-row{grid-template-columns:37px minmax(0,1fr) 37px;gap:6px}.arrow{width:36px;height:44px;border-radius:16px}.arrow svg{width:17px;height:17px}.phone{width:min(100%,232px);padding:5px;border-radius:25px}.screen{border-radius:20px}.preview-caption{min-height:94px;margin-top:13px;padding-inline:5px}.preview-caption h2{font-size:1.23rem}.preview-caption p{font-size:.8rem}.screen-tabs{gap:4px;margin-top:14px}.screen-tab{padding:7px 2px;font-size:.62rem;border-radius:8px}.screen-tab img{width:32px;height:53px}.stage-disclaimer{font-size:.69rem;padding-inline:4px}.feature-grid{grid-template-columns:1fr}.feature{min-height:auto;padding:21px}.section{padding-block:56px}.section-head{margin-bottom:24px}.section-head h2,.section-title{font-size:2.42rem}.final-cta{padding-block:54px}.footer-links{gap:12px}}
+@media(max-width:340px){.hero-actions .btn{width:100%}.screen-tab{font-size:.58rem}.screen-tab img{width:29px;height:48px}.preview-row{grid-template-columns:31px minmax(0,1fr) 31px;gap:4px}.arrow{width:31px}.stage-card{padding-inline:8px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}.btn:hover{transform:none}}
+</style>
 </head>
 <body>
-    <header class="site-header">
-        <div class="header-inner">
-            <a href="#top" class="brand">
-                <img src="./assets/tavro-logo.png" width="30" height="30" alt="TAVRO logo">
-                <span>TAVRO</span>
-            </a>
-
-            <nav class="nav-links" aria-label="Primary navigation">
-                <a href="#features">Features</a>
-                <a href="#screens">Screens</a>
-                <a href="#workflow">Workflow</a>
-                <a href="#faq">FAQ</a>
-                <a href="./privacy/">Privacy</a>
-                <a href="https://github.com/sascio/TAVRO">GitHub</a>
-            </nav>
-
-            <a class="nav-cta" href="https://github.com/sascio/TAVRO/releases/latest">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <polygon points="6 3 20 12 6 21 6 3"></polygon>
-                </svg>
-                <span>Download APK</span>
-            </a>
-        </div>
-    </header>
-
-    <main id="top">
-        <section class="split-section" aria-label="Application overview and screen showcase">
-            <div class="split-reading">
-                <div class="hero-block">
-                    <h1>Cinema without clutter.</h1>
-                    <p class="hero-copy">
-                        An open-source Android media client built with Jetpack Compose and Media3.
-                        Manage your personal watchlist, sync two-way with Trakt and Simkl, and watch smoothly online or offline.
-                    </p>
-                    <div class="hero-actions">
-                        <a class="btn-primary" href="https://github.com/sascio/TAVRO/releases/latest">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                                <polygon points="6 3 20 12 6 21 6 3"></polygon>
-                            </svg>
-                            <span>Download Latest APK</span>
-                        </a>
-                        <a class="btn-secondary" href="https://github.com/sascio/TAVRO">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                                <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22"></path>
-                            </svg>
-                            <span>View Source</span>
-                        </a>
-                    </div>
-                    <p class="meta-line">Android 8.0+ · Kotlin &amp; Compose · On-device privacy · Zero ads or telemetry</p>
-                </div>
-
-                <div class="chapters" id="features">
-                    <article class="chapter is-active reveal" data-screen="home" tabindex="0">
-                        <h2>Spotlight &amp; Home Feed</h2>
-                        <p>
-                            Full-bleed theatrical hero banners lead into curated catalogs across All, Movies, and TV tabs,
-                            enriched with TMDB artwork and 3-tier dynamic card scaling.
-                        </p>
-                    </article>
-
-                    <article class="chapter reveal" data-screen="trending" tabindex="0">
-                        <h2>Daily Top 10 &amp; Trending</h2>
-                        <p>
-                            Browse ranked daily global charts, IMDb and Rotten Tomatoes rating badges, and genre carousels
-                            rendered on an OLED black canvas with hardware-accelerated scrolling.
-                        </p>
-                    </article>
-
-                    <article class="chapter reveal" data-screen="details" tabindex="0">
-                        <h2>Media3 Player &amp; Seeking</h2>
-                        <p>
-                            Built for instant seeking with a 2.0px Lucide player HUD. HTTP Range acceleration jumps directly
-                            to timestamps while local EBML chunk caching, SubDL captions, Smart Failover, and PiP keep playback smooth.
-                        </p>
-                    </article>
-
-                    <article class="chapter reveal" data-screen="search" tabindex="0">
-                        <h2>Search &amp; Plugin Engine</h2>
-                        <p>
-                            Search across movies, series, and anime from one field by media type, genre, or year,
-                            powered by an isolated QuickJS runtime supporting Stremio and custom provider manifests.
-                        </p>
-                    </article>
-
-                    <article class="chapter reveal" data-screen="library" tabindex="0">
-                        <h2>Trakt, Simkl &amp; Library</h2>
-                        <p>
-                            Authenticate directly with Trakt.tv and Simkl using OAuth 2.0 PKCE. Watchlists, episode resume points,
-                            background MP4/HLS saves, and optional cloud backup stay synchronized without developer servers.
-                        </p>
-                    </article>
-                </div>
-            </div>
-
-            <aside class="split-stage" aria-label="Interactive Android app preview">
-                <div class="stage-tabs" role="tablist" aria-label="App screen selector">
-                    <button class="stage-tab" type="button" role="tab" aria-selected="true" data-screen="home">Home</button>
-                    <button class="stage-tab" type="button" role="tab" aria-selected="false" data-screen="trending">Trending</button>
-                    <button class="stage-tab" type="button" role="tab" aria-selected="false" data-screen="details">Details</button>
-                    <button class="stage-tab" type="button" role="tab" aria-selected="false" data-screen="search">Search</button>
-                    <button class="stage-tab" type="button" role="tab" aria-selected="false" data-screen="library">Library</button>
-                </div>
-
-                <div class="phone-frame" data-ui>
-                    <img src="./screenshots/home.jpg" width="460" height="1024" alt="TAVRO Home Spotlight interface" class="is-visible" data-screen="home">
-                    <img src="./screenshots/trending.jpg" width="460" height="1024" alt="TAVRO Top 10 and Trending carousels" data-screen="trending" loading="lazy">
-                    <img src="./screenshots/details.jpg" width="460" height="1024" alt="TAVRO Media Details with cast, ratings, and download controls" data-screen="details" loading="lazy">
-                    <img src="./screenshots/search.jpg" width="460" height="1024" alt="TAVRO Unified Search screen" data-screen="search" loading="lazy">
-                    <img src="./screenshots/library.jpg" width="460" height="1024" alt="TAVRO Library, Saved items, and Offline Downloads" data-screen="library" loading="lazy">
-                </div>
-
-                <p class="stage-caption" id="stage-caption">Home: Featured Spotlight &amp; discovery rows</p>
-            </aside>
-        </section>
-
-        <section class="gallery-section" id="screens" aria-labelledby="screens-title">
-            <div class="gallery-head reveal">
-                <h2 id="screens-title">Inside TAVRO</h2>
-                <p>Tap any screen to focus it in the preview above.</p>
-            </div>
-            <div class="gallery-grid">
-                <figure class="screen-shot reveal" data-screen="home" tabindex="0">
-                    <img src="./screenshots/home.jpg" width="460" height="1024" alt="TAVRO Home screen with hero spotlight banner" loading="lazy">
-                    <figcaption>Spotlight Home</figcaption>
-                </figure>
-                <figure class="screen-shot reveal" data-screen="trending" tabindex="0">
-                    <img src="./screenshots/trending.jpg" width="460" height="1024" alt="TAVRO Trending and Top 10 daily carousels" loading="lazy">
-                    <figcaption>Top 10 Charts</figcaption>
-                </figure>
-                <figure class="screen-shot reveal" data-screen="details" tabindex="0">
-                    <img src="./screenshots/details.jpg" width="460" height="1024" alt="TAVRO Media Details with IMDb rating and cast row" loading="lazy">
-                    <figcaption>Rich Details</figcaption>
-                </figure>
-                <figure class="screen-shot reveal" data-screen="search" tabindex="0">
-                    <img src="./screenshots/search.jpg" width="460" height="1024" alt="TAVRO Search page with filters" loading="lazy">
-                    <figcaption>Instant Search</figcaption>
-                </figure>
-                <figure class="screen-shot reveal" data-screen="library" tabindex="0">
-                    <img src="./screenshots/library.jpg" width="460" height="1024" alt="TAVRO Library saved wall and offline mode toggle" loading="lazy">
-                    <figcaption>Offline Library</figcaption>
-                </figure>
-            </div>
-        </section>
-
-        <section class="band-section" id="workflow" aria-labelledby="workflow-title">
-            <div class="band-inner">
-                <div class="workflow-grid">
-                    <div class="reveal">
-                        <h2 class="workflow-heading" id="workflow-title">Setup in four steps.</h2>
-                        <p class="workflow-lead">
-                            Slide through how TAVRO runs on your phone with zero centralized backend tracking your watch history.
-                        </p>
-
-                        <div class="stage-slider-wrap">
-                            <input
-                                type="range"
-                                id="workflow-slider"
-                                class="stage-range"
-                                min="0"
-                                max="3"
-                                step="1"
-                                value="0"
-                                aria-label="Setup workflow stage">
-                            <div class="stage-stops">
-                                <button type="button" class="stop-btn is-active" data-step="0">Install APK</button>
-                                <button type="button" class="stop-btn" data-step="1">Add Manifest</button>
-                                <button type="button" class="stop-btn" data-step="2">Link Trakt</button>
-                                <button type="button" class="stop-btn" data-step="3">Watch Offline</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="workflow-detail reveal" id="workflow-panel" data-ui>
-                        <h3 id="wf-step-title">Install the signed Android APK</h3>
-                        <p id="wf-step-desc">
-                            Download the latest open-source release directly from GitHub Releases. Built with native Kotlin and Jetpack Compose for responsive scrolling on Android 8.0 and higher.
-                        </p>
-                        <table class="spec-table">
-                            <tbody>
-                                <tr>
-                                    <td>Distribution</td>
-                                    <td id="wf-spec-1">GitHub Releases (Signed APK)</td>
-                                </tr>
-                                <tr>
-                                    <td>Architecture</td>
-                                    <td id="wf-spec-2">arm64-v8a / Universal APK</td>
-                                </tr>
-                                <tr>
-                                    <td>Telemetry</td>
-                                    <td id="wf-spec-3">None, 100% client-side</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section class="section-wrap" id="faq" aria-labelledby="faq-title">
-            <div class="faq-layout">
-                <div class="faq-aside reveal">
-                    <h2 id="faq-title">Questions &amp; Answers</h2>
-                    <p>
-                        Everything you need to know about privacy, integrations, and plugin architecture before installing.
-                    </p>
-                    <a class="btn-secondary" href="./privacy/">Read Privacy Policy</a>
-                </div>
-
-                <div class="faq-columns">
-                    <p class="faq-item reveal">
-                        <strong>Is TAVRO free and open source?</strong> Yes. TAVRO is completely free, contains zero advertisements, and its source code is publicly auditable on GitHub.
-                    </p>
-                    <p class="faq-item reveal">
-                        <strong>How does Trakt and Simkl synchronization work?</strong> Connections use official OAuth 2.0 PKCE flows directly between your phone and Trakt or Simkl servers. OAuth tokens remain in local private app storage and never pass through third-party proxies.
-                    </p>
-                    <p class="faq-item reveal">
-                        <strong>Does TAVRO host or distribute video streams?</strong> No. TAVRO is strictly a media manager and player interface. Users configure their own custom or community provider manifests in Settings under Plugins.
-                    </p>
-                    <p class="faq-item reveal">
-                        <strong>Does TAVRO track what I watch?</strong> No. Playback progress, watchlist caches, and app preferences stay locally on your device. Read our dedicated <a href="./privacy/" class="faq-link">Privacy Policy</a> for complete details.
-                    </p>
-                    <p class="faq-item reveal">
-                        <strong>Can I save movies and episodes for offline travel?</strong> Yes. The built-in download manager supports background downloads, pause and resume queue recovery, and an Offline-Only toggle in the Library tab.
-                    </p>
-                    <p class="faq-item reveal">
-                        <strong>What Android version is required?</strong> TAVRO runs on Android 8.0 (Oreo) and higher across modern phones and tablets, with Media3 ExoPlayer hardware decoding and Picture-in-Picture support.
-                    </p>
-                </div>
-            </div>
-        </section>
-
-        <section class="cta-band" aria-labelledby="cta-title">
-            <div class="cta-inner">
-                <div class="reveal">
-                    <h2 id="cta-title">Ready to install TAVRO?</h2>
-                    <p>Grab the latest Android build on GitHub Releases or inspect the open-source codebase yourself.</p>
-                </div>
-                <div class="hero-actions reveal">
-                    <a class="btn-primary" href="https://github.com/sascio/TAVRO/releases/latest">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                            <polygon points="6 3 20 12 6 21 6 3"></polygon>
-                        </svg>
-                        <span>Download Latest Release</span>
-                    </a>
-                    <a class="btn-secondary" href="https://github.com/sascio/TAVRO">GitHub Repository</a>
-                </div>
-            </div>
-        </section>
-    </main>
-
-    <footer class="site-footer">
-        <div class="footer-inner">
-            <span>TAVRO Open-Source Android Client</span>
-            <nav class="footer-links" aria-label="Footer navigation">
-                <a href="https://github.com/sascio/TAVRO">GitHub</a>
-                <a href="https://github.com/sascio/TAVRO/releases">Releases</a>
-                <a href="./privacy/">Privacy Policy</a>
-                <a href="https://github.com/sascio/TAVRO/issues">Issues</a>
-            </nav>
-            <span class="footer-notice">TAVRO uses Trakt but is not endorsed or certified by Trakt.</span>
-        </div>
-    </footer>
-
-    <script>
-        (function () {
-            var captions = {
-                home: "Home: Featured Spotlight & discovery rows",
-                trending: "Trending: Daily Top 10 & genre carousels",
-                details: "Details: Cast, IMDb/RT ratings & offline queue",
-                search: "Search: Unified filter across movies, series & anime",
-                library: "Library: Saved wall, downloads & Trakt sync"
-            };
-
-            var tabs = document.querySelectorAll(".stage-tab");
-            var imgs = document.querySelectorAll(".phone-frame img");
-            var chapters = document.querySelectorAll(".chapter");
-            var shots = document.querySelectorAll(".screen-shot");
-            var captionEl = document.getElementById("stage-caption");
-
-            function activateScreen(key) {
-                if (!captions[key]) return;
-                tabs.forEach(function (t) {
-                    t.setAttribute("aria-selected", t.dataset.screen === key ? "true" : "false");
-                });
-                imgs.forEach(function (img) {
-                    img.classList.toggle("is-visible", img.dataset.screen === key);
-                });
-                chapters.forEach(function (ch) {
-                    ch.classList.toggle("is-active", ch.dataset.screen === key);
-                });
-                captionEl.textContent = captions[key];
-            }
-
-            tabs.forEach(function (tab) {
-                tab.addEventListener("click", function () {
-                    activateScreen(tab.dataset.screen);
-                });
-            });
-
-            chapters.forEach(function (ch) {
-                ch.addEventListener("click", function () {
-                    activateScreen(ch.dataset.screen);
-                });
-                ch.addEventListener("keydown", function (e) {
-                    if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        activateScreen(ch.dataset.screen);
-                    }
-                });
-            });
-
-            shots.forEach(function (fig) {
-                fig.addEventListener("click", function () {
-                    activateScreen(fig.dataset.screen);
-                    document.querySelector(".split-stage").scrollIntoView({ behavior: "smooth", block: "center" });
-                });
-                fig.addEventListener("keydown", function (e) {
-                    if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        activateScreen(fig.dataset.screen);
-                        document.querySelector(".split-stage").scrollIntoView({ behavior: "smooth", block: "center" });
-                    }
-                });
-            });
-
-            if ("IntersectionObserver" in window && window.innerWidth > 960) {
-                var screenObserver = new IntersectionObserver(function (entries) {
-                    entries.forEach(function (entry) {
-                        if (entry.isIntersecting) {
-                            activateScreen(entry.target.dataset.screen);
-                        }
-                    });
-                }, { rootMargin: "-35% 0px -45% 0px", threshold: 0.1 });
-
-                chapters.forEach(function (ch) { screenObserver.observe(ch); });
-            }
-
-            /* Progressive scroll reveal */
-            var reveals = document.querySelectorAll(".reveal");
-            if ("IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-                reveals.forEach(function (el) {
-                    var rect = el.getBoundingClientRect();
-                    if (rect.top > window.innerHeight * 0.95) {
-                        el.classList.add("is-pending");
-                    }
-                });
-                var revealObserver = new IntersectionObserver(function (entries) {
-                    entries.forEach(function (entry) {
-                        if (entry.isIntersecting) {
-                            entry.target.classList.remove("is-pending");
-                            revealObserver.unobserve(entry.target);
-                        }
-                    });
-                }, { threshold: 0.08 });
-                reveals.forEach(function (el) { revealObserver.observe(el); });
-            }
-
-            /* Interactive 4-stage workflow slider */
-            var workflowSteps = [
-                {
-                    title: "Install the signed Android APK",
-                    desc: "Download the latest open-source release directly from GitHub Releases. Built with native Kotlin and Jetpack Compose for responsive scrolling on Android 8.0 and higher.",
-                    s1: "GitHub Releases (Signed APK)",
-                    s2: "arm64-v8a / Universal APK",
-                    s3: "None, 100% client-side"
-                },
-                {
-                    title: "Configure plugin manifests",
-                    desc: "Open Settings, Plugins, and Add Manifest to connect compatible community or custom JavaScript providers running inside an isolated QuickJS sandbox.",
-                    s1: "Sandboxed QuickJS Engine",
-                    s2: "Stremio & Custom Manifests",
-                    s3: "HTTP Redirect & Smart Failover"
-                },
-                {
-                    title: "Connect Trakt.tv & Simkl via PKCE",
-                    desc: "Authorize your account securely in your browser using OAuth 2.0 PKCE. Playback scrobbles, episode resume points, and watchlists stay synchronized automatically.",
-                    s1: "OAuth 2.0 PKCE (No Client Secret)",
-                    s2: "Two-way Watchlist & History",
-                    s3: "Direct device-to-API sync"
-                },
-                {
-                    title: "Stream or watch offline",
-                    desc: "Media3 ExoPlayer handles instant HTTP Range seeking and EBML local chunk caching, or queue episodes for offline playback anywhere with zero data usage.",
-                    s1: "Media3 ExoPlayer + Range Seek",
-                    s2: "SubDL & Embedded Captions",
-                    s3: "Offline-Only Library Mode"
-                }
-            ];
-
-            var slider = document.getElementById("workflow-slider");
-            var stopBtns = document.querySelectorAll(".stop-btn");
-            var wfTitle = document.getElementById("wf-step-title");
-            var wfDesc = document.getElementById("wf-step-desc");
-            var wf1 = document.getElementById("wf-spec-1");
-            var wf2 = document.getElementById("wf-spec-2");
-            var wf3 = document.getElementById("wf-spec-3");
-
-            function setWorkflowStep(idx) {
-                var s = workflowSteps[idx];
-                if (!s) return;
-                slider.value = idx;
-                wfTitle.textContent = s.title;
-                wfDesc.textContent = s.desc;
-                wf1.textContent = s.s1;
-                wf2.textContent = s.s2;
-                wf3.textContent = s.s3;
-                stopBtns.forEach(function (btn, i) {
-                    btn.classList.toggle("is-active", i === idx);
-                });
-            }
-
-            slider.addEventListener("input", function () {
-                setWorkflowStep(parseInt(slider.value, 10));
-            });
-
-            stopBtns.forEach(function (btn) {
-                btn.addEventListener("click", function () {
-                    setWorkflowStep(parseInt(btn.dataset.step, 10));
-                });
-            });
-        })();
-    </script>
+<a class="skip" href="#main">Skip to content</a>
+<header class="masthead">
+ <div class="wrap navrow">
+  <a class="brand" href="#top" aria-label="TAVRO home"><img width="40" height="40" src="https://raw.githubusercontent.com/sascio/TAVRO/b7f8cfe81ddf8f428036680e2718c301bf16d9ad/assets/tavro-logo.png" alt=""><span>TAVRO</span></a>
+  <nav class="navlinks" aria-label="Main navigation"><a href="#showcase">Explore</a><a href="#features">Features</a><a href="#setup">Get started</a><a href="#faq">FAQ</a><a href="https://github.com/sascio/TAVRO">GitHub</a></nav>
+  <a class="btn primary small nav-download" href="https://github.com/sascio/TAVRO/releases/latest">Get TAVRO <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg></a>
+ </div>
+</header>
+<main id="main">
+<section class="hero" id="top">
+ <div class="wrap hero-grid">
+  <div>
+   <p class="eyebrow">Movies · Series · Anime</p>
+   <h1>Cinema, on <span>your terms.</span></h1>
+   <p class="hero-copy">Find your next favorite story, connect compatible sources and make your library yours. All in a cinematic, free and ad-free Android media client.</p>
+   <div class="hero-actions">
+    <a class="btn primary" href="https://github.com/sascio/TAVRO/releases/latest"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg> Download public APK</a>
+    <a class="btn secondary" href="#showcase">Explore the app <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+   </div>
+   <p class="release-note">Current public release: v1.0.0. The interactive preview shows the latest development build; newer features may not be available in the published APK yet.</p>
+   <div class="facts"><span class="fact"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M10 18h4"/></svg> Android 8+</span><span class="fact"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18-6-6 6-6m6 0 6 6-6 6"/></svg> Source on GitHub</span><span class="fact"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg> No app ads</span></div>
+  </div>
+  <section class="stage" id="showcase" aria-label="Interactive preview of TAVRO's actual development screenshots">
+   <div class="stage-card">
+    <div class="stage-top"><span class="stage-label">Inside TAVRO · Interactive preview</span><span id="screen-counter" class="stage-counter">01 / 05</span></div>
+    <div class="preview-row">
+     <button class="arrow" id="prev" type="button" aria-label="Previous app screen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+     <div id="phone" class="phone" tabindex="0" role="group" aria-label="App screenshot. Swipe left or right, or press the left and right arrow keys.">
+      <div class="screen"><img id="phone-image" width="640" height="1422" fetchpriority="high" src="https://raw.githubusercontent.com/sascio/TAVRO/b7f8cfe81ddf8f428036680e2718c301bf16d9ad/screenshots/tavro-home.jpg" alt="TAVRO Home with Ramayana artwork and a cinematic hero carousel"><div class="screen-fallback" id="screen-fallback" hidden><div>Screenshot unavailable.<br><a id="fallback-link" href="https://github.com/sascio/TAVRO/blob/b7f8cfe81ddf8f428036680e2718c301bf16d9ad/screenshots/tavro-home.jpg">View it on GitHub</a></div></div></div>
+     </div>
+     <button class="arrow" id="next" type="button" aria-label="Next app screen"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+    </div>
+    <div class="preview-caption" aria-live="polite" aria-atomic="true"><h2 id="screen-title">Editorial Home</h2><p id="screen-desc">A cinematic starting point, with artwork-led discovery and your next watch.</p></div>
+    <div class="preview-actions">
+     <button id="tour" class="tour" type="button" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path id="tour-icon" d="m9 5 12 7-12 7z"/></svg><span id="tour-label">Play tour</span></button>
+     <a id="full-link" class="full-link" href="https://raw.githubusercontent.com/sascio/TAVRO/b7f8cfe81ddf8f428036680e2718c301bf16d9ad/screenshots/tavro-home.jpg">View full screenshot ↗</a>
+    </div>
+    <div class="screen-tabs" role="group" aria-label="Choose an app screen">
+     <button class="screen-tab" type="button" data-screen="0" aria-pressed="true"><img width="40" height="65" src="https://raw.githubusercontent.com/sascio/TAVRO/b7f8cfe81ddf8f428036680e2718c301bf16d9ad/screenshots/tavro-home.jpg" alt="" loading="lazy">Home</button>
+     <button class="screen-tab" type="button" data-screen="1" aria-pressed="false"><img width="40" height="65" src="https://raw.githubusercontent.com/sascio/TAVRO/b7f8cfe81ddf8f428036680e2718c301bf16d9ad/screenshots/tavro-trending.jpg" alt="" loading="lazy">Trending</button>
+     <button class="screen-tab" type="button" data-screen="2" aria-pressed="false"><img width="40" height="65" src="https://raw.githubusercontent.com/sascio/TAVRO/b7f8cfe81ddf8f428036680e2718c301bf16d9ad/screenshots/tavro-search.jpg" alt="" loading="lazy">Search</button>
+     <button class="screen-tab" type="button" data-screen="3" aria-pressed="false"><img width="40" height="65" src="https://raw.githubusercontent.com/sascio/TAVRO/b7f8cfe81ddf8f428036680e2718c301bf16d9ad/screenshots/tavro-mood.jpg" alt="" loading="lazy">Mood</button>
+     <button class="screen-tab" type="button" data-screen="4" aria-pressed="false"><img width="40" height="65" src="https://raw.githubusercontent.com/sascio/TAVRO/b7f8cfe81ddf8f428036680e2718c301bf16d9ad/screenshots/tavro-library.jpg" alt="" loading="lazy">Library</button>
+    </div>
+    <p class="stage-disclaimer">Actual development-build screenshots. This is a visual tour, not a live streaming player.</p>
+    <noscript><p class="stage-disclaimer">Enable JavaScript for the tour, or <a href="https://github.com/sascio/TAVRO/tree/b7f8cfe81ddf8f428036680e2718c301bf16d9ad/screenshots">browse the full screenshot gallery on GitHub</a>.</p></noscript>
+   </div>
+  </section>
+ </div>
+</section>
+<section id="features" class="section">
+ <div class="wrap">
+  <div class="section-head"><div><p class="eyebrow">The experience</p><h2>More than a watchlist.</h2></div><p>Everything you need to discover, personalize and organize the experience, with your choice of compatible sources.</p></div>
+  <div class="feature-grid">
+   <article class="feature"><p class="tag">01 · Discover</p><h3>Find something new.</h3><p>Editorial recommendations, regional trends, Top 10, movie and series catalogs, anime and mood discovery.</p></article>
+   <article class="feature"><p class="tag">02 · Search</p><h3>Less searching. More watching.</h3><p>Search across supported catalogs, browse rich metadata, cast, ratings and related titles.</p></article>
+   <article class="feature"><p class="tag">03 · Play</p><h3>Make the player yours.</h3><p>Media3 playback, audio and subtitle controls, gestures, picture-in-picture and external player support.</p></article>
+   <article class="feature"><p class="tag">04 · Library</p><h3>Your stories, organized.</h3><p>Save titles, track history and progress, build playlists and download supported content for offline viewing.</p></article>
+   <article class="feature"><p class="tag">05 · Sync</p><h3>Pick up where you left off.</h3><p>Optional TAVRO accounts support Google or email/password and synchronization of supported library data, profiles and preferences.</p></article>
+   <article class="feature"><p class="tag">06 · Personalize</p><h3>Built around you.</h3><p>AMOLED and glass themes, profile avatars, layout customization and eight interface languages.</p></article>
+  </div>
+  <p class="notice">Development features above may differ from the current v1.0.0 public APK. Optional integrations and external sources may require their own accounts or setup.</p>
+ </div>
+</section>
+<section id="setup" class="section">
+ <div class="wrap flow">
+  <div><p class="eyebrow">Get started</p><h2 class="section-title">Your first watch,<br>four simple steps.</h2><p class="lead">TAVRO is a client for your chosen compatible catalogs and media sources. It does not host or supply movie and series files.</p><div class="hero-actions"><a class="btn primary" href="https://github.com/sascio/TAVRO/releases/latest">Download TAVRO</a><a class="btn secondary" href="https://github.com/sascio/TAVRO/releases">All releases</a></div></div>
+  <div class="steps">
+   <article class="step"><span class="num">01</span><div><h3>Download the APK</h3><p>Use the official TAVRO GitHub release page. Android 8.0 or later is required.</p></div></article>
+   <article class="step"><span class="num">02</span><div><h3>Install and open</h3><p>Tap the downloaded APK. Android may ask you to allow installation from that source.</p></div></article>
+   <article class="step"><span class="num">03</span><div><h3>Customize your experience</h3><p>Set up your preferences and profile. A TAVRO account is optional.</p></div></article>
+   <article class="step"><span class="num">04</span><div><h3>Connect compatible sources</h3><p>Configure supported plugins and add-ons in Settings, using sources you are authorized to access.</p></div></article>
+  </div>
+ </div>
+</section>
+<section id="faq" class="section">
+ <div class="wrap faq-grid">
+  <div><p class="eyebrow">Good to know</p><h2 class="section-title">Questions?<br>We've got answers.</h2><p class="lead">Before your first watch, learn about downloads, accounts, sources and playback.</p></div>
+  <div class="questions">
+   <details><summary>Is TAVRO free?</summary><p>TAVRO is free and ad-free. Third-party services and sources may have their own service terms or requirements.</p></details>
+   <details><summary>Where can I get the current APK?</summary><p>The official <a href="https://github.com/sascio/TAVRO/releases/latest">GitHub Releases page</a> links to the current public release, v1.0.0. Development or signed test builds are not new public releases.</p></details>
+   <details><summary>Do I need a TAVRO account?</summary><p>No. Guest mode is available. Choose account sign-in for supported cloud synchronization when available in your installed version.</p></details>
+   <details><summary>Why is a title not playing?</summary><p>Playback depends on compatible, user-configured sources. Check the add-ons and permissions for the title. TAVRO does not host or distribute the media itself.</p></details>
+   <details><summary>Do trailers automatically play?</summary><p>Compatible direct-video trailers may autoplay in the development build when the relevant settings are enabled. The setting is off by default. YouTube trailers open manually through their official player.</p></details>
+   <details><summary>How do I report a problem?</summary><p><a href="https://github.com/sascio/TAVRO/issues">Open a GitHub issue</a> with your app version, Android version and the steps to reproduce. Never include passwords, tokens or private account details.</p></details>
+  </div>
+ </div>
+</section>
+<section class="final-cta" id="download">
+ <div class="wrap">
+  <p class="eyebrow" style="justify-content:center">Ready when you are</p><h2>Make tonight a movie night.</h2><p>Explore TAVRO on Android. Discover what to watch next and build a library that's yours.</p>
+  <div class="hero-actions"><a class="btn primary" href="https://github.com/sascio/TAVRO/releases/latest">Download public APK <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg></a><a class="btn secondary" href="https://github.com/sascio/TAVRO">View source on GitHub</a></div>
+  <div class="privacy"><p><strong>Privacy, by choice.</strong> Guest mode keeps your library on-device. If you choose cloud sync in a supported TAVRO build, the TAVRO Supabase project processes account identity and the data required to sync your library and preferences. Metadata and playback providers receive the requests needed for their services. The website does not sign you into TAVRO or collect your account credentials.</p>
+  <p><a href="./privacy/">Privacy policy for the published site</a> · <a href="https://github.com/sascio/TAVRO/blob/b7f8cfe81ddf8f428036680e2718c301bf16d9ad/PRIVACY.md">Development-build privacy documentation</a></p></div>
+ </div>
+</section>
+</main>
+<footer class="footer"><div class="wrap"><div class="footer-row"><a class="brand" href="#top"><img width="32" height="32" src="https://raw.githubusercontent.com/sascio/TAVRO/b7f8cfe81ddf8f428036680e2718c301bf16d9ad/assets/tavro-logo.png" alt="">TAVRO</a><div class="footer-links"><a href="https://github.com/sascio/TAVRO">GitHub</a><a href="https://github.com/sascio/TAVRO/releases">Releases</a><a href="https://github.com/sascio/TAVRO/issues">Issues</a><a href="./privacy/">Privacy</a><a href="https://github.com/sascio/TAVRO/blob/b7f8cfe81ddf8f428036680e2718c301bf16d9ad/NOTICE.md">Credits</a><a href="https://github.com/sascio/TAVRO/blob/b7f8cfe81ddf8f428036680e2718c301bf16d9ad/LICENSE">License</a></div></div><p class="fineprint">TAVRO is independently maintained. It is a media client, not a content-hosting service. Use authorized content and sources. TAVRO is not endorsed or certified by third-party services. Source provenance and terms are documented in the repository.</p><p class="fineprint">© 2026 TAVRO.</p></div></footer>
+<script>
+(()=>{"use strict";
+ const commit="b7f8cfe81ddf8f428036680e2718c301bf16d9ad", raw="https://raw.githubusercontent.com/sascio/TAVRO/"+commit+"/screenshots/", github="https://github.com/sascio/TAVRO/blob/"+commit+"/screenshots/";
+ const screens=[
+  {file:"tavro-home.jpg",title:"Editorial Home",desc:"A cinematic starting point, with artwork-led discovery and your next watch.",alt:"TAVRO Home with Ramayana artwork and a cinematic hero carousel"},
+  {file:"tavro-trending.jpg",title:"What’s trending",desc:"Explore regional charts, Top 10 and the stories everyone’s talking about.",alt:"TAVRO trending in India and Top 10 titles"},
+  {file:"tavro-search.jpg",title:"Find your next favorite",desc:"Search and browse trending suggestions, then explore the details of a title.",alt:"TAVRO smart search and trending suggestions"},
+  {file:"tavro-mood.jpg",title:"Discover by mood",desc:"Seasonal discovery for tonight’s mood, with optional configured AI recommendations.",alt:"TAVRO mood discovery with a Sakura theme and Google AI Studio key setting"},
+  {file:"tavro-library.jpg",title:"Your library",desc:"Keep track of saved movies and series, watch progress, playlists and more.",alt:"TAVRO Library with the saved movie Beast"}
+ ];
+ const image=document.getElementById("phone-image"), fallback=document.getElementById("screen-fallback"), fallbackLink=document.getElementById("fallback-link"), title=document.getElementById("screen-title"), desc=document.getElementById("screen-desc"), counter=document.getElementById("screen-counter"), full=document.getElementById("full-link"), tabs=[...document.querySelectorAll(".screen-tab")], phone=document.getElementById("phone"), tour=document.getElementById("tour"), label=document.getElementById("tour-label"), icon=document.getElementById("tour-icon");
+ let index=0,timer=null,start=null;
+ function stopTour(){if(timer!==null){clearInterval(timer);timer=null;}tour.setAttribute("aria-pressed","false");label.textContent="Play tour";icon.setAttribute("d","m9 5 12 7-12 7z");}
+ function startTour(){if(document.hidden)return;tour.setAttribute("aria-pressed","true");label.textContent="Pause tour";icon.setAttribute("d","M9 5v14m6-14v14");timer=setInterval(()=>select(index+1,false),5000);}
+ function select(value,manual=true){if(manual)stopTour();index=(value+screens.length)%screens.length;const current=screens[index];title.textContent=current.title;desc.textContent=current.desc;counter.textContent=String(index+1).padStart(2,"0")+" / 05";full.href=raw+current.file;fallbackLink.href=github+current.file;image.alt=current.alt;fallback.hidden=true;image.hidden=false;if(image.getAttribute("src")!==raw+current.file){image.classList.add("loading");image.src=raw+current.file;}else if(image.complete&&image.naturalWidth===0){image.hidden=true;fallback.hidden=false;}tabs.forEach((button,i)=>button.setAttribute("aria-pressed",String(i===index)));}
+ image.addEventListener("load",()=>{image.classList.remove("loading");fallback.hidden=true;});
+ image.addEventListener("error",()=>{image.classList.remove("loading");image.hidden=true;fallback.hidden=false;});
+ if(image.complete&&image.naturalWidth===0){image.hidden=true;fallback.hidden=false;}
+ document.getElementById("prev").addEventListener("click",()=>select(index-1));
+ document.getElementById("next").addEventListener("click",()=>select(index+1));
+ tabs.forEach(button=>button.addEventListener("click",()=>select(Number(button.dataset.screen))));
+ tour.addEventListener("click",()=>timer===null?startTour():stopTour());
+ phone.addEventListener("keydown",event=>{if(event.key==="ArrowLeft"||event.key==="ArrowRight"){event.preventDefault();select(index+(event.key==="ArrowRight"?1:-1));}else if(event.key==="Home"||event.key==="End"){event.preventDefault();select(event.key==="Home"?0:screens.length-1);}});
+ phone.addEventListener("pointerdown",event=>{if(event.isPrimary&&event.pointerType!=="mouse")start={id:event.pointerId,x:event.clientX,y:event.clientY};},{passive:true});
+ phone.addEventListener("pointerup",event=>{if(!start||start.id!==event.pointerId)return;const dx=event.clientX-start.x,dy=event.clientY-start.y;start=null;if(Math.abs(dx)>45&&Math.abs(dx)>1.3*Math.abs(dy))select(index+(dx<0?1:-1));},{passive:true});
+ phone.addEventListener("pointercancel",()=>start=null,{passive:true});
+ document.addEventListener("visibilitychange",()=>{if(document.hidden)stopTour();});
+})();
+</script>
 </body>
 </html>
