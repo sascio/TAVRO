@@ -345,7 +345,7 @@ private fun AmbientBackdropPlayerSurface(
     }
 }
 
-private class HeroTrailerTextureContainer(
+internal class HeroTrailerTextureContainer(
     context: Context,
 ) : FrameLayout(context) {
     val textureView = TextureView(context)

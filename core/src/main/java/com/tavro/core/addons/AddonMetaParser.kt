@@ -101,7 +101,7 @@ object AddonMetaParser {
                 val s = rawSource?.trim()?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) } ?: return
                 val fullUrl = if (s.startsWith("http://") || s.startsWith("https://")) s
                 else "https://www.youtube.com/watch?v=$s"
-                val ytKey = TmdbMediaExtrasClient.extractYoutubeKey(s)
+                val ytKey = com.tavro.core.trailer.TrailerPreviewPolicy.youtubeId(s)
                 val dedupeKey = ytKey ?: fullUrl
                 if (!seenTrailerKeys.add(dedupeKey)) return
                 val normalizedType = rawType?.trim()?.takeIf { it.isNotBlank() } ?: "Trailer"
@@ -122,11 +122,12 @@ object AddonMetaParser {
 
             (meta["trailers"] as? JsonArray)?.forEach { elem ->
                 when (elem) {
-                    is JsonObject -> addTrailerCandidate(
-                        rawSource = elem.string("source") ?: elem.string("url"),
-                        rawType = elem.string("type"),
-                        rawTitle = elem.string("name") ?: elem.string("title")
-                    )
+                    is JsonObject -> {
+                        val rawType = elem.string("type")
+                        val rawTitle = elem.string("name") ?: elem.string("title")
+                        addTrailerCandidate(elem.string("source") ?: elem.string("url"), rawType, rawTitle)
+                        addTrailerCandidate(com.tavro.core.trailer.TrailerPreviewPolicy.directMediaUrl(elem.string("url")), rawType, rawTitle)
+                    }
                     is JsonPrimitive -> if (elem !is kotlinx.serialization.json.JsonNull) {
                         addTrailerCandidate(elem.contentOrNull)
                     }
@@ -135,11 +136,13 @@ object AddonMetaParser {
             }
             (meta["trailerStreams"] as? JsonArray)?.forEach { elem ->
                 val obj = elem as? JsonObject ?: return@forEach
-                addTrailerCandidate(
-                    rawSource = obj.string("ytId") ?: obj.string("source") ?: obj.string("url"),
-                    rawType = obj.string("type") ?: "Trailer",
-                    rawTitle = obj.string("title") ?: obj.string("name")
-                )
+                // Keep a direct metadata-provided trailer when available,
+                // even when an alternate YouTube ID accompanies it.
+                val rawType = obj.string("type") ?: "Trailer"
+                val rawTitle = obj.string("title") ?: obj.string("name")
+                addTrailerCandidate(obj.string("ytId") ?: obj.string("source") ?: obj.string("url"), rawType, rawTitle)
+                addTrailerCandidate(com.tavro.core.trailer.TrailerPreviewPolicy.directMediaUrl(obj.string("url")), rawType, rawTitle)
+                addTrailerCandidate(com.tavro.core.trailer.TrailerPreviewPolicy.directMediaUrl(obj.string("source")), rawType, rawTitle)
             }
             if (parsedTrailers.isEmpty()) {
                 meta.string("trailer")?.let { addTrailerCandidate(it) }

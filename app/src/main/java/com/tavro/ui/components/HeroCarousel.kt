@@ -56,6 +56,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import com.tavro.core.trailer.TrailerPreviewSource
+import com.tavro.core.trailer.TrailerPreviewPolicy
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -228,6 +230,9 @@ fun HeroCarousel(
     val prefs = remember(trailerContext) { com.tavro.data.preferences.PreferencesRepository.getInstance(trailerContext) }
     val previewSettings by prefs.homeTrailerPreview.collectAsState(initial = com.tavro.core.trailer.TrailerPreviewSettings())
     val previewEnabled = previewSettings.enabled
+    var nativeTrailerMuted by remember(pagerState.currentPage, previewSettings.startWithSound) {
+        mutableStateOf(!previewSettings.startWithSound)
+    }
     val previewEnvironmentAllowed = rememberTrailerPreviewAllowed(previewEnabled)
 
 
@@ -321,16 +326,12 @@ fun HeroCarousel(
     val currentSlideItem = items.getOrNull(currentActualIndex)
 
     val previewFocused = previewEnvironmentAllowed && !isOffScreen && !isUserTouching &&
-        !isFeedScrolling() && !pagerState.isScrollInProgress &&
-        abs(pagerState.currentPageOffsetFraction) < 0.02f && scrollOffsetPx() <= 2f &&
+        TrailerPreviewPolicy.atSettledArtworkTop(scrollOffsetPx(), isFeedScrolling() || pagerState.isScrollInProgress, isUserTouching) &&
+        abs(pagerState.currentPageOffsetFraction) < 0.02f &&
         !windowDimensions.isCompactHeight && !windowDimensions.isTV
-    val trailerId = rememberHomeTrailerId(currentSlideItem, previewFocused && !previewFinished)
-    val showPreviewSlot = previewEnvironmentAllowed && trailerId != null && !previewFinished &&
-        !windowDimensions.isCompactHeight && !windowDimensions.isTV
-    val artworkHeight = if (showPreviewSlot) 238.dp else carouselHeight
-    val previewHeight = ((configuration.screenWidthDp - 24).dp * (9f / 16f)).coerceIn(200.dp, 280.dp)
+    val trailerSource = rememberHomeTrailerSource(currentSlideItem, previewFocused && !previewFinished)
     val previewTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 70.dp
-
+    val embeddedArtworkHeight = TrailerPreviewPolicy.unobscuredArtworkHeight(carouselHeight.value, previewTopInset.value, 184f).dp
     // Soft color haze derived from current slide's identity via genuine poster swatch extraction
     val targetHazeColor = if (currentSlideItem != null) {
         rememberPosterTint(
@@ -348,30 +349,10 @@ fun HeroCarousel(
     val isAmoled = LocalAmoledMode.current
     val baseBg = if (isAmoled) Color.Black else Background
 
-    Column(modifier = modifier.fillMaxWidth().background(baseBg)) {
-        if (showPreviewSlot && currentSlideItem != null && trailerId != null) {
-            // Reserve the app header and place title/Play controls below the
-            // unobscured official player rather than drawing over its controls.
-            Spacer(Modifier.height(previewTopInset))
-            key(currentVirtualPage, trailerId) {
-                AutomaticTrailerPreview(
-                    videoId = trailerId,
-                    eligible = previewFocused,
-                    posterUrl = currentSlideItem.backdropUrl ?: currentSlideItem.posterUrl,
-                    title = currentSlideItem.title,
-                    startWithSound = previewSettings.startWithSound,
-                    delaySeconds = previewSettings.delaySeconds,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(previewHeight),
-                    onBusyChanged = { previewBusy = it },
-                    onFinished = { previewFinished = true },
-                    onFailure = { previewFinished = true }
-                )
-            }
-        }
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .heroStretchHeight(artworkHeight, stretchPx)
+            .heroStretchHeight(carouselHeight, stretchPx)
             .background(baseBg)
             .onFocusChanged { hasFocus = it.hasFocus }
     ) {
@@ -407,7 +388,7 @@ fun HeroCarousel(
                     .fillMaxSize()
                     .hazeSource(state = heroHazeState)
             ) {
-                if (!showPreviewSlot) visiblePages.forEach { layer ->
+                visiblePages.forEach { layer ->
                     key(layer.page) {
                         val item = items[layer.itemIndex]
                         val isCurrentItem = layer.page == currentVirtualPage
@@ -424,11 +405,26 @@ fun HeroCarousel(
                         )
                     }
                 }
+                if (trailerSource is TrailerPreviewSource.Direct && !previewFinished && previewFocused) {
+                    key(currentVirtualPage, trailerSource) {
+                        AutomaticTrailerPreview(
+                            source = trailerSource,
+                            eligible = previewFocused,
+                            startWithSound = previewSettings.startWithSound,
+                            nativeMuted = nativeTrailerMuted,
+                            delaySeconds = previewSettings.delaySeconds,
+                            modifier = Modifier.fillMaxSize(),
+                            onBusyChanged = { previewBusy = it },
+                            onFinished = { previewFinished = true },
+                            onFailure = { previewFinished = true }
+                        )
+                    }
+                }
                 HeroScrimsOverlay(
                     baseBg = baseBg,
                     animatedHazeColor = animatedHazeColor,
                     isAmoled = isAmoled,
-                    carouselHeight = artworkHeight
+                    carouselHeight = carouselHeight
                 )
             }
 
@@ -530,7 +526,30 @@ fun HeroCarousel(
                 )
             }
         }
-    }
+        if (trailerSource is TrailerPreviewSource.Direct && previewBusy && !previewFinished && previewFocused) {
+            NativeTrailerMuteButton(
+                muted = nativeTrailerMuted,
+                onToggle = { nativeTrailerMuted = !nativeTrailerMuted },
+                modifier = Modifier.align(Alignment.TopStart).padding(top = previewTopInset, start = 12.dp)
+            )
+        }
+        if (trailerSource is TrailerPreviewSource.YouTube && !previewFinished && previewFocused &&
+            embeddedArtworkHeight > 0.dp) {
+            key(currentVirtualPage, trailerSource) {
+                AutomaticTrailerPreview(
+                    source = trailerSource,
+                    eligible = previewFocused,
+                    startWithSound = previewSettings.startWithSound,
+                    delaySeconds = previewSettings.delaySeconds,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                        .padding(top = previewTopInset)
+                        .fillMaxWidth().height(embeddedArtworkHeight),
+                    onBusyChanged = { previewBusy = it },
+                    onFinished = { previewFinished = true },
+                    onFailure = { previewFinished = true }
+                )
+            }
+        }
     }
 }
 

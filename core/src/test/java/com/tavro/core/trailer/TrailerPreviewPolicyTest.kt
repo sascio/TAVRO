@@ -44,4 +44,37 @@ class TrailerPreviewPolicyTest {
         assertEquals(0, active.copy(delaySeconds = -2).normalized().delaySeconds)
     }
 
+    @Test fun onlyExplicitSupportedMediaUrlsAreEligibleForNativePlayback() {
+        val url = "https://media.example.org/trailer.mp4?signature=abc"
+        assertEquals(url, TrailerPreviewPolicy.directMediaUrl(url))
+        listOf("https://media.example.org/preview.m3u8", "https://media.example.org/video.webm",
+            "https://media.example.org/manifest.mpd").forEach {
+            assertEquals(it, TrailerPreviewPolicy.directMediaUrl(it))
+        }
+        listOf(null, "https://example.org/trailer", "https://youtube.com/watch?v=dQw4w9WgXcQ",
+            "https://r1.googlevideo.com/video.mp4", "https://youtube.com/video.mp4",
+            "http://media.example.org/trailer.mp4", "https://localhost/preview.mp4",
+            "https://127.0.0.1/preview.mp4", "https://user@media.example.org/preview.mp4")
+            .forEach { assertNull(it, TrailerPreviewPolicy.directMediaUrl(it)) }
+    }
+
+    @Test fun explicitNativeTrailerPreferredButTeaserDoesNotReplaceOfficialTrailer() {
+        val official = TrailerPreviewCandidate("dQw4w9WgXcQ", "Official Trailer")
+        val url = "https://media.example.org/trailer.mp4"
+        assertEquals(TrailerPreviewSource.Direct(url), TrailerPreviewPolicy.select(listOf(
+            official, TrailerPreviewCandidate(url, "Trailer"))))
+        assertEquals(TrailerPreviewSource.YouTube("dQw4w9WgXcQ"), TrailerPreviewPolicy.select(listOf(
+            official, TrailerPreviewCandidate(url, "Teaser"))))
+        assertNull(TrailerPreviewPolicy.select(listOf(TrailerPreviewCandidate("https://example.org"))))
+    }
+    @Test fun previewRespectsArtworkGeometryAndUserInteractions() {
+        val artwork = 560f
+        assertEquals(282f, TrailerPreviewPolicy.unobscuredArtworkHeight(artwork, 94f, 184f), 0f)
+        assertEquals(0f, TrailerPreviewPolicy.unobscuredArtworkHeight(150f, 94f, 184f), 0f)
+        assertEquals(artwork, TrailerPreviewPolicy.unobscuredArtworkHeight(artwork, 0f, 0f), 0f)
+        assertTrue(TrailerPreviewPolicy.atSettledArtworkTop(2f, false))
+        assertFalse(TrailerPreviewPolicy.atSettledArtworkTop(3f, false))
+        assertFalse(TrailerPreviewPolicy.atSettledArtworkTop(0f, true))
+        assertFalse(TrailerPreviewPolicy.atSettledArtworkTop(0f, false, true))
+    }
 }

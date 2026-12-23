@@ -192,4 +192,14 @@ class AddonMetaParserTest {
         assertEquals(emptyList<String>(), detail.genres)
         assertEquals(1, detail.episodes.size)
     }
+    @Test
+    fun explicitNativeTrailerIsRetainedAlongsideOriginalManualTrailer() {
+        val result = AddonMetaParser.parse(
+            """{"meta":{"id":"tt1375666","name":"Inception","type":"movie","trailerStreams":[{"ytId":"YoHD9XEInc0","url":"https://media.example.org/official.mp4","type":"Trailer"}]}}""",
+            "tt1375666", "movie", "Fixture"
+        )!!
+        assertEquals("https://www.youtube.com/watch?v=YoHD9XEInc0", result.trailerUrl)
+        assertEquals(listOf("https://www.youtube.com/watch?v=YoHD9XEInc0", "https://media.example.org/official.mp4"),
+            result.trailers.map { it.url })
+    }
 }

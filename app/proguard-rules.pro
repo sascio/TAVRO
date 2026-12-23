@@ -53,3 +53,9 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 -dontwarn javax.annotation.**
+
+# Preserve the official player WebView bridge in signed/minified builds.
+-keepattributes RuntimeVisibleAnnotations
+-keepclassmembers class com.pierfrancescosoffritti.androidyoutubeplayer.** {
+    @android.webkit.JavascriptInterface <methods>;
+}
