@@ -24,7 +24,6 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -71,13 +70,11 @@ class NativeArtworkPreviewInstrumentedTest {
         // Let the actual Compose alpha transition and TextureView frame complete.
         SystemClock.sleep(800)
         compose.waitForIdle()
-        val artwork = artworkBounds.get()
-        val player = playerBounds.get()
-        assertNotNull(artwork)
+        val artwork = requireNotNull(artworkBounds.get()) { "Artwork layout did not report bounds" }
+        val player = requireNotNull(playerBounds.get()) { "Player layout did not report bounds" }
         assertEquals("Trailer must occupy exactly the pre-existing artwork", artwork, player)
 
-        val bitmap = instrumentation.uiAutomation.takeScreenshot()
-        assertNotNull(bitmap)
+        val bitmap = requireNotNull(instrumentation.uiAutomation.takeScreenshot()) { "Device screenshot unavailable" }
         val screenshot = File(compose.activity.filesDir, screenshotName)
         screenshot.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
