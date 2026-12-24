@@ -215,9 +215,6 @@ import com.tavro.ui.components.rememberPosterTint
 import com.tavro.ui.components.tvFocusable
 import com.tavro.ui.components.TrailerPlayerSurface
 import com.tavro.ui.components.AutomaticTrailerPreview
-import com.tavro.ui.components.ManualTrailerButton
-import com.tavro.ui.components.openOfficialTrailer
-import com.tavro.ui.components.rememberTrailerPreviewAllowed
 import com.tavro.core.trailer.TrailerPreviewSource
 import com.tavro.core.trailer.TrailerPreviewPolicy
 import com.tavro.ui.components.resolveArtworkTrailer
@@ -408,9 +405,13 @@ fun MediaDetailsScreen(
 
     val detailsHazeState = rememberHazeState()
     val prefsRepo = remember(context) { com.tavro.data.preferences.PreferencesRepository.getInstance(context) }
-    val detailPreviewSettings by prefsRepo.detailsTrailerPreview.collectAsState(initial = com.tavro.core.trailer.TrailerPreviewSettings())
-    val autoPreviewEnabled = detailPreviewSettings.enabled
-    val previewEnvironmentAllowed = rememberTrailerPreviewAllowed(autoPreviewEnabled)
+    val detailPreviewSettings by prefsRepo.detailsTrailerPreview.collectAsState(
+        initial = com.tavro.core.trailer.TrailerPreviewSettings(enabled = true)
+    )
+    // StreamBridge gates hero trailer autoplay on its hero-trailer setting
+    // only (plus lifecycle inside the player surface) — no power-saver /
+    // reduce-motion / connectivity pre-gate.
+    val previewEnvironmentAllowed = detailPreviewSettings.enabled
     val detailsLayoutStyle by prefsRepo.mediaDetailsLayoutStyle.collectAsState(
         initial = prefsRepo.cachedMediaDetailsLayoutStyle
     )
@@ -492,7 +493,15 @@ fun MediaDetailsScreen(
         }
     }
 
-    var isAmbientMuted by remember(mediaId, detailPreviewSettings.startWithSound) { mutableStateOf(!detailPreviewSettings.startWithSound) }
+    val isAmbientMuted by com.tavro.core.trailer.HeroTrailerAudioState
+        .muted(com.tavro.core.trailer.HeroTrailerSurface.Details)
+        .collectAsState()
+    LaunchedEffect(detailPreviewSettings.startWithSound) {
+        com.tavro.core.trailer.HeroTrailerAudioState.applyStartMuted(
+            com.tavro.core.trailer.HeroTrailerSurface.Details,
+            !detailPreviewSettings.startWithSound
+        )
+    }
     var isTrailerPlaybackActive by remember { mutableStateOf(false) }
     var isBackdropTrailerEnabled by remember(mediaId) { mutableStateOf(true) }
     var hasTrailerFailed by remember(mediaId) { mutableStateOf(false) }
@@ -634,7 +643,7 @@ fun MediaDetailsScreen(
                             castDialogState is CastDialogState.Hidden
                         val canPlayAmbientTrailer = !hasTrailerFailed &&
                             isBackdropTrailerEnabled &&
-                            previewSource is TrailerPreviewSource.Direct &&
+                            previewSource != null &&
                             previewEnvironmentAllowed &&
                             areTabletOverlaysClosed &&
                             !isNavigatingAway
@@ -701,10 +710,11 @@ fun MediaDetailsScreen(
                                         logoUrl = detail.logoUrl,
                                         title = detail.title,
                                         titleForFallback = if (isKeyArtStageTablet) null else detail.title,
-                                        trailerSource = previewSource as? TrailerPreviewSource.Direct,
+                                        trailerSource = previewSource,
                                         trailerStartWithSound = detailPreviewSettings.startWithSound,
                                         trailerDelaySeconds = detailPreviewSettings.delaySeconds,
                                         canPlayTrailer = canPlayAmbientTrailer && leftScrollState.value == 0,
+                                        mountTrailer = previewEnvironmentAllowed && isBackdropTrailerEnabled && !hasTrailerFailed,
                                         isMuted = isAmbientMuted,
                                         onPlaybackActive = { isTrailerPlaybackActive = it },
                                         onPlaybackError = {
@@ -713,8 +723,12 @@ fun MediaDetailsScreen(
                                         },
                                         mediaId = detail.id,
                                         onHeroClick = null,
-                                        showMuteButton = previewSource is TrailerPreviewSource.Direct && isTrailerPlaybackActive,
-                                        onToggleMute = { isAmbientMuted = !isAmbientMuted },
+                                        showMuteButton = previewSource != null && isTrailerPlaybackActive,
+                                        onToggleMute = {
+                                            com.tavro.core.trailer.HeroTrailerAudioState.toggleMuted(
+                                                com.tavro.core.trailer.HeroTrailerSurface.Details
+                                            )
+                                        },
                                         hasFailed = hasTrailerFailed,
                                         screenBg = screenBg,
                                         heroHeightOverride = tabletHeroHeight,
@@ -730,9 +744,6 @@ fun MediaDetailsScreen(
                                         } else null
                                     )
 
-                                    if (previewSource is TrailerPreviewSource.YouTube && detailPreviewSettings.enabled) {
-                                        ManualTrailerButton(previewSource)
-                                    }
                                     Spacer(modifier = Modifier.height(Dimens.spacing16))
 
                                     val handleTabletDownload: () -> Unit = {
@@ -938,13 +949,10 @@ fun MediaDetailsScreen(
                                             trailers = trailers,
                                             fallbackThumbUrl = detail.backdropUrl ?: detail.posterUrl,
                                             onTrailerClick = { trailer ->
-                                                val officialId = TrailerPreviewPolicy.youtubeId(trailer.url)
-                                                if (officialId != null) {
-                                                    openOfficialTrailer(context, TrailerPreviewSource.YouTube(officialId))
-                                                } else {
-                                                    activeTrailer = trailer
-                                                    showTrailerDialog = true
-                                                }
+                                                // StreamBridge: rail tap resolves in-app
+                                                // through the extraction backend popup.
+                                                activeTrailer = trailer
+                                                showTrailerDialog = true
                                             }
                                         )
                                         Spacer(modifier = Modifier.height(Dimens.spacing20))
@@ -1062,7 +1070,7 @@ fun MediaDetailsScreen(
                             castDialogState is CastDialogState.Hidden
                         val canPlayAmbientTrailer = !hasTrailerFailed &&
                             isBackdropTrailerEnabled &&
-                            previewSource is TrailerPreviewSource.Direct &&
+                            previewSource != null &&
                             previewEnvironmentAllowed &&
                             isAtTop &&
                             areOverlaysClosed &&
@@ -1072,7 +1080,7 @@ fun MediaDetailsScreen(
                         val isKeyArtTrailerTarget = isKeyArtStage &&
                             !hasTrailerFailed &&
                             isBackdropTrailerEnabled &&
-                            previewSource is TrailerPreviewSource.Direct &&
+                            previewSource != null &&
                             previewEnvironmentAllowed &&
                             isTrailerPlaybackActive &&
                             areOverlaysClosed &&
@@ -1217,11 +1225,12 @@ fun MediaDetailsScreen(
                                         logoUrl = detail.logoUrl,
                                         title = detail.title,
                                         titleForFallback = if (isKeyArtStage) null else detail.title,
-                                        trailerSource = previewSource as? TrailerPreviewSource.Direct,
+                                        trailerSource = previewSource,
                                         trailerStartWithSound = detailPreviewSettings.startWithSound,
                                         trailerDelaySeconds = detailPreviewSettings.delaySeconds,
                                         canPlayTrailer = canPlayAmbientTrailer && TrailerPreviewPolicy.atSettledArtworkTop(
                                             lazyListState.firstVisibleItemScrollOffset.toFloat(), lazyListState.isScrollInProgress),
+                                        mountTrailer = previewEnvironmentAllowed && isBackdropTrailerEnabled && !hasTrailerFailed,
                                         isMuted = isAmbientMuted,
                                         onPlaybackActive = { isTrailerPlaybackActive = it },
                                         onPlaybackError = {
@@ -1268,9 +1277,6 @@ fun MediaDetailsScreen(
                                             .background(screenBg)
                                             .padding(horizontal = Dimens.spacing16, vertical = Dimens.spacing12)
                                     ) {
-                                        if (previewSource is TrailerPreviewSource.YouTube && detailPreviewSettings.enabled) {
-                                            ManualTrailerButton(previewSource)
-                                        }
                                         val handleDetailsDownload: () -> Unit = {
                                             episodeToDownload = if (isTv) {
                                                 targetEpisodeForPlay ?: selectedSeason?.let { s ->
@@ -1493,13 +1499,8 @@ fun MediaDetailsScreen(
                                                 trailers = trailers,
                                                 fallbackThumbUrl = detail.backdropUrl ?: detail.posterUrl,
                                                 onTrailerClick = { trailer ->
-                                                    val officialId = TrailerPreviewPolicy.youtubeId(trailer.url)
-                                                    if (officialId != null) {
-                                                        openOfficialTrailer(context, TrailerPreviewSource.YouTube(officialId))
-                                                    } else {
-                                                        activeTrailer = trailer
-                                                        showTrailerDialog = true
-                                                    }
+                                                    activeTrailer = trailer
+                                                    showTrailerDialog = true
                                                 }
                                             )
                                         }
@@ -1656,11 +1657,11 @@ fun MediaDetailsScreen(
                                 }
                             }
 
-                            if (previewSource is TrailerPreviewSource.Direct && isTrailerPlaybackActive &&
+                            if (previewSource != null && isTrailerPlaybackActive &&
                                 canPlayAmbientTrailer && !hasTrailerFailed) {
                                 NativeTrailerMuteButton(
                                     muted = isAmbientMuted,
-                                    onToggle = { isAmbientMuted = !isAmbientMuted },
+                                    onToggle = { com.tavro.core.trailer.HeroTrailerAudioState.toggleMuted(com.tavro.core.trailer.HeroTrailerSurface.Details) },
                                     modifier = Modifier.align(Alignment.TopStart).statusBarsPadding()
                                         .padding(top = barContentHeight, start = 12.dp).zIndex(24f)
                                 )
@@ -2464,10 +2465,11 @@ private fun DetailsBackdropHero(
     backdropUrl: String?,
     logoUrl: String?,
     title: String,
-    trailerSource: TrailerPreviewSource.Direct? = null,
+    trailerSource: TrailerPreviewSource? = null,
     trailerStartWithSound: Boolean = false,
     trailerDelaySeconds: Int = 0,
     canPlayTrailer: Boolean = false,
+    mountTrailer: Boolean = false,
     isMuted: Boolean = true,
     onPlaybackActive: (Boolean) -> Unit = {},
     onPlaybackError: () -> Unit = {},
@@ -2580,18 +2582,36 @@ private fun DetailsBackdropHero(
                 )
             }
 
-            if (trailerSource != null && canPlayTrailer && !hasFailed) {
-                AutomaticTrailerPreview(
-                    source = trailerSource,
-                    eligible = true,
-                    startWithSound = trailerStartWithSound,
-                    nativeMuted = isMuted,
-                    delaySeconds = trailerDelaySeconds,
-                    modifier = Modifier.fillMaxSize(),
-                    onBusyChanged = onPlaybackActive,
-                    onFinished = onPlaybackError,
-                    onFailure = onPlaybackError
-                )
+            if (trailerSource != null && mountTrailer && !hasFailed) {
+                when (trailerSource) {
+                    // StreamBridge system: selector -> extraction backend
+                    // (InAppYouTubeExtractor/TrailerPlaybackResolver) ->
+                    // ambient player surface autoplaying over the artwork.
+                    is TrailerPreviewSource.YouTube -> AmbientBackdropPlayer(
+                        trailerUrls = (listOf(trailerSource.videoId) + trailerSource.fallbackVideoIds)
+                                        .map { "https://www.youtube.com/watch?v=$it" },
+                        canPlay = canPlayTrailer,
+                        isMuted = isMuted,
+                        delaySeconds = trailerDelaySeconds,
+                        onPlaybackActive = onPlaybackActive,
+                        onPlaybackError = onPlaybackError,
+                        onPlaybackFinished = onPlaybackError,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    is TrailerPreviewSource.Direct -> if (canPlayTrailer) {
+                        AutomaticTrailerPreview(
+                            source = trailerSource,
+                            eligible = true,
+                            startWithSound = trailerStartWithSound,
+                            nativeMuted = isMuted,
+                            delaySeconds = trailerDelaySeconds,
+                            modifier = Modifier.fillMaxSize(),
+                            onBusyChanged = onPlaybackActive,
+                            onFinished = onPlaybackError,
+                            onFailure = onPlaybackError
+                        )
+                    }
+                }
             }
 
             // dp-based gradient dissolve into screenBg so video window stays clear at every hero height

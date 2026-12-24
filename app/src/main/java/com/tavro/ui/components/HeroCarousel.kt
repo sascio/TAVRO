@@ -230,8 +230,14 @@ fun HeroCarousel(
     val prefs = remember(trailerContext) { com.tavro.data.preferences.PreferencesRepository.getInstance(trailerContext) }
     val previewSettings by prefs.homeTrailerPreview.collectAsState(initial = com.tavro.core.trailer.TrailerPreviewSettings())
     val previewEnabled = previewSettings.enabled
-    var nativeTrailerMuted by remember(pagerState.currentPage, previewSettings.startWithSound) {
-        mutableStateOf(!previewSettings.startWithSound)
+    val nativeTrailerMuted by com.tavro.core.trailer.HeroTrailerAudioState
+        .muted(com.tavro.core.trailer.HeroTrailerSurface.Home)
+        .collectAsState()
+    LaunchedEffect(previewSettings.startWithSound) {
+        com.tavro.core.trailer.HeroTrailerAudioState.applyStartMuted(
+            com.tavro.core.trailer.HeroTrailerSurface.Home,
+            !previewSettings.startWithSound
+        )
     }
     val previewEnvironmentAllowed = rememberTrailerPreviewAllowed(previewEnabled)
 
@@ -404,19 +410,37 @@ fun HeroCarousel(
                         )
                     }
                 }
-                if (trailerSource is TrailerPreviewSource.Direct && !previewFinished && previewFocused) {
+                if (trailerSource != null && !previewFinished && previewEnabled) {
                     key(currentVirtualPage, trailerSource) {
-                        AutomaticTrailerPreview(
-                            source = trailerSource,
-                            eligible = previewFocused,
-                            startWithSound = previewSettings.startWithSound,
-                            nativeMuted = nativeTrailerMuted,
-                            delaySeconds = previewSettings.delaySeconds,
-                            modifier = Modifier.fillMaxSize(),
-                            onBusyChanged = { previewBusy = it },
-                            onFinished = { previewFinished = true },
-                            onFailure = { previewFinished = true }
-                        )
+                        when (trailerSource) {
+                            // StreamBridge system: extraction backend resolves
+                            // the YouTube trailer and it autoplays in the hero.
+                            is TrailerPreviewSource.YouTube ->
+                                com.tavro.ui.details.AmbientBackdropPlayer(
+                                    trailerUrls = (listOf(trailerSource.videoId) + trailerSource.fallbackVideoIds)
+                                        .map { "https://www.youtube.com/watch?v=$it" },
+                                    canPlay = previewFocused,
+                                    isMuted = nativeTrailerMuted,
+                                    delaySeconds = previewSettings.delaySeconds,
+                                    onPlaybackActive = { previewBusy = it },
+                                    onPlaybackError = { previewFinished = true },
+                                    onPlaybackFinished = { previewFinished = true },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            is TrailerPreviewSource.Direct -> if (previewFocused) {
+                                AutomaticTrailerPreview(
+                                    source = trailerSource,
+                                    eligible = previewFocused,
+                                    startWithSound = previewSettings.startWithSound,
+                                    nativeMuted = nativeTrailerMuted,
+                                    delaySeconds = previewSettings.delaySeconds,
+                                    modifier = Modifier.fillMaxSize(),
+                                    onBusyChanged = { previewBusy = it },
+                                    onFinished = { previewFinished = true },
+                                    onFailure = { previewFinished = true }
+                                )
+                            }
+                        }
                     }
                 }
                 HeroScrimsOverlay(
@@ -525,16 +549,14 @@ fun HeroCarousel(
                 )
             }
         }
-        if (trailerSource is TrailerPreviewSource.Direct && previewBusy && !previewFinished && previewFocused) {
+        if (trailerSource != null && previewBusy && !previewFinished && previewFocused) {
             NativeTrailerMuteButton(
                 muted = nativeTrailerMuted,
-                onToggle = { nativeTrailerMuted = !nativeTrailerMuted },
-                modifier = Modifier.align(Alignment.TopStart).padding(top = previewTopInset, start = 12.dp)
-            )
-        }
-        if (trailerSource is TrailerPreviewSource.YouTube && previewSettings.enabled && previewFocused) {
-            ManualTrailerButton(
-                source = trailerSource,
+                onToggle = {
+                    com.tavro.core.trailer.HeroTrailerAudioState.toggleMuted(
+                        com.tavro.core.trailer.HeroTrailerSurface.Home
+                    )
+                },
                 modifier = Modifier.align(Alignment.TopStart).padding(top = previewTopInset, start = 12.dp)
             )
         }

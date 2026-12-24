@@ -1015,8 +1015,8 @@
     <string name="settings_auto_trailer_previews_title">हीरो ट्रेलर प्लेबैक</string>
     <string name="settings_trailer_home_layout">होम लेआउट</string>
     <string name="settings_trailer_detail_page">डिटेल्स पेज</string>
-    <string name="settings_trailer_home_description">हीरो में समर्थित सीधे वीडियो ट्रेलर अपने आप चलाएँ। YouTube ट्रेलर मैन्युअल रूप से खुलेंगे। चालू होने पर कैरोसेल केवल स्वाइप से आगे बढ़ेगा।</string>
-    <string name="settings_trailer_detail_description">हीरो आर्टवर्क में समर्थित सीधे वीडियो ट्रेलर अपने आप चलाएँ। YouTube ट्रेलर मैन्युअल रूप से खुलेंगे।</string>
+    <string name="settings_trailer_home_description">हीरो आर्टवर्क में ट्रेलर अपने आप चलाएँ। चालू होने पर कैरोसेल केवल स्वाइप से आगे बढ़ेगा।</string>
+    <string name="settings_trailer_detail_description">हीरो आर्टवर्क में ट्रेलर अपने आप चलाएँ।</string>
     <string name="settings_trailer_start_sound">आवाज़ के साथ शुरू करें</string>
     <string name="settings_trailer_sound_description">ट्रेलर आवाज़ के साथ शुरू करें। स्पीकर कंट्रोल से आवाज़ बदलें।</string>
     <string name="settings_trailer_start_delay">ट्रेलर शुरू होने में देरी</string>

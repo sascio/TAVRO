@@ -1,3 +1,5 @@
+// Ported from StreamBridge (sascio/MyBridge, GPL-3.0) trailer playback system.
+// Adapted to TAVRO package/architecture; see TRAILER_PORT.md.
 package com.tavro.ui.details
 
 import android.net.Uri
@@ -6,11 +8,14 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import com.tavro.core.trailer.TrailerExtractionPlatform
+import java.util.concurrent.TimeUnit
 import androidx.media3.datasource.TransferListener
 
 /**
- * A DataSource.Factory that wraps DefaultHttpDataSource and appends YouTube's
+ * A DataSource.Factory that wraps an OkHttp data source (so it uses the app's DNS) and appends YouTube's
  * `&range=start-end` query parameter on each request. YouTube throttles (and
  * kills) connections that try to download full adaptive streams in one shot,
  * but honours chunked range-param requests at full speed.
@@ -30,10 +35,7 @@ class YoutubeChunkedDataSourceFactory(
     }
 
     override fun createDataSource(): DataSource {
-        val upstreamFactory = DefaultHttpDataSource.Factory()
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(15_000)
-            .setAllowCrossProtocolRedirects(true)
+        val upstreamFactory = OkHttpDataSource.Factory(trailerHttpClient)
         if (defaultRequestHeaders.isNotEmpty()) {
             upstreamFactory.setDefaultRequestProperties(defaultRequestHeaders)
         }
@@ -42,7 +44,7 @@ class YoutubeChunkedDataSourceFactory(
     }
 
     private class YoutubeChunkedDataSource(
-        private val upstream: DefaultHttpDataSource,
+        private val upstream: HttpDataSource,
         private val chunkSize: Long
     ) : DataSource {
 
@@ -144,4 +146,19 @@ class YoutubeChunkedDataSourceFactory(
             originalDataSpec = null
         }
     }
+}
+
+/** Follows redirects across protocols like the DefaultHttpDataSource it replaced. */
+private val trailerHttpClient by lazy {
+    TrailerExtractionPlatform.httpClient.newBuilder()
+        // StreamBridge derives this client from a base with no call timeout.
+        // The extraction client carries a 20s callTimeout for API requests;
+        // inheriting it here kills every long googlevideo chunk call (the
+        // audio chunk is read slowly on purpose) after 20 seconds.
+        .callTimeout(0, TimeUnit.MILLISECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
 }
