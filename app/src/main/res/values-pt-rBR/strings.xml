@@ -1015,8 +1015,8 @@
     <string name="settings_auto_trailer_previews_title">Reprodução de trailers em destaque</string>
     <string name="settings_trailer_home_layout">Layout inicial</string>
     <string name="settings_trailer_detail_page">Página de detalhes</string>
-    <string name="settings_trailer_home_description">Reproduza automaticamente trailers compatíveis com links diretos de vídeo no carrossel. Os trailers do YouTube são abertos manualmente. Quando ativado, o carrossel só avança ao deslizar.</string>
-    <string name="settings_trailer_detail_description">Reproduza automaticamente trailers compatíveis com links diretos de vídeo na imagem principal da página de detalhes. Os trailers do YouTube são abertos manualmente.</string>
+    <string name="settings_trailer_home_description">Reproduza automaticamente os trailers no carrossel. Quando ativado, o carrossel só avança ao deslizar.</string>
+    <string name="settings_trailer_detail_description">Reproduza automaticamente o trailer na imagem principal da página de detalhes.</string>
     <string name="settings_trailer_start_sound">Iniciar com som</string>
     <string name="settings_trailer_sound_description">Inicia com som; use o controle de áudio para alterar.</string>
     <string name="settings_trailer_start_delay">Atraso de início</string>

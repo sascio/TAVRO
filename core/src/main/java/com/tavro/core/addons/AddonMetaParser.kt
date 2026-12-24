@@ -147,7 +147,7 @@ object AddonMetaParser {
             if (parsedTrailers.isEmpty()) {
                 meta.string("trailer")?.let { addTrailerCandidate(it) }
             }
-            val trailerUrl = parsedTrailers.firstOrNull()?.url
+            val trailerUrl = com.tavro.core.trailer.selectHeroTrailer(parsedTrailers)?.url ?: parsedTrailers.firstOrNull()?.url
 
             val hintsObj = meta["behaviorHints"] as? JsonObject
             val defaultVideoId = hintsObj?.string("defaultVideoId")

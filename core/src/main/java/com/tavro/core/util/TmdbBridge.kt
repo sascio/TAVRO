@@ -761,6 +761,7 @@ object TmdbBridge {
         val directors: List<String>,
         val recommendations: List<MediaItem>,
         val trailerUrl: String?,
+        val trailers: List<MediaTrailer> = emptyList(),
         val seasonNumbers: List<Int>,
         val logoUrl: String?,
         val originalLanguage: String? = null,
@@ -2537,10 +2538,11 @@ object TmdbBridge {
 
                 // YouTube Trailer: Horizontal Only (Strictly exclude vertical / shorts)
                 var trailerUrl: String? = null
+                var trailerItems: List<MediaTrailer> = emptyList()
                 val videosArr = root["videos"]?.jsonObject?.get("results")?.jsonArray
 
                 if (videosArr != null) {
-                    data class VideoCandidate(val key: String, val score: Int, val isTrueTrailer: Boolean)
+                    data class VideoCandidate(val key: String, val score: Int, val isTrueTrailer: Boolean, val item: MediaTrailer)
                     val candidates = mutableListOf<VideoCandidate>()
 
                     for (vElem in videosArr) {
@@ -2597,7 +2599,19 @@ object TmdbBridge {
                             rank += (yearVal - 2000).coerceAtLeast(0)
                         }
 
-                        candidates.add(VideoCandidate(key, rank, isTrueTrailer))
+                        candidates.add(
+                            VideoCandidate(
+                                key, rank, isTrueTrailer,
+                                MediaTrailer(
+                                    id = vObj["id"]?.jsonPrimitive?.contentOrNull ?: key,
+                                    url = "https://www.youtube.com/watch?v=$key",
+                                    title = vName.ifBlank { vType.ifBlank { "Trailer" } },
+                                    type = vType.ifBlank { "Trailer" },
+                                    thumbnailUrl = TmdbMediaExtrasClient.youtubeThumbnailUrl(key),
+                                    youtubeKey = key,
+                                ),
+                            ),
+                        )
                     }
 
                     // Strict TMDB Website Parity: If any true Trailer exists, NEVER select a teaser or promo
@@ -2607,6 +2621,12 @@ object TmdbBridge {
                     finalPool.maxByOrNull { it.score }?.let { best ->
                         trailerUrl = "https://www.youtube.com/watch?v=${best.key}"
                     }
+                    // Full trailer list for the Trailers section:
+                    // true trailers first, then by the same rank score, deduped by key.
+                    trailerItems = candidates
+                        .sortedWith(compareByDescending<VideoCandidate> { it.isTrueTrailer }.thenByDescending { it.score })
+                        .distinctBy { it.key }
+                        .map { it.item }
                 }
 
                 // Recommendations
@@ -2770,6 +2790,7 @@ object TmdbBridge {
                     directors = directorsList.distinct(),
                     recommendations = recsList,
                     trailerUrl = trailerUrl,
+                    trailers = trailerItems,
                     seasonNumbers = seasonNumbers,
                     logoUrl = logoUrl,
                     originalLanguage = origLang,

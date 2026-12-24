@@ -961,8 +961,8 @@
     <string name="settings_auto_trailer_previews_title">Pemutaran trailer hero</string>
     <string name="settings_trailer_home_layout">Tata letak Beranda</string>
     <string name="settings_trailer_detail_page">Halaman Detail</string>
-    <string name="settings_trailer_home_description">Putar otomatis trailer yang kompatibel dengan tautan video langsung di carousel. Trailer YouTube dibuka secara manual. Saat aktif, carousel hanya maju ketika digeser.</string>
-    <string name="settings_trailer_detail_description">Putar otomatis trailer yang kompatibel dengan tautan video langsung pada gambar utama halaman detail. Trailer YouTube dibuka secara manual.</string>
+    <string name="settings_trailer_home_description">Putar otomatis trailer di carousel. Saat aktif, carousel hanya maju ketika digeser.</string>
+    <string name="settings_trailer_detail_description">Putar otomatis trailer pada gambar utama halaman detail.</string>
     <string name="settings_trailer_start_sound">Mulai dengan suara</string>
     <string name="settings_trailer_sound_description">Mulai dengan suara; ubah dengan kontrol speaker pemutar.</string>
     <string name="settings_trailer_start_delay">Jeda mulai trailer</string>

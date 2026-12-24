@@ -191,6 +191,7 @@ fun TrailerCardSheet(
             try {
                 val details = ProviderRepository.Default.getDetails(item.id, item.type)
                 resolvedTrailerUrl = details.trailerUrl
+                    ?: com.tavro.core.trailer.selectHeroTrailer(details.trailers)?.url
             } catch (_: Exception) {
             } finally {
                 isResolvingTrailer = false

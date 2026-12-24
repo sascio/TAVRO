@@ -1015,8 +1015,8 @@
     <string name="settings_auto_trailer_previews_title">تشغيل مقاطع الواجهة الدعائية</string>
     <string name="settings_trailer_home_layout">تخطيط الصفحة الرئيسية</string>
     <string name="settings_trailer_detail_page">صفحة التفاصيل</string>
-    <string name="settings_trailer_home_description">شغّل المقاطع الدعائية المتوافقة ذات روابط الفيديو المباشرة تلقائيًا في واجهة العرض. تُفتح مقاطع YouTube يدويًا. عند التفعيل، تتنقل الواجهة فقط بالسحب.</string>
-    <string name="settings_trailer_detail_description">شغّل المقاطع الدعائية المتوافقة ذات روابط الفيديو المباشرة تلقائيًا في واجهة التفاصيل. تُفتح مقاطع YouTube يدويًا.</string>
+    <string name="settings_trailer_home_description">شغّل المقاطع الدعائية تلقائيًا في واجهة العرض. عند التفعيل، تتنقل الواجهة فقط بالسحب.</string>
+    <string name="settings_trailer_detail_description">شغّل المقطع الدعائي تلقائيًا في واجهة التفاصيل.</string>
     <string name="settings_trailer_start_sound">البدء بالصوت</string>
     <string name="settings_trailer_sound_description">تشغيل المقاطع بصوت بدلًا من كتمه. استخدم زر الصوت في المشغل لتغييره.</string>
     <string name="settings_trailer_start_delay">تأخير بدء المقطع الدعائي</string>

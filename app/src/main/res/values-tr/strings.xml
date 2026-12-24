@@ -961,8 +961,8 @@
     <string name="settings_auto_trailer_previews_title">Hero fragman oynatma</string>
     <string name="settings_trailer_home_layout">Ana ekran düzeni</string>
     <string name="settings_trailer_detail_page">Ayrıntı sayfası</string>
-    <string name="settings_trailer_home_description">Uyumlu doğrudan video bağlantılı fragmanları ana ekran karuselinde otomatik oynat. YouTube fragmanları elle açılır. Açıkken karusel yalnızca kaydırarak ilerler.</string>
-    <string name="settings_trailer_detail_description">Uyumlu doğrudan video bağlantılı fragmanları detay sayfasının ana görselinde otomatik oynat. YouTube fragmanları elle açılır.</string>
+    <string name="settings_trailer_home_description">Fragmanları ana ekran karuselinde otomatik oynat. Açıkken karusel yalnızca kaydırarak ilerler.</string>
+    <string name="settings_trailer_detail_description">Fragmanı detay sayfasının ana görselinde otomatik oynat.</string>
     <string name="settings_trailer_start_sound">Sesle başlat</string>
     <string name="settings_trailer_sound_description">Sesle başlatır; oynatıcıdaki ses düğmesiyle değiştirin.</string>
     <string name="settings_trailer_start_delay">Fragman başlangıç gecikmesi</string>

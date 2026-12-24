@@ -1331,6 +1331,7 @@ open class ProviderRepository(
                     return@withContext rawDetail.copy(
                         title = finalTitle,
                         trailerUrl = enriched.trailerUrl ?: (rawDetail.trailerUrl?.takeIf { !it.contains("short") && !it.contains("vertical") }),
+                        trailers = if (rawDetail.trailers.isNotEmpty()) rawDetail.trailers else enriched.trailers,
                         logoUrl = rawDetail.logoUrl ?: enriched.logoUrl,
                         backdropUrl = enriched.backdropUrl ?: rawDetail.backdropUrl,
                         synopsis = rawDetail.synopsis?.ifBlank { enriched.synopsis } ?: enriched.synopsis,
@@ -1883,7 +1884,11 @@ open class ProviderRepository(
         cast = if (base.cast.isNotEmpty()) base.cast else enriched.cast,
         recommendations = if (base.recommendations.isNotEmpty()) base.recommendations else enriched.recommendations,
         trailerUrl = base.trailerUrl ?: enriched.trailerUrl,
-        trailers = if (base.trailers.isNotEmpty()) base.trailers else com.tavro.core.util.TmdbMediaExtrasClient.resolveTrailers(base.copy(trailerUrl = base.trailerUrl ?: enriched.trailerUrl)),
+        trailers = when {
+            base.trailers.isNotEmpty() -> base.trailers
+            enriched.trailers.isNotEmpty() -> enriched.trailers
+            else -> com.tavro.core.util.TmdbMediaExtrasClient.resolveTrailers(base.copy(trailerUrl = base.trailerUrl ?: enriched.trailerUrl))
+        },
         logoUrl = base.logoUrl ?: enriched.logoUrl,
         genres = if (base.genres.isNotEmpty()) base.genres else enriched.genres,
         directors = if (base.directors.isNotEmpty()) base.directors else enriched.directors,
@@ -1959,6 +1964,7 @@ open class ProviderRepository(
             rottenTomatoesRating = enriched.rottenTomatoesRating,
             recommendations = enriched.recommendations,
             trailerUrl = enriched.trailerUrl,
+            trailers = enriched.trailers,
             directors = enriched.directors
         )
         return if (initialDetail.recommendations.isEmpty()) {
