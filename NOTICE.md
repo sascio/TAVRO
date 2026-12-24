@@ -2,11 +2,10 @@
 
 ## Provenance
 
-TAVRO is an independently maintained Android application derived from the
-**Euthopiar** project:
+TAVRO is an independently maintained Android application.
 
 - Upstream repository: <https://github.com/TheARCreactorGUY/Euthopiar>
-- Original author: **TheARCreactorGUY**
+  
 - Source import: Euthopiar `v1.8.0` (upstream commit `40be2d5`, "release: v1.8.0")
 - Authorization: the original project owner explicitly granted permission to use
   the project as the source for TAVRO.
@@ -14,11 +13,6 @@ TAVRO is an independently maintained Android application derived from the
 TAVRO preserves the original application's complete feature set, screens, and
 behavior while establishing its own independent identity (`com.tavro.app`),
 branding, repository, and release lineage.
-
-**Original authorship credit belongs to TheARCreactorGUY.** TAVRO does not
-claim to have originated the underlying application design, features, or code
-base. If you enjoy this software, consider supporting the original author:
-<https://buymeacoffee.com/TheARCreactorGUY>
 
 ## Preserved historical records
 
