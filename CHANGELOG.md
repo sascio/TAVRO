@@ -4,18 +4,14 @@
 
 - Updated localization/RTL, typography, metadata and fuzzy search.
 - Refined playback, cross-device profile sync, download and details layouts.
-- Updated gift unwrap and rolling community credits; kept all cosmetics free.
+- Updated gift unwrap; kept all cosmetics free.
+- Streamlined the About page and simplified Gift Box naming.
 - Adopted the new crimson TAVRO play-mark logo across app and website.
 - Consolidated obsolete development reports into maintained setup and verification documentation.
 - Private feedback and crash upload remain disabled until first-party service setup; see [development verification](docs/PORT_VERIFICATION.md).
 
 **Authorized source integration — v1.9.2 (source `c6fccd3`, tag `v1.9.2`, released 2026-12-16; authorized port onto the TAVRO v1.8.1 baseline `e5dbeeb`)**
 
-- **Aurora Supporters Wall:** tier-tinted Aurora Glass stat pills (Members /
-  Supporters), circular profile avatars with gradient monogram fallbacks,
-  left-accented supporter quotes, and the redesigned supporter-card layout —
-  adapted into TAVRO's existing wall with TAVRO copy; no donation sheet or
-  support-provider chooser (TAVRO has none).
 - **Player brightness fix:** new `PlayerBrightnessHelper` defaults the player
   to Android system brightness, reads Android 11+ float / OEM brightness
   scales correctly, prevents unexpected dimming on player open and at the
@@ -48,8 +44,8 @@
   profiles); upstream's private server-gated delivery is intentionally NOT
   adopted (no private endpoints/credentials); `OfficialVaultBootstrap` +
   `SupporterVaultBridge` keep the local free-vault path.
-- **Not adopted (documented):** upstream's donation surfaces (Buy Me a
-  Coffee / Razorpay support sheet, receipt claim dialog), upstream's
+- **Not adopted (documented):** donation surfaces (support sheet,
+  receipt claim dialog), the reference
   lossy same-provider title+year dedup, upstream version numbering (TAVRO
   keeps its own `1.0.0`/versionCode lineage), and upstream test/component
   deletions that TAVRO still covers.
@@ -107,7 +103,7 @@ source v1.8.0; ported from upstream `release: v1.8.1`,19 files)
 
 ## TAVRO 1.0.0 (2026-12-09)
 
-TAVRO is independently branded and maintained; its authorized source is credited in [NOTICE.md](NOTICE.md).
+TAVRO is independently branded and maintained.
 This first TAVRO release establishes the independent identity while preserving
 100% of the original application's features, screens, and behavior:
 
@@ -123,7 +119,3 @@ This first TAVRO release establishes the independent identity while preserving
   keep working.
 - **Fresh version lineage:** `versionCode 1` / `versionName 1.0.0` under the
   new application id (no installed-data migration path is required).
-
-## Source release history
-
-The original release notes are preserved in [Source release history](docs/source-release-history.md), with authorship and permission documented in [NOTICE.md](NOTICE.md).

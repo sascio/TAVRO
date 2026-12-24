@@ -13,7 +13,6 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.tavro.core.BuildConfig as CoreBuildConfig
-import com.tavro.core.gifts.BmacSupportersWallResponse
 import com.tavro.core.gifts.ClockAnchor
 import com.tavro.core.gifts.CosmeticSlot
 import com.tavro.core.gifts.EntitlementSnapshot
@@ -113,16 +112,6 @@ class GiftManager private constructor(private val context: Context) {
     fun requestOpenGiftBox(code: String? = null) {
         _openGiftBoxEvents.tryEmit(code)
     }
-
-    private val _openSupportersWallEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
-    val openSupportersWallEvents: SharedFlow<Unit> = _openSupportersWallEvents.asSharedFlow()
-
-    fun requestOpenSupportersWall() {
-        _openSupportersWallEvents.tryEmit(Unit)
-    }
-
-    private val _supportersWall = MutableStateFlow<BmacSupportersWallResponse?>(null)
-    val supportersWall: StateFlow<BmacSupportersWallResponse?> = _supportersWall.asStateFlow()
 
     private val _pendingEquipPromptGrant = MutableStateFlow<GiftGrantRecord?>(null)
     val pendingEquipPromptGrant: StateFlow<GiftGrantRecord?> = _pendingEquipPromptGrant.asStateFlow()
@@ -458,14 +447,6 @@ class GiftManager private constructor(private val context: Context) {
         return res
     }
 
-    suspend fun refreshSupportersWall(
-        giftClient: SupabaseGiftClient,
-    ): Result<BmacSupportersWallResponse> {
-        val res = giftClient.fetchBmacSupportersWall()
-        res.onSuccess { wall -> _supportersWall.value = wall }
-        return res
-    }
-
     suspend fun stashPendingGiftCode(rawCode: String) {
         val clean = rawCode.trim()
         if (clean.isBlank()) return
@@ -626,22 +607,22 @@ class GiftManager private constructor(private val context: Context) {
             "RATE_LIMITED" -> "Too many attempts right now. Please wait 15 minutes before trying again."
             "INVALID_OR_EXPIRED_CODE", "INVALID_OR_UNAVAILABLE_CODE" -> "This code is invalid, revoked, or unavailable for this account."
             "CODE_ALREADY_USED" -> "This single-use gift code has already been claimed."
-            "CODE_RESERVED_FOR_ANOTHER_EMAIL" -> "This creator gift is reserved for a different Google account."
+            "CODE_RESERVED_FOR_ANOTHER_EMAIL" -> "This gift is reserved for a different Google account."
             "ALREADY_REDEEMED", "ALREADY_REDEEMED_BY_YOU", "CAMPAIGN_ALREADY_CLAIMED" -> "You have already redeemed this gift on this Google account."
             "LIFETIME_GIFT_ALREADY_OWNED" -> "You already have everything in this gift unlocked on your account — no code was consumed."
             "GIFT_REVOKED" -> "This gift is no longer active."
-            "INVALID_OR_UNAVAILABLE_CLAIM" -> "No matching supporter receipt found. Double-check your supporter email and Receipt ID."
-            "CLAIM_ALREADY_USED" -> "That supporter receipt has already been linked to an account."
-            "ALREADY_CLAIMED_ON_THIS_ACCOUNT" -> "This supporter perk is already active on your current Google account."
-            "CLAIM_OWNED_BY_OTHER_ACCOUNT" -> "This supporter perk is active on another Google account. Confirm transfer to move perks here and remove them from the old account."
-            "TRANSFER_COOLDOWN_ACTIVE" -> "Supporter perks can only be shifted between accounts once every 7 days."
-            "CHOICES_REQUIRED" -> "Choose your Tier 2 supporter rewards before unlocking this pack."
+            "INVALID_OR_UNAVAILABLE_CLAIM" -> "No matching receipt found. Double-check your email and Receipt ID."
+            "CLAIM_ALREADY_USED" -> "That receipt has already been linked to an account."
+            "ALREADY_CLAIMED_ON_THIS_ACCOUNT" -> "This perk is already active on your current Google account."
+            "CLAIM_OWNED_BY_OTHER_ACCOUNT" -> "This perk is active on another Google account. Confirm transfer to move perks here and remove them from the old account."
+            "TRANSFER_COOLDOWN_ACTIVE" -> "Perks can only be shifted between accounts once every 7 days."
+            "CHOICES_REQUIRED" -> "Choose your Tier 2 rewards before unlocking this pack."
             "INVALID_CHOICE_COUNT" -> "Please select the required number of unowned rewards for every category."
             "COSMETIC_ALREADY_OWNED" -> "One of your selected cosmetics is already permanently unlocked on your account — pick a different item."
             "GIFT_NOT_FOUND_OR_REVOKED" -> "This gift pack was revoked or is no longer available."
             "PGRST202", "GIFT_SERVER_NOT_CONFIGURED", "RECEIPT_SIGNER_NOT_CONFIGURED",
             "RECEIPT_SIGNER_MISCONFIGURED", "RECEIPT_SIGNER_ERROR" ->
-                "Creator Gift Box backend is still finishing server setup. Check back shortly."
+                "Gift Box backend is still finishing server setup. Check back shortly."
             else -> rawMessage?.take(120)?.ifBlank { null } ?: "Unable to process gift right now."
         }
     }

@@ -242,11 +242,11 @@ No. Automatic artwork previews require a compatible direct-video trailer source 
 - [Supabase backend](supabase/README.md)
 - [Release signing](RELEASE_SIGNING.md)
 - [Development verification](docs/PORT_VERIFICATION.md)
-- [Attribution and third-party notices](NOTICE.md)
+- [Third-party notices](NOTICE.md)
 
-## Disclaimer, license and credits
+## Disclaimer and license
 
-TAVRO is independently maintained. Source provenance, original authorship, applicable terms and third-party credits are documented in [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE). TAVRO is not endorsed, sponsored or certified by third-party services.
+TAVRO is independently maintained. Applicable terms are documented in [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE). TAVRO is not endorsed, sponsored or certified by third-party services.
 
 Media and metadata availability depend on your configured sources. Respect applicable copyright laws and provider terms.
 

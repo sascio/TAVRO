@@ -178,7 +178,7 @@
     <string name="onboarding_profile_minimal">Minimal</string>
     <string name="onboarding_profile_none">None</string>
     <string name="onboarding_profile_selected_scene_desc">Selected scene</string>
-    <string name="onboarding_profile_supporter_ready">Supporter cosmetics ready</string>
+    <string name="onboarding_profile_supporter_ready">Cosmetics ready</string>
     <string name="onboarding_profile_role_label">Profile role</string>
     <string name="onboarding_profile_select_role_desc">Select role</string>
     <string name="onboarding_profile_kids_chip">Kids</string>
@@ -323,7 +323,7 @@
     <string name="settings_cat_ecosystem_desc">External scrapers, stream addons, and sync integrations</string>
     <string name="settings_cat_advanced_title">Advanced</string>
     <string name="settings_cat_advanced_desc">Storage management, cache clearance, and backup</string>
-    <string name="settings_cat_about_desc">Version, licenses, GitHub repository, and attributions</string>
+    <string name="settings_cat_about_desc">Version, licenses and GitHub repository</string>
     <string name="settings_page_playback_title">Playback</string>
     <string name="settings_page_playback_subtitle">Quality, auto-skip, buffer and captions</string>
     <string name="settings_page_appearance_subtitle">Card scale, top 10 look, long-press sheets</string>
@@ -333,10 +333,8 @@
     <string name="settings_page_plugins_subtitle">Repositories, sources, live tester</string>
     <string name="settings_page_tv_title">TAVRO TV</string>
     <string name="settings_page_tv_subtitle">Pair TV, playback remote &amp; setup push</string>
-    <string name="settings_page_gifts_title">Creator Gift Box</string>
+    <string name="settings_page_gifts_title">Gift Box</string>
     <string name="settings_page_gifts_subtitle">Unwrap drops, redeem codes &amp; equip pixel art</string>
-    <string name="settings_page_supporters_title">Supporters Wall</string>
-    <string name="settings_page_supporters_subtitle">Members &amp; community supporters</string>
     <string name="settings_page_storage_subtitle">Caches, downloads and config backup</string>
     <string name="settings_page_help_feedback_title">Help &amp; Feedback</string>
     <string name="settings_page_help_feedback_subtitle">Report bugs, request features, tickets &amp; crash logs</string>

@@ -177,7 +177,7 @@
     <string name="onboarding_profile_minimal">सादा</string>
     <string name="onboarding_profile_none">कोई नहीं</string>
     <string name="onboarding_profile_selected_scene_desc">चयनित दृश्य</string>
-    <string name="onboarding_profile_supporter_ready">सपोर्टर कॉस्मेटिक्स तैयार हैं</string>
+    <string name="onboarding_profile_supporter_ready">कॉस्मेटिक्स तैयार हैं</string>
     <string name="onboarding_profile_role_label">प्रोफ़ाइल भूमिका</string>
     <string name="onboarding_profile_select_role_desc">भूमिका चुनें</string>
     <string name="onboarding_profile_kids_chip">किड्स</string>
@@ -322,7 +322,7 @@
     <string name="settings_cat_ecosystem_desc">बाहरी स्क्रैपर, स्ट्रीम ऐडऑन और सिंक सेवाएं</string>
     <string name="settings_cat_advanced_title">उन्नत</string>
     <string name="settings_cat_advanced_desc">स्टोरेज प्रबंधन, कैश साफ़ करना और बैकअप</string>
-    <string name="settings_cat_about_desc">संस्करण, लाइसेंस, GitHub रिपॉज़िटरी और आभार</string>
+    <string name="settings_cat_about_desc">संस्करण, लाइसेंस और GitHub रिपॉज़िटरी</string>
     <string name="settings_page_playback_title">प्लेबैक</string>
     <string name="settings_page_playback_subtitle">क्वालिटी, ऑटो-स्किप, बफ़र और कैप्शन</string>
     <string name="settings_page_appearance_subtitle">कार्ड आकार, टॉप 10 लुक, लॉन्ग-प्रेस शीट</string>
@@ -332,10 +332,8 @@
     <string name="settings_page_plugins_subtitle">रिपॉज़िटरी, स्रोत, लाइव टेस्टर</string>
     <string name="settings_page_tv_title">TAVRO TV</string>
     <string name="settings_page_tv_subtitle">TV पेयर करें, रिमोट नियंत्रण और सेटअप भेजें</string>
-    <string name="settings_page_gifts_title">क्रिएटर गिफ़्ट बॉक्स</string>
+    <string name="settings_page_gifts_title">गिफ़्ट बॉक्स</string>
     <string name="settings_page_gifts_subtitle">गिफ़्ट खोलें, कोड रिडीम करें और पिक्सल आर्ट चुनें</string>
-    <string name="settings_page_supporters_title">सपोर्टर वॉल</string>
-    <string name="settings_page_supporters_subtitle">सदस्य और समुदाय समर्थक</string>
     <string name="settings_page_storage_subtitle">कैश, डाउनलोड और कॉन्फ़िग बैकअप</string>
     <string name="settings_page_updates_title">ऐप अपडेट</string>
     <string name="settings_page_updates_subtitle">अपडेट, चेंजलॉग और रिलीज़ चैनल देखें</string>

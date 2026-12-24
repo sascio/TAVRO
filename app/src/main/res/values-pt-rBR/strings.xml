@@ -322,7 +322,7 @@
     <string name="settings_cat_ecosystem_desc">Scrapers externos, extensões e integrações</string>
     <string name="settings_cat_advanced_title">Avançado</string>
     <string name="settings_cat_advanced_desc">Armazenamento, limpeza de cache e backup</string>
-    <string name="settings_cat_about_desc">Versão, licenças, GitHub e atribuições</string>
+    <string name="settings_cat_about_desc">Versão, licenças e GitHub</string>
     <string name="settings_page_playback_title">Reprodução</string>
     <string name="settings_page_playback_subtitle">Qualidade, pular abertura, buffer e legendas</string>
     <string name="settings_page_appearance_subtitle">Escala, Top 10 e prévia ao segurar</string>
@@ -334,8 +334,6 @@
     <string name="settings_page_tv_subtitle">Parear TV, controle remoto e envio rápido</string>
     <string name="settings_page_gifts_title">Caixa de presentes</string>
     <string name="settings_page_gifts_subtitle">Abra presentes, resgate códigos e equipe pixel art</string>
-    <string name="settings_page_supporters_title">Mural de apoiadores</string>
-    <string name="settings_page_supporters_subtitle">Membros e apoiadores da comunidade</string>
     <string name="settings_page_storage_subtitle">Caches, downloads e backup de ajustes</string>
     <string name="settings_page_updates_title">Atualizações do app</string>
     <string name="settings_page_updates_subtitle">Verificar atualizações, notas e canal</string>

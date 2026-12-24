@@ -422,7 +422,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(
         id = "about_tavro",
         title = "About TAVRO",
-        description = "App version, open-source licenses, GitHub repository and acknowledgments",
+        description = "App version, open-source licenses and GitHub repository",
         category = SettingsCategory.About,
         page = SettingsPage.About,
         keywords = listOf("about", "version", "licenses", "github", "tavro"),
@@ -447,22 +447,13 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         icon = Icons.Outlined.Security
     ),
     SettingsSearchEntry(
-        id = "creator_gifts",
-        title = "Creator Gift Box",
-        description = "Unwrap creator gifts, redeem gift codes, supporter perks & Premium Cosmetics",
+        id = "gifts",
+        title = "Gift Box",
+        description = "Unwrap gifts, redeem gift codes & Premium Cosmetics",
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.Gifts,
-        keywords = listOf("gift", "gifts", "code", "redeem", "avatar", "pixel", "supporter"),
+        keywords = listOf("gift", "gifts", "code", "redeem", "avatar", "pixel"),
         icon = Icons.Outlined.CardGiftcard
-    ),
-    SettingsSearchEntry(
-        id = "supporters_wall",
-        title = "Supporters Wall",
-        description = "View recognized supporters of TAVRO",
-        category = SettingsCategory.Ecosystem,
-        page = SettingsPage.Supporters,
-        keywords = listOf("members", "donators", "supporters", "wall", "community"),
-        icon = Icons.Outlined.Favorite
     )
 )
 

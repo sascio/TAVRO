@@ -105,7 +105,7 @@ private data class PickableCosmeticOption(
 )
 
 /**
- * Dynamic Obsidian-Glass reward chooser shown when a supporter pack grants pending per-slot
+ * Dynamic Obsidian-Glass reward chooser shown when a gift pack grants pending per-slot
  * choices (such as Tier 2: pick 5 Avatars and 5 Pixel Scenes, or future cosmetic slots).
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -301,7 +301,7 @@ fun TierChoicePickerDialog(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Select your supporter rewards below. Items you already own stay marked so you never waste a pick.",
+                            text = "Select your rewards below. Items you already own stay marked so you never waste a pick.",
                             style = AppGlassTypography.caption,
                         )
                     }

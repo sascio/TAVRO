@@ -151,7 +151,7 @@
     <string name="onboarding_profile_minimal">Minimal</string>
     <string name="onboarding_profile_none">Yok</string>
     <string name="onboarding_profile_selected_scene_desc">Seçilen sahne</string>
-    <string name="onboarding_profile_supporter_ready">Destekçi kozmetikleri hazır</string>
+    <string name="onboarding_profile_supporter_ready">Kozmetikler hazır</string>
     <string name="onboarding_profile_role_label">Profil rolü</string>
     <string name="onboarding_profile_select_role_desc">Rol seç</string>
     <string name="onboarding_profile_kids_chip">Çocuk</string>
@@ -282,7 +282,7 @@
     <string name="settings_cat_ecosystem_desc">Harici kaynaklar, yayın eklentileri ve eşitleme</string>
     <string name="settings_cat_advanced_title">Gelişmiş</string>
     <string name="settings_cat_advanced_desc">Depolama, önbellek temizliği ve yedekleme</string>
-    <string name="settings_cat_about_desc">Sürüm, lisanslar, GitHub deposu ve katkılar</string>
+    <string name="settings_cat_about_desc">Sürüm, lisanslar ve GitHub deposu</string>
     <string name="settings_page_playback_title">Oynatma</string>
     <string name="settings_page_playback_subtitle">Kalite, otomatik atlama, arabellek ve altyazı</string>
     <string name="settings_page_appearance_subtitle">Afiş boyutu, İlk 10 görünümü, açılır kartlar</string>
@@ -292,10 +292,8 @@
     <string name="settings_page_plugins_subtitle">Depolar, kaynaklar ve canlı test</string>
     <string name="settings_page_tv_title">TAVRO TV</string>
     <string name="settings_page_tv_subtitle">TV eşleştir, kumanda ve ayar aktarımı</string>
-    <string name="settings_page_gifts_title">İçerik Üreticisi Hediye Kutusu</string>
+    <string name="settings_page_gifts_title">Hediye Kutusu</string>
     <string name="settings_page_gifts_subtitle">Sürprizleri aç, kod kullan ve kozmetik kuşan</string>
-    <string name="settings_page_supporters_title">Destekçi Duvarı</string>
-    <string name="settings_page_supporters_subtitle">Üyeler ve topluluk destekçileri</string>
     <string name="settings_page_storage_subtitle">Önbellekler, indirmeler ve ayar yedeği</string>
     <string name="settings_page_updates_title">Uygulama Güncellemeleri</string>
     <string name="settings_page_updates_subtitle">Güncellemeler, sürüm notları ve kanal</string>

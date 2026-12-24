@@ -15,7 +15,7 @@ supabase/
 │   ├── 20261209000001_phase1_core_tables.sql   # 8 core tables, FKs, triggers, grants
 │   ├── 20261209000002_phase1_rls.sql           # RLS: owner policies on 7 tables + catalog
 │   ├── 20261209000003_phase1_sync_rpcs.sql     # merge_user_settings, playback/addons batch, pull_sync_bundle
-│   ├── 20261209000004_phase1_gifts.sql         # gift tables + 4 gift RPCs + supporter wall
+│   ├── 20261209000004_phase1_gifts.sql         # gift tables + gift RPCs
 │   └── 20261223000005_playback_batch_ack.sql  # accepted keys, backward-compatible
 ├── functions/mint-gift-receipt/
 │   ├── index.ts               # Deno.serve entrypoint (secrets read at runtime)
@@ -168,7 +168,7 @@ holds a service-role or secret key.
 | Tables | `profiles`, `user_accounts`, `user_settings`, `playback_history`, `watchlist`, `user_playlists`, `user_addons`, `cosmetic_catalog_items`, `gift_definitions`, `gift_codes`, `gift_grants`, `bmac_supporters` — composite FKs mirror the client's push order; `media_id` stays opaque (episode suffix intact); `updated_at` triggers server-side (clients strip it on write). |
 | RLS | Owner policies (`auth.uid() = user_id`, `to authenticated`) on every private table; catalog is select-active-only; `anon` has no grants on private tables (explicit revokes incl. `gift_grants`); gift code hashes are never readable by API roles. |
 | Sync RPCs | `merge_user_settings(p_incoming_settings)` per-key LWW; `upsert_playback_history_batch(p_rows)` clock-skew guard, GREATEST position on ties, sticky `is_deleted`/`is_completed`; `upsert_user_addons_batch(p_rows)` LWW incl. stale-delete protection; `pull_sync_bundle(...)` delta watermarks + tombstones. |
-| Gift RPCs | `rpc_sync_my_gifts()`, `rpc_redeem_gift_code(p_raw_code)` (SHA-256 code hashing, reservation/max-uses/lifetime caps, client-matched error codes), `rpc_unbox_gift(p_grant_id)` (idempotent), `rpc_finalize_grant_choices(p_grant_id, p_selected_cosmetics)`, `rpc_list_bmac_supporters()`. |
+| Gift RPCs | `rpc_sync_my_gifts()`, `rpc_redeem_gift_code(p_raw_code)` (SHA-256 code hashing, reservation/max-uses/lifetime caps, client-matched error codes), `rpc_unbox_gift(p_grant_id)` (idempotent), `rpc_finalize_grant_choices(p_grant_id, p_selected_cosmetics)`. |
 | Edge Function | `mint-gift-receipt`: verifies the caller's Supabase Auth JWT (HS256 locally when `SUPABASE_JWT_SECRET` is set, else `/auth/v1/user`), derives `sub` only from the verified token (request body is never parsed for identity), signs `{v, kid, aud:"tavro", sub, ver, iat_ms, refresh_after_ms, exp_ms, active_grants}` with ES-256 over the payload string. |
 
 ## Free-tier compatibility

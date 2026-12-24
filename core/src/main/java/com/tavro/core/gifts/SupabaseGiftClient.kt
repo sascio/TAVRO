@@ -153,33 +153,6 @@ class SupabaseGiftClient(
         }
     }
 
-    suspend fun fetchBmacSupportersWall(): Result<BmacSupportersWallResponse> = withContext(Dispatchers.IO) {
-        if (cleanUrl.isBlank() || anonKey.isBlank()) {
-            return@withContext Result.failure(GiftApiException("NOT_CONFIGURED", 0, "Supabase is not configured"))
-        }
-        try {
-            val bearer = tokenAuthenticator.getValidAccessToken() ?: anonKey
-            val request = Request.Builder()
-                .url("$cleanUrl/rest/v1/rpc/rpc_list_bmac_supporters")
-                .header("apikey", anonKey)
-                .header("Authorization", "Bearer $bearer")
-                .header("Content-Type", "application/json")
-                .post("{}".toRequestBody(jsonMediaType))
-                .build()
-
-            baseClient.newCall(request).execute().use { response ->
-                updateClockSkew(response)
-                val raw = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    return@withContext Result.failure(parseApiException(response.code, raw))
-                }
-                Result.success(json.decodeFromString<BmacSupportersWallResponse>(raw))
-            }
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
     suspend fun mintGiftReceipt(): Result<MintGiftReceiptEnvelope> = withContext(Dispatchers.IO) {
         if (cleanUrl.isBlank() || anonKey.isBlank()) {
             return@withContext Result.failure(GiftApiException("NOT_CONFIGURED", 0, "Supabase is not configured"))

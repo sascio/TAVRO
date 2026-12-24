@@ -322,7 +322,7 @@
     <string name="settings_cat_ecosystem_desc">Fuentes externas, complementos y sincronización</string>
     <string name="settings_cat_advanced_title">Avanzado</string>
     <string name="settings_cat_advanced_desc">Almacenamiento, caché y respaldo</string>
-    <string name="settings_cat_about_desc">Versión, licencias, GitHub y créditos</string>
+    <string name="settings_cat_about_desc">Versión, licencias y GitHub</string>
     <string name="settings_page_playback_title">Reproducción</string>
     <string name="settings_page_playback_subtitle">Calidad, salto automático, búfer y subtítulos</string>
     <string name="settings_page_appearance_subtitle">Pósteres, estilo Top 10, gestos</string>
@@ -334,8 +334,6 @@
     <string name="settings_page_tv_subtitle">Emparejar TV, control remoto y configuración</string>
     <string name="settings_page_gifts_title">Caja de regalos</string>
     <string name="settings_page_gifts_subtitle">Abre regalos, canjea códigos y equipa arte píxel</string>
-    <string name="settings_page_supporters_title">Muro de patrocinadores</string>
-    <string name="settings_page_supporters_subtitle">Miembros y colaboradores de la comunidad</string>
     <string name="settings_page_storage_subtitle">Caché, descargas y respaldo</string>
     <string name="settings_page_updates_title">Actualizaciones</string>
     <string name="settings_page_updates_subtitle">Buscar actualizaciones, cambios y canal</string>

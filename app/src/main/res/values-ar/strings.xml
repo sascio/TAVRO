@@ -177,7 +177,7 @@
     <string name="onboarding_profile_minimal">بسيط</string>
     <string name="onboarding_profile_none">بلا</string>
     <string name="onboarding_profile_selected_scene_desc">المشهد المحدد</string>
-    <string name="onboarding_profile_supporter_ready">مظاهر الداعمين جاهزة</string>
+    <string name="onboarding_profile_supporter_ready">المظاهر جاهزة</string>
     <string name="onboarding_profile_role_label">دور الملف</string>
     <string name="onboarding_profile_select_role_desc">اختر الدور</string>
     <string name="onboarding_profile_kids_chip">أطفال</string>
@@ -322,7 +322,7 @@
     <string name="settings_cat_ecosystem_desc">المصادر الخارجية والإضافات والمزامنة</string>
     <string name="settings_cat_advanced_title">متقدم</string>
     <string name="settings_cat_advanced_desc">إدارة التخزين ومسح الذاكرة والنسخ الاحتياطي</string>
-    <string name="settings_cat_about_desc">الإصدار والتراخيص ومستودع GitHub والحقوق</string>
+    <string name="settings_cat_about_desc">الإصدار والتراخيص ومستودع GitHub</string>
     <string name="settings_page_playback_title">التشغيل</string>
     <string name="settings_page_playback_subtitle">الجودة، التخطي التلقائي، التخزين المؤقت والترجمة</string>
     <string name="settings_page_appearance_subtitle">حجم البطاقات، نمط أفضل 10، والضغط المطول</string>
@@ -334,8 +334,6 @@
     <string name="settings_page_tv_subtitle">ربط التلفاز والتحكم عن بُعد وإرسال الإعداد</string>
     <string name="settings_page_gifts_title">صندوق الهدايا</string>
     <string name="settings_page_gifts_subtitle">افتح الهدايا واسترد الرموز وجهّز مظاهر البكسل</string>
-    <string name="settings_page_supporters_title">لوحة الداعمين</string>
-    <string name="settings_page_supporters_subtitle">الأعضاء وداعمو المجتمع</string>
     <string name="settings_page_storage_subtitle">الذاكرة المؤقتة والتنزيلات والنسخ الاحتياطي</string>
     <string name="settings_page_updates_title">تحديثات التطبيق</string>
     <string name="settings_page_updates_subtitle">التحقق من التحديثات وسجل التغييرات</string>

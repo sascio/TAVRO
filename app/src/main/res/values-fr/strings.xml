@@ -151,7 +151,7 @@
     <string name="onboarding_profile_minimal">Minimal</string>
     <string name="onboarding_profile_none">Aucune</string>
     <string name="onboarding_profile_selected_scene_desc">Scène sélectionnée</string>
-    <string name="onboarding_profile_supporter_ready">Cosmétiques supporter prêts</string>
+    <string name="onboarding_profile_supporter_ready">Cosmétiques prêts</string>
     <string name="onboarding_profile_role_label">Rôle du profil</string>
     <string name="onboarding_profile_select_role_desc">Choisir un rôle</string>
     <string name="onboarding_profile_kids_chip">Enfants</string>
@@ -282,7 +282,7 @@
     <string name="settings_cat_ecosystem_desc">Extensions, sources vidéo et synchronisation</string>
     <string name="settings_cat_advanced_title">Avancé</string>
     <string name="settings_cat_advanced_desc">Stockage, vidage du cache et sauvegarde</string>
-    <string name="settings_cat_about_desc">Version, licences, dépôt GitHub et crédits</string>
+    <string name="settings_cat_about_desc">Version, licences et dépôt GitHub</string>
     <string name="settings_page_playback_title">Lecture</string>
     <string name="settings_page_playback_subtitle">Qualité, saut auto, tampon et sous-titres</string>
     <string name="settings_page_appearance_subtitle">Affiches, Top 10 et menus contextuels</string>
@@ -294,8 +294,6 @@
     <string name="settings_page_tv_subtitle">Associer une TV, télécommande et synchro</string>
     <string name="settings_page_gifts_title">Coffre de cadeaux</string>
     <string name="settings_page_gifts_subtitle">Ouvrir des cadeaux, codes et cosmétiques</string>
-    <string name="settings_page_supporters_title">Mur des supporters</string>
-    <string name="settings_page_supporters_subtitle">Membres et soutiens de la communauté</string>
     <string name="settings_page_storage_subtitle">Caches, téléchargements et sauvegarde</string>
     <string name="settings_page_updates_title">Mises à jour</string>
     <string name="settings_page_updates_subtitle">Rechercher des mises à jour et nouveautés</string>

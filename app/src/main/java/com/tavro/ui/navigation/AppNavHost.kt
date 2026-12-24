@@ -524,12 +524,6 @@ fun AppNavHost(
             }
         }
 
-        LaunchedEffect(giftManager) {
-            giftManager.openSupportersWallEvents.collect {
-                navController.navigateSafely("settings/supporters")
-            }
-        }
-
         val showNavRail = windowDimensions.useSideNavigationRail && !isFullscreen
         val showBottomNav = !windowDimensions.useSideNavigationRail && !isFullscreen
 
@@ -1634,7 +1628,6 @@ fun AppNavHost(
                 com.tavro.ui.settings.pages.AboutSettingsPage(
                     onBack = { navController.popBackStack() },
                     onNavigateToUpdates = { navController.navigateSafely("settings/updates") },
-                    onNavigateToSupporters = { navController.navigateSafely("settings/supporters") },
                     onNavigateToHelpFeedback = { navController.navigateSafely("settings/help_feedback") }
                 )
             }
@@ -1649,20 +1642,6 @@ fun AppNavHost(
                 com.tavro.ui.gifts.GiftBoxScreen(
                     onBack = { navController.popBackStack() },
                     onShowMessage = { snackbarController.show(it) },
-                    onOpenSupportersWall = { navController.navigateSafely("settings/supporters") }
-                )
-            }
-
-            composable(
-                route = "settings/supporters",
-                enterTransition = { TavroNavTransitions.lateralPushEnter(reduceMotion) },
-                exitTransition = { TavroNavTransitions.lateralPushExit(reduceMotion) },
-                popEnterTransition = { TavroNavTransitions.lateralPopEnter(reduceMotion) },
-                popExitTransition = { TavroNavTransitions.lateralPopExit(reduceMotion) }
-            ) {
-                com.tavro.ui.gifts.SupportersWallScreen(
-                    onBack = { navController.popBackStack() },
-                    onOpenGiftBox = { navController.navigateSafely("settings/gifts") }
                 )
             }
 

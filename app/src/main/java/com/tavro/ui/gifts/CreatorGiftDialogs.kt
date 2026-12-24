@@ -140,8 +140,8 @@ fun categoryDisplayBadge(category: GiftCategory, customBadge: String? = null): S
     if (!customBadge.isNullOrBlank()) return customBadge.trim()
     return when (category) {
         GiftCategory.COMMUNITY -> "Community Drop"
-        GiftCategory.GOODWILL -> "Creator Gift"
-        GiftCategory.SUPPORTER -> "Supporter Perk"
+        GiftCategory.GOODWILL -> "Gift"
+        GiftCategory.SUPPORTER -> "Perk"
     }
 }
 

@@ -95,13 +95,6 @@ enum class SettingsPage(
         category = SettingsCategory.Ecosystem,
         icon = androidx.compose.material.icons.Icons.Outlined.CardGiftcard
     ),
-    Supporters(
-        route = "settings/supporters",
-        titleRes = R.string.settings_page_supporters_title,
-        subtitleRes = R.string.settings_page_supporters_subtitle,
-        category = SettingsCategory.Ecosystem,
-        icon = androidx.compose.material.icons.Icons.Outlined.Coffee
-    ),
     Storage(
         route = "settings/storage",
         titleRes = R.string.settings_storage_cache_title,

@@ -1,11 +1,10 @@
-# Search & Source Selection Parity — TAVRO vs Euthopiar `e5dbeeb` (v1.8.1)
+# Search & Source Selection Parity — TAVRO vs reference baseline `e5dbeeb` (v1.8.1)
 
 Rebuilt 2026-12-09 from byte-level evidence (the original parity doc was lost in a prior
 workspace reset; every claim below was re-proven against the trees in this checkout).
 
-- **Baseline**: upstream `TheARCreactorGUY/Euthopiar` @ `e5dbeeb` — the v1.8.1 tag, zero newer
-  commits upstream. Ref paths resolve through `git ls-tree -r --name-only e5dbeeb`
-  (`com/euthopiar/…`); TAVRO uses `com/tavro/…`.
+- **Baseline**: reference tree @ `e5dbeeb` — the v1.8.1 tag. Ref paths resolve
+  through `git ls-tree -r --name-only e5dbeeb`; TAVRO uses `com/tavro/…`.
 - **Method**: full function bodies extracted from both trees with a python brace matcher and
   compared byte-for-byte. "IDENTICAL" = the extracted strings are byte-equal.
 
@@ -29,14 +28,14 @@ workspace reset; every claim below was re-proven against the trees in this check
 
 | Capability | Evidence | Verdict |
 |---|---|---|
-| Provider set | `OFFICIAL_TAVRO_REPO_URL` (`PluginModels.kt:43`) byte-equals ref's `OFFICIAL_EUTHOPIAR_REPO_URL` = `https://raw.githubusercontent.com/TheARCreactorGUY/Plugins/main/manifest.json`; `PluginRegistry`, `PluginRepositoryService` byte-equal; `defaultPlugins()` = `emptyList()` both | IDENTICAL |
+| Provider set | `OFFICIAL_TAVRO_REPO_URL` (`PluginModels.kt:43`) byte-equals the reference official-repo constant (same pinned manifest URL as in code); `PluginRegistry`, `PluginRepositoryService` byte-equal; `defaultPlugins()` = `emptyList()` both | IDENTICAL |
 | Streaming parser | `StreamParserAndSortingTest` 19/19 funs, bodies identical | IDENTICAL |
 | Stream sorting / dedup | `getStreamLinks` extracted body byte-equal | IDENTICAL |
 | Quality filters | same quality-band code both trees | IDENTICAL |
 | Badges | TAVRO dynamic `BadgeConfigRepository` + `QualityBadges` (ref has only static `MetadataBadges.kt`/`OfflineBadge.kt`) | TAVRO superset — see `docs/BADGE_CONFIG.md` |
 | Playback handoff | `ExternalPlaybackHelper.kt` normalized diff 0 vs `e5dbeeb` | IDENTICAL |
 | Timeouts | 6,000 ms TMDB / 3,500 ms plugin / 4,000 ms addon / 4,500 ms global secondary cap — constants byte-equal (`ProviderRepository.kt:20-23`) | IDENTICAL |
-| Official-repo pin | value byte-equal to ref (both point at TheARCreactorGUY/Plugins) | IDENTICAL |
+| Official-repo pin | value byte-equal to ref (both pin the same manifest) | IDENTICAL |
 
 ## 3. The four documented differences — locked verdicts
 
@@ -53,8 +52,8 @@ Regression: **`ProgressiveSearchEmissionTest`** (new) pins first emission `isRef
 
 ### D2 — Provider set / official repository → **identical, no gap**
 
-`OFFICIAL_TAVRO_REPO_URL` is byte-identical to ref's `OFFICIAL_EUTHOPIAR_REPO_URL` (the const
-was renamed, not its value — both pin the same shared community repo manifest).
+`OFFICIAL_TAVRO_REPO_URL` is byte-identical to the reference official-repo
+constant (the const was renamed, not its value — both pin the same manifest).
 `PluginRegistry`, `defaultPlugins()` (= `emptyList()`), and `PluginRepositoryService` are
 byte-equal; no alias constants exist elsewhere (grep exit 1).
 Regression: **`OfficialRepoIdentityTest`** (new) pins the exact URL string, the

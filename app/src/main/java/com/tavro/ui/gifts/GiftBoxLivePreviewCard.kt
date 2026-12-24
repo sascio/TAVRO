@@ -62,7 +62,7 @@ private fun AppTypography.captionCompat(sizeSp: Int): TextStyle = TextStyle(
 )
 
 /**
- * Creator Gift Box Live Preview — screenshot-parity hero card.
+ * Gift Box Live Preview — screenshot-parity hero card.
  *
  * Shows the currently selected pixel scene as an animated backdrop with the collector
  * avatar, profile name, an always-free "Full Vault" badge, and a scene/scene-count

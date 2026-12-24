@@ -200,7 +200,7 @@ private enum class OnboardingRegionTab {
  * 5-Page First-Launch Onboarding Flow for Tavro.
  *
  * Page 1: Welcome (Edge-to-edge drifting poster collage + manifesto + Google / Email / Guest actions)
- * Page 2: Profile Creation (Avatar, Supporter cosmetics, Name, Role, Kids toggle, PIN lock)
+ * Page 2: Profile Creation (Avatar, Cosmetics, Name, Role, Kids toggle, PIN lock)
  * Page 3: Content Regions (Focused regional feed selection with category tabs)
  * Page 4: Look & Feel (Live preview + Posters size, Theme, and Liquid/Frosted glass style)
  * Page 5: Playback & Ready (Streaming quality, Auto-play, Wi-Fi downloads, interactive summary)
@@ -774,7 +774,7 @@ internal fun OnboardingPage2Profile(
     val unlockedPixelBanners = remember(entitlements) {
         entitlements.unlockedPixelBanners().distinctBy { it.key.trim().lowercase() }
     }
-    val hasUnlockedSupporterCosmetics = unlockedGiftAvatars.isNotEmpty() || unlockedPixelBanners.isNotEmpty()
+    val hasUnlockedCosmetics = unlockedGiftAvatars.isNotEmpty() || unlockedPixelBanners.isNotEmpty()
 
     var validationError by remember { mutableStateOf<String?>(null) }
     var uploadError by remember { mutableStateOf<String?>(null) }
@@ -953,7 +953,7 @@ internal fun OnboardingPage2Profile(
                 }
             }
 
-            if (hasUnlockedSupporterCosmetics) {
+            if (hasUnlockedCosmetics) {
                 Spacer(modifier = Modifier.height(Dimens.spacing12))
                 Row(
                     modifier = Modifier
@@ -971,10 +971,10 @@ internal fun OnboardingPage2Profile(
                             .clip(CircleShape)
                             .background(GoldAccent)
                     )
-                    val supporterReadyPrefix = stringResource(R.string.onboarding_profile_supporter_ready)
+                    val cosmeticsReadyPrefix = stringResource(R.string.onboarding_profile_supporter_ready)
                     Text(
                         text = buildString {
-                            append(supporterReadyPrefix)
+                            append(cosmeticsReadyPrefix)
                             if (!signedInEmail.isNullOrBlank()) {
                                 append(" · ")
                                 append(signedInEmail)
@@ -1112,7 +1112,7 @@ internal fun OnboardingPage2Profile(
                 }
             }
 
-            // Collector Avatars Horizontal Rail (immediately shown for signed-in supporters)
+            // Collector Avatars Horizontal Rail (immediately shown for signed-in users)
             if (unlockedGiftAvatars.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(18.dp))
                 Row(
@@ -1232,7 +1232,7 @@ internal fun OnboardingPage2Profile(
                 }
             }
 
-            // Panoramic Pixel Scenes Rail (immediately shown for signed-in supporters)
+            // Panoramic Pixel Scenes Rail (immediately shown for signed-in users)
             if (unlockedPixelBanners.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(Dimens.spacing20))
                 Row(
