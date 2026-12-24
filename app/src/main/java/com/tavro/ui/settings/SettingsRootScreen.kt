@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tavro.R
 import com.tavro.data.profile.ProfileManager
 import com.tavro.ui.components.tvFocusable
 import com.tavro.ui.profile.AvatarWithThinRing
@@ -62,7 +64,7 @@ import com.tavro.ui.profile.ProfileGlassChip
 import com.tavro.ui.profile.ProfileGlassPill
 import com.tavro.ui.profile.ProfileManagementSheet
 import com.tavro.ui.profile.SettingsHairlineRow
-import com.tavro.ui.settings.components.GoogleCloudAccountCard
+import com.tavro.ui.settings.pages.AccountSettingsEntry
 import com.tavro.ui.settings.components.settingsPressable
 import com.tavro.ui.settings.models.SettingsCategory
 import com.tavro.ui.settings.models.SettingsPage
@@ -109,13 +111,19 @@ fun SettingsRootScreen(
     var searchQuery by remember { mutableStateOf("") }
 
     val allSearchEntries = remember { getAllSettingsSearchEntries() }
-    val filteredSearchEntries = remember(searchQuery, activeProfile) {
+    val currentConfig = androidx.compose.ui.platform.LocalConfiguration.current
+    val filteredSearchEntries = remember(searchQuery, activeProfile, currentConfig) {
         if (searchQuery.isBlank()) {
             emptyList()
         } else {
             val q = searchQuery.trim().lowercase()
             allSearchEntries.filter { entry ->
-                entry.page.isVisibleFor(activeProfile) && entry.searchableText.contains(q)
+                entry.page.isVisibleFor(activeProfile) && (
+                    entry.searchableText.contains(q) ||
+                        context.getString(entry.page.titleRes).lowercase().contains(q) ||
+                        context.getString(entry.page.subtitleRes).lowercase().contains(q) ||
+                        context.getString(entry.category.titleRes).lowercase().contains(q)
+                )
             }
         }
     }
@@ -196,7 +204,7 @@ fun SettingsRootScreen(
                         }
                 ) {
                     Text(
-                        text = "Settings",
+                        text = stringResource(R.string.settings_title),
                         style = TextStyle(
                             fontFamily = AppFontFamily,
                             fontWeight = FontWeight.Medium,
@@ -241,7 +249,7 @@ fun SettingsRootScreen(
                             verticalArrangement = Arrangement.Center
                         ) {
                             Text(
-                                text = "No matching settings",
+                                text = stringResource(R.string.settings_search_empty_title),
                                 style = AppTypography.titleSmall.copy(color = TavroColors.TextWhite96),
                                 textAlign = TextAlign.Center
                             )
@@ -249,7 +257,7 @@ fun SettingsRootScreen(
                             Spacer(modifier = Modifier.height(Dimens.spacing8))
 
                             Text(
-                                text = "Try searching for playback, card scale, or plugins",
+                                text = stringResource(R.string.settings_search_empty_hint),
                                 style = AppGlassTypography.caption,
                                 textAlign = TextAlign.Center
                             )
@@ -261,7 +269,11 @@ fun SettingsRootScreen(
                             Column {
                                 SettingsHairlineRow(
                                     title = entry.title,
-                                    subtitle = "${entry.page.title}: ${entry.description}",
+                                    subtitle = stringResource(
+                                        R.string.settings_search_result_subtitle,
+                                        stringResource(entry.page.titleRes),
+                                        entry.description
+                                    ),
                                     icon = entry.icon,
                                     onClick = {
                                         searchQuery = ""
@@ -334,13 +346,14 @@ fun SettingsRootScreen(
                                 )
                             }
 
+                            val accountManageHint = stringResource(R.string.settings_account_manage_hint)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .settingsPressable(
                                         scaleDown = TavroMotionTokens.PressScaleCard,
                                         role = Role.Button,
-                                        onClickLabel = "Switch or manage accounts",
+                                        onClickLabel = accountManageHint,
                                         onClick = { showProfileSheet = true }
                                     )
                                     .padding(horizontal = Dimens.spacing16, vertical = Dimens.spacing16)
@@ -381,7 +394,11 @@ fun SettingsRootScreen(
                                         )
 
                                         ProfileGlassChip(
-                                            text = if (activeProfile.isKids) "Kids" else activeProfile.type.displayName,
+                                            text = if (activeProfile.isKids) {
+                                                stringResource(R.string.settings_profile_kids)
+                                            } else {
+                                                activeProfile.type.displayName
+                                            },
                                             showLockIcon = activeProfile.isPinLocked
                                         )
                                     }
@@ -411,7 +428,7 @@ fun SettingsRootScreen(
                                         }
                                     } else {
                                         Text(
-                                            text = "Switch or manage accounts",
+                                            text = stringResource(R.string.settings_account_manage_hint),
                                             style = AppGlassTypography.caption,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -422,7 +439,7 @@ fun SettingsRootScreen(
                                 Spacer(modifier = Modifier.width(Dimens.spacing12))
 
                                 ProfileGlassPill(
-                                    text = "Switch",
+                                    text = stringResource(R.string.settings_account_switch),
                                     onClick = { showProfileSheet = true },
                                     visualHeight = 32.dp,
                                     horizontalPadding = Dimens.spacing16,
@@ -435,19 +452,19 @@ fun SettingsRootScreen(
                     }
                 }
 
-                // 3b. Google Cloud Sync Card
-                item(key = "google_cloud_sync_card") {
+                // 3b. Account navigation (authentication belongs on its own screen)
+                item(key = "account_settings_entry") {
                     Box(
                         modifier = Modifier
                             .padding(horizontal = Dimens.spacing20)
                             .padding(bottom = Dimens.spacing24)
                             .gpuStaggeredEntrance(
-                                key = "google_cloud_sync_card",
+                                key = "account_settings_entry",
                                 index = 1,
                                 revealedKeys = revealedKeys
                             )
                     ) {
-                        GoogleCloudAccountCard()
+                        AccountSettingsEntry(onClick = { onNavigateToPage(SettingsPage.Account.route) })
                     }
                 }
 
@@ -455,7 +472,7 @@ fun SettingsRootScreen(
 
                 // Group 1: General
                 item(key = "group_general_header") {
-                    SettingsSectionHeader(title = SettingsCategory.General.title)
+                    SettingsSectionHeader(title = stringResource(SettingsCategory.General.titleRes))
                 }
 
                 item(key = "row_playback") {
@@ -467,8 +484,8 @@ fun SettingsRootScreen(
                         )
                     ) {
                         SettingsHairlineRow(
-                            title = SettingsPage.Playback.title,
-                            subtitle = SettingsPage.Playback.subtitle,
+                            title = stringResource(SettingsPage.Playback.titleRes),
+                            subtitle = stringResource(SettingsPage.Playback.subtitleRes),
                             icon = SettingsPage.Playback.icon,
                             onClick = { onNavigateToPage(SettingsPage.Playback.route) }
                         )
@@ -485,8 +502,8 @@ fun SettingsRootScreen(
                         )
                     ) {
                         SettingsHairlineRow(
-                            title = SettingsPage.Appearance.title,
-                            subtitle = SettingsPage.Appearance.subtitle,
+                            title = stringResource(SettingsPage.Appearance.titleRes),
+                            subtitle = stringResource(SettingsPage.Appearance.subtitleRes),
                             icon = SettingsPage.Appearance.icon,
                             onClick = { onNavigateToPage(SettingsPage.Appearance.route) }
                         )
@@ -497,7 +514,7 @@ fun SettingsRootScreen(
                 // Group 2: Ecosystem & Plugins (Hidden for Kids)
                 if (SettingsPage.Plugins.isVisibleFor(activeProfile)) {
                     item(key = "group_ecosystem_header") {
-                        SettingsSectionHeader(title = SettingsCategory.Ecosystem.title)
+                        SettingsSectionHeader(title = stringResource(SettingsCategory.Ecosystem.titleRes))
                     }
 
                     item(key = "row_integrations") {
@@ -509,8 +526,8 @@ fun SettingsRootScreen(
                             )
                         ) {
                             SettingsHairlineRow(
-                                title = SettingsPage.Integrations.title,
-                                subtitle = SettingsPage.Integrations.subtitle,
+                                title = stringResource(SettingsPage.Integrations.titleRes),
+                                subtitle = stringResource(SettingsPage.Integrations.subtitleRes),
                                 icon = SettingsPage.Integrations.icon,
                                 onClick = { onNavigateToPage(SettingsPage.Integrations.route) }
                             )
@@ -541,8 +558,8 @@ fun SettingsRootScreen(
                                 }
                         ) {
                             SettingsHairlineRow(
-                                title = SettingsPage.Plugins.title,
-                                subtitle = SettingsPage.Plugins.subtitle,
+                                title = stringResource(SettingsPage.Plugins.titleRes),
+                                subtitle = stringResource(SettingsPage.Plugins.subtitleRes),
                                 icon = SettingsPage.Plugins.icon,
                                 contentPadding = PaddingValues(horizontal = Dimens.spacing20, vertical = Dimens.spacing16),
                                 onClick = {
@@ -565,13 +582,13 @@ fun SettingsRootScreen(
                             )
                         ) {
                             SettingsHairlineRow(
-                                title = SettingsPage.Gifts.title,
+                                title = stringResource(SettingsPage.Gifts.titleRes),
                                 subtitle = if (unopenedGiftsCount == 1) {
-                                    "1 gift waiting to unwrap"
+                                    stringResource(R.string.settings_gifts_waiting_one)
                                 } else if (unopenedGiftsCount > 1) {
-                                    "$unopenedGiftsCount gifts waiting to unwrap"
+                                    stringResource(R.string.settings_gifts_waiting_many, unopenedGiftsCount)
                                 } else {
-                                    SettingsPage.Gifts.subtitle
+                                    stringResource(SettingsPage.Gifts.subtitleRes)
                                 },
                                 icon = SettingsPage.Gifts.icon,
                                 onClick = { onNavigateToPage(SettingsPage.Gifts.route) }
@@ -589,8 +606,8 @@ fun SettingsRootScreen(
                             )
                         ) {
                             SettingsHairlineRow(
-                                title = SettingsPage.Supporters.title,
-                                subtitle = SettingsPage.Supporters.subtitle,
+                                title = stringResource(SettingsPage.Supporters.titleRes),
+                                subtitle = stringResource(SettingsPage.Supporters.subtitleRes),
                                 icon = SettingsPage.Supporters.icon,
                                 onClick = { onNavigateToPage(SettingsPage.Supporters.route) }
                             )
@@ -608,15 +625,15 @@ fun SettingsRootScreen(
                         ) {
                             val tvSubtitle = when {
                                 tvConnectionState == com.tavro.data.tv.TvConnectionState.CONNECTED && tvConnectedDevice != null ->
-                                    "Connected · ${tvConnectedDevice?.name}"
+                                    stringResource(R.string.settings_tv_connected, tvConnectedDevice?.name ?: "")
                                 tvConnectionState == com.tavro.data.tv.TvConnectionState.RECONNECTING && tvSavedDevice != null ->
-                                    "Reconnecting to ${tvSavedDevice?.name}…"
+                                    stringResource(R.string.settings_tv_reconnecting, tvSavedDevice?.name ?: "")
                                 tvSavedDevice != null ->
-                                    "Paired · ${tvSavedDevice?.name}"
-                                else -> SettingsPage.TvCompanion.subtitle
+                                    stringResource(R.string.settings_tv_paired, tvSavedDevice?.name ?: "")
+                                else -> stringResource(SettingsPage.TvCompanion.subtitleRes)
                             }
                             SettingsHairlineRow(
-                                title = SettingsPage.TvCompanion.title,
+                                title = stringResource(SettingsPage.TvCompanion.titleRes),
                                 subtitle = tvSubtitle,
                                 icon = SettingsPage.TvCompanion.icon,
                                 onClick = { onNavigateToPage(SettingsPage.TvCompanion.route) }
@@ -628,7 +645,7 @@ fun SettingsRootScreen(
 
                 // Group 3: Advanced
                 item(key = "group_advanced_header") {
-                    SettingsSectionHeader(title = SettingsCategory.Advanced.title)
+                    SettingsSectionHeader(title = stringResource(SettingsCategory.Advanced.titleRes))
                 }
 
                 item(key = "row_storage") {
@@ -640,8 +657,8 @@ fun SettingsRootScreen(
                         )
                     ) {
                         SettingsHairlineRow(
-                            title = SettingsPage.Storage.title,
-                            subtitle = SettingsPage.Storage.subtitle,
+                            title = stringResource(SettingsPage.Storage.titleRes),
+                            subtitle = stringResource(SettingsPage.Storage.subtitleRes),
                             icon = SettingsPage.Storage.icon,
                             onClick = { onNavigateToPage(SettingsPage.Storage.route) }
                         )
@@ -651,7 +668,25 @@ fun SettingsRootScreen(
 
                 // Group 4: About
                 item(key = "group_about_header") {
-                    SettingsSectionHeader(title = SettingsCategory.About.title)
+                    SettingsSectionHeader(title = stringResource(SettingsCategory.About.titleRes))
+                }
+
+                item(key = "row_help_feedback") {
+                    Box(
+                        modifier = Modifier.gpuStaggeredEntrance(
+                            key = "row_help_feedback",
+                            index = 6,
+                            revealedKeys = revealedKeys
+                        )
+                    ) {
+                        SettingsHairlineRow(
+                            title = stringResource(SettingsPage.HelpFeedback.titleRes),
+                            subtitle = stringResource(SettingsPage.HelpFeedback.subtitleRes),
+                            icon = SettingsPage.HelpFeedback.icon,
+                            onClick = { onNavigateToPage(SettingsPage.HelpFeedback.route) }
+                        )
+                    }
+                    SettingsRowHairline()
                 }
 
                 item(key = "row_updates") {
@@ -663,8 +698,8 @@ fun SettingsRootScreen(
                         )
                     ) {
                         SettingsHairlineRow(
-                            title = SettingsPage.Updates.title,
-                            subtitle = SettingsPage.Updates.subtitle,
+                            title = stringResource(SettingsPage.Updates.titleRes),
+                            subtitle = stringResource(SettingsPage.Updates.subtitleRes),
                             icon = SettingsPage.Updates.icon,
                             onClick = { onNavigateToPage(SettingsPage.Updates.route) }
                         )
@@ -681,8 +716,8 @@ fun SettingsRootScreen(
                         )
                     ) {
                         SettingsHairlineRow(
-                            title = SettingsPage.About.title,
-                            subtitle = SettingsPage.About.subtitle,
+                            title = stringResource(SettingsPage.About.titleRes),
+                            subtitle = stringResource(SettingsPage.About.subtitleRes),
                             icon = SettingsPage.About.icon,
                             onClick = { onNavigateToPage(SettingsPage.About.route) }
                         )
@@ -692,13 +727,18 @@ fun SettingsRootScreen(
 
                 // App version caption
                 item(key = "app_version_caption") {
-                    val appVersionCaption = remember(context) {
+                    val versionName = remember(context) {
                         try {
                             val ver = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.0.0"
                             "TAVRO v$ver (Production)"
                         } catch (_: Exception) {
                             "TAVRO (Production)"
                         }
+                    }
+                    val appVersionCaption = if (versionName != null) {
+                        stringResource(R.string.settings_version_caption, versionName)
+                    } else {
+                        stringResource(R.string.settings_version_caption_fallback)
                     }
                     Box(
                         modifier = Modifier

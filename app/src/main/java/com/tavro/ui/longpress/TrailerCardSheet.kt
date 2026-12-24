@@ -302,319 +302,369 @@ fun TrailerCardSheet(
                     TavroSheetDragHandle()
                 }
 
-                // 1. Cinema 16:9 Stage with Top Optical Specular Catchlight
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Dimens.spacing16)
-                        .heightIn(max = if (windowDimensions.isCompactHeight) 180.dp else 300.dp)
-                        .aspectRatio(16f / 9f)
-                        .clip(ShapeL)
-                        .background(LongPressPlaceholder)
-                        .drawWithCache {
-                            val outline = ShapeL.createOutline(size, layoutDirection, this)
-                            val path = Path().apply { addOutline(outline) }
-                            val strokePx = 0.85.dp.toPx()
-                            val frameRim = Brush.verticalGradient(
-                                0.0f to Color.White.copy(alpha = 0.28f),
-                                0.35f to Color.White.copy(alpha = 0.07f),
-                                1.0f to Color.White.copy(alpha = 0.12f)
-                            )
-                            onDrawWithContent {
-                                drawContent()
-                                clipPath(path) {
-                                    drawPath(
-                                        path = path,
-                                        brush = frameRim,
-                                        style = Stroke(width = strokePx * 2f)
-                                    )
-                                }
-                            }
-                        }
-                ) {
-                    val backdropUrl = item.backdropUrl ?: item.posterUrl
-
-                    AppAsyncImage(
-                        model = backdropUrl,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        alignment = Alignment.TopCenter,
-                        titleForFallback = item.title,
-                        modifier = Modifier.fillMaxSize()
-                    )
-
-                    if (hasTrailer && !isVideoStopped && resolvedTrailerUrl != null) {
-                        TrailerPlayerSurface(
-                            trailerUrl = resolvedTrailerUrl!!,
-                            modifier = Modifier.fillMaxSize(),
-                            startMuted = isMuted,
-                            autoPlay = true,
-                            onCloseVideo = { isVideoStopped = true }
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .padding(10.dp)
-                                .clip(ShapeFull)
-                                .background(Color.Black.copy(alpha = 0.56f))
-                                .border(TavroGlassTokens.HairlineWidth, Color.White.copy(alpha = 0.22f), ShapeFull)
-                                .padding(horizontal = 9.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = "Trailer",
-                                style = TextStyle(
-                                    fontFamily = AppFontFamily,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color.White
-                                )
-                            )
-                        }
-                    } else if (hasTrailer && isVideoStopped) {
-                        ImageTopScrim()
-                        val trailerPlayPressState = rememberLiquidPressState()
-                        val trailerPlayProgress = animateLiquidPressProgress(trailerPlayPressState.isPressed)
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(52.dp)
-                                .adaptiveGlassPressable(
-                                    pressState = trailerPlayPressState,
-                                    liquidSwellScale = TavroMotionTokens.LiquidButtonSwellScaleCircle,
-                                    frostedScaleDown = TavroMotionTokens.PressScaleCompact,
-                                    onClickLabel = "Play trailer",
-                                    onClick = { isVideoStopped = false }
-                                )
-                                .glassElevationShadow(cornerRadius = 26.dp, elevationAlpha = 0.24f)
-                                .adaptiveGlassSurface(
-                                    shape = CircleShape,
-                                    cornerRadius = 26.dp,
-                                    hazeState = hazeState,
-                                    pressProgress = trailerPlayProgress,
-                                    isAmoled = isAmoled,
-                                    variant = LiquidGlassVariant.DARK_CRYSTAL,
-                                    touchPointNormalized = trailerPlayPressState.touchNormalized,
-                                    pressState = trailerPlayPressState
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = LucideIcons.Play,
-                                contentDescription = "Play trailer",
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    } else if (isResolvingTrailer) {
-                        ImageTopScrim()
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.50f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(
-                                color = Color.White,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    } else {
-                        ImageTopScrim()
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // 2. Editorial Title, Meta Row & Optional Resume Progress
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Dimens.spacing20),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = sanitizeTitle(item.title),
-                        style = TextStyle(
-                            fontFamily = AppFontFamily,
-                            fontSize = 20.sp,
-                            lineHeight = 25.sp,
-                            letterSpacing = (-0.015).em,
-                            fontWeight = FontWeight.SemiBold,
-                            color = LongPressPrimaryText
-                        ),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    val genreStr = item.genres.take(2).joinToString(", ").takeIf { it.isNotBlank() }
-                    MetaRow(item = item, extraMeta = genreStr)
-
-                    if (item.progressPercent > 0) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            ThinProgress(
-                                progressPercent = item.progressPercent,
-                                modifier = Modifier.weight(1f)
-                            )
-                            val resumeLabel = if (item.runtimeMinutes != null && item.runtimeMinutes > 0) {
-                                "${item.runtimeMinutes}m left"
-                            } else {
-                                "${item.progressPercent}%"
-                            }
-                            Text(
-                                text = resumeLabel,
-                                style = TextStyle(
-                                    fontFamily = AppFontFamily,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = TavroColors.TextWhite72
-                                ).tabularNumbers(),
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // 3. Primary Luminous Porcelain Play CTA + Directional Liquid Glass Watchlist Pill
-                val isResume = item.progressPercent > 0
-                val watchlistPressState = rememberLiquidPressState()
-                val watchlistPressProgress = animateLiquidPressProgress(watchlistPressState.isPressed)
-                val watchlistTint by animateColorAsState(
-                    targetValue = if (isInWatchlist) GoldAccent else Color.White,
-                    animationSpec = if (reduceMotion) snap() else tween(Motion.DurationFast),
-                    label = "trailerWatchlistTint"
+                TrailerCinemaStage(
+                    item = item,
+                    isCompactHeight = windowDimensions.isCompactHeight,
+                    hasTrailer = hasTrailer,
+                    resolvedTrailerUrl = resolvedTrailerUrl,
+                    isResolvingTrailer = isResolvingTrailer,
+                    isVideoStopped = isVideoStopped,
+                    isMuted = isMuted,
+                    hazeState = hazeState,
+                    isAmoled = isAmoled,
+                    onStopVideo = { isVideoStopped = true },
+                    onStartVideo = { isVideoStopped = false },
                 )
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Dimens.spacing20),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PrimaryButton(
-                        text = if (isResume) "Resume" else "Play",
-                        icon = LucideIcons.Play,
-                        ambientGlowColor = posterTint,
-                        onClick = {
-                            dismissWithAnim()
-                            if (isResume) actions.onResume() else actions.onPlay()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
+                Spacer(modifier = Modifier.height(16.dp))
 
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(Dimens.buttonHeight)
-                            .adaptiveGlassPressable(
-                                pressState = watchlistPressState,
-                                liquidSwellScale = TavroMotionTokens.LiquidButtonSwellScalePill,
-                                frostedScaleDown = TavroMotionTokens.PressScaleLarge,
-                                onClickLabel = if (isInWatchlist) "In watchlist" else "Watchlist",
-                                onClick = {
-                                    try { haptic.performHapticFeedback(HapticFeedbackType.Confirm) } catch (_: Throwable) {}
-                                    isInWatchlist = !isInWatchlist
-                                    actions.onToggleWatchlist()
-                                }
-                            )
-                            .glassElevationShadow(cornerRadius = 24.dp, elevationAlpha = 0.16f)
-                            .adaptiveGlassSurface(
-                                shape = ShapeFull,
-                                cornerRadius = 24.dp,
-                                hazeState = hazeState,
-                                appleHazeMaterial = TavroGlassTokens.AppleHazeMaterial.THIN,
-                                pressProgress = watchlistPressProgress,
-                                isAmoled = isAmoled,
-                                variant = LiquidGlassVariant.DARK_CRYSTAL,
-                                touchPointNormalized = watchlistPressState.touchNormalized,
-                                pressState = watchlistPressState
-                            )
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        WatchlistIcon(
-                            inWatchlist = isInWatchlist,
-                            tint = watchlistTint,
-                            modifier = Modifier.size(19.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isInWatchlist) "Saved" else "Watchlist",
-                            style = TextStyle(
-                                fontFamily = AppFontFamily,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // 4. Unified Thin-Stroke Glass Utility Tiles (Matching MediaDetailsScreen ActionButtonItem)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = Dimens.spacing20),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    TrailerGlassTileAction(
-                        icon = Icons.Outlined.Share,
-                        label = "Share",
-                        hazeState = hazeState,
-                        onClick = {
-                            dismissWithAnim()
-                            actions.onShare()
-                        }
-                    )
-                    if (actions.onAddToPlaylist != null) {
-                        TrailerGlassTileAction(
-                            icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
-                            label = "Playlist",
-                            hazeState = hazeState,
-                            onClick = {
-                                dismissWithAnim()
-                                actions.onAddToPlaylist.invoke()
-                            }
-                        )
-                    }
-                    TrailerGlassTileAction(
-                        icon = Icons.Outlined.Info,
-                        label = "Details",
-                        hazeState = hazeState,
-                        onClick = {
-                            dismissWithAnim()
-                            actions.onOpenDetails()
-                        }
-                    )
-                    TrailerGlassTileAction(
-                        icon = Icons.Outlined.Download,
-                        label = "Download",
-                        hazeState = hazeState,
-                        onClick = {
-                            dismissWithAnim()
-                            actions.onDownload()
-                        }
-                    )
-                }
+                TrailerSheetMetaAndActions(
+                    item = item,
+                    actions = actions,
+                    posterTint = posterTint,
+                    isInWatchlist = isInWatchlist,
+                    reduceMotion = reduceMotion,
+                    hazeState = hazeState,
+                    isAmoled = isAmoled,
+                    onToggleWatchlist = {
+                        try { haptic.performHapticFeedback(HapticFeedbackType.Confirm) } catch (_: Throwable) {}
+                        isInWatchlist = !isInWatchlist
+                        actions.onToggleWatchlist()
+                    },
+                    onDismissWithAnim = dismissWithAnim,
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun TrailerCinemaStage(
+    item: SheetItem,
+    isCompactHeight: Boolean,
+    hasTrailer: Boolean,
+    resolvedTrailerUrl: String?,
+    isResolvingTrailer: Boolean,
+    isVideoStopped: Boolean,
+    isMuted: Boolean,
+    hazeState: HazeState?,
+    isAmoled: Boolean,
+    onStopVideo: () -> Unit,
+    onStartVideo: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimens.spacing16)
+            .heightIn(max = if (isCompactHeight) 180.dp else 300.dp)
+            .aspectRatio(16f / 9f)
+            .clip(ShapeL)
+            .background(LongPressPlaceholder)
+            .drawWithCache {
+                val outline = ShapeL.createOutline(size, layoutDirection, this)
+                val path = Path().apply { addOutline(outline) }
+                val strokePx = 0.85.dp.toPx()
+                val frameRim = Brush.verticalGradient(
+                    0.0f to Color.White.copy(alpha = 0.28f),
+                    0.35f to Color.White.copy(alpha = 0.07f),
+                    1.0f to Color.White.copy(alpha = 0.12f)
+                )
+                onDrawWithContent {
+                    drawContent()
+                    clipPath(path) {
+                        drawPath(
+                            path = path,
+                            brush = frameRim,
+                            style = Stroke(width = strokePx * 2f)
+                        )
+                    }
+                }
+            }
+    ) {
+        val backdropUrl = item.backdropUrl ?: item.posterUrl
+
+        AppAsyncImage(
+            model = backdropUrl,
+            contentDescription = item.title,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopCenter,
+            titleForFallback = item.title,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        if (hasTrailer && !isVideoStopped && resolvedTrailerUrl != null) {
+            TrailerPlayerSurface(
+                trailerUrl = resolvedTrailerUrl,
+                modifier = Modifier.fillMaxSize(),
+                startMuted = isMuted,
+                autoPlay = true,
+                onCloseVideo = onStopVideo
+            )
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(10.dp)
+                    .clip(ShapeFull)
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .border(TavroGlassTokens.HairlineWidth, Color.White.copy(alpha = 0.22f), ShapeFull)
+                    .padding(horizontal = 9.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = "Trailer",
+                    style = TextStyle(
+                        fontFamily = AppFontFamily,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White
+                    )
+                )
+            }
+        } else if (hasTrailer && isVideoStopped) {
+            ImageTopScrim()
+            val trailerPlayPressState = rememberLiquidPressState()
+            val trailerPlayProgress = animateLiquidPressProgress(trailerPlayPressState.isPressed)
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(52.dp)
+                    .adaptiveGlassPressable(
+                        pressState = trailerPlayPressState,
+                        liquidSwellScale = TavroMotionTokens.LiquidButtonSwellScaleCircle,
+                        frostedScaleDown = TavroMotionTokens.PressScaleCompact,
+                        onClickLabel = "Play trailer",
+                        onClick = onStartVideo
+                    )
+                    .glassElevationShadow(cornerRadius = 26.dp, elevationAlpha = 0.24f)
+                    .adaptiveGlassSurface(
+                        shape = CircleShape,
+                        cornerRadius = 26.dp,
+                        hazeState = hazeState,
+                        pressProgress = trailerPlayProgress,
+                        isAmoled = isAmoled,
+                        variant = LiquidGlassVariant.DARK_CRYSTAL,
+                        touchPointNormalized = trailerPlayPressState.touchNormalized,
+                        pressState = trailerPlayPressState
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = LucideIcons.Play,
+                    contentDescription = "Play trailer",
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        } else if (isResolvingTrailer) {
+            ImageTopScrim()
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.50f)),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        } else {
+            ImageTopScrim()
+        }
+    }
+}
+
+@Composable
+private fun TrailerSheetMetaAndActions(
+    item: SheetItem,
+    actions: SheetActions,
+    posterTint: Color,
+    isInWatchlist: Boolean,
+    reduceMotion: Boolean,
+    hazeState: HazeState?,
+    isAmoled: Boolean,
+    onToggleWatchlist: () -> Unit,
+    onDismissWithAnim: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimens.spacing20),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(
+            text = sanitizeTitle(item.title),
+            style = TextStyle(
+                fontFamily = AppFontFamily,
+                fontSize = 20.sp,
+                lineHeight = 25.sp,
+                letterSpacing = (-0.015).em,
+                fontWeight = FontWeight.SemiBold,
+                color = LongPressPrimaryText
+            ),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        val genreStr = item.genres.take(2).joinToString(", ").takeIf { it.isNotBlank() }
+        MetaRow(item = item, extraMeta = genreStr)
+
+        if (item.progressPercent > 0) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ThinProgress(
+                    progressPercent = item.progressPercent,
+                    modifier = Modifier.weight(1f)
+                )
+                val resumeLabel = if (item.runtimeMinutes != null && item.runtimeMinutes > 0) {
+                    "${item.runtimeMinutes}m left"
+                } else {
+                    "${item.progressPercent}%"
+                }
+                Text(
+                    text = resumeLabel,
+                    style = TextStyle(
+                        fontFamily = AppFontFamily,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TavroColors.TextWhite72
+                    ).tabularNumbers(),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(16.dp))
+
+    val isResume = item.progressPercent > 0
+    val watchlistPressState = rememberLiquidPressState()
+    val watchlistPressProgress = animateLiquidPressProgress(watchlistPressState.isPressed)
+    val watchlistTint by animateColorAsState(
+        targetValue = if (isInWatchlist) GoldAccent else Color.White,
+        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationFast),
+        label = "trailerWatchlistTint"
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimens.spacing20),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PrimaryButton(
+            text = if (isResume) "Resume" else "Play",
+            icon = LucideIcons.Play,
+            ambientGlowColor = posterTint,
+            onClick = {
+                onDismissWithAnim()
+                if (isResume) actions.onResume() else actions.onPlay()
+            },
+            modifier = Modifier.weight(1f)
+        )
+
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(Dimens.buttonHeight)
+                .adaptiveGlassPressable(
+                    pressState = watchlistPressState,
+                    liquidSwellScale = TavroMotionTokens.LiquidButtonSwellScalePill,
+                    frostedScaleDown = TavroMotionTokens.PressScaleLarge,
+                    onClickLabel = if (isInWatchlist) "In watchlist" else "Watchlist",
+                    onClick = onToggleWatchlist
+                )
+                .glassElevationShadow(cornerRadius = 24.dp, elevationAlpha = 0.16f)
+                .adaptiveGlassSurface(
+                    shape = ShapeFull,
+                    cornerRadius = 24.dp,
+                    hazeState = hazeState,
+                    appleHazeMaterial = TavroGlassTokens.AppleHazeMaterial.THIN,
+                    pressProgress = watchlistPressProgress,
+                    isAmoled = isAmoled,
+                    variant = LiquidGlassVariant.DARK_CRYSTAL,
+                    touchPointNormalized = watchlistPressState.touchNormalized,
+                    pressState = watchlistPressState
+                )
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            WatchlistIcon(
+                inWatchlist = isInWatchlist,
+                tint = watchlistTint,
+                modifier = Modifier.size(19.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = if (isInWatchlist) "Saved" else "Watchlist",
+                style = TextStyle(
+                    fontFamily = AppFontFamily,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+
+    Spacer(modifier = Modifier.height(18.dp))
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimens.spacing20),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        TrailerGlassTileAction(
+            icon = Icons.Outlined.Share,
+            label = "Share",
+            hazeState = hazeState,
+            onClick = {
+                onDismissWithAnim()
+                actions.onShare()
+            }
+        )
+        if (actions.onAddToPlaylist != null) {
+            TrailerGlassTileAction(
+                icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
+                label = "Playlist",
+                hazeState = hazeState,
+                onClick = {
+                    onDismissWithAnim()
+                    actions.onAddToPlaylist.invoke()
+                }
+            )
+        }
+        TrailerGlassTileAction(
+            icon = Icons.Outlined.Info,
+            label = "Details",
+            hazeState = hazeState,
+            onClick = {
+                onDismissWithAnim()
+                actions.onOpenDetails()
+            }
+        )
+        TrailerGlassTileAction(
+            icon = Icons.Outlined.Download,
+            label = "Download",
+            hazeState = hazeState,
+            onClick = {
+                onDismissWithAnim()
+                actions.onDownload()
+            }
+        )
     }
 }
 

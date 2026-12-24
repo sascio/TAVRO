@@ -19,9 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -72,8 +70,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,6 +81,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -316,15 +317,47 @@ fun EpisodeSelectorPanel(
     val dismissFadeRangePx = with(density) { 240.dp.toPx() }
     var scrollToActivePulse by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(isOpen) {
+    var isMounted by remember { mutableStateOf(isOpen) }
+    val openProgress = remember { Animatable(if (isOpen) 1f else 0f) }
+    val currentIsOpen by rememberUpdatedState(isOpen)
+
+    LaunchedEffect(isOpen, reduceMotion) {
         if (isOpen) {
-            dragOffsetY.snapTo(0f)
+            isMounted = true
+            if (openProgress.value <= 0.001f) {
+                dragOffsetY.snapTo(0f)
+                // Let cold composition, Haze attachment, and LazyRow layout complete while invisible
+                withFrameNanos {}
+            }
+            openProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = if (reduceMotion) {
+                    tween(PlayerTokens.ReduceMotionFadeInMs)
+                } else {
+                    tween(durationMillis = 300, easing = Motion.DrawerCurve)
+                }
+            )
+        } else {
+            openProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = if (reduceMotion) {
+                    tween(PlayerTokens.ReduceMotionFadeOutMs)
+                } else {
+                    tween(durationMillis = 195, easing = Motion.DrawerCurve)
+                }
+            )
+            if (!currentIsOpen) {
+                dragOffsetY.snapTo(0f)
+                isMounted = false
+            }
         }
     }
 
     BackHandler(enabled = isOpen) {
         onDismiss()
     }
+
+    if (!isOpen && !isMounted) return
 
     val seasonsList = remember(availableSeasons, currentSeason) {
         val unique = availableSeasons.distinct().sorted()
@@ -346,158 +379,130 @@ fun EpisodeSelectorPanel(
             .zIndex(22f)
     ) {
         // Layer A: Full-screen atmospheric live Haze veil + directional cinema scrim
-        AnimatedVisibility(
-            visible = isOpen,
-            enter = fadeIn(
-                tween(
-                    durationMillis = if (reduceMotion) PlayerTokens.ReduceMotionFadeInMs else 220,
-                    easing = Motion.EaseOutQuint
-                )
-            ),
-            exit = fadeOut(
-                tween(
-                    durationMillis = if (reduceMotion) PlayerTokens.ReduceMotionFadeOutMs else 175,
-                    easing = Motion.EaseOutQuint
-                )
-            ),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            val dragFadeFactor = (1f - (dragOffsetY.value / dismissFadeRangePx)).coerceIn(0.18f, 1f)
-            val topScrimAlpha = if (canBlur) 0.42f else if (isAmoled) 0.78f else 0.70f
-            val midScrimAlpha = if (canBlur) 0.66f else if (isAmoled) 0.90f else 0.85f
-            val bottomScrimAlpha = if (canBlur) 0.90f else if (isAmoled) 0.98f else 0.95f
+        val topScrimAlpha = if (canBlur) 0.42f else if (isAmoled) 0.78f else 0.70f
+        val midScrimAlpha = if (canBlur) 0.66f else if (isAmoled) 0.90f else 0.85f
+        val bottomScrimAlpha = if (canBlur) 0.90f else if (isAmoled) 0.98f else 0.95f
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = dragFadeFactor }
-                    .then(
-                        if (canBlur && playerHaze != null) {
-                            Modifier.hazeEffect(state = playerHaze) {
-                                backgroundColor = TavroGlassTokens.backdropBaseColor(isAmoled)
-                                blurRadius = if (isLiquidGlass) {
-                                    TavroLiquidGlassTokens.OverlayCrystalBlurRadius
-                                } else {
-                                    TavroGlassTokens.AppleFrostBlurRadius
-                                }
-                                tints = listOf(HazeTint(Color.Black.copy(alpha = 0.28f)))
-                                noiseFactor = if (isLiquidGlass) 0f else TavroGlassTokens.AppleFrostNoiseFactor
-                                fallbackTint = HazeTint(Color.Black.copy(alpha = 0.82f))
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val dragFadeFactor = (1f - (dragOffsetY.value / dismissFadeRangePx)).coerceIn(0.18f, 1f)
+                    alpha = (openProgress.value * dragFadeFactor).coerceIn(0f, 1f)
+                }
+                .then(
+                    if (canBlur && playerHaze != null) {
+                        Modifier.hazeEffect(state = playerHaze) {
+                            backgroundColor = TavroGlassTokens.backdropBaseColor(isAmoled)
+                            blurRadius = if (isLiquidGlass) {
+                                TavroLiquidGlassTokens.OverlayCrystalBlurRadius
+                            } else {
+                                TavroGlassTokens.AppleFrostBlurRadius
                             }
-                        } else {
-                            Modifier
+                            tints = listOf(HazeTint(Color.Black.copy(alpha = 0.28f)))
+                            noiseFactor = if (isLiquidGlass) 0f else TavroGlassTokens.AppleFrostNoiseFactor
+                            fallbackTint = HazeTint(Color.Black.copy(alpha = 0.82f))
                         }
-                    )
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.Black.copy(alpha = topScrimAlpha),
-                            0.42f to Color.Black.copy(alpha = midScrimAlpha),
-                            1.0f to Color.Black.copy(alpha = bottomScrimAlpha)
-                        )
-                    )
-                    .pointerInput(Unit) {
-                        detectTapGestures { onDismiss() }
+                    } else {
+                        Modifier
                     }
-                    .pointerInput(reduceMotion) {
-                        var lastDragDelta = 0f
-                        detectVerticalDragGestures(
-                            onDragEnd = {
-                                if (dragOffsetY.value > dismissThresholdPx || lastDragDelta > 28f) {
-                                    onDismiss()
-                                } else {
-                                    scope.launch {
-                                        if (reduceMotion) dragOffsetY.snapTo(0f)
-                                        else dragOffsetY.animateTo(0f, TavroMotionTokens.SpringSheet)
-                                    }
-                                }
-                            },
-                            onDragCancel = {
+                )
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = topScrimAlpha),
+                        0.42f to Color.Black.copy(alpha = midScrimAlpha),
+                        1.0f to Color.Black.copy(alpha = bottomScrimAlpha)
+                    )
+                )
+                .pointerInput(Unit) {
+                    detectTapGestures { onDismiss() }
+                }
+                .pointerInput(reduceMotion) {
+                    var lastDragDelta = 0f
+                    detectVerticalDragGestures(
+                        onDragEnd = {
+                            if (dragOffsetY.value > dismissThresholdPx || lastDragDelta > 28f) {
+                                onDismiss()
+                            } else {
                                 scope.launch {
                                     if (reduceMotion) dragOffsetY.snapTo(0f)
                                     else dragOffsetY.animateTo(0f, TavroMotionTokens.SpringSheet)
                                 }
-                            },
-                            onVerticalDrag = { change, dragAmount ->
-                                change.consume()
-                                lastDragDelta = dragAmount
-                                val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
-                                scope.launch { dragOffsetY.snapTo(next) }
                             }
-                        )
-                    }
-            )
+                        },
+                        onDragCancel = {
+                            scope.launch {
+                                if (reduceMotion) dragOffsetY.snapTo(0f)
+                                else dragOffsetY.animateTo(0f, TavroMotionTokens.SpringSheet)
+                            }
+                        },
+                        onVerticalDrag = { change, dragAmount ->
+                            change.consume()
+                            lastDragDelta = dragAmount
+                            val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                            scope.launch { dragOffsetY.snapTo(next) }
+                        }
+                    )
+                }
+        )
+
+        // Layer B: Frameless Full-Width Cinema Stage (bottom-anchored with GPU-driven glide)
+        val initialSeasonIdx = remember(seasonsList, selectedSeasonInPanel) {
+            seasonsList.indexOf(selectedSeasonInPanel).coerceAtLeast(0)
+        }
+        val seasonStripState = rememberLazyListState(initialFirstVisibleItemIndex = initialSeasonIdx)
+        var isActiveEpisodeVisibleInCurrentList by remember { mutableStateOf(true) }
+
+        val showJumpToCurrentPill by remember(
+            selectedSeasonInPanel,
+            activeSeason,
+            isActiveEpisodeVisibleInCurrentList
+        ) {
+            derivedStateOf {
+                selectedSeasonInPanel != activeSeason || !isActiveEpisodeVisibleInCurrentList
+            }
         }
 
-        // Layer B: Frameless Full-Width Cinema Stage (bottom-anchored with smooth ease-out glide)
-        AnimatedVisibility(
-            visible = isOpen,
-            enter = if (reduceMotion) {
-                fadeIn(tween(PlayerTokens.ReduceMotionFadeInMs))
-            } else {
-                fadeIn(tween(durationMillis = 230, easing = Motion.EaseOutQuint)) +
-                    slideInVertically(
-                        animationSpec = tween(durationMillis = 250, easing = Motion.EaseOutQuint),
-                        initialOffsetY = { (it * 0.14f).roundToInt() }
-                    )
-            },
-            exit = if (reduceMotion) {
-                fadeOut(tween(PlayerTokens.ReduceMotionFadeOutMs))
-            } else {
-                fadeOut(tween(durationMillis = 165, easing = Motion.EaseOutQuint)) +
-                    slideOutVertically(
-                        animationSpec = tween(durationMillis = 185, easing = Motion.EaseOutQuint),
-                        targetOffsetY = { (it * 0.12f).roundToInt() }
-                    )
-            },
+        // Keep active season pill smoothly visible
+        LaunchedEffect(selectedSeasonInPanel, seasonsList) {
+            val seasonIdx = seasonsList.indexOf(selectedSeasonInPanel)
+            if (seasonIdx >= 0) {
+                val visible = seasonStripState.layoutInfo.visibleItemsInfo
+                if (visible.none { it.index == seasonIdx }) {
+                    seasonStripState.animateScrollToItem(seasonIdx.coerceAtLeast(0))
+                }
+            }
+        }
+
+        val topBottomPad = if (isLandscape) Dimens.spacing12 else Dimens.spacing16
+        val horizontalEdgePad = Dimens.spacing24
+        val enterTravelPx = with(density) { (if (isLandscape) 88.dp else 112.dp).toPx() }
+
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
+                .then(
+                    if (!isLandscape) {
+                        Modifier.heightIn(max = (screenHeightDp * 0.70f).dp)
+                    } else {
+                        Modifier
+                    }
+                )
+                .graphicsLayer {
+                    val progress = openProgress.value.coerceIn(0f, 1f)
+                    alpha = progress
+                    translationY = if (reduceMotion) {
+                        dragOffsetY.value
+                    } else {
+                        ((1f - progress) * enterTravelPx) + dragOffsetY.value
+                    }
+                }
+                .navigationBarsPadding()
+                .statusBarsPadding()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+                .padding(bottom = topBottomPad)
         ) {
-            val seasonStripState = rememberLazyListState()
-            var isActiveEpisodeVisibleInCurrentList by remember { mutableStateOf(true) }
-
-            val showJumpToCurrentPill by remember(
-                selectedSeasonInPanel,
-                activeSeason,
-                isActiveEpisodeVisibleInCurrentList
-            ) {
-                derivedStateOf {
-                    selectedSeasonInPanel != activeSeason || !isActiveEpisodeVisibleInCurrentList
-                }
-            }
-
-            // Keep active season pill smoothly visible
-            LaunchedEffect(selectedSeasonInPanel, seasonsList) {
-                val seasonIdx = seasonsList.indexOf(selectedSeasonInPanel)
-                if (seasonIdx >= 0) {
-                    val visible = seasonStripState.layoutInfo.visibleItemsInfo
-                    if (visible.none { it.index == seasonIdx }) {
-                        seasonStripState.animateScrollToItem(seasonIdx.coerceAtLeast(0))
-                    }
-                }
-            }
-
-            val topBottomPad = if (isLandscape) Dimens.spacing12 else Dimens.spacing16
-            val horizontalEdgePad = Dimens.spacing24
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (!isLandscape) {
-                            Modifier.heightIn(max = (screenHeightDp * 0.70f).dp)
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .graphicsLayer {
-                        translationY = dragOffsetY.value
-                    }
-                    .navigationBarsPadding()
-                    .statusBarsPadding()
-                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                    .padding(bottom = topBottomPad)
-            ) {
                 // Drag-to-dismiss zone: centered grabber pill + editorial header row
                 Column(
                     modifier = Modifier
@@ -530,204 +535,26 @@ fun EpisodeSelectorPanel(
                             )
                         }
                 ) {
-                    // Subtle tactile drag handle pill
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = Dimens.spacing4, bottom = Dimens.spacing4),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 36.dp, height = 3.5.dp)
-                                .clip(ShapeFull)
-                                .background(Color.White.copy(alpha = 0.28f))
-                        )
-                    }
-
-                    // Header Row: Show title + episode count on left; Jump-to-Current + Close X on right
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = horizontalEdgePad),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        val headerTitle = seriesTitle.trim().ifBlank { "Episodes" }
-                        val countLabel = when {
-                            isLoading && activeSeasonEpisodes.isEmpty() -> "Loading Season $selectedSeasonInPanel…"
-                            activeSeasonEpisodes.size == 1 -> "Season $selectedSeasonInPanel · 1 episode"
-                            activeSeasonEpisodes.isNotEmpty() -> "Season $selectedSeasonInPanel · ${activeSeasonEpisodes.size} episodes"
-                            else -> "Season $selectedSeasonInPanel"
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12),
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = Dimens.spacing12)
-                        ) {
-                            Text(
-                                text = headerTitle,
-                                style = TextStyle(
-                                    fontFamily = AppFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = if (isLandscape) 18.sp else 20.sp,
-                                    lineHeight = if (isLandscape) 22.sp else 24.sp,
-                                    letterSpacing = (-0.3).sp,
-                                    color = Color.White,
-                                    shadow = PlayerTokens.VideoTextShadow
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-
-                            if (isLandscape) {
-                                Text(
-                                    text = countLabel,
-                                    style = TextStyle(
-                                        fontFamily = AppFontFamily,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 12.5.sp,
-                                        lineHeight = 16.sp,
-                                        color = TavroColors.TextWhite54
-                                    ).tabularNumbers(),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                    EpisodeSelectorHeaderBar(
+                        seriesTitle = seriesTitle,
+                        isLandscape = isLandscape,
+                        isLoading = isLoading,
+                        selectedSeasonInPanel = selectedSeasonInPanel,
+                        activeSeasonEpisodeCount = activeSeasonEpisodes.size,
+                        activeSeason = activeSeason,
+                        activeEpisode = activeEpisode,
+                        showJumpToCurrentPill = showJumpToCurrentPill,
+                        reduceMotion = reduceMotion,
+                        horizontalEdgePad = horizontalEdgePad,
+                        onJumpToCurrent = {
+                            onInteraction()
+                            if (selectedSeasonInPanel != activeSeason) {
+                                onSeasonSelect(activeSeason)
                             }
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
-                        ) {
-                            // Context-aware Jump back to currently playing episode pill
-                            AnimatedVisibility(
-                                visible = showJumpToCurrentPill,
-                                enter = if (reduceMotion) {
-                                    fadeIn(snap())
-                                } else {
-                                    fadeIn(tween(170, easing = Motion.EaseOutQuint)) +
-                                        scaleIn(initialScale = 0.92f, animationSpec = tween(170, easing = Motion.EaseOutQuint))
-                                },
-                                exit = if (reduceMotion) {
-                                    fadeOut(snap())
-                                } else {
-                                    fadeOut(tween(130, easing = Motion.EaseOutQuint)) +
-                                        scaleOut(targetScale = 0.92f, animationSpec = tween(130, easing = Motion.EaseOutQuint))
-                                }
-                            ) {
-                                val jumpPressState = rememberLiquidPressState()
-                                val jumpPressProgress = animateLiquidPressProgress(jumpPressState.isPressed)
-                                Box(
-                                    modifier = Modifier
-                                        .heightIn(min = Dimens.minTouchTarget)
-                                        .playerPressable(
-                                            pressState = jumpPressState,
-                                            role = Role.Button,
-                                            onClickLabel = "Jump to currently playing episode S$activeSeason E$activeEpisode",
-                                            onClick = {
-                                                onInteraction()
-                                                if (selectedSeasonInPanel != activeSeason) {
-                                                    onSeasonSelect(activeSeason)
-                                                }
-                                                scrollToActivePulse++
-                                            }
-                                        )
-                                        .tvFocusable(shape = PlayerTokens.RadiusPill),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .height(34.dp)
-                                            .videoOverlayGlass(
-                                                shape = PlayerTokens.RadiusPill,
-                                                pressState = jumpPressState,
-                                                pressProgress = jumpPressProgress
-                                            )
-                                            .padding(horizontal = Dimens.spacing12),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(Color.White)
-                                        )
-                                        Text(
-                                            text = "S$activeSeason E$activeEpisode",
-                                            style = PlayerTokens.PillText.copy(fontSize = 12.sp),
-                                            color = Color.White,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Close circular Liquid Glass button
-                            val closePressState = rememberLiquidPressState()
-                            val closePressProgress = animateLiquidPressProgress(closePressState.isPressed)
-                            Box(
-                                modifier = Modifier
-                                    .size(PlayerTokens.TouchTargetMin)
-                                    .playerPressable(
-                                        pressState = closePressState,
-                                        liquidSwellScale = TavroMotionTokens.LiquidButtonSwellScaleCircle,
-                                        role = Role.Button,
-                                        onClickLabel = "Close Episodes",
-                                        onClick = onDismiss
-                                    )
-                                    .tvFocusable(shape = PlayerTokens.RadiusCircle),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .videoOverlayGlass(
-                                            shape = PlayerTokens.RadiusCircle,
-                                            pressState = closePressState,
-                                            pressProgress = closePressProgress
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Close,
-                                        contentDescription = "Close",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (!isLandscape) {
-                        val portraitCountLabel = when {
-                            isLoading && activeSeasonEpisodes.isEmpty() -> "Loading Season $selectedSeasonInPanel…"
-                            activeSeasonEpisodes.size == 1 -> "Season $selectedSeasonInPanel · 1 episode"
-                            activeSeasonEpisodes.isNotEmpty() -> "Season $selectedSeasonInPanel · ${activeSeasonEpisodes.size} episodes"
-                            else -> "Season $selectedSeasonInPanel"
-                        }
-                        Text(
-                            text = portraitCountLabel,
-                            style = TextStyle(
-                                fontFamily = AppFontFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 12.5.sp,
-                                lineHeight = 16.sp,
-                                color = TavroColors.TextWhite54
-                            ).tabularNumbers(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = horizontalEdgePad)
-                        )
-                    }
+                            scrollToActivePulse++
+                        },
+                        onDismiss = onDismiss,
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(if (isLandscape) Dimens.spacing8 else Dimens.spacing12))
@@ -786,187 +613,430 @@ fun EpisodeSelectorPanel(
                     label = "cinemaSeasonEpisodesTransition",
                     modifier = Modifier.fillMaxWidth()
                 ) { targetSeason ->
-                    val seasonEpisodes = remember(episodes, targetSeason) {
-                        episodes
-                            .filter { it.seasonNumber == targetSeason }
-                            .distinctBy { it.seasonNumber to it.episodeNumber }
-                            .sortedBy { it.episodeNumber }
-                    }
+                    EpisodeSelectorSeasonContent(
+                        targetSeason = targetSeason,
+                        selectedSeasonInPanel = selectedSeasonInPanel,
+                        isOpen = isOpen,
+                        isLandscape = isLandscape,
+                        screenHeightDp = screenHeightDp,
+                        horizontalEdgePad = horizontalEdgePad,
+                        episodes = episodes,
+                        playbackMap = playbackMap,
+                        fallbackBackdropUrl = fallbackBackdropUrl,
+                        isLoading = isLoading,
+                        activeSeason = activeSeason,
+                        activeEpisode = activeEpisode,
+                        scrollToActivePulse = scrollToActivePulse,
+                        onActiveVisibilityChange = { isActiveEpisodeVisibleInCurrentList = it },
+                        onInteraction = onInteraction,
+                        onDismiss = onDismiss,
+                        onEpisodeSelect = onEpisodeSelect,
+                    )
+                }
+        }
+    }
+}
 
-                    // Adaptive 16:9 card geometry scaled to landscape height so cards NEVER clip or cramp
-                    val thumbHeight = remember(screenHeightDp) {
-                        (screenHeightDp * 0.40f).coerceIn(114f, 174f).dp
-                    }
-                    val thumbWidth = remember(thumbHeight) {
-                        thumbHeight * (16f / 9f)
-                    }
-                    val showLandscapeSynopsis = screenHeightDp >= 390
+@Composable
+private fun EpisodeSelectorHeaderBar(
+    seriesTitle: String,
+    isLandscape: Boolean,
+    isLoading: Boolean,
+    selectedSeasonInPanel: Int,
+    activeSeasonEpisodeCount: Int,
+    activeSeason: Int,
+    activeEpisode: Int,
+    showJumpToCurrentPill: Boolean,
+    reduceMotion: Boolean,
+    horizontalEdgePad: Dp,
+    onJumpToCurrent: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = Dimens.spacing4, bottom = Dimens.spacing4),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 36.dp, height = 3.5.dp)
+                .clip(ShapeFull)
+                .background(Color.White.copy(alpha = 0.28f))
+        )
+    }
 
-                    if (isLoading && seasonEpisodes.isEmpty()) {
-                        if (isLandscape) {
-                            CinemaFilmstripSkeleton(
-                                thumbWidth = thumbWidth,
-                                thumbHeight = thumbHeight,
-                                horizontalPadding = horizontalEdgePad
+    val headerTitle = seriesTitle.trim().ifBlank { "Episodes" }
+    val countLabel = when {
+        isLoading && activeSeasonEpisodeCount == 0 -> "Loading Season $selectedSeasonInPanel…"
+        activeSeasonEpisodeCount == 1 -> "Season $selectedSeasonInPanel · 1 episode"
+        activeSeasonEpisodeCount > 0 -> "Season $selectedSeasonInPanel · $activeSeasonEpisodeCount episodes"
+        else -> "Season $selectedSeasonInPanel"
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = horizontalEdgePad),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12),
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = Dimens.spacing12)
+        ) {
+            Text(
+                text = headerTitle,
+                style = TextStyle(
+                    fontFamily = AppFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = if (isLandscape) 18.sp else 20.sp,
+                    lineHeight = if (isLandscape) 22.sp else 24.sp,
+                    letterSpacing = (-0.3).sp,
+                    color = Color.White,
+                    shadow = PlayerTokens.VideoTextShadow
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+
+            if (isLandscape) {
+                Text(
+                    text = countLabel,
+                    style = TextStyle(
+                        fontFamily = AppFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.5.sp,
+                        lineHeight = 16.sp,
+                        color = TavroColors.TextWhite54
+                    ).tabularNumbers(),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
+        ) {
+            AnimatedVisibility(
+                visible = showJumpToCurrentPill,
+                enter = if (reduceMotion) {
+                    fadeIn(snap())
+                } else {
+                    fadeIn(tween(170, easing = Motion.EaseOutQuint)) +
+                        scaleIn(initialScale = 0.92f, animationSpec = tween(170, easing = Motion.EaseOutQuint))
+                },
+                exit = if (reduceMotion) {
+                    fadeOut(snap())
+                } else {
+                    fadeOut(tween(130, easing = Motion.EaseOutQuint)) +
+                        scaleOut(targetScale = 0.92f, animationSpec = tween(130, easing = Motion.EaseOutQuint))
+                }
+            ) {
+                val jumpPressState = rememberLiquidPressState()
+                val jumpPressProgress = animateLiquidPressProgress(jumpPressState.isPressed)
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = Dimens.minTouchTarget)
+                        .playerPressable(
+                            pressState = jumpPressState,
+                            role = Role.Button,
+                            onClickLabel = "Jump to currently playing episode S$activeSeason E$activeEpisode",
+                            onClick = onJumpToCurrent
+                        )
+                        .tvFocusable(shape = PlayerTokens.RadiusPill),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .videoOverlayGlass(
+                                shape = PlayerTokens.RadiusPill,
+                                pressState = jumpPressState,
+                                pressProgress = jumpPressProgress
                             )
-                        } else {
-                            PortraitEpisodeListSkeleton(horizontalPadding = horizontalEdgePad)
-                        }
-                    } else if (seasonEpisodes.isEmpty()) {
+                            .padding(horizontal = Dimens.spacing12),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(if (isLandscape) thumbHeight + 48.dp else 140.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "No episodes available for Season $targetSeason",
-                                color = TavroColors.TextWhite72,
-                                style = PlayerTokens.SheetSubtitle
-                            )
-                        }
-                    } else {
-                        val seasonListState = rememberLazyListState()
-                        val leadingPeekPx = with(density) { 20.dp.roundToPx() }
-                        val targetActiveIdx = remember(seasonEpisodes, activeSeason, activeEpisode) {
-                            seasonEpisodes.indexOfFirst {
-                                it.seasonNumber == activeSeason && it.episodeNumber == activeEpisode
-                            }
-                        }
-
-                        // Position active episode immediately on open or season switch
-                        LaunchedEffect(isOpen, targetSeason, targetActiveIdx) {
-                            if (isOpen && targetActiveIdx >= 0) {
-                                seasonListState.scrollToItem(
-                                    index = targetActiveIdx,
-                                    scrollOffset = if (targetActiveIdx > 0) -leadingPeekPx else 0
-                                )
-                            } else if (isOpen) {
-                                seasonListState.scrollToItem(0)
-                            }
-                        }
-
-                        // Track whether active episode is currently visible in the selected season's viewport
-                        LaunchedEffect(seasonListState, targetSeason, selectedSeasonInPanel, targetActiveIdx) {
-                            if (targetSeason == selectedSeasonInPanel) {
-                                if (targetActiveIdx < 0) {
-                                    isActiveEpisodeVisibleInCurrentList = true
-                                } else {
-                                    snapshotFlow {
-                                        val visible = seasonListState.layoutInfo.visibleItemsInfo
-                                        visible.isEmpty() || visible.any { it.index == targetActiveIdx }
-                                    }.collect { visible ->
-                                        isActiveEpisodeVisibleInCurrentList = visible
-                                    }
-                                }
-                            }
-                        }
-
-                        // Smooth scroll when user taps the "S1 E4" jump-back pill
-                        LaunchedEffect(scrollToActivePulse) {
-                            if (scrollToActivePulse > 0 && targetSeason == selectedSeasonInPanel && targetActiveIdx >= 0) {
-                                seasonListState.animateScrollToItem(
-                                    index = targetActiveIdx,
-                                    scrollOffset = if (targetActiveIdx > 0) -leadingPeekPx else 0
-                                )
-                            }
-                        }
-
-                        if (isLandscape) {
-                            LazyRow(
-                                state = seasonListState,
-                                contentPadding = PaddingValues(horizontal = horizontalEdgePad),
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                items(
-                                    items = seasonEpisodes,
-                                    key = { ep -> "ep_card_${ep.seasonNumber}_${ep.episodeNumber}" }
-                                ) { episodeItem ->
-                                    val isNowPlaying = activeSeason == episodeItem.seasonNumber &&
-                                        activeEpisode == episodeItem.episodeNumber
-                                    val historyEntry = playbackMap[episodeItem.seasonNumber to episodeItem.episodeNumber]
-                                    val isCompleted = historyEntry?.isCompleted == true
-                                    val watchProgress = if (historyEntry != null && historyEntry.durationMs > 0L) {
-                                        (historyEntry.currentPositionMs.toFloat() / historyEntry.durationMs.toFloat()).coerceIn(0f, 1f)
-                                    } else 0f
-                                    val remainingMinutes = remember(historyEntry, isCompleted, watchProgress) {
-                                        if (!isCompleted && watchProgress > 0.03f && historyEntry != null && historyEntry.durationMs > 0L) {
-                                            val remMs = (historyEntry.durationMs - historyEntry.currentPositionMs).coerceAtLeast(0L)
-                                            val mins = (remMs / 60_000L).toInt()
-                                            if (mins >= 1) "${mins}m left" else null
-                                        } else null
-                                    }
-
-                                    CinemaEpisodeFilmstripCard(
-                                        episode = episodeItem,
-                                        fallbackBackdropUrl = fallbackBackdropUrl,
-                                        thumbWidth = thumbWidth,
-                                        thumbHeight = thumbHeight,
-                                        showSynopsis = showLandscapeSynopsis,
-                                        isNowPlaying = isNowPlaying,
-                                        isCompleted = isCompleted,
-                                        watchProgress = watchProgress,
-                                        remainingLabel = remainingMinutes,
-                                        onClick = {
-                                            onInteraction()
-                                            if (isNowPlaying) {
-                                                onDismiss()
-                                            } else {
-                                                try {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                                } catch (_: Throwable) {}
-                                                onEpisodeSelect(episodeItem)
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                        } else {
-                            LazyColumn(
-                                state = seasonListState,
-                                contentPadding = PaddingValues(
-                                    start = horizontalEdgePad,
-                                    end = horizontalEdgePad,
-                                    bottom = Dimens.spacing12
-                                ),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                items(
-                                    items = seasonEpisodes,
-                                    key = { ep -> "ep_row_${ep.seasonNumber}_${ep.episodeNumber}" }
-                                ) { episodeItem ->
-                                    val isNowPlaying = activeSeason == episodeItem.seasonNumber &&
-                                        activeEpisode == episodeItem.episodeNumber
-                                    val historyEntry = playbackMap[episodeItem.seasonNumber to episodeItem.episodeNumber]
-                                    val isCompleted = historyEntry?.isCompleted == true
-                                    val watchProgress = if (historyEntry != null && historyEntry.durationMs > 0L) {
-                                        (historyEntry.currentPositionMs.toFloat() / historyEntry.durationMs.toFloat()).coerceIn(0f, 1f)
-                                    } else 0f
-
-                                    PortraitCinemaEpisodeRow(
-                                        episode = episodeItem,
-                                        fallbackBackdropUrl = fallbackBackdropUrl,
-                                        isNowPlaying = isNowPlaying,
-                                        isCompleted = isCompleted,
-                                        watchProgress = watchProgress,
-                                        onClick = {
-                                            onInteraction()
-                                            if (isNowPlaying) {
-                                                onDismiss()
-                                            } else {
-                                                try {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                                } catch (_: Throwable) {}
-                                                onEpisodeSelect(episodeItem)
-                                            }
-                                        }
-                                    )
-                                }
-                            }
-                        }
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                        )
+                        Text(
+                            text = "S$activeSeason E$activeEpisode",
+                            style = PlayerTokens.PillText.copy(fontSize = 12.sp),
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
+                }
+            }
+
+            val closePressState = rememberLiquidPressState()
+            val closePressProgress = animateLiquidPressProgress(closePressState.isPressed)
+            Box(
+                modifier = Modifier
+                    .size(PlayerTokens.TouchTargetMin)
+                    .playerPressable(
+                        pressState = closePressState,
+                        liquidSwellScale = TavroMotionTokens.LiquidButtonSwellScaleCircle,
+                        role = Role.Button,
+                        onClickLabel = "Close Episodes",
+                        onClick = onDismiss
+                    )
+                    .tvFocusable(shape = PlayerTokens.RadiusCircle),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .videoOverlayGlass(
+                            shape = PlayerTokens.RadiusCircle,
+                            pressState = closePressState,
+                            pressProgress = closePressProgress
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Close",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    if (!isLandscape) {
+        Text(
+            text = countLabel,
+            style = TextStyle(
+                fontFamily = AppFontFamily,
+                fontWeight = FontWeight.Medium,
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp,
+                color = TavroColors.TextWhite54
+            ).tabularNumbers(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = horizontalEdgePad)
+        )
+    }
+}
+
+@Composable
+private fun EpisodeSelectorSeasonContent(
+    targetSeason: Int,
+    selectedSeasonInPanel: Int,
+    isOpen: Boolean,
+    isLandscape: Boolean,
+    screenHeightDp: Int,
+    horizontalEdgePad: Dp,
+    episodes: List<EpisodeItem>,
+    playbackMap: Map<Pair<Int, Int>, PlaybackHistoryEntity>,
+    fallbackBackdropUrl: String?,
+    isLoading: Boolean,
+    activeSeason: Int,
+    activeEpisode: Int,
+    scrollToActivePulse: Int,
+    onActiveVisibilityChange: (Boolean) -> Unit,
+    onInteraction: () -> Unit,
+    onDismiss: () -> Unit,
+    onEpisodeSelect: (EpisodeItem) -> Unit,
+) {
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val seasonEpisodes = remember(episodes, targetSeason) {
+        episodes
+            .filter { it.seasonNumber == targetSeason }
+            .distinctBy { it.seasonNumber to it.episodeNumber }
+            .sortedBy { it.episodeNumber }
+    }
+
+    val thumbHeight = remember(screenHeightDp) {
+        (screenHeightDp * 0.40f).coerceIn(114f, 174f).dp
+    }
+    val thumbWidth = remember(thumbHeight) {
+        thumbHeight * (16f / 9f)
+    }
+    val showLandscapeSynopsis = screenHeightDp >= 390
+
+    if (isLoading && seasonEpisodes.isEmpty()) {
+        if (isLandscape) {
+            CinemaFilmstripSkeleton(
+                thumbWidth = thumbWidth,
+                thumbHeight = thumbHeight,
+                horizontalPadding = horizontalEdgePad
+            )
+        } else {
+            PortraitEpisodeListSkeleton(horizontalPadding = horizontalEdgePad)
+        }
+    } else if (seasonEpisodes.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (isLandscape) thumbHeight + 48.dp else 140.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "No episodes available for Season $targetSeason",
+                color = TavroColors.TextWhite72,
+                style = PlayerTokens.SheetSubtitle
+            )
+        }
+    } else {
+        val leadingPeekPx = with(density) { 20.dp.roundToPx() }
+        val targetActiveIdx = remember(seasonEpisodes, activeSeason, activeEpisode) {
+            seasonEpisodes.indexOfFirst {
+                it.seasonNumber == activeSeason && it.episodeNumber == activeEpisode
+            }
+        }
+        val seasonListState = rememberLazyListState(
+            initialFirstVisibleItemIndex = if (targetActiveIdx >= 0) targetActiveIdx else 0,
+            initialFirstVisibleItemScrollOffset = if (targetActiveIdx > 0) -leadingPeekPx else 0
+        )
+
+        LaunchedEffect(isOpen, targetSeason, targetActiveIdx) {
+            if (!isOpen) return@LaunchedEffect
+            if (targetActiveIdx >= 0) {
+                if (seasonListState.firstVisibleItemIndex != targetActiveIdx) {
+                    seasonListState.scrollToItem(
+                        index = targetActiveIdx,
+                        scrollOffset = if (targetActiveIdx > 0) -leadingPeekPx else 0
+                    )
+                }
+            } else if (seasonListState.firstVisibleItemIndex != 0) {
+                seasonListState.scrollToItem(0)
+            }
+        }
+
+        LaunchedEffect(seasonListState, targetSeason, selectedSeasonInPanel, targetActiveIdx) {
+            if (targetSeason == selectedSeasonInPanel) {
+                if (targetActiveIdx < 0) {
+                    onActiveVisibilityChange(true)
+                } else {
+                    snapshotFlow {
+                        val visible = seasonListState.layoutInfo.visibleItemsInfo
+                        visible.isEmpty() || visible.any { it.index == targetActiveIdx }
+                    }.collect { visible ->
+                        onActiveVisibilityChange(visible)
+                    }
+                }
+            }
+        }
+
+        LaunchedEffect(scrollToActivePulse) {
+            if (scrollToActivePulse > 0 && targetSeason == selectedSeasonInPanel && targetActiveIdx >= 0) {
+                seasonListState.animateScrollToItem(
+                    index = targetActiveIdx,
+                    scrollOffset = if (targetActiveIdx > 0) -leadingPeekPx else 0
+                )
+            }
+        }
+
+        if (isLandscape) {
+            LazyRow(
+                state = seasonListState,
+                contentPadding = PaddingValues(horizontal = horizontalEdgePad),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(
+                    items = seasonEpisodes,
+                    key = { ep -> "ep_card_${ep.seasonNumber}_${ep.episodeNumber}" }
+                ) { episodeItem ->
+                    val isNowPlaying = activeSeason == episodeItem.seasonNumber &&
+                        activeEpisode == episodeItem.episodeNumber
+                    val historyEntry = playbackMap[episodeItem.seasonNumber to episodeItem.episodeNumber]
+                    val isCompleted = historyEntry?.isCompleted == true
+                    val watchProgress = if (historyEntry != null && historyEntry.durationMs > 0L) {
+                        (historyEntry.currentPositionMs.toFloat() / historyEntry.durationMs.toFloat()).coerceIn(0f, 1f)
+                    } else 0f
+                    val remainingMinutes = remember(historyEntry, isCompleted, watchProgress) {
+                        if (!isCompleted && watchProgress > 0.03f && historyEntry != null && historyEntry.durationMs > 0L) {
+                            val remMs = (historyEntry.durationMs - historyEntry.currentPositionMs).coerceAtLeast(0L)
+                            val mins = (remMs / 60_000L).toInt()
+                            if (mins >= 1) "${mins}m left" else null
+                        } else null
+                    }
+
+                    CinemaEpisodeFilmstripCard(
+                        episode = episodeItem,
+                        fallbackBackdropUrl = fallbackBackdropUrl,
+                        thumbWidth = thumbWidth,
+                        thumbHeight = thumbHeight,
+                        showSynopsis = showLandscapeSynopsis,
+                        isNowPlaying = isNowPlaying,
+                        isCompleted = isCompleted,
+                        watchProgress = watchProgress,
+                        remainingLabel = remainingMinutes,
+                        onClick = {
+                            onInteraction()
+                            if (isNowPlaying) {
+                                onDismiss()
+                            } else {
+                                try {
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                } catch (_: Throwable) {}
+                                onEpisodeSelect(episodeItem)
+                            }
+                        }
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                state = seasonListState,
+                contentPadding = PaddingValues(
+                    start = horizontalEdgePad,
+                    end = horizontalEdgePad,
+                    bottom = Dimens.spacing12
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(
+                    items = seasonEpisodes,
+                    key = { ep -> "ep_row_${ep.seasonNumber}_${ep.episodeNumber}" }
+                ) { episodeItem ->
+                    val isNowPlaying = activeSeason == episodeItem.seasonNumber &&
+                        activeEpisode == episodeItem.episodeNumber
+                    val historyEntry = playbackMap[episodeItem.seasonNumber to episodeItem.episodeNumber]
+                    val isCompleted = historyEntry?.isCompleted == true
+                    val watchProgress = if (historyEntry != null && historyEntry.durationMs > 0L) {
+                        (historyEntry.currentPositionMs.toFloat() / historyEntry.durationMs.toFloat()).coerceIn(0f, 1f)
+                    } else 0f
+
+                    PortraitCinemaEpisodeRow(
+                        episode = episodeItem,
+                        fallbackBackdropUrl = fallbackBackdropUrl,
+                        isNowPlaying = isNowPlaying,
+                        isCompleted = isCompleted,
+                        watchProgress = watchProgress,
+                        onClick = {
+                            onInteraction()
+                            if (isNowPlaying) {
+                                onDismiss()
+                            } else {
+                                try {
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                } catch (_: Throwable) {}
+                                onEpisodeSelect(episodeItem)
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -1555,19 +1625,19 @@ private fun PlayingEqualizerBars(reduceMotion: Boolean) {
     }
 
     val transition = rememberInfiniteTransition(label = "playingEqBars")
-    val b1 by transition.animateFloat(
+    val b1 = transition.animateFloat(
         initialValue = 0.35f,
         targetValue = 0.95f,
         animationSpec = infiniteRepeatable(tween(420, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "eqBar1"
     )
-    val b2 by transition.animateFloat(
+    val b2 = transition.animateFloat(
         initialValue = 0.95f,
         targetValue = 0.30f,
         animationSpec = infiniteRepeatable(tween(520, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "eqBar2"
     )
-    val b3 by transition.animateFloat(
+    val b3 = transition.animateFloat(
         initialValue = 0.45f,
         targetValue = 0.85f,
         animationSpec = infiniteRepeatable(tween(380, easing = FastOutSlowInEasing), RepeatMode.Reverse),
@@ -1582,21 +1652,33 @@ private fun PlayingEqualizerBars(reduceMotion: Boolean) {
         Box(
             modifier = Modifier
                 .width(2.dp)
-                .height((9f * b1).dp)
+                .height(9.dp)
+                .graphicsLayer {
+                    scaleY = b1.value
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                }
                 .clip(ShapeFull)
                 .background(Color.White)
         )
         Box(
             modifier = Modifier
                 .width(2.dp)
-                .height((9f * b2).dp)
+                .height(9.dp)
+                .graphicsLayer {
+                    scaleY = b2.value
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                }
                 .clip(ShapeFull)
                 .background(Color.White)
         )
         Box(
             modifier = Modifier
                 .width(2.dp)
-                .height((9f * b3).dp)
+                .height(9.dp)
+                .graphicsLayer {
+                    scaleY = b3.value
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                }
                 .clip(ShapeFull)
                 .background(Color.White)
         )

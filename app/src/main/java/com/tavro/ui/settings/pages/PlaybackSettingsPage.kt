@@ -11,13 +11,20 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,16 +33,26 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import com.tavro.ui.player.subtitles.AnimatedCaptionCue
+import com.tavro.ui.player.subtitles.CaptionAnimationStyle
+import com.tavro.ui.player.subtitles.CaptionBackgroundStyle
+import com.tavro.ui.player.subtitles.CaptionEdgeStyle
+import com.tavro.ui.player.subtitles.CaptionFontStyle
+import com.tavro.ui.player.subtitles.CaptionHorizontalAlign
+import com.tavro.ui.player.subtitles.CaptionStyleConfig
+import com.tavro.ui.player.subtitles.CaptionVerticalPosition
+import com.tavro.ui.player.subtitles.SubtitlePreset
 import com.tavro.ui.theme.SubtitleColors
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,18 +71,6 @@ import com.tavro.ui.theme.ShapeM
 import com.tavro.ui.theme.ShapeS
 import com.tavro.ui.theme.tabularNumbers
 import dev.chrisbanes.haze.HazeState
-
-/**
- * Subtitle color options helper.
- */
-private fun resolveSubtitleColor(colorName: String): Color {
-    return when (colorName.uppercase()) {
-        "YELLOW" -> SubtitleColors.Yellow
-        "CYAN" -> SubtitleColors.Cyan
-        "GREEN" -> SubtitleColors.Green
-        else -> SubtitleColors.White
-    }
-}
 
 /**
  * Redesigned "Playback" Settings Screen (formerly "Playback & Subtitles").
@@ -100,17 +105,20 @@ fun PlaybackSettingsPage(
     val countdownDuration by viewModel.countdownDuration.collectAsState()
     val seekInterval by viewModel.seekInterval.collectAsState()
     val subtitleSize by viewModel.subtitleSize.collectAsState()
-    val subtitleBgEnabled by viewModel.subtitleBgEnabled.collectAsState()
-    val subtitleColor by viewModel.subtitleColor.collectAsState()
-    val subtitleOutline by viewModel.subtitleOutline.collectAsState()
+    val captionStyle by viewModel.captionStyle.collectAsState()
     val externalSubtitlesEnabled by viewModel.externalSubtitlesEnabled.collectAsState()
     val bufferSizeMb by viewModel.bufferSizeMb.collectAsState()
     val hardwareAccel by viewModel.hardwareAcceleration.collectAsState()
     val smartFailover by viewModel.smartFailover.collectAsState()
     val audioPassthrough by viewModel.audioPassthrough.collectAsState()
+    val audioDecoderMode by viewModel.audioDecoderMode.collectAsState()
     val p2pStreamsEnabled by viewModel.p2pStreamsEnabled.collectAsState()
+    val preferredAudioLanguage by viewModel.preferredAudioLanguage.collectAsState()
+    val preferredSubtitleLanguage by viewModel.preferredSubtitleLanguage.collectAsState()
+    val subtitleMode by viewModel.subtitleMode.collectAsState()
 
     var showResetDialog by remember { mutableStateOf(false) }
+    var captionReplayKey by remember { mutableIntStateOf(0) }
 
     val qualityOptions = remember {
         listOf(
@@ -121,6 +129,9 @@ fun PlaybackSettingsPage(
         )
     }
 
+    val audioDecoderOptions = remember { com.tavro.ui.player.AudioDecoderMode.entries }
+
+
     val seekOptions = remember {
         listOf(
             PopoverOption(5, "5 Seconds", "Precise scrub for short jumps"),
@@ -130,16 +141,81 @@ fun PlaybackSettingsPage(
         )
     }
 
-    val colorOptions = remember {
+    val fontOptions = remember {
         listOf(
-            PopoverOption("WHITE", "White", "Classic clean subtitle", SubtitleColors.White),
-            PopoverOption("YELLOW", "Yellow", "High-contrast cinema standard", SubtitleColors.Yellow),
-            PopoverOption("CYAN", "Cyan", "Modern high-visibility blue", SubtitleColors.Cyan),
-            PopoverOption("GREEN", "Green", "Retro high-contrast tint", SubtitleColors.Green)
+            PopoverOption(CaptionFontStyle.SANS, "Clean Sans", "Modern crisp movie subtitles"),
+            PopoverOption(CaptionFontStyle.SERIF, "Cinema Serif", "Classic arthouse editorial look"),
+            PopoverOption(CaptionFontStyle.CONDENSED, "Condensed", "Bold tight theatrical style"),
+            PopoverOption(CaptionFontStyle.MONO, "Typewriter", "Clean closed-caption mono")
+        )
+    }
+
+    val edgeOptions = remember {
+        listOf(
+            PopoverOption(CaptionEdgeStyle.NONE, "None", "No shadow or border around text"),
+            PopoverOption(CaptionEdgeStyle.DROP_SHADOW, "Soft Shadow", "Subtle cinema drop shadow"),
+            PopoverOption(CaptionEdgeStyle.CRISP_OUTLINE, "Crisp Outline", "Sharp black outline for bright scenes"),
+            PopoverOption(CaptionEdgeStyle.SOFT_GLOW, "Soft Glow", "Wide dark halo behind dialogue")
+        )
+    }
+
+    val backgroundOptions = remember {
+        listOf(
+            PopoverOption(CaptionBackgroundStyle.NONE, "Transparent", "No box behind caption text"),
+            PopoverOption(CaptionBackgroundStyle.SOFT_PILL, "Dark Pill", "Rounded smoked pill behind lines"),
+            PopoverOption(CaptionBackgroundStyle.GLASS_PILL, "Glass Pill", "Translucent cinema glass with rim"),
+            PopoverOption(CaptionBackgroundStyle.SOLID_BOX, "Solid Box", "High-contrast matte cinema bar")
+        )
+    }
+
+    val animationOptions = remember {
+        listOf(
+            PopoverOption(CaptionAnimationStyle.NONE, "Off", "Instant swap with no transition"),
+            PopoverOption(CaptionAnimationStyle.FADE, "Soft Fade", "Gentle cinema crossfade"),
+            PopoverOption(CaptionAnimationStyle.SLIDE_UP, "Slide Up", "Smooth upward glide into view"),
+            PopoverOption(CaptionAnimationStyle.SCALE_POP, "Soft Pop", "Subtle focus-in lift"),
+            PopoverOption(CaptionAnimationStyle.OPTICAL_FOCUS, "Cinema Focus", "Gentle settle from slightly larger"),
+            PopoverOption(CaptionAnimationStyle.SMOOTH_WIPE, "Smooth Wipe", "Clean left-to-right reveal")
         )
     }
 
     val bufferOptions = remember { listOf(25, 50, 75, 100) }
+
+    val languageOptions = remember {
+        listOf(
+            PopoverOption("", "Auto / Default", "Follow the source and player defaults"),
+            PopoverOption("en", "English", "English (en)"),
+            PopoverOption("hi", "Hindi", "हिन्दी (hi)"),
+            PopoverOption("ja", "Japanese", "日本語 (ja)"),
+            PopoverOption("ko", "Korean", "한국어 (ko)"),
+            PopoverOption("es", "Spanish", "Español (es)"),
+            PopoverOption("fr", "French", "Français (fr)"),
+            PopoverOption("de", "German", "Deutsch (de)"),
+            PopoverOption("pt-BR", "Portuguese (Brazil)", "Português (pt-BR)"),
+            PopoverOption("it", "Italian", "Italiano (it)"),
+            PopoverOption("ru", "Russian", "Русский (ru)"),
+            PopoverOption("ar", "Arabic", "العربية (ar)"),
+            PopoverOption("zh-CN", "Chinese (Simplified)", "中文 (zh-CN)"),
+            PopoverOption("ta", "Tamil", "தமிழ் (ta)"),
+            PopoverOption("ml", "Malayalam", "മലയാളം (ml)"),
+            PopoverOption("te", "Telugu", "తెలుగు (te)"),
+            PopoverOption("kn", "Kannada", "ಕನ್ನಡ (kn)"),
+            PopoverOption("bn", "Bengali", "বাংলা (bn)"),
+            PopoverOption("mr", "Marathi", "मराठी (mr)"),
+            PopoverOption("ur", "Urdu", "اردو (ur)"),
+            PopoverOption("nl", "Dutch", "Nederlands (nl)"),
+            PopoverOption("tr", "Turkish", "Türkçe (tr)")
+        )
+    }
+
+    val subtitleModeOptions = remember {
+        listOf(
+            PopoverOption("FIRST_AVAILABLE", "First available", "Any subtitle when none is chosen (previous default)"),
+            PopoverOption("PREFERRED_LANGUAGE", "Preferred language", "Match my preferred subtitle language"),
+            PopoverOption("ORIGINAL_LANGUAGE", "Original language", "Match the audio/original language"),
+            PopoverOption("OFF", "Off", "Never show subtitles automatically")
+        )
+    }
 
     SettingsScaffold(
         title = "Playback",
@@ -151,10 +227,9 @@ fun PlaybackSettingsPage(
         LiveCinemaCaptionStageCard(
             quality = defaultQuality,
             hardwareAcceleration = hardwareAccel,
-            subtitleSize = subtitleSize,
-            subtitleColorName = subtitleColor,
-            subtitleBgEnabled = subtitleBgEnabled,
-            subtitleOutline = subtitleOutline,
+            captionStyle = captionStyle,
+            replayKey = captionReplayKey,
+            onReplay = { captionReplayKey++ },
             bufferSizeMb = bufferSizeMb,
             seekInterval = seekInterval,
             hazeState = hazeState
@@ -270,6 +345,50 @@ fun PlaybackSettingsPage(
             hazeState = hazeState
         )
 
+        // 5b. Audio Decoder Engine Row (Auto / System / FFmpeg)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    drawLine(
+                        color = SettingsTokens.HairlineDivider,
+                        start = Offset(0f, size.height),
+                        end = Offset(size.width, size.height),
+                        strokeWidth = SettingsTokens.HairlineWidth.toPx()
+                    )
+                }
+                .padding(vertical = 15.dp)
+        ) {
+            Text(
+                text = "Audio decoder",
+                style = TextStyle(
+                    fontFamily = AppFontFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
+                    color = SettingsTokens.TextWhite96
+                )
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "FFmpeg decodes AC3, EAC3, DTS, TrueHD & multi-channel tracks",
+                style = TextStyle(
+                    fontFamily = AppFontFamily,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 12.sp,
+                    color = SettingsTokens.TextWhite54
+                )
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            MonochromeSegmentedPillRow(
+                options = audioDecoderOptions,
+                selected = audioDecoderMode,
+                onSelected = { viewModel.setAudioDecoderMode(it) },
+                hazeState = hazeState,
+                labelProvider = { it.label }
+            )
+        }
+
         // 6. Allow P2P Torrent Streams Row
         OpenSettingsToggleRow(
             title = "Allow P2P torrent streams",
@@ -378,7 +497,86 @@ fun PlaybackSettingsPage(
         }
 
         // Section 3: Subtitles & Captions
+        // Section: Languages (preferred audio/subtitle + subtitle mode)
+        OpenSettingsSectionHeader(title = "Languages")
+
+        OpenSettingsRow(
+            title = "Preferred audio language",
+            subtitle = "Auto-selected when a source offers it (regional variants match)",
+            trailingContent = {
+                FrostedGlassDropdown(
+                    options = languageOptions,
+                    selected = preferredAudioLanguage,
+                    onSelected = { viewModel.setPreferredAudioLanguage(it) },
+                    hazeState = hazeState,
+                    popoverWidth = 260.dp
+                )
+            }
+        )
+
+        OpenSettingsRow(
+            title = "Preferred subtitle language",
+            subtitle = "Used by the subtitle mode below when available",
+            trailingContent = {
+                FrostedGlassDropdown(
+                    options = languageOptions,
+                    selected = preferredSubtitleLanguage,
+                    onSelected = { viewModel.setPreferredSubtitleLanguage(it) },
+                    hazeState = hazeState,
+                    popoverWidth = 260.dp
+                )
+            }
+        )
+
+        OpenSettingsRow(
+            title = "Subtitle mode",
+            subtitle = "Automatic caption selection when playback starts",
+            trailingContent = {
+                FrostedGlassDropdown(
+                    options = subtitleModeOptions,
+                    selected = subtitleMode,
+                    onSelected = { viewModel.setSubtitleMode(it) },
+                    hazeState = hazeState,
+                    popoverWidth = 280.dp
+                )
+            }
+        )
+
         OpenSettingsSectionHeader(title = "Subtitles & Captions")
+
+        // 0. Quick 1-Tap Presets Strip
+        val matchedPreset = remember(captionStyle) { SubtitlePreset.matchingPreset(captionStyle) }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacing8)
+        ) {
+            Text(
+                text = "Quick presets",
+                style = AppTypography.bodyLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                color = TavroColors.TextWhite96
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
+            ) {
+                SubtitlePreset.entries.forEach { preset ->
+                    val active = matchedPreset == preset
+                    SettingsCaptionChip(
+                        label = preset.label,
+                        selected = active,
+                        onClick = {
+                            try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+                            viewModel.applyCaptionPreset(preset)
+                            captionReplayKey++
+                        }
+                    )
+                }
+            }
+        }
 
         // 1. Caption Font Size Row
         OpenSettingsRow(
@@ -389,48 +587,270 @@ fun PlaybackSettingsPage(
                     value = subtitleSize,
                     unit = "sp",
                     onValueChange = { viewModel.setSubtitleSize(it) },
-                    min = 12,
-                    max = 34,
+                    min = CaptionStyleConfig.MIN_FONT_SIZE_SP,
+                    max = CaptionStyleConfig.MAX_FONT_SIZE_SP,
                     step = 2,
                     hazeState = hazeState
                 )
             }
         )
 
-        // 2. Subtitle Color Row
+        // 2. Font Style Row
         OpenSettingsRow(
-            title = "Subtitle color",
-            subtitle = "Text foreground hue for closed captions",
+            title = "Caption font",
+            subtitle = "Typography style for dialogue lines",
             trailingContent = {
                 FrostedGlassDropdown(
-                    options = colorOptions,
-                    selected = subtitleColor.uppercase(),
-                    onSelected = { viewModel.setSubtitleColor(it) },
+                    options = fontOptions,
+                    selected = captionStyle.fontStyle,
+                    onSelected = { viewModel.setCaptionFontStyle(it) },
                     hazeState = hazeState,
-                    popoverWidth = 230.dp
+                    popoverWidth = 240.dp
                 )
             }
         )
 
-        // 3. Dark Background Box Row
+        // 3. Bold Weight Toggle
         OpenSettingsToggleRow(
-            title = "Dark background box",
-            subtitle = "Draws high-contrast pill behind caption lines",
-            checked = subtitleBgEnabled,
-            onCheckedChange = { viewModel.setSubtitleBgEnabled(it) },
+            title = "Bold caption text",
+            subtitle = "Makes dialogue thicker and easier to scan",
+            checked = captionStyle.isBold,
+            onCheckedChange = { viewModel.setCaptionBold(it) },
             hazeState = hazeState
         )
 
-        // 4. Text Edge Outline Row
-        OpenSettingsToggleRow(
-            title = "Text edge outline",
-            subtitle = "Adds drop shadow and outline around caption text",
-            checked = subtitleOutline,
-            onCheckedChange = { viewModel.setSubtitleOutline(it) },
-            hazeState = hazeState
+        // 4. Text Color Swatches Row (6 cinema colors)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacing8)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Text color",
+                    style = AppTypography.bodyLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                    color = TavroColors.TextWhite96
+                )
+                Text(
+                    text = SubtitleColors.displayLabel(captionStyle.color),
+                    style = AppTypography.labelSmall,
+                    color = TavroColors.TextWhite54
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SubtitleColors.allPresets.forEach { (key, color) ->
+                    val selected = captionStyle.color.equals(key, ignoreCase = true)
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                role = Role.RadioButton,
+                                onClickLabel = SubtitleColors.displayLabel(key),
+                                onClick = {
+                                    try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+                                    viewModel.setSubtitleColor(key)
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(if (selected) 32.dp else 26.dp)
+                                .clip(CircleShape)
+                                .background(color)
+                                .border(
+                                    width = if (selected) 2.2.dp else 0.75.dp,
+                                    color = if (selected) Color.White else Color.White.copy(alpha = 0.25f),
+                                    shape = CircleShape
+                                )
+                        )
+                    }
+                }
+            }
+        }
+
+        // 5. Text Edge / Outline Style Row
+        OpenSettingsRow(
+            title = "Text edge & outline",
+            subtitle = "Crisp outline or shadow for bright scenes",
+            trailingContent = {
+                FrostedGlassDropdown(
+                    options = edgeOptions,
+                    selected = captionStyle.edgeStyle,
+                    onSelected = { viewModel.setCaptionEdgeStyle(it) },
+                    hazeState = hazeState,
+                    popoverWidth = 240.dp
+                )
+            }
         )
 
-        // 5. External Online Subtitles Row
+        // 6. Background Style + Conditional Opacity Slider
+        OpenSettingsRow(
+            title = "Caption background",
+            subtitle = "Pill, cinema glass, or solid box behind text",
+            trailingContent = {
+                FrostedGlassDropdown(
+                    options = backgroundOptions,
+                    selected = captionStyle.backgroundStyle,
+                    onSelected = { viewModel.setCaptionBackgroundStyle(it) },
+                    hazeState = hazeState,
+                    popoverWidth = 240.dp
+                )
+            }
+        )
+
+        AnimatedVisibility(
+            visible = captionStyle.backgroundStyle != CaptionBackgroundStyle.NONE,
+            enter = if (reduceMotion) fadeIn(snap()) else expandVertically(tween(Motion.DurationEnter, easing = Motion.EaseOutQuint)) + fadeIn(tween(Motion.DurationEnter)),
+            exit = if (reduceMotion) fadeOut(snap()) else shrinkVertically(tween(Motion.DurationExit)) + fadeOut(tween(Motion.DurationExit))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = Dimens.spacing8),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Background opacity",
+                        style = AppTypography.bodyLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                        color = TavroColors.TextWhite88
+                    )
+                    Text(
+                        text = "${captionStyle.safeBackgroundOpacityPercent}%",
+                        style = AppTypography.labelMedium.tabularNumbers(),
+                        color = TavroColors.TextWhite72
+                    )
+                }
+                Slider(
+                    value = captionStyle.safeBackgroundOpacityPercent.toFloat(),
+                    onValueChange = { viewModel.setCaptionBackgroundOpacity(it.toInt().coerceIn(15, 95)) },
+                    valueRange = 15f..95f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = Color.White.copy(alpha = 0.78f),
+                        inactiveTrackColor = Color.White.copy(alpha = 0.14f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        // 7. Caption Animation Row (auto-replays live preview stage on change!)
+        OpenSettingsRow(
+            title = "Caption animation",
+            subtitle = "Smooth transition whenever a new line appears",
+            trailingContent = {
+                FrostedGlassDropdown(
+                    options = animationOptions,
+                    selected = captionStyle.animationStyle,
+                    onSelected = {
+                        viewModel.setCaptionAnimationStyle(it)
+                        captionReplayKey++
+                    },
+                    hazeState = hazeState,
+                    popoverWidth = 240.dp
+                )
+            }
+        )
+
+        // 8. Caption Placement: Vertical Zone + Horizontal Alignment + Height Slider
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacing12)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Caption position",
+                    style = AppTypography.bodyLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                    color = TavroColors.TextWhite96
+                )
+                SettingsCaptionSegmentedRow(
+                    options = CaptionVerticalPosition.entries,
+                    selected = captionStyle.verticalPosition,
+                    labelFor = { it.label },
+                    onSelect = {
+                        try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+                        viewModel.setCaptionVerticalPosition(it)
+                    }
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Horizontal alignment",
+                    style = AppTypography.bodyLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                    color = TavroColors.TextWhite96
+                )
+                SettingsCaptionSegmentedRow(
+                    options = CaptionHorizontalAlign.entries,
+                    selected = captionStyle.horizontalAlign,
+                    labelFor = { it.label },
+                    onSelect = {
+                        try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+                        viewModel.setCaptionHorizontalAlign(it)
+                    }
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (captionStyle.verticalPosition == CaptionVerticalPosition.TOP) {
+                            "Distance from top"
+                        } else {
+                            "Height from bottom"
+                        },
+                        style = AppTypography.bodyLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                        color = TavroColors.TextWhite96
+                    )
+                    Text(
+                        text = "${captionStyle.safeVerticalOffsetPercent}%",
+                        style = AppTypography.labelMedium.tabularNumbers(),
+                        color = TavroColors.TextWhite72
+                    )
+                }
+                Text(
+                    text = "Nudge captions into black letterbox bars or above hardcoded text",
+                    style = AppTypography.bodySmall,
+                    color = TavroColors.TextWhite54
+                )
+                Slider(
+                    value = captionStyle.safeVerticalOffsetPercent.toFloat(),
+                    onValueChange = { viewModel.setCaptionVerticalOffsetPercent((it / 2f).toInt() * 2) },
+                    valueRange = 0f..CaptionStyleConfig.MAX_VERTICAL_OFFSET_PERCENT.toFloat(),
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.White,
+                        activeTrackColor = Color.White.copy(alpha = 0.78f),
+                        inactiveTrackColor = Color.White.copy(alpha = 0.14f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        // 9. External Online Subtitles Row
         OpenSettingsToggleRow(
             title = "External online subtitles",
             subtitle = "Auto-downloads OpenSubtitles & SubDL matching tracks",
@@ -438,6 +858,7 @@ fun PlaybackSettingsPage(
             onCheckedChange = { viewModel.setExternalSubtitlesEnabled(it) },
             hazeState = hazeState
         )
+
 
         // Bottom "Reset playback defaults" pill
         SettingsResetPill(
@@ -466,22 +887,22 @@ fun PlaybackSettingsPage(
 
 /**
  * Cinema Viewport Glass Card — "LIVE CINEMA & CAPTION STAGE"
+ * Reflects live typography, color, outline, backdrop, animation replay, and placement inside a 16:9 frame.
  */
 @Composable
 private fun LiveCinemaCaptionStageCard(
     quality: String,
     hardwareAcceleration: Boolean,
-    subtitleSize: Int,
-    subtitleColorName: String,
-    subtitleBgEnabled: Boolean,
-    subtitleOutline: Boolean,
+    captionStyle: CaptionStyleConfig,
+    replayKey: Int,
+    onReplay: () -> Unit,
     bufferSizeMb: Int,
     seekInterval: Int,
     hazeState: HazeState,
     modifier: Modifier = Modifier
 ) {
     val reduceMotion = LocalReduceMotion.current
-    val activeColor = remember(subtitleColorName) { resolveSubtitleColor(subtitleColorName) }
+    val density = LocalDensity.current
 
     // Smooth buffer progress fraction
     val targetBufferProgress = (bufferSizeMb.coerceIn(0, 100) / 100f)
@@ -498,12 +919,26 @@ private fun LiveCinemaCaptionStageCard(
         label = "hwChipAlpha"
     )
 
-    // Caption background box alpha
-    val captionBgAlpha by animateFloatAsState(
-        targetValue = if (subtitleBgEnabled) 0.72f else 0.0f,
-        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationPopoverEnter),
-        label = "captionBgAlpha"
-    )
+    val previewLine = if (replayKey % 2 == 0) {
+        "\"I'm going to make him an offer he can't refuse.\""
+    } else {
+        "\"We'll always have Paris.\""
+    }
+
+    val stageAlignment = when (captionStyle.verticalPosition) {
+        CaptionVerticalPosition.TOP -> when (captionStyle.horizontalAlign) {
+            CaptionHorizontalAlign.START -> Alignment.TopStart
+            CaptionHorizontalAlign.CENTER -> Alignment.TopCenter
+            CaptionHorizontalAlign.END -> Alignment.TopEnd
+        }
+        CaptionVerticalPosition.LOWER_THIRD,
+        CaptionVerticalPosition.BOTTOM -> when (captionStyle.horizontalAlign) {
+            CaptionHorizontalAlign.START -> Alignment.BottomStart
+            CaptionHorizontalAlign.CENTER -> Alignment.BottomCenter
+            CaptionHorizontalAlign.END -> Alignment.BottomEnd
+        }
+    }
+    val isTop = captionStyle.verticalPosition == CaptionVerticalPosition.TOP
 
     Box(
         modifier = modifier
@@ -517,170 +952,310 @@ private fun LiveCinemaCaptionStageCard(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacing12)
         ) {
-            // Top Telemetry Row: Resolution Badge + HW Accel Chip
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Resolution Badge
-                SettingsMetadataChip(
-                    text = if (quality == "Auto") "Auto (1080p)" else "$quality HD",
-                    hazeState = hazeState
-                )
+            LiveCinemaTopTelemetryRow(
+                quality = quality,
+                hwChipAlpha = hwChipAlpha,
+                hazeState = hazeState,
+                onReplay = onReplay,
+            )
 
-                // HW Accel Chip
-                Box(
-                    modifier = Modifier
-                        .graphicsLayer { alpha = hwChipAlpha }
-                        .clip(ShapeS)
-                        .background(TavroColors.SurfaceMid)
-                        .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, ShapeS)
-                        .padding(horizontal = Dimens.spacing8, vertical = Dimens.spacing4),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Memory,
-                            contentDescription = null,
-                            tint = TavroColors.TextWhite96,
-                            modifier = Modifier.size(Dimens.iconXS)
-                        )
-                        Text(
-                            text = "HW Accel",
-                            style = AppTypography.labelSmall.copy(
-                                fontWeight = FontWeight.Medium,
-                                color = TavroColors.TextWhite82
-                            )
-                        )
-                    }
-                }
-            }
-
-            // Center Live Caption Viewport (80-112dp height, 12dp radius, dark cinema frame)
-            Box(
+            // Center Live Interactive Cinema Caption Viewport (142dp dark cinema frame with live placement!)
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 80.dp, max = 112.dp)
+                    .height(142.dp)
                     .clip(ShapeM)
-                    .background(Color.Black.copy(alpha = 0.48f))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFF0A0C12),
+                                Color(0xFF171C28),
+                                Color(0xFF0D1017)
+                            )
+                        )
+                    )
                     .border(
                         Dimens.HairlineWidth,
                         TavroColors.HairlineDividerSubtle,
                         ShapeM
                     )
-                    .padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing8),
+                    .padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing8)
+            ) {
+                val frameHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+                val baseFraction = captionStyle.safeVerticalOffsetPercent / 100f
+                val lowerThirdBonus = if (captionStyle.verticalPosition == CaptionVerticalPosition.LOWER_THIRD) 0.14f else 0f
+                val shiftPx = frameHeightPx * (baseFraction + lowerThirdBonus).coerceAtMost(0.50f)
+
+                AnimatedCaptionCue(
+                    text = previewLine,
+                    config = captionStyle,
+                    fontSizeOverrideSp = (captionStyle.safeFontSizeSp * 0.85f).toInt().coerceIn(12, 26),
+                    maxLines = 2,
+                    replayKey = replayKey,
+                    modifier = Modifier
+                        .align(stageAlignment)
+                        .graphicsLayer {
+                            translationY = if (isTop) shiftPx else -shiftPx
+                        }
+                )
+            }
+
+            LiveCinemaBottomTelemetryRow(
+                animatedBufferProgress = animatedBufferProgress,
+                bufferSizeMb = bufferSizeMb,
+                seekInterval = seekInterval,
+            )
+        }
+    }
+}
+
+@Composable
+private fun LiveCinemaTopTelemetryRow(
+    quality: String,
+    hwChipAlpha: Float,
+    hazeState: HazeState,
+    onReplay: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SettingsMetadataChip(
+            text = if (quality == "Auto") "Auto (1080p)" else "$quality HD",
+            hazeState = hazeState
+        )
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(ShapeS)
+                    .background(TavroColors.SurfaceMid)
+                    .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, ShapeS)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        role = Role.Button,
+                        onClickLabel = "Replay caption animation",
+                        onClick = onReplay
+                    )
+                    .padding(horizontal = Dimens.spacing8, vertical = Dimens.spacing4),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Refresh,
+                    contentDescription = null,
+                    tint = TavroColors.TextWhite88,
+                    modifier = Modifier.size(Dimens.iconXS)
+                )
+                Text(
+                    text = "Replay",
+                    style = AppTypography.labelSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                        color = TavroColors.TextWhite82
+                    )
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .graphicsLayer { alpha = hwChipAlpha }
+                    .clip(ShapeS)
+                    .background(TavroColors.SurfaceMid)
+                    .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, ShapeS)
+                    .padding(horizontal = Dimens.spacing8, vertical = Dimens.spacing4),
                 contentAlignment = Alignment.Center
             ) {
-                // Caption Container Box
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = captionBgAlpha))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
                 ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Memory,
+                        contentDescription = null,
+                        tint = TavroColors.TextWhite96,
+                        modifier = Modifier.size(Dimens.iconXS)
+                    )
                     Text(
-                        text = "\"I'm going to make him an offer he can't refuse.\"",
-                        style = TextStyle(
-                            fontFamily = AppFontFamily,
+                        text = "HW Accel",
+                        style = AppTypography.labelSmall.copy(
                             fontWeight = FontWeight.Medium,
-                            fontSize = subtitleSize.coerceIn(12, 34).sp,
-                            lineHeight = (subtitleSize + 4).coerceIn(16, 38).sp,
-                            textAlign = TextAlign.Center,
-                            color = activeColor,
-                            shadow = if (subtitleOutline) {
-                                Shadow(
-                                    color = Color.Black.copy(alpha = 0.90f),
-                                    offset = Offset(2f, 2f),
-                                    blurRadius = 4f
-                                )
-                            } else null
-                        ),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                            color = TavroColors.TextWhite82
+                        )
                     )
                 }
             }
+        }
+    }
+}
 
-            // Bottom Telemetry Row: Buffer Meter + Seek Readout
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+@Composable
+private fun LiveCinemaBottomTelemetryRow(
+    animatedBufferProgress: Float,
+    bufferSizeMb: Int,
+    seekInterval: Int,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
+        ) {
+            Text(
+                text = "Buffer",
+                style = AppGlassTypography.sectionLabel.copy(
+                    color = TavroColors.TextWhite45
+                )
+            )
+
+            Box(
+                modifier = Modifier
+                    .width(Dimens.spacing56)
+                    .height(Dimens.spacing2)
+                    .clip(CircleShape)
+                    .background(TavroColors.HairlineBorder)
             ) {
-                // Buffer Readout
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
-                ) {
-                    Text(
-                        text = "Buffer",
-                        style = AppGlassTypography.sectionLabel.copy(
-                            color = TavroColors.TextWhite45
-                        )
-                    )
-
-                    // 2dp Monochrome Progress Bar (GPU scaleX)
-                    Box(
-                        modifier = Modifier
-                            .width(Dimens.spacing56)
-                            .height(Dimens.spacing2)
-                            .clip(CircleShape)
-                            .background(TavroColors.HairlineBorder)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = animatedBufferProgress
-                                    transformOrigin = TransformOrigin(0f, 0.5f)
-                                }
-                                .clip(CircleShape)
-                                .background(TavroColors.TextWhite88)
-                        )
-                    }
-
-                    Text(
-                        text = "$bufferSizeMb MB",
-                        style = AppTypography.labelSmall.copy(
-                            fontWeight = FontWeight.Medium,
-                            color = TavroColors.TextWhite88
-                        ).tabularNumbers()
-                    )
-                }
-
-                // Seek Interval Chip
                 Box(
                     modifier = Modifier
-                        .clip(ShapeS)
-                        .background(TavroColors.SurfaceMid)
-                        .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, ShapeS)
-                        .padding(horizontal = Dimens.spacing8, vertical = Dimens.spacing4),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Speed,
-                            contentDescription = null,
-                            tint = TavroColors.TextWhite72,
-                            modifier = Modifier.size(Dimens.iconXS)
-                        )
-                        Text(
-                            text = "Seek ±${seekInterval}s",
-                            style = AppTypography.labelSmall.copy(
-                                fontWeight = FontWeight.Medium,
-                                color = TavroColors.TextWhite82
-                            ).tabularNumbers()
-                        )
-                    }
-                }
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = animatedBufferProgress
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                        }
+                        .clip(CircleShape)
+                        .background(TavroColors.TextWhite88)
+                )
+            }
+
+            Text(
+                text = "$bufferSizeMb MB",
+                style = AppTypography.labelSmall.copy(
+                    fontWeight = FontWeight.Medium,
+                    color = TavroColors.TextWhite88
+                ).tabularNumbers()
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .clip(ShapeS)
+                .background(TavroColors.SurfaceMid)
+                .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, ShapeS)
+                .padding(horizontal = Dimens.spacing8, vertical = Dimens.spacing4),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Speed,
+                    contentDescription = null,
+                    tint = TavroColors.TextWhite72,
+                    modifier = Modifier.size(Dimens.iconXS)
+                )
+                Text(
+                    text = "Seek ±${seekInterval}s",
+                    style = AppTypography.labelSmall.copy(
+                        fontWeight = FontWeight.Medium,
+                        color = TavroColors.TextWhite82
+                    ).tabularNumbers()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCaptionChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier = Modifier
+            .height(36.dp)
+            .clip(shape)
+            .background(if (selected) Color.White else TavroColors.SurfaceMid)
+            .border(
+                width = Dimens.HairlineWidth,
+                color = if (selected) Color.White else TavroColors.HairlineBorder,
+                shape = shape
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClickLabel = label,
+                onClick = onClick
+            )
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = AppTypography.labelMedium.copy(
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) Color(0xFF0A0B0E) else TavroColors.TextWhite88
+            ),
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun <T> SettingsCaptionSegmentedRow(
+    options: List<T>,
+    selected: T,
+    labelFor: (T) -> String,
+    onSelect: (T) -> Unit
+) {
+    val trackShape = RoundedCornerShape(12.dp)
+    val cellShape = RoundedCornerShape(9.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(trackShape)
+            .background(TavroColors.SurfaceLow)
+            .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, trackShape)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        options.forEach { option ->
+            val active = option == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(36.dp)
+                    .clip(cellShape)
+                    .background(if (active) Color.White else Color.Transparent)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        role = Role.RadioButton,
+                        onClickLabel = labelFor(option),
+                        onClick = { onSelect(option) }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = labelFor(option),
+                    style = AppTypography.labelMedium.copy(
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (active) Color(0xFF0A0B0E) else TavroColors.TextWhite72
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

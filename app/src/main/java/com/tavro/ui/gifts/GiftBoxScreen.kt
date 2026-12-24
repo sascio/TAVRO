@@ -1,10 +1,6 @@
 package com.tavro.ui.gifts
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,7 +38,6 @@ import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -71,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.tavro.R
 import com.tavro.core.BuildConfig as CoreBuildConfig
 import com.tavro.core.gifts.CosmeticSanitizer
 import com.tavro.core.gifts.CosmeticSlot
@@ -80,14 +77,13 @@ import com.tavro.core.gifts.GiftEntitlement
 import com.tavro.core.gifts.GiftGrantRecord
 import com.tavro.core.gifts.GiftStatus
 import com.tavro.core.gifts.UnlockedCosmeticItem
-import com.tavro.data.common.DonationConfig
 import com.tavro.data.gifts.GiftManager
 import com.tavro.data.gifts.GiftRedeemOutcome
 import com.tavro.data.gifts.LocalEntitlements
 import com.tavro.data.gifts.PixelArtCatalog
+import com.tavro.data.preferences.GlassStyle
 import com.tavro.data.profile.ProfileManager
 import com.tavro.data.profile.ProfileRepository
-import com.tavro.data.preferences.GlassStyle
 import com.tavro.data.sync.supabase.SupabaseSyncManager
 import com.tavro.ui.components.TavroGlassDialog
 import com.tavro.ui.components.IsolateSeparateWindowOverlayLocals
@@ -155,17 +151,9 @@ fun GiftBoxScreen(
     var redeemCodeExpanded by remember { mutableStateOf(false) }
     var hadPendingCode by remember { mutableStateOf(!pendingCode.isNullOrBlank()) }
 
-    var bmacEmailInput by remember { mutableStateOf("") }
-    var bmacIdInput by remember { mutableStateOf("") }
-    var bmacStatusMessage by remember { mutableStateOf<String?>(null) }
-    var bmacIsError by remember { mutableStateOf(false) }
-    var isClaimingBmac by remember { mutableStateOf(false) }
-
     var equipDialogGrant by remember { mutableStateOf<GiftGrantRecord?>(null) }
     var choicePickerGrant by remember { mutableStateOf<GiftGrantRecord?>(null) }
     var quickEquipCosmetic by remember { mutableStateOf<UnlockedCosmeticItem?>(null) }
-    var showBmacClaimDialog by remember { mutableStateOf(false) }
-    var pendingTransferConfirm by remember { mutableStateOf<Pair<String, String>?>(null) }
     var unwrappingGrantId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
@@ -192,25 +180,6 @@ fun GiftBoxScreen(
         val uid = session?.userId
         if (!uid.isNullOrBlank()) {
             giftManager.syncWithServer(syncManager.giftClient, uid, forceRefresh = false)
-        }
-    }
-
-    fun openBuyMeACoffee() {
-        runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(DonationConfig.BUY_ME_A_COFFEE_URL)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        }.onFailure {
-            runCatching {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(
-                    ClipData.newPlainText("Buy Me a Coffee Link", DonationConfig.BUY_ME_A_COFFEE_URL)
-                )
-                onShowMessage("Buy Me a Coffee link copied to clipboard")
-            }.onFailure {
-                onShowMessage("Unable to open Buy Me a Coffee")
-            }
         }
     }
 
@@ -299,79 +268,80 @@ fun GiftBoxScreen(
     }
     val isSupporterOrCollector = entitlements.hasAnyCosmetics || activeGrants.isNotEmpty()
 
-    val supportersTotal = (supportersWall?.membersCount ?: 0) + (supportersWall?.donatorsCount ?: 0)
-    val supportersSummary = remember(supportersTotal) {
-        if (supportersTotal > 0) "Join $supportersTotal supporters on the wall" else null
-    }
     val currentSession = session
+
+    // ── Live Preview selection (browse state; profile-equipped first, persisted fallback) ──
+    val sceneKeys = remember(unlockedBanners) { unlockedBanners.map { it.key } }
+    val persistedPreviewScene by giftManager.previewSceneKey.collectAsState()
+    val persistedPreviewAvatar by giftManager.previewAvatarKey.collectAsState()
+    var previewSceneKey by remember { mutableStateOf<String?>(null) }
+    var previewAvatarKey by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(activeProfile.id) {
+        val equippedScene = activeProfile.equippedPixelBannerKey()?.takeIf { sceneKeys.contains(it) }
+        previewSceneKey = equippedScene
+            ?: giftManager.previewSceneKey.value?.takeIf { sceneKeys.contains(it) }
+            ?: sceneKeys.firstOrNull()
+        val equippedAvatar = (activeProfile.avatarId.takeIf { id -> unlockedAvatars.any { it.key == id } })
+            ?: (activeProfile.avatarPresetId.takeIf { id -> unlockedAvatars.any { it.key == id } })
+        previewAvatarKey = equippedAvatar
+            ?: giftManager.previewAvatarKey.value?.takeIf { id -> unlockedAvatars.any { it.key == id } }
+            ?: unlockedAvatars.firstOrNull()?.key
+    }
+    LaunchedEffect(previewSceneKey) { previewSceneKey?.let { giftManager.setPreviewScene(it) } }
+    LaunchedEffect(previewAvatarKey) { previewAvatarKey?.let { giftManager.setPreviewAvatar(it) } }
+
+    val previewSceneIndex = remember(previewSceneKey, sceneKeys) {
+        val idx = previewSceneKey?.let { sceneKeys.indexOf(it) } ?: -1
+        idx.coerceAtLeast(0)
+    }
+    val previewSceneTitle = remember(previewSceneKey) {
+        previewSceneKey?.let { PixelArtCatalog.resolveBanner(it).title } ?: "\u2014"
+    }
+    val previewAvatarLabel = remember(previewAvatarKey, unlockedAvatars) {
+        unlockedAvatars.firstOrNull { it.key == previewAvatarKey }
+            ?.label?.replace("Premium Avatar ", "Edition ") ?: ""
+    }
 
     SettingsScaffold(
         title = "Creator Gift Box",
         onBack = onBack,
         modifier = modifier,
     ) { hazeState ->
+        // Creator Gift Box Live Preview (screenshot-parity hero card; free for everyone)
+        if (sceneKeys.isNotEmpty()) {
+            GiftBoxLivePreviewCard(
+                sceneKey = previewSceneKey ?: sceneKeys.first(),
+                sceneTitle = previewSceneTitle,
+                avatarKey = previewAvatarKey,
+                avatarLabel = previewAvatarLabel,
+                profileName = activeProfile.name,
+                sceneIndex = previewSceneIndex,
+                sceneCount = sceneKeys.size,
+                onAdvanceScene = {
+                    if (sceneKeys.isNotEmpty()) {
+                        previewSceneKey = sceneKeys[(previewSceneIndex + 1) % sceneKeys.size]
+                    }
+                },
+                hazeState = hazeState,
+            )
+            Spacer(modifier = Modifier.height(Dimens.spacing20))
+        }
+
         // Unopened Direct Drops (Always First When Available)
         if (unopenedGrants.isNotEmpty()) {
             OpenSettingsSectionHeader(title = "Waiting to unwrap (${unopenedGrants.size})")
             Spacer(modifier = Modifier.height(Dimens.spacing8))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 unopenedGrants.forEach { grant ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(ShapeCard)
-                            .settingsGlass(shape = ShapeCard, hazeState = hazeState)
-                            .border(TavroGlassTokens.HairlineWidth, GoldAccent.copy(alpha = 0.50f), ShapeCard)
-                            .padding(Dimens.spacing16),
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = categoryDisplayBadge(grant.categoryEnum, grant.presentation.badgeText).uppercase(),
-                                style = AppGlassTypography.caption.copy(
-                                    color = GoldAccent,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 10.sp,
-                                    letterSpacing = 0.6.sp,
-                                ),
-                            )
-                            Spacer(modifier = Modifier.height(Dimens.spacing4))
-                            Text(
-                                text = grant.title,
-                                style = AppGlassTypography.sheetTitle.copy(fontSize = 17.sp),
-                            )
-                            if (!grant.creatorNote.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.height(Dimens.spacing8))
-                                Text(
-                                    text = "\"${grant.creatorNote}\"",
-                                    style = AppGlassTypography.caption.copy(
-                                        color = TavroColors.TextWhite88,
-                                        fontSize = 12.sp,
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(ShapeM)
-                                        .background(Color.White.copy(alpha = 0.05f))
-                                        .border(TavroGlassTokens.HairlineWidth, TavroGlassTokens.HairlineBorder, ShapeM)
-                                        .padding(horizontal = Dimens.spacing12, vertical = 10.dp),
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(Dimens.spacing12))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = Dimens.minTouchTarget)
-                                    .clip(ShapeFull)
-                                    .background(Color.White)
-                                    .pressable(
-                                        scaleDown = TavroMotionTokens.PressScaleLarge,
-                                        role = Role.Button,
-                                        onClick = {
-                                            if (grant.hasPendingChoices) {
-                                                choicePickerGrant = grant
-                                                return@pressable
-                                            }
-                                            val uid = currentSession?.userId ?: return@pressable
-                                            if (unwrappingGrantId != null) return@pressable
+                    UnopenedDropRevealCard(
+                        grant = grant,
+                        isUnwrapping = unwrappingGrantId == grant.id,
+                        hazeState = hazeState,
+                        onChooseRewards = { choicePickerGrant = grant },
+                        onRequestUnwrap = {
+                                            val uid = currentSession?.userId ?: return@UnopenedDropRevealCard
+                                            if (unwrappingGrantId != null) return@UnopenedDropRevealCard
                                             unwrappingGrantId = grant.id
                                             coroutineScope.launch {
                                                 val res = giftManager.unboxGift(
@@ -401,70 +371,15 @@ fun GiftBoxScreen(
                                                     },
                                                 )
                                             }
-                                        },
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = when {
-                                        grant.hasPendingChoices -> "Choose Rewards"
-                                        unwrappingGrantId == grant.id -> "Unwrapping..."
-                                        else -> "Unwrap Gift"
-                                    },
-                                    style = TextStyle(
-                                        fontFamily = AppFontFamily,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 13.sp,
-                                        color = TavroColors.TextDark,
-                                    ),
-                                )
-                            }
                         }
-                    }
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(Dimens.spacing20))
         }
 
         if (isSupporterOrCollector) {
-            // STATE A — Supporter / Collector Mode
-            SupporterShowcaseHeroCard(
-                activeProfileName = activeProfile.name,
-                activeProfileAvatarId = activeProfile.avatarId,
-                equippedBannerKey = activeProfile.equippedPixelBannerKey()
-                    ?.takeIf { entitlements.hasCosmetic(CosmeticSlot.PIXEL_BANNER, it) },
-                unlockedBanners = unlockedBanners,
-                unlockedAvatarsCount = unlockedAvatars.size,
-                entitlements = entitlements,
-                userEmail = currentSession?.email,
-                isSignedIn = currentSession != null,
-                isSyncing = isSyncing,
-                clockTampered = clockTampered,
-                hazeState = hazeState,
-                onRefreshClick = {
-                    if (currentSession != null) refreshGifts() else startGoogleSignIn()
-                },
-                onEquipHeroBanner = { bannerKey ->
-                    val currentOwner = ProfileRepository.findProfileWearingCosmetic(
-                        slot = CosmeticSlot.PIXEL_BANNER.wireName,
-                        key = bannerKey,
-                        excludeProfileId = activeProfile.id,
-                    )
-                    val matchingItem = unlockedBanners.firstOrNull { it.key == bannerKey }
-                    if (currentOwner != null && matchingItem != null) {
-                        quickEquipCosmetic = matchingItem
-                    } else {
-                        ProfileRepository.equipCosmeticExclusive(
-                            activeProfile.id,
-                            CosmeticSlot.PIXEL_BANNER.wireName,
-                            bannerKey,
-                        )
-                        val title = matchingItem?.label ?: PixelArtCatalog.resolveBanner(bannerKey).title
-                        onShowMessage("Equipped $title on ${activeProfile.name}")
-                    }
-                },
-            )
-
+            // STATE A — Collection wardrobe (Live Preview hero card shown above)
             // A2. Interactive Unlocked Wardrobe
             if (unlockedBanners.isNotEmpty() || unlockedAvatars.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(Dimens.spacing20))
@@ -500,11 +415,13 @@ fun GiftBoxScreen(
                             )
                         }
                         Text(
-                            text = "Tap to equip",
+                            text = previewSceneTitle,
                             style = AppGlassTypography.caption.copy(
                                 fontSize = 11.sp,
-                                color = TavroColors.TextWhite45,
+                                color = TavroColors.TextWhite82,
                             ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Spacer(modifier = Modifier.height(10.dp))
@@ -519,6 +436,7 @@ fun GiftBoxScreen(
                         ) { _, item ->
                             val wornBy = profiles.firstOrNull { it.equippedPixelBannerKey() == item.key }
                             val isOnActive = wornBy?.id == activeProfile.id
+                            val isSelected = item.key == previewSceneKey
                             val resolvedMeta = remember(item.key, item.label) {
                                 PixelArtCatalog.resolveBanner(item.key, item.label)
                             }
@@ -528,14 +446,33 @@ fun GiftBoxScreen(
                                     .clip(ShapeL)
                                     .background(Color(0xFF101117))
                                     .border(
-                                        width = if (isOnActive) 1.5.dp else TavroGlassTokens.HairlineWidth,
-                                        color = if (isOnActive) Color.White else TavroGlassTokens.HairlineBorder,
+                                        width = if (isSelected) 1.5.dp else TavroGlassTokens.HairlineWidth,
+                                        color = if (isSelected) Color.White else TavroGlassTokens.HairlineBorder,
                                         shape = ShapeL,
                                     )
                                     .pressable(
                                         scaleDown = TavroMotionTokens.PressScaleCompact,
                                         role = Role.Button,
-                                        onClick = { quickEquipCosmetic = item },
+                                        onClick = {
+                                            previewSceneKey = item.key
+                                            if (!isOnActive) {
+                                                val currentOwner = ProfileRepository.findProfileWearingCosmetic(
+                                                    slot = CosmeticSlot.PIXEL_BANNER.wireName,
+                                                    key = item.key,
+                                                    excludeProfileId = activeProfile.id,
+                                                )
+                                                if (currentOwner != null) {
+                                                    quickEquipCosmetic = item
+                                                } else {
+                                                    ProfileRepository.equipCosmeticExclusive(
+                                                        activeProfile.id,
+                                                        CosmeticSlot.PIXEL_BANNER.wireName,
+                                                        item.key,
+                                                    )
+                                                    onShowMessage("Equipped ${resolvedMeta.title} on ${activeProfile.name}")
+                                                }
+                                            }
+                                        },
                                     ),
                             ) {
                                 Box(
@@ -662,11 +599,13 @@ fun GiftBoxScreen(
                             )
                         }
                         Text(
-                            text = "1 per profile",
+                            text = previewAvatarLabel,
                             style = AppGlassTypography.caption.copy(
                                 fontSize = 11.sp,
-                                color = TavroColors.TextWhite45,
+                                color = TavroColors.TextWhite82,
                             ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Spacer(modifier = Modifier.height(10.dp))
@@ -683,6 +622,7 @@ fun GiftBoxScreen(
                                 it.avatarId == item.key || it.avatarPresetId == item.key
                             }
                             val isOnActive = wornBy?.id == activeProfile.id
+                            val isSelected = item.key == previewAvatarKey
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
@@ -690,7 +630,24 @@ fun GiftBoxScreen(
                                     .pressable(
                                         scaleDown = TavroMotionTokens.PressScaleCompact,
                                         role = Role.Button,
-                                        onClick = { quickEquipCosmetic = item },
+                                        onClick = {
+                                            previewAvatarKey = item.key
+                                            if (!isOnActive) {
+                                                val currentOwner = ProfileRepository.findProfileWearingCosmetic(
+                                                    slot = CosmeticSlot.AVATAR_PRESET.wireName,
+                                                    key = item.key,
+                                                    excludeProfileId = activeProfile.id,
+                                                )
+                                                if (currentOwner != null) {
+                                                    quickEquipCosmetic = item
+                                                } else {
+                                                    ProfileRepository.equipGiftedAvatarExclusive(activeProfile.id, item.key)
+                                                    onShowMessage(
+                                                        "Equipped ${item.label.replace("Premium Avatar ", "Edition ")} on ${activeProfile.name}",
+                                                    )
+                                                }
+                                            }
+                                        },
                                     ),
                             ) {
                                 Box(
@@ -702,9 +659,9 @@ fun GiftBoxScreen(
                                             .size(60.dp)
                                             .clip(CircleShape)
                                             .border(
-                                                width = if (isOnActive) 2.dp else 0.75.dp,
+                                                width = if (isSelected) 2.dp else 0.75.dp,
                                                 color = when {
-                                                    isOnActive -> Color.White
+                                                    isSelected -> Color.White
                                                     wornBy != null -> TavroGlassTokens.HairlineBorder
                                                     else -> GoldAccent.copy(alpha = 0.45f)
                                                 },
@@ -782,67 +739,50 @@ fun GiftBoxScreen(
                 }
             }
 
-            // A3. Quiet Upgrade Card
-            if (CoreBuildConfig.IS_SIDELOAD_BUILD && !entitlements.hasAllCosmeticsAccess) {
-                val totalBundledAvatars = remember {
-                    PixelArtCatalog.allBundledCosmeticDescriptors()[CosmeticSlot.AVATAR_PRESET].orEmpty().size
-                }
-                Spacer(modifier = Modifier.height(Dimens.spacing20))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(ShapeCard)
-                        .settingsGlass(shape = ShapeCard, hazeState = hazeState)
-                        .border(TavroGlassTokens.HairlineWidth, GoldAccent.copy(alpha = 0.26f), ShapeCard)
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Unlock the full vault",
-                            style = TextStyle(
-                                fontFamily = AppFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                color = Color.White,
-                            ),
+            // A3. Community — free & ad-free (TAVRO-branded; replaces payment cards)
+            // A3. Community — free & ad-free (TAVRO-branded; no payment cards, ever)
+            Spacer(modifier = Modifier.height(Dimens.spacing20))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(ShapeCard)
+                    .settingsGlass(shape = ShapeCard, hazeState = hazeState)
+                    .border(TavroGlassTokens.HairlineWidth, GoldAccent.copy(alpha = 0.26f), ShapeCard)
+                    .padding(Dimens.spacing16),
+            ) {
+                Text(
+                    text = "Keep TAVRO free and ad-free",
+                    style = TextStyle(
+                        fontFamily = AppFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        color = Color.White,
+                    ),
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Built by one independent developer with no ads, trackers, or locked streaming features. Every pixel scene and collector avatar in this vault is free \u2014 no purchases, no tiers, no strings.",
+                    style = AppGlassTypography.caption.copy(
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        color = TavroColors.TextWhite72,
+                    ),
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                HairlineDivider()
+                Spacer(modifier = Modifier.height(10.dp))
+                UtilityActionRow(
+                    title = "View the Supporters Wall",
+                    trailing = {
+                        Icon(
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = TavroColors.TextWhite54,
+                            modifier = Modifier.size(18.dp),
                         )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "All ${PixelArtCatalog.bundledBannerKeys.size} scenes, $totalBundledAvatars avatars & future drops from \$5.",
-                            style = AppGlassTypography.caption.tabularNumbers().copy(
-                                fontSize = 11.sp,
-                                color = TavroColors.TextWhite54,
-                            ),
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Box(
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 36.dp)
-                            .clip(ShapeFull)
-                            .background(Color.White.copy(alpha = 0.12f))
-                            .border(TavroGlassTokens.HairlineWidth, GoldAccent.copy(alpha = 0.42f), ShapeFull)
-                            .pressable(
-                                scaleDown = TavroMotionTokens.PressScaleCompact,
-                                role = Role.Button,
-                                onClick = { openBuyMeACoffee() },
-                            )
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "Upgrade",
-                            style = TextStyle(
-                                fontFamily = AppFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp,
-                                color = Color.White,
-                            ),
-                            maxLines = 1,
-                        )
-                    }
-                }
+                    },
+                    onClick = { onOpenSupportersWall?.invoke() },
+                )
             }
 
             // A4. Active Passes
@@ -914,7 +854,13 @@ fun GiftBoxScreen(
                                 ) {
                                     Text(
                                         text = if (hasAllAccessFeature) {
-                                            "All ${unlockedBanners.size} scenes, ${unlockedAvatars.size} avatars & future drops"
+                                            buildString {
+                                                append("All ")
+                                                append(formatCountNoun(unlockedBanners.size, "scene", "scenes"))
+                                                append(", ")
+                                                append(formatCountNoun(unlockedAvatars.size, "avatar", "avatars"))
+                                                append(" & future drops")
+                                            }
                                         } else if (explicitCount == 1) {
                                             "1 cosmetic unlocked"
                                         } else {
@@ -986,77 +932,6 @@ fun GiftBoxScreen(
                     onRedeemClick = ::submitCodeRedemption,
                 )
 
-                if (CoreBuildConfig.IS_SIDELOAD_BUILD) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    HairlineDivider()
-                    UtilityActionRow(
-                        title = "Link or shift a Buy Me a Coffee receipt",
-                        trailing = {
-                            Icon(
-                                imageVector = Icons.Outlined.ChevronRight,
-                                contentDescription = null,
-                                tint = TavroColors.TextWhite54,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = { showBmacClaimDialog = true },
-                    )
-                    if (onOpenSupportersWall != null) {
-                        HairlineDivider()
-                        UtilityActionRow(
-                            title = "Supporters Wall",
-                            trailing = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    if (supportersTotal > 0) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(ShapeFull)
-                                                .background(GoldAccent.copy(alpha = 0.14f))
-                                                .border(
-                                                    TavroGlassTokens.HairlineWidth,
-                                                    GoldAccent.copy(alpha = 0.40f),
-                                                    ShapeFull,
-                                                )
-                                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                                        ) {
-                                            Text(
-                                                text = "$supportersTotal",
-                                                style = AppGlassTypography.caption.tabularNumbers().copy(
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = GoldAccent,
-                                                ),
-                                            )
-                                        }
-                                    }
-                                    Icon(
-                                        imageVector = Icons.Outlined.ChevronRight,
-                                        contentDescription = null,
-                                        tint = TavroColors.TextWhite54,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            },
-                            onClick = onOpenSupportersWall,
-                        )
-                    }
-                    HairlineDivider()
-                    UtilityActionRow(
-                        title = "Support TAVRO on Buy Me a Coffee",
-                        trailing = {
-                            Icon(
-                                imageVector = Icons.Outlined.OpenInNew,
-                                contentDescription = null,
-                                tint = TavroColors.TextWhite54,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        },
-                        onClick = ::openBuyMeACoffee,
-                    )
-                }
             }
         } else {
             // STATE B — Non-Supporter Mode
@@ -1116,18 +991,6 @@ fun GiftBoxScreen(
                 Spacer(modifier = Modifier.height(Dimens.spacing16))
             }
 
-            // B2. Flagship Interactive Try-On & Persuasion Stage
-            if (CoreBuildConfig.IS_SIDELOAD_BUILD) {
-                SupporterCosmeticsPreviewCard(
-                    previewProfileName = activeProfile.name,
-                    supportersSummary = supportersSummary,
-                    onSupportClick = { openBuyMeACoffee() },
-                    onViewSupportersClick = onOpenSupportersWall,
-                    onClaimOrTransferClick = { showBmacClaimDialog = true },
-                    hazeState = hazeState,
-                )
-                Spacer(modifier = Modifier.height(Dimens.spacing16))
-            }
 
             // B3. Single Unified Account & Claim Card
             Column(
@@ -1256,21 +1119,6 @@ fun GiftBoxScreen(
                     onRedeemClick = ::submitCodeRedemption,
                 )
 
-                if (CoreBuildConfig.IS_SIDELOAD_BUILD) {
-                    HairlineDivider()
-                    UtilityActionRow(
-                        title = "Already supported? Link or shift receipt",
-                        trailing = {
-                            Icon(
-                                imageVector = Icons.Outlined.ChevronRight,
-                                contentDescription = null,
-                                tint = TavroColors.TextWhite54,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        onClick = { showBmacClaimDialog = true },
-                    )
-                }
             }
         }
 
@@ -1349,362 +1197,6 @@ fun GiftBoxScreen(
         )
     }
 
-    if (showBmacClaimDialog) {
-        BmacReceiptClaimDialog(
-            isSignedIn = currentSession != null,
-            userEmail = currentSession?.email,
-            emailInput = bmacEmailInput,
-            idInput = bmacIdInput,
-            statusMessage = bmacStatusMessage,
-            isError = bmacIsError,
-            isClaiming = isClaimingBmac,
-            onEmailChange = {
-                bmacEmailInput = it
-                bmacStatusMessage = null
-            },
-            onIdChange = {
-                bmacIdInput = it
-                bmacStatusMessage = null
-            },
-            onSignInClick = ::startGoogleSignIn,
-            onSubmitClaim = {
-                val uid = currentSession?.userId ?: return@BmacReceiptClaimDialog
-                if (bmacEmailInput.isBlank() || bmacIdInput.isBlank() || isClaimingBmac) return@BmacReceiptClaimDialog
-                val emailToSubmit = bmacEmailInput
-                val idToSubmit = bmacIdInput
-                isClaimingBmac = true
-                bmacStatusMessage = null
-                coroutineScope.launch {
-                    val res = giftManager.claimBmacSupport(
-                        giftClient = syncManager.giftClient,
-                        bmacEmail = emailToSubmit,
-                        supportId = idToSubmit,
-                        currentUserId = uid,
-                        offerGlobalEquipPrompt = false,
-                    )
-                    isClaimingBmac = false
-                    res.fold(
-                        onSuccess = { grant ->
-                            bmacEmailInput = ""
-                            bmacIdInput = ""
-                            bmacIsError = false
-                            bmacStatusMessage = null
-                            showBmacClaimDialog = false
-                            onShowMessage("Linked ${grant.title}!")
-                            if (grant.hasPendingChoices) {
-                                choicePickerGrant = grant
-                            } else if (grant.hasEquippableCosmetics()) {
-                                equipDialogGrant = grant
-                            }
-                        },
-                        onFailure = { err ->
-                            val c = (err as? GiftApiException)?.code ?: ""
-                            if (c == "CLAIM_OWNED_BY_OTHER_ACCOUNT") {
-                                bmacStatusMessage = null
-                                showBmacClaimDialog = false
-                                pendingTransferConfirm = emailToSubmit to idToSubmit
-                            } else {
-                                bmacIsError = true
-                                bmacStatusMessage = GiftManager.humanizeGiftError(c, err.message)
-                            }
-                        },
-                    )
-                }
-            },
-            onDismiss = {
-                if (!isClaimingBmac) {
-                    showBmacClaimDialog = false
-                }
-            },
-        )
-    }
-
-    pendingTransferConfirm?.let { (transferEmail, transferId) ->
-        TavroGlassDialog(
-            title = "Shift Supporter Perks Here?",
-            message = "This Buy Me a Coffee membership or donation is currently active on another Google account. Shifting it to this account will immediately move those perks and supporter cosmetics here (7-day transfer cooldown applies).",
-            confirmText = if (isClaimingBmac) "Transferring..." else "Move Perks Here",
-            dismissText = "Cancel",
-            isDestructive = false,
-            onConfirm = {
-                val uid = session?.userId ?: return@TavroGlassDialog
-                pendingTransferConfirm = null
-                isClaimingBmac = true
-                coroutineScope.launch {
-                    val res = giftManager.claimBmacSupport(
-                        giftClient = syncManager.giftClient,
-                        bmacEmail = transferEmail,
-                        supportId = transferId,
-                        currentUserId = uid,
-                        confirmTransfer = true,
-                        offerGlobalEquipPrompt = false,
-                    )
-                    isClaimingBmac = false
-                    res.fold(
-                        onSuccess = { shiftedGrant ->
-                            bmacEmailInput = ""
-                            bmacIdInput = ""
-                            bmacIsError = false
-                            bmacStatusMessage = null
-                            onShowMessage("Moved ${shiftedGrant.title} to this account!")
-                            if (shiftedGrant.hasPendingChoices) {
-                                choicePickerGrant = shiftedGrant
-                            } else if (shiftedGrant.hasEquippableCosmetics()) {
-                                equipDialogGrant = shiftedGrant
-                            }
-                        },
-                        onFailure = { err ->
-                            val c = (err as? GiftApiException)?.code ?: ""
-                            onShowMessage(GiftManager.humanizeGiftError(c, err.message))
-                        },
-                    )
-                }
-            },
-            onDismiss = { pendingTransferConfirm = null },
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SupporterShowcaseHeroCard(
-    activeProfileName: String,
-    activeProfileAvatarId: String,
-    equippedBannerKey: String?,
-    unlockedBanners: List<UnlockedCosmeticItem>,
-    unlockedAvatarsCount: Int,
-    entitlements: EntitlementSnapshot,
-    userEmail: String?,
-    isSignedIn: Boolean,
-    isSyncing: Boolean,
-    clockTampered: Boolean,
-    hazeState: HazeState,
-    onRefreshClick: () -> Unit,
-    onEquipHeroBanner: (String) -> Unit,
-) {
-    val heroBannerKey = equippedBannerKey ?: unlockedBanners.firstOrNull()?.key
-    val activeSceneTitle = remember(equippedBannerKey) {
-        equippedBannerKey?.let { PixelArtCatalog.resolveBanner(it).title }
-    }
-    val statusTitle = remember(entitlements) {
-        when {
-            entitlements.hasCreatorAllAccess -> "Creator Studio"
-            entitlements.hasAllCosmeticsAccess -> "Full Vault Pass"
-            entitlements.unlockedBadges.isNotEmpty() -> entitlements.unlockedBadges.first().label.ifBlank { "Supporter Vault" }
-            else -> "Supporter Vault"
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ShapeCard)
-            .settingsGlass(shape = ShapeCard, hazeState = hazeState)
-            .border(TavroGlassTokens.HairlineWidth, GoldAccent.copy(alpha = 0.34f), ShapeCard),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(116.dp)
-                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
-        ) {
-            if (heroBannerKey != null) {
-                PixelArtBannerBackdrop(
-                    bannerKey = heroBannerKey,
-                    animate = true,
-                    topScrimAlpha = 0.22f,
-                    bottomScrimAlpha = 0.78f,
-                    horizontalLeftScrimAlpha = 0.68f,
-                    showBottomAccentHairline = true,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(TavroColors.SurfaceLow),
-                )
-            }
-
-            if (equippedBannerKey == null && heroBannerKey != null) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(10.dp)
-                        .clip(ShapeFull)
-                        .background(Color.Black.copy(alpha = 0.56f))
-                        .border(TavroGlassTokens.HairlineWidth, GoldAccent.copy(alpha = 0.45f), ShapeFull)
-                        .pressable(
-                            scaleDown = TavroMotionTokens.PressScaleCompact,
-                            role = Role.Button,
-                            onClick = { onEquipHeroBanner(heroBannerKey) },
-                        )
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                ) {
-                    Text(
-                        text = "Equip on $activeProfileName",
-                        style = TextStyle(
-                            fontFamily = AppFontFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 11.sp,
-                            color = GoldAccent,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(10.dp)
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.52f))
-                    .border(TavroGlassTokens.HairlineWidth, TavroGlassTokens.HairlineBorder, CircleShape)
-                    .pressable(
-                        scaleDown = TavroMotionTokens.PressScaleCompact,
-                        role = Role.Button,
-                        onClickLabel = "Refresh Gift Box",
-                        onClick = onRefreshClick,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (isSyncing) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(16.dp),
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Outlined.Refresh,
-                        contentDescription = "Refresh",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AvatarWithThinRing(
-                    avatarId = activeProfileAvatarId,
-                    avatarSize = 50.dp,
-                    ringGap = 2.dp,
-                    ringBorderWidth = 1.dp,
-                    ringColor = GoldAccent.copy(alpha = 0.65f),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = activeProfileName,
-                        style = TextStyle(
-                            fontFamily = AppFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 17.sp,
-                            color = Color.White,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = activeSceneTitle ?: "No scene equipped yet",
-                        style = AppGlassTypography.caption.copy(
-                            fontSize = 12.sp,
-                            color = TavroColors.TextWhite72,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Dimens.spacing16),
-        ) {
-            Text(
-                text = statusTitle,
-                style = TextStyle(
-                    fontFamily = AppFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
-                    color = Color.White,
-                ),
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "${unlockedBanners.size} scenes · $unlockedAvatarsCount avatars unlocked",
-                style = AppGlassTypography.caption.tabularNumbers().copy(
-                    fontSize = 12.sp,
-                    color = GoldAccent.copy(alpha = 0.90f),
-                ),
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = when {
-                    clockTampered -> "Device clock out of sync — tap Refresh to verify"
-                    isSignedIn -> userEmail ?: "Signed in with Google"
-                    else -> "Sign in with Google to keep gifts synced"
-                },
-                style = AppGlassTypography.caption.copy(
-                    fontSize = 11.sp,
-                    color = if (clockTampered) TavroColors.Warning else TavroColors.TextWhite54,
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            if (entitlements.unlockedBadges.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    entitlements.unlockedBadges.forEach { badge ->
-                        Row(
-                            modifier = Modifier
-                                .clip(ShapeFull)
-                                .background(GoldAccent.copy(alpha = 0.14f))
-                                .border(
-                                    TavroGlassTokens.HairlineWidth,
-                                    GoldAccent.copy(alpha = 0.42f),
-                                    ShapeFull,
-                                )
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.AutoAwesome,
-                                contentDescription = null,
-                                tint = GoldAccent,
-                                modifier = Modifier.size(12.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = badge.label.ifBlank { badge.key },
-                                style = TextStyle(
-                                    fontFamily = AppFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 11.sp,
-                                    color = Color.White,
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -1859,213 +1351,6 @@ private fun UtilityActionRow(
 }
 
 @Composable
-private fun BmacReceiptClaimDialog(
-    isSignedIn: Boolean,
-    userEmail: String?,
-    emailInput: String,
-    idInput: String,
-    statusMessage: String?,
-    isError: Boolean,
-    isClaiming: Boolean,
-    onEmailChange: (String) -> Unit,
-    onIdChange: (String) -> Unit,
-    onSignInClick: () -> Unit,
-    onSubmitClaim: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val isAmoled = LocalAmoledMode.current
-    val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
-    val scrimTint = if (isLiquidGlass) TavroLiquidGlassTokens.DialogScrimTint else Color.Black
-    val scrimAlpha = if (isLiquidGlass) TavroLiquidGlassTokens.DialogScrimAlpha else TavroGlassTokens.ScrimAlpha
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        IsolateSeparateWindowOverlayLocals {
-            ApplyWindowBlurEffect(dismissing = isClaiming)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(scrimTint.copy(alpha = scrimAlpha))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    )
-                    .padding(Dimens.spacing20),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = 460.dp)
-                        .fillMaxWidth()
-                        .heightIn(max = 600.dp)
-                        .glassElevationShadow(
-                            cornerRadius = TavroGlassTokens.RadiusDialog,
-                            elevationAlpha = if (isLiquidGlass) 0.36f else 0.24f,
-                            ambientBlur = 20.dp,
-                            ambientDrop = 10.dp,
-                        )
-                        .tavroGlassCard(
-                            shape = ShapeDialog,
-                            isAmoled = isAmoled,
-                            useSpecularBrush = true,
-                        )
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
-                        )
-                        .verticalScroll(rememberScrollState())
-                        .padding(Dimens.spacing20),
-                ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Buy Me a Coffee",
-                            style = AppGlassTypography.caption.copy(
-                                color = GoldAccent,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 10.sp,
-                                letterSpacing = 0.6.sp,
-                            ),
-                        )
-                        Text(
-                            text = "Link Supporter Receipt",
-                            style = AppGlassTypography.sheetTitle.copy(fontSize = 18.sp),
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(Dimens.minTouchTarget)
-                            .pressable(
-                                scaleDown = TavroMotionTokens.PressScaleCompact,
-                                role = Role.Button,
-                                onClickLabel = "Close",
-                                onClick = onDismiss,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = "Close",
-                            tint = TavroColors.TextWhite54,
-                            modifier = Modifier.size(Dimens.iconM),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                HairlineDivider()
-                Spacer(modifier = Modifier.height(14.dp))
-
-                if (!isSignedIn) {
-                    Text(
-                        text = "Sign in with Google first to link your Buy Me a Coffee receipt and keep supporter perks tied safely to your account.",
-                        style = AppGlassTypography.body.copy(
-                            color = TavroColors.TextWhite88,
-                            fontSize = 13.sp,
-                        ),
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = Dimens.minTouchTarget)
-                            .clip(ShapeFull)
-                            .background(Color.White)
-                            .pressable(
-                                scaleDown = TavroMotionTokens.PressScaleLarge,
-                                role = Role.Button,
-                                onClick = onSignInClick,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "Sign in with Google",
-                            style = TextStyle(
-                                fontFamily = AppFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                color = TavroColors.TextDark,
-                            ),
-                        )
-                    }
-                } else {
-                    Text(
-                        text = buildString {
-                            append("Enter the email and ID from your receipt")
-                            if (!userEmail.isNullOrBlank()) {
-                                append(" to link or move perks onto $userEmail")
-                            }
-                            append(". Transfers are available once every 7 days.")
-                        },
-                        style = AppGlassTypography.caption.copy(
-                            fontSize = 12.sp,
-                            color = TavroColors.TextWhite72,
-                        ),
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    GiftMonochromeInputBox(
-                        value = emailInput,
-                        onValueChange = onEmailChange,
-                        placeholder = "Receipt email",
-                    )
-                    Spacer(modifier = Modifier.height(Dimens.spacing8))
-                    GiftMonochromeInputBox(
-                        value = idInput,
-                        onValueChange = onIdChange,
-                        placeholder = "Transaction or membership ID",
-                    )
-                    if (!statusMessage.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(Dimens.spacing8))
-                        Text(
-                            text = statusMessage,
-                            style = AppGlassTypography.caption.copy(
-                                color = if (isError) Color(0xFFFF7A7A) else GoldAccent.copy(alpha = 0.92f),
-                            ),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    val canSubmit = emailInput.isNotBlank() && idInput.isNotBlank() && !isClaiming
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = Dimens.minTouchTarget)
-                            .adaptiveGlassPressable(
-                                enabled = canSubmit,
-                                liquidSwellScale = 1.03f,
-                                frostedScaleDown = TavroMotionTokens.PressScaleLarge,
-                                role = Role.Button,
-                                onClick = onSubmitClaim,
-                            )
-                            .clip(ShapeFull)
-                            .background(if (canSubmit) Color.White else Color.White.copy(alpha = 0.25f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (isClaiming) "Verifying..." else "Link Supporter Receipt",
-                            style = TextStyle(
-                                fontFamily = AppFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                color = TavroColors.TextDark,
-                            ),
-                        )
-                    }
-                }
-            }
-        }
-        }
-    }
-}
-
-@Composable
 private fun GiftMonochromeInputBox(
     value: String,
     onValueChange: (String) -> Unit,
@@ -2110,3 +1395,6 @@ private fun GiftMonochromeInputBox(
         )
     }
 }
+
+private fun formatCountNoun(count: Int, singular: String, plural: String): String =
+    if (count == 1) "$count $singular" else "$count $plural"

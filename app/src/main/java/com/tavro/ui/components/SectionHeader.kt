@@ -48,7 +48,7 @@ fun SectionHeader(
     eyebrow: String? = null,
     modifier: Modifier = Modifier,
     onSeeAll: (() -> Unit)? = null,
-    actionLabel: String = "See all"
+    actionLabel: String = androidx.compose.ui.res.stringResource(com.tavro.R.string.action_see_all)
 ) {
     val windowDimensions = rememberWindowDimensions()
     val scaleMode = LocalCardScaleMode.current
@@ -219,7 +219,7 @@ fun SectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     onSeeAll: (() -> Unit)? = null,
-    actionLabel: String = "See all"
+    actionLabel: String = androidx.compose.ui.res.stringResource(com.tavro.R.string.action_see_all)
 ) {
     SectionHeader(
         title = title,

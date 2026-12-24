@@ -631,4 +631,61 @@ class MatchScorerTest {
         assertTrue(hubCloudRes.isAccepted)
         assertTrue("Verified host should stay >= 0.75, got ${hubCloudRes.score}", hubCloudRes.score >= 0.75)
     }
+
+    @Test
+    fun testDiacriticFoldingMakesAccentedTitlesEquivalent() {
+        assertEquals("amelie", MatchScorer.normalize("Amélie"))
+        assertEquals("amelie", MatchScorer.normalize("AMELIE"))
+        assertEquals("pokemon", MatchScorer.normalize("Pokémon"))
+        assertEquals("bjork", MatchScorer.normalize("Björk"))
+        assertEquals("lassie", MatchScorer.normalize("Laßie"))
+        // Decomposed (NFD) input must fold identically to precomposed (NFC).
+        val nfd = java.text.Normalizer.normalize(
+            "Amélie",
+            java.text.Normalizer.Form.NFD,
+        )
+        assertEquals(MatchScorer.normalize("Amélie"), MatchScorer.normalize(nfd))
+    }
+
+    @Test
+    fun testAccentedCandidateScoresSameAsAsciiCandidate() {
+        val hints = MatchHints(
+            tmdbId = 19404,
+            type = ContentType.MOVIE,
+            titles = setOf("Amelie"),
+            year = 2001,
+        )
+        val accented = MatchScorer.score(hints, "Amélie", 2001, ContentType.MOVIE)
+        val ascii = MatchScorer.score(hints, "Amelie", 2001, ContentType.MOVIE)
+        assertEquals(ascii, accented, 0.001)
+        assertTrue(
+            "accented exact match should auto-accept, got $accented",
+            accented >= MatchScorer.THRESHOLD_AUTO_ACCEPT,
+        )
+    }
+
+    @Test
+    fun testAnimeAndTvTypesNeverOverwriteEachOther() {
+        val animeHints = MatchHints(
+            tmdbId = 52991,
+            type = ContentType.ANIME,
+            titles = setOf("Sousou no Frieren"),
+            year = 2023,
+        )
+        val typedAnime = MatchScorer.score(
+            animeHints, "Sousou no Frieren", 2023, ContentType.ANIME,
+        )
+        val typedTv = MatchScorer.score(
+            animeHints, "Sousou no Frieren", 2023, ContentType.TV_SERIES,
+        )
+        assertTrue(
+            "TV-typed candidate must not overwrite anime hints " +
+                "($typedTv vs $typedAnime)",
+            typedTv < typedAnime - 0.5,
+        )
+        assertTrue(
+            "TV-typed mismatch must stay below auto-accept, got $typedTv",
+            typedTv < MatchScorer.THRESHOLD_AUTO_ACCEPT,
+        )
+    }
 }

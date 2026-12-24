@@ -12,6 +12,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.Spring
@@ -144,6 +145,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -159,10 +161,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.asPaddingValues
@@ -179,13 +183,17 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.request.transformations
+import com.tavro.R
 import com.tavro.core.model.CastMember
+import com.tavro.core.model.MediaTrailer
 import com.tavro.core.model.EpisodeItem
 import com.tavro.core.model.MediaDetail
 import com.tavro.core.model.MediaItem
 import com.tavro.core.model.MediaType
 import com.tavro.data.local.PlaybackHistoryEntity
+import com.tavro.data.preferences.EpisodeLayoutStyle
 import com.tavro.data.preferences.GlassStyle
+import com.tavro.data.preferences.MediaDetailsLayoutStyle
 import com.tavro.ui.components.AnchoredInWindowGlassPopup
 import com.tavro.ui.components.AppAsyncImage
 import com.tavro.ui.components.AppTabRow
@@ -195,6 +203,9 @@ import com.tavro.ui.components.HeaderGlassActionButton
 import com.tavro.ui.components.LocalSnackbarController
 import com.tavro.ui.components.ContentRatingBadge
 import com.tavro.ui.components.ErrorState
+import com.tavro.ui.components.OfflineBanner
+import com.tavro.ui.components.StaleResultsNotice
+import com.tavro.ui.components.formatImdbScoreValue
 import com.tavro.ui.components.MetaLine
 import com.tavro.ui.components.PosterCard
 import com.tavro.ui.components.PrimaryButton
@@ -203,6 +214,14 @@ import com.tavro.ui.components.QualityBadge
 import com.tavro.ui.components.rememberPosterTint
 import com.tavro.ui.components.tvFocusable
 import com.tavro.ui.components.TrailerPlayerSurface
+import com.tavro.ui.components.AutomaticTrailerPreview
+import com.tavro.ui.components.ManualTrailerButton
+import com.tavro.ui.components.openOfficialTrailer
+import com.tavro.ui.components.rememberTrailerPreviewAllowed
+import com.tavro.core.trailer.TrailerPreviewSource
+import com.tavro.core.trailer.TrailerPreviewPolicy
+import com.tavro.ui.components.resolveArtworkTrailer
+import com.tavro.ui.components.NativeTrailerMuteButton
 import com.tavro.ui.theme.adaptiveGlassPressable
 import com.tavro.ui.theme.adaptiveGlassSurface
 import com.tavro.ui.theme.animateLiquidPressProgress
@@ -211,6 +230,7 @@ import com.tavro.ui.theme.glassElevationShadow
 import com.tavro.ui.theme.rememberLiquidPressState
 import com.tavro.ui.theme.Accent
 import com.tavro.ui.theme.AppFontFamily
+import com.tavro.ui.theme.AppSmallFontFamily
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Background
 import com.tavro.ui.theme.Dimens
@@ -224,6 +244,7 @@ import com.tavro.ui.theme.GlassDefaults
 import com.tavro.ui.theme.HairlineWidth
 import com.tavro.ui.theme.LiquidGlassVariant
 import com.tavro.ui.theme.LocalGlassStyle
+import com.tavro.ui.theme.LocalLiquidLightState
 import com.tavro.ui.theme.LocalUiBlurEnabled
 import com.tavro.ui.theme.tavroGlassCard
 import com.tavro.ui.theme.liquidBackdropSource
@@ -282,6 +303,8 @@ fun MediaDetailsScreen(
     onPlayMedia: (detail: MediaDetail, episode: EpisodeItem?) -> Unit = { _, _ -> },
     onNavigateToMedia: ((MediaItem) -> Unit)? = null,
     onNavigateToPluginManager: (() -> Unit)? = null,
+    onOpenRecommender: (() -> Unit)? = null,
+    onNavigateToSearch: ((String) -> Unit)? = null,
     viewModel: MediaDetailsViewModel = viewModel(),
     modifier: Modifier = Modifier
 ) {
@@ -352,9 +375,13 @@ fun MediaDetailsScreen(
     val selectedSeason by viewModel.selectedSeason.collectAsState()
     val isWatchlist by viewModel.isWatchlist.collectAsState()
     val watchlistStatus by viewModel.watchlistStatus.collectAsState()
+    val staleResults by viewModel.staleResults.collectAsState()
     val latestPlayback by viewModel.latestPlayback.collectAsState()
     val episodePlaybackMap by viewModel.episodePlaybackMap.collectAsState()
     val castMembers by viewModel.cast.collectAsState()
+    val trailers by viewModel.trailers.collectAsState()
+    val providerBranding by viewModel.providerBranding.collectAsState()
+    val castDialogState by viewModel.castDialogState.collectAsState()
     val batchDownloadState by viewModel.batchDownloadState.collectAsState()
     val selectedAudioType by viewModel.selectedAudioType.collectAsState()
     val isInPlaylist by viewModel.isInPlaylist.collectAsState()
@@ -364,13 +391,37 @@ fun MediaDetailsScreen(
             snackbarController.show(msg)
         }
     }
+
+    // P3: auto-retry once per reconnect while details/seasons are stale.
+    val isOnline by remember(context) {
+        com.tavro.ui.util.ConnectivityObserver.getInstance(context).isConnected
+    }.collectAsState(initial = true)
+    var wasOffline by remember { mutableStateOf(!isOnline) }
+    LaunchedEffect(isOnline) {
+        if (isOnline && wasOffline && staleResults) {
+            viewModel.retry()
+        }
+        wasOffline = !isOnline
+    }
     val downloadRepository = remember { DownloadRepository.getInstance(context) }
     val downloads by downloadRepository.downloads.collectAsState()
 
     val detailsHazeState = rememberHazeState()
+    val prefsRepo = remember(context) { com.tavro.data.preferences.PreferencesRepository.getInstance(context) }
+    val detailPreviewSettings by prefsRepo.detailsTrailerPreview.collectAsState(initial = com.tavro.core.trailer.TrailerPreviewSettings())
+    val autoPreviewEnabled = detailPreviewSettings.enabled
+    val previewEnvironmentAllowed = rememberTrailerPreviewAllowed(autoPreviewEnabled)
+    val detailsLayoutStyle by prefsRepo.mediaDetailsLayoutStyle.collectAsState(
+        initial = prefsRepo.cachedMediaDetailsLayoutStyle
+    )
+    val episodeLayoutStyle by prefsRepo.episodeLayoutStyle.collectAsState(
+        initial = prefsRepo.cachedEpisodeLayoutStyle
+    )
+    var isQuickSearchExpanded by remember { mutableStateOf(false) }
     var selectedTabIndex by remember { mutableIntStateOf(0) }
 
     var showSeasonSheet by remember { mutableStateOf(false) }
+    var selectedChunkIndex by remember(mediaId) { mutableIntStateOf(0) }
     var showDownloadSheet by remember { mutableStateOf(false) }
     var showBatchDownloadSheet by remember { mutableStateOf(false) }
     var showWatchlistSheet by remember { mutableStateOf(false) }
@@ -378,6 +429,8 @@ fun MediaDetailsScreen(
     var selectedEpisodeForPlaylist by remember { mutableStateOf<EpisodeItem?>(null) }
     var selectedRelatedMediaForPlaylist by remember { mutableStateOf<com.tavro.core.model.MediaItem?>(null) }
     var showTrailerDialog by remember { mutableStateOf(false) }
+    var isTrailerOverlayMounted by remember { mutableStateOf(false) }
+    var activeTrailer by remember { mutableStateOf<MediaTrailer?>(null) }
     var episodeToDownload by remember { mutableStateOf<EpisodeItem?>(null) }
 
     var showTvCompanionSheet by remember { mutableStateOf(false) }
@@ -439,15 +492,14 @@ fun MediaDetailsScreen(
         }
     }
 
-    val connectivityManager = remember { context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager }
-    val isMetered = try { connectivityManager?.isActiveNetworkMetered == true } catch (_: Exception) { false }
-    val powerManager = remember { context.getSystemService(Context.POWER_SERVICE) as? PowerManager }
-    val isPowerSaver = try { powerManager?.isPowerSaveMode == true } catch (_: Exception) { false }
-
-    var isAmbientMuted by remember { mutableStateOf(true) }
+    var isAmbientMuted by remember(mediaId, detailPreviewSettings.startWithSound) { mutableStateOf(!detailPreviewSettings.startWithSound) }
     var isTrailerPlaybackActive by remember { mutableStateOf(false) }
     var isBackdropTrailerEnabled by remember(mediaId) { mutableStateOf(true) }
     var hasTrailerFailed by remember(mediaId) { mutableStateOf(false) }
+
+    LaunchedEffect(mediaId, selectedSeason) {
+        selectedChunkIndex = 0
+    }
 
     LaunchedEffect(mediaId) {
         isTrailerPlaybackActive = false
@@ -462,6 +514,18 @@ fun MediaDetailsScreen(
 
     val rootReduceMotion = LocalReduceMotion.current
 
+    val stage = when (uiState) {
+        is MediaDetailsUiState.Loading -> MediaDetailsStage.LOADING
+        is MediaDetailsUiState.Error -> MediaDetailsStage.ERROR
+        is MediaDetailsUiState.Success -> MediaDetailsStage.SUCCESS
+    }
+    val stageCache = remember { MediaDetailsStageCache() }
+    when (val current = uiState) {
+        is MediaDetailsUiState.Loading -> stageCache.loading = current
+        is MediaDetailsUiState.Error -> stageCache.error = current
+        is MediaDetailsUiState.Success -> stageCache.success = current
+    }
+
     CompositionLocalProvider(LocalLongPressHazeState provides detailsHazeState) {
         Box(
             modifier = modifier
@@ -469,7 +533,7 @@ fun MediaDetailsScreen(
                 .background(screenBg)
         ) {
             Crossfade(
-                targetState = uiState,
+                targetState = stage to mediaId,
                 animationSpec = if (rootReduceMotion) {
                     snap()
                 } else {
@@ -479,42 +543,50 @@ fun MediaDetailsScreen(
                     )
                 },
                 label = "MediaDetailsTransition"
-            ) { state ->
-            when (state) {
-                is MediaDetailsUiState.Loading -> {
-                    val resolvedLogo = state.logoUrl
-                        ?: initialLogoUrl
-                        ?: com.tavro.core.util.TmdbBridge.getCachedLogo(
-                            mediaId,
+            ) { (targetStage, targetMediaId) ->
+            when (targetStage) {
+                MediaDetailsStage.LOADING -> {
+                    val state = (uiState as? MediaDetailsUiState.Loading) ?: stageCache.loading
+                    val cachedLogoFallback = remember(targetMediaId, parsedType) {
+                        com.tavro.core.util.TmdbBridge.getCachedLogo(
+                            targetMediaId,
                             parsedType == MediaType.TV_SERIES || parsedType == MediaType.ANIME
-                        )
+                        ) ?: com.tavro.core.addons.CatalogMetadataMediator.getCachedLogoUrl(targetMediaId)
+                    }
+                    val resolvedLogo = state?.logoUrl
+                        ?: initialLogoUrl
+                        ?: cachedLogoFallback
                     MediaDetailsLoadingView(
-                        title = state.title ?: initialTitle,
-                        posterUrl = state.posterUrl ?: initialPosterUrl,
+                        title = state?.title ?: initialTitle,
+                        posterUrl = state?.posterUrl ?: initialPosterUrl,
                         logoUrl = resolvedLogo,
                         screenBg = screenBg,
                         onBack = onBack
                     )
                 }
 
-                is MediaDetailsUiState.Error -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ErrorState(
-                            error = state.error,
-                            onRetry = { viewModel.retry() }
-                        )
+                MediaDetailsStage.ERROR -> {
+                    val state = (uiState as? MediaDetailsUiState.Error) ?: stageCache.error
+                    if (state != null) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ErrorState(
+                                error = state.error,
+                                onRetry = { viewModel.retry() }
+                            )
+                        }
                     }
                 }
 
-                is MediaDetailsUiState.Success -> {
+                MediaDetailsStage.SUCCESS -> {
+                    val state = (uiState as? MediaDetailsUiState.Success)
+                        ?: stageCache.success
+                        ?: return@Crossfade
                     val detail = state.detail
-                    val isLiveTv = detail.type == MediaType.LIVE_TV ||
-                        detail.url.contains("stremio_type:channel", ignoreCase = true) ||
-                        detail.url.contains("stremio_type:tv_channel", ignoreCase = true) ||
-                        detail.url.contains("stremio_type:live", ignoreCase = true)
+                    val isLiveTv = isLiveTvDetail(detail)
+                    val previewSource = if (isLiveTv) null else resolveArtworkTrailer(detail)
                     val isTv = !isLiveTv && (detail.type == MediaType.TV_SERIES || detail.type == MediaType.ANIME)
 
                     // Target episode and resume point calculation
@@ -527,7 +599,7 @@ fun MediaDetailsScreen(
                         )
                     }
 
-                    // Episode pagination / chunking (max 20 episodes displayed at a time)
+                    // Episode pagination / chunking (max 20 episodes displayed at a time in the See All sheet)
                     val lazySeasonEpisodes = remember(detail.episodes, selectedSeason) {
                         detail.episodes.filter { it.seasonNumber == (selectedSeason ?: 1) }
                     }
@@ -535,15 +607,7 @@ fun MediaDetailsScreen(
                     val totalEpisodes = lazySeasonEpisodes.size
                     val isChunked = totalEpisodes > chunkSize
                     val chunkCount = if (isChunked) (totalEpisodes + chunkSize - 1) / chunkSize else 1
-                    var selectedChunkIndex by remember(detail.id, selectedSeason) { mutableIntStateOf(0) }
                     val safeChunkIndex = selectedChunkIndex.coerceIn(0, (chunkCount - 1).coerceAtLeast(0))
-                    val displayedEpisodes = remember(lazySeasonEpisodes, safeChunkIndex, isChunked) {
-                        if (!isChunked) lazySeasonEpisodes
-                        else {
-                            val s = safeChunkIndex * chunkSize
-                            lazySeasonEpisodes.subList(s, minOf(s + chunkSize, totalEpisodes))
-                        }
-                    }
 
                     val episodeDownloadMap = remember(downloads, detail.id, detail.title) {
                         val byId = HashMap<String, DownloadItem>()
@@ -561,12 +625,18 @@ fun MediaDetailsScreen(
 
                     if (windowDims.isWideViewport) {
                         // Wide Horizontal Viewport (Tablet / Foldable / Landscape Phone): Two-Column Split Layout
+                        val configuration = LocalConfiguration.current
+                        val areTabletOverlaysClosed = !showTrailerDialog &&
+                            !isTrailerOverlayMounted && !showSeasonSheet && !showDownloadSheet &&
+                            !showBatchDownloadSheet && !showWatchlistSheet && !showAddToPlaylistSheet &&
+                            selectedEpisodeForPlaylist == null && selectedRelatedMediaForPlaylist == null &&
+                            !showTvCompanionSheet && !showNoPluginsDialog && !isQuickSearchExpanded &&
+                            castDialogState is CastDialogState.Hidden
                         val canPlayAmbientTrailer = !hasTrailerFailed &&
                             isBackdropTrailerEnabled &&
-                            !detail.trailerUrl.isNullOrBlank() &&
-                            !isMetered &&
-                            !isPowerSaver &&
-                            !showTrailerDialog &&
+                            previewSource is TrailerPreviewSource.Direct &&
+                            previewEnvironmentAllowed &&
+                            areTabletOverlaysClosed &&
                             !isNavigatingAway
 
                         val splitPadding = if (windowDims.isCompactHeight) Dimens.spacing16 else Dimens.spacing24
@@ -598,12 +668,43 @@ fun MediaDetailsScreen(
                                         .navigationBarsPadding()
                                         .padding(splitPadding)
                                 ) {
+                                    val isKeyArtStageTablet = detailsLayoutStyle == MediaDetailsLayoutStyle.KEY_ART_STAGE
+                                    var isKeyArtTabletTrailerExpanded by remember(mediaId) { mutableStateOf(false) }
+                                    LaunchedEffect(
+                                        isKeyArtStageTablet,
+                                        isTrailerPlaybackActive,
+                                        canPlayAmbientTrailer,
+                                        areTabletOverlaysClosed,
+                                        isNavigatingAway,
+                                        isBackdropTrailerEnabled,
+                                        hasTrailerFailed
+                                    ) {
+                                        if (!isKeyArtStageTablet || !isBackdropTrailerEnabled || hasTrailerFailed) {
+                                            isKeyArtTabletTrailerExpanded = false
+                                        } else if (isNavigatingAway || !areTabletOverlaysClosed) {
+                                            // Keep current artwork frozen while navigating away or overlays are open
+                                        } else {
+                                            isKeyArtTabletTrailerExpanded = isTrailerPlaybackActive && canPlayAmbientTrailer
+                                        }
+                                    }
+                                    val tabletHeroHeight = if (isKeyArtStageTablet) {
+                                        if (windowDims.isCompactHeight) {
+                                            (configuration.screenHeightDp * 0.48f).coerceIn(224f, 256f).dp
+                                        } else {
+                                            (configuration.screenHeightDp * 0.42f).coerceIn(280f, 360f).dp
+                                        }
+                                    } else null
                                     DetailsBackdropHero(
                                         backdropUrl = detail.backdropUrl ?: detail.posterUrl,
+                                        posterUrl = if (isKeyArtStageTablet) (detail.posterUrl ?: detail.backdropUrl) else null,
+                                        showBackdropLayer = !isKeyArtStageTablet || isKeyArtTabletTrailerExpanded,
                                         logoUrl = detail.logoUrl,
                                         title = detail.title,
-                                        trailerUrl = detail.trailerUrl,
-                                        canPlayTrailer = canPlayAmbientTrailer,
+                                        titleForFallback = if (isKeyArtStageTablet) null else detail.title,
+                                        trailerSource = previewSource as? TrailerPreviewSource.Direct,
+                                        trailerStartWithSound = detailPreviewSettings.startWithSound,
+                                        trailerDelaySeconds = detailPreviewSettings.delaySeconds,
+                                        canPlayTrailer = canPlayAmbientTrailer && leftScrollState.value == 0,
                                         isMuted = isAmbientMuted,
                                         onPlaybackActive = { isTrailerPlaybackActive = it },
                                         onPlaybackError = {
@@ -611,81 +712,166 @@ fun MediaDetailsScreen(
                                             isTrailerPlaybackActive = false
                                         },
                                         mediaId = detail.id,
-                                        onHeroClick = if (!detail.trailerUrl.isNullOrBlank() && !hasTrailerFailed) {
-                                            { isBackdropTrailerEnabled = !isBackdropTrailerEnabled }
-                                        } else null,
-                                        showMuteButton = !hasTrailerFailed && isBackdropTrailerEnabled && isTrailerPlaybackActive,
+                                        onHeroClick = null,
+                                        showMuteButton = previewSource is TrailerPreviewSource.Direct && isTrailerPlaybackActive,
                                         onToggleMute = { isAmbientMuted = !isAmbientMuted },
-                                        hasFailed = hasTrailerFailed
+                                        hasFailed = hasTrailerFailed,
+                                        screenBg = screenBg,
+                                        heroHeightOverride = tabletHeroHeight,
+                                        strongTopScrim = isKeyArtStageTablet,
+                                        captionOverlay = if (isKeyArtStageTablet) {
+                                            {
+                                                KeyArtStageHeroCaption(
+                                                    detail = detail,
+                                                    cleanTitle = sanitizeTitle(detail.title),
+                                                    alphaProvider = { 1f }
+                                                )
+                                            }
+                                        } else null
                                     )
 
+                                    if (previewSource is TrailerPreviewSource.YouTube && detailPreviewSettings.enabled) {
+                                        ManualTrailerButton(previewSource)
+                                    }
                                     Spacer(modifier = Modifier.height(Dimens.spacing16))
 
-                                    DetailsTitleHeader(
-                                        title = detail.title,
-                                        logoUrl = detail.logoUrl
-                                    )
-
-                                    Spacer(modifier = Modifier.height(Dimens.spacing8))
-
-                                    DetailsMetaBlock(detail = detail)
-
-                                    Spacer(modifier = Modifier.height(Dimens.spacing16))
-
-                                    DetailsActionBlock(
+                                    val handleTabletDownload: () -> Unit = {
+                                        episodeToDownload = if (isTv) {
+                                            targetEpisodeForPlay ?: selectedSeason?.let { s ->
+                                                detail.episodes.firstOrNull { it.seasonNumber == s }
+                                            } ?: detail.episodes.firstOrNull() ?: EpisodeItem(
+                                                id = "${detail.id}:1:1",
+                                                title = context.getString(R.string.details_episode_number, 1),
+                                                seasonNumber = 1,
+                                                episodeNumber = 1,
+                                                data = "${detail.id}:1:1"
+                                            )
+                                        } else null
+                                        showDownloadSheet = true
+                                    }
+                                    val handleTabletShare: () -> Unit = {
+                                        val shareYear = if (detail.year != null && detail.year != 0) " (${detail.year})" else ""
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            setType("text/plain")
+                                            putExtra(Intent.EXTRA_SUBJECT, detail.title)
+                                            putExtra(
+                                                Intent.EXTRA_TEXT,
+                                                context.getString(R.string.details_share_text, detail.title, shareYear)
+                                            )
+                                        }
+                                        context.startActivity(
+                                            Intent.createChooser(
+                                                shareIntent,
+                                                context.getString(R.string.details_share_chooser, detail.title)
+                                            )
+                                        )
+                                    }
+                                    val handleTabletTv: () -> Unit = {
+                                        openPlayOnTv(
+                                            detail,
+                                            targetEpisodeForPlay,
+                                            resumePlaybackForPlay,
+                                            !isTv
+                                        )
+                                    }
+                                    val resolvedTabletActions = rememberResolvedDetailsActionState(
                                         detail = detail,
                                         targetEpisode = targetEpisodeForPlay,
-                                        latestPlayback = resumePlaybackForPlay,
                                         isInWatchlist = isWatchlist,
                                         watchlistStatus = watchlistStatus,
-                                        isInPlaylist = isInPlaylist,
                                         downloads = downloads,
-                                        hasStreamEngine = hasAnyStreamProviders,
-                                        onPlay = { handlePlayRequest(detail, targetEpisodeForPlay) },
-                                        onWatchlist = { showWatchlistSheet = true },
-                                        onDownload = {
-                                            episodeToDownload = if (isTv) {
-                                                targetEpisodeForPlay ?: selectedSeason?.let { s ->
-                                                    detail.episodes.firstOrNull { it.seasonNumber == s }
-                                                } ?: detail.episodes.firstOrNull() ?: EpisodeItem(
-                                                    id = "${detail.id}:1:1",
-                                                    title = "Episode 1",
-                                                    seasonNumber = 1,
-                                                    episodeNumber = 1,
-                                                    data = "${detail.id}:1:1"
-                                                )
-                                            } else null
-                                            showDownloadSheet = true
-                                        },
-                                        onShare = {
-                                            val shareYear = if (detail.year != null && detail.year != 0) " (${detail.year})" else ""
-                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                setType("text/plain")
-                                                putExtra(Intent.EXTRA_SUBJECT, detail.title)
-                                                putExtra(Intent.EXTRA_TEXT, "Watch ${detail.title}$shareYear on TAVRO")
-                                            }
-                                            context.startActivity(Intent.createChooser(shareIntent, "Share ${detail.title}"))
-                                        },
-                                        onTrailer = if (!detail.trailerUrl.isNullOrBlank()) { { showTrailerDialog = true } } else null,
-                                        onPlaylist = { showAddToPlaylistSheet = true },
-                                        onPlayOnTv = {
-                                            openPlayOnTv(
-                                                detail,
-                                                targetEpisodeForPlay,
-                                                resumePlaybackForPlay,
-                                                !isTv
-                                            )
-                                        },
-                                        isTvConnected = isTvConnected,
+                                        onDownload = handleTabletDownload,
                                         onShowMessage = { snackbarController.show(it) }
                                     )
 
-                                    Spacer(modifier = Modifier.height(Dimens.spacing16))
+                                    AnimatedContent(
+                                        targetState = detailsLayoutStyle,
+                                        transitionSpec = {
+                                            if (rootReduceMotion) {
+                                                fadeIn(snap()) togetherWith fadeOut(snap())
+                                            } else {
+                                                fadeIn(tween(180, easing = Motion.EaseOutQuint)) togetherWith
+                                                    fadeOut(tween(120, easing = Motion.DrawerCurve))
+                                            }
+                                        },
+                                        label = "tabletDetailsLayoutPresetTransition"
+                                    ) { activeStyle ->
+                                        Column(modifier = Modifier.fillMaxWidth()) {
+                                            if (activeStyle == MediaDetailsLayoutStyle.CLASSIC) {
+                                                DetailsTitleHeader(
+                                                    title = detail.title,
+                                                    logoUrl = detail.logoUrl
+                                                )
 
-                                    ExpandableOverview(overview = detail.synopsis)
+                                                Spacer(modifier = Modifier.height(Dimens.spacing8))
+
+                                                DetailsMetaBlock(detail = detail)
+
+                                                Spacer(modifier = Modifier.height(Dimens.spacing16))
+
+                                                DetailsActionBlock(
+                                                    detail = detail,
+                                                    targetEpisode = targetEpisodeForPlay,
+                                                    latestPlayback = resumePlaybackForPlay,
+                                                    isInWatchlist = isWatchlist,
+                                                    watchlistStatus = watchlistStatus,
+                                                    isInPlaylist = isInPlaylist,
+                                                    downloads = downloads,
+                                                    hasStreamEngine = hasAnyStreamProviders,
+                                                    onPlay = { handlePlayRequest(detail, targetEpisodeForPlay) },
+                                                    onWatchlist = { showWatchlistSheet = true },
+                                                    onDownload = handleTabletDownload,
+                                                    onShare = handleTabletShare,
+                                                    onTrailer = null,
+                                                    onPlaylist = { showAddToPlaylistSheet = true },
+                                                    onPlayOnTv = handleTabletTv,
+                                                    isTvConnected = isTvConnected,
+                                                    onShowMessage = { snackbarController.show(it) }
+                                                )
+
+                                                Spacer(modifier = Modifier.height(Dimens.spacing16))
+
+                                                ExpandableOverview(overview = detail.synopsis)
+                                            } else {
+                                                val actionState = remember(resumePlaybackForPlay, detail.type) {
+                                                    PlaybackTargetHelper.resolveActionState(resumePlaybackForPlay, detail.type)
+                                                }
+                                                val resumeState = actionState as? PlaybackActionState.Resume
+                                                MediaDetailsPresetBlock(
+                                                    style = activeStyle,
+                                                    detail = detail,
+                                                    cleanTitle = sanitizeTitle(detail.title),
+                                                    primaryLabel = if (isLiveTv) {
+                                                        stringResource(R.string.playback_watch_live)
+                                                    } else {
+                                                        actionState.localizedLabel()
+                                                    },
+                                                    resumeProgress = if (!isLiveTv) resumeState?.progress else null,
+                                                    resumeMinutesLeft = if (!isLiveTv) resumeState?.minutesLeft else null,
+                                                    isInWatchlist = isWatchlist,
+                                                    isInPlaylist = isInPlaylist,
+                                                    isTvConnected = isTvConnected,
+                                                    hasStreamEngine = hasAnyStreamProviders,
+                                                    onPlay = { handlePlayRequest(detail, targetEpisodeForPlay) },
+                                                    onWatchlist = { showWatchlistSheet = true },
+                                                    onPlaylist = { showAddToPlaylistSheet = true },
+                                                    onDownload = resolvedTabletActions.onDownloadClick,
+                                                    onShare = handleTabletShare,
+                                                    onPlayOnTv = handleTabletTv,
+                                                    alphaProvider = { 1f },
+                                                    downloadLabel = resolvedTabletActions.downloadLabel,
+                                                    downloadIcon = resolvedTabletActions.downloadIcon,
+                                                    isDownloadActive = resolvedTabletActions.isDownloading ||
+                                                        resolvedTabletActions.isPaused ||
+                                                        resolvedTabletActions.isDownloaded,
+                                                    watchlistLabel = resolvedTabletActions.watchlistLabel
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
 
-                                // Right Column: Prime Video Style Tabs
+                                // Right Column: Continuous single-scroll v7 flow (no tab bar)
                                 val rightScrollState = rememberScrollState()
                                 Column(
                                     modifier = Modifier
@@ -696,57 +882,108 @@ fun MediaDetailsScreen(
                                         .navigationBarsPadding()
                                         .padding(
                                             top = splitPadding,
-                                            end = splitPadding,
                                             bottom = splitPadding
                                         )
                                 ) {
-                                    DetailsTabsContent(
-                                        detail = detail,
-                                        isTv = isTv,
-                                        selectedSeason = selectedSeason ?: 1,
-                                        castMembers = castMembers,
-                                        episodePlaybackMap = episodePlaybackMap,
-                                        downloads = downloads,
-                                        onSelectSeason = { showSeasonSheet = true },
-                                        onPlayEpisode = { ep -> handlePlayRequest(detail, ep) },
-                                        onDownloadEpisode = { ep ->
-                                            episodeToDownload = ep
-                                            showDownloadSheet = true
-                                        },
-                                        onToggleWatched = { ep -> viewModel.toggleEpisodeWatched(detail, ep) },
-                                        onNavigateToMedia = onNavigateToMedia?.let { nav -> { item -> safeNavigate { nav(item) } } },
-                                        onAddToPlaylistEpisode = { selectedEpisodeForPlaylist = it },
-                                        onAddToPlaylistMedia = { selectedRelatedMediaForPlaylist = it },
-                                        isTvConnected = isTvConnected,
-                                        connectedTvName = connectedTv?.name,
-                                        onPlayOnTvEpisode = { ep ->
-                                            openPlayOnTv(
-                                                detail,
-                                                ep,
-                                                episodePlaybackMap[ep.seasonNumber to ep.episodeNumber],
-                                                true
+                                    if (isTv) {
+                                        EpisodeShelfSection(
+                                            state = EpisodeShelfState(
+                                                detail = detail,
+                                                selectedSeason = selectedSeason ?: 1,
+                                                seasonEpisodes = lazySeasonEpisodes,
+                                                targetEpisodeId = targetEpisodeForPlay?.id,
+                                                episodePlaybackMap = episodePlaybackMap,
+                                                episodeDownloadMap = episodeDownloadMap,
+                                                episodeLayoutStyle = episodeLayoutStyle,
+                                                selectedChunkIndex = safeChunkIndex,
+                                                chunkSize = chunkSize,
+                                                isTvConnected = isTvConnected,
+                                                connectedTvName = connectedTv?.name
+                                            ),
+                                            callbacks = EpisodeShelfCallbacks(
+                                                onSelectChunk = { selectedChunkIndex = it },
+                                                onToggleEpisodeLayout = {
+                                                    val next = if (episodeLayoutStyle == EpisodeLayoutStyle.HORIZONTAL) {
+                                                        EpisodeLayoutStyle.VERTICAL
+                                                    } else {
+                                                        EpisodeLayoutStyle.HORIZONTAL
+                                                    }
+                                                    coroutineScope.launch { prefsRepo.setEpisodeLayoutStyle(next) }
+                                                },
+                                                onSelectSeason = { showSeasonSheet = true },
+                                                onOpenBatchDownload = { showBatchDownloadSheet = true },
+                                                onPlayEpisode = { ep -> handlePlayRequest(detail, ep) },
+                                                onDownloadEpisode = { ep ->
+                                                    episodeToDownload = ep
+                                                    showDownloadSheet = true
+                                                },
+                                                onToggleWatched = { ep -> viewModel.toggleEpisodeWatched(detail, ep) },
+                                                onAddToPlaylistEpisode = { selectedEpisodeForPlaylist = it },
+                                                onPlayOnTvEpisode = { ep ->
+                                                    openPlayOnTv(
+                                                        detail,
+                                                        ep,
+                                                        episodePlaybackMap[ep.seasonNumber to ep.episodeNumber],
+                                                        true
+                                                    )
+                                                },
+                                                onShowMessage = { snackbarController.show(it) }
                                             )
-                                        },
-                                        selectedTabIndex = selectedTabIndex,
-                                        onTabSelected = { selectedTabIndex = it },
-                                        hazeState = detailsHazeState,
-                                        isTabRowVisible = true,
-                                        displayedEpisodes = displayedEpisodes,
-                                        totalEpisodesCount = totalEpisodes,
-                                        chunkCount = chunkCount,
-                                        selectedChunkIndex = safeChunkIndex,
-                                        chunkSize = chunkSize,
-                                        onSelectChunk = { selectedChunkIndex = it },
-                                        onScrollToEpisodesHeader = {
-                                            coroutineScope.launch {
-                                                rightScrollState.animateScrollTo(0)
+                                        )
+                                        Spacer(modifier = Modifier.height(Dimens.spacing20))
+                                    }
+
+                                    if (trailers.isNotEmpty()) {
+                                        TrailersRail(
+                                            trailers = trailers,
+                                            fallbackThumbUrl = detail.backdropUrl ?: detail.posterUrl,
+                                            onTrailerClick = { trailer ->
+                                                val officialId = TrailerPreviewPolicy.youtubeId(trailer.url)
+                                                if (officialId != null) {
+                                                    openOfficialTrailer(context, TrailerPreviewSource.YouTube(officialId))
+                                                } else {
+                                                    activeTrailer = trailer
+                                                    showTrailerDialog = true
+                                                }
+                                            }
+                                        )
+                                        Spacer(modifier = Modifier.height(Dimens.spacing20))
+                                    }
+
+                                    if (castMembers.isNotEmpty()) {
+                                        CastGallerySection(
+                                            castMembers = castMembers,
+                                            onCastClick = { viewModel.openCastMember(it) }
+                                        )
+                                        Spacer(modifier = Modifier.height(Dimens.spacing20))
+                                    }
+
+                                    AnimatedContent(
+                                        targetState = detailsLayoutStyle,
+                                        transitionSpec = {
+                                            if (rootReduceMotion) {
+                                                fadeIn(snap()) togetherWith fadeOut(snap())
+                                            } else {
+                                                fadeIn(tween(180, easing = Motion.EaseOutQuint)) togetherWith
+                                                    fadeOut(tween(120, easing = Motion.DrawerCurve))
                                             }
                                         },
-                                        renderEpisodes = true,
-                                        batchDownloadState = batchDownloadState,
-                                        onOpenBatchDownload = if (totalEpisodes > 0) {
-                                            { showBatchDownloadSheet = true }
-                                        } else null
+                                        label = "tabletInfoPresetTransition"
+                                    ) { activeStyle ->
+                                        RedesignedInformationSection(
+                                            detail = detail,
+                                            hazeState = null,
+                                            style = activeStyle,
+                                            branding = providerBranding
+                                        )
+                                    }
+
+                                    MoreLikeThisSection(
+                                        detail = detail,
+                                        recommendations = buildDetailRecommendations(detail),
+                                        onNavigateToMedia = onNavigateToMedia?.let { nav -> { item -> safeNavigate { nav(item) } } },
+                                        onAddToPlaylistMedia = { selectedRelatedMediaForPlaylist = it },
+                                        onOpenRecommender = onOpenRecommender
                                     )
                                 }
                             }
@@ -765,7 +1002,7 @@ fun MediaDetailsScreen(
                                 ) {
                                     MediaDetailsGlassIconButton(
                                         icon = Icons.AutoMirrored.Filled.ArrowBack,
-                                        contentDescription = "Back",
+                                        contentDescription = stringResource(R.string.onboarding_back),
                                         onClick = { safeNavigate(onBack) },
                                         size = 40.dp,
                                         radius = 14.dp,
@@ -776,7 +1013,7 @@ fun MediaDetailsScreen(
                                     if (depth >= 3 && onCloseToRoot != null) {
                                         MediaDetailsGlassIconButton(
                                             icon = Icons.Filled.Close,
-                                            contentDescription = "Close to tab root",
+                                            contentDescription = stringResource(R.string.details_close_to_root_desc),
                                             onClick = { safeNavigate { onCloseToRoot() } },
                                             size = 40.dp,
                                             radius = 14.dp,
@@ -795,28 +1032,87 @@ fun MediaDetailsScreen(
                         val density = LocalDensity.current
                         val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
                         val statusBarInsetPx = with(density) { statusBarInset.toPx() }
-                        val heroHeight = (configuration.screenHeightDp * 0.38f).coerceIn(240f, 340f).dp
-                        val heroHeightPx = with(density) { heroHeight.toPx() }
+                        val isKeyArtStage = detailsLayoutStyle == MediaDetailsLayoutStyle.KEY_ART_STAGE
+                        val baseHeroHeight = if (isKeyArtStage) {
+                            312.dp
+                        } else {
+                            (configuration.screenHeightDp * 0.38f).coerceIn(240f, 340f).dp
+                        }
+                        val baseHeroHeightPx = with(density) { baseHeroHeight.toPx() }
                         val barContentHeight = TavroHeaderTokens.barHeight(windowDims.isCompactHeight)
                         val topBarHeight = statusBarInset + barContentHeight
-                        val topBarHeightPx = with(density) { topBarHeight.toPx() }
                         val detailsBackdropController = rememberActiveScreenLiquidBackdropController()
 
                         var metaActionsHeightPx by remember { mutableFloatStateOf(0f) }
 
-                        val isAtTop by remember {
+                        val atTopThresholdPx = (baseHeroHeightPx * 0.35f).toInt()
+                        val isAtTop by remember(baseHeroHeightPx) {
                             derivedStateOf {
-                                lazyListState.firstVisibleItemIndex == 0 && lazyListState.firstVisibleItemScrollOffset < 70
+                                lazyListState.firstVisibleItemIndex == 0 && lazyListState.firstVisibleItemScrollOffset < atTopThresholdPx
                             }
                         }
 
-                        val heroScrollAlpha by remember {
+                        val reduceMotion = LocalReduceMotion.current
+
+                        val areOverlaysClosed = !showTrailerDialog &&
+                            !isTrailerOverlayMounted && !showSeasonSheet && !showDownloadSheet &&
+                            !showBatchDownloadSheet && !showWatchlistSheet && !showAddToPlaylistSheet &&
+                            selectedEpisodeForPlaylist == null && selectedRelatedMediaForPlaylist == null &&
+                            !showTvCompanionSheet && !showNoPluginsDialog && !isQuickSearchExpanded &&
+                            castDialogState is CastDialogState.Hidden
+                        val canPlayAmbientTrailer = !hasTrailerFailed &&
+                            isBackdropTrailerEnabled &&
+                            previewSource is TrailerPreviewSource.Direct &&
+                            previewEnvironmentAllowed &&
+                            isAtTop &&
+                            areOverlaysClosed &&
+                            !isNavigatingAway
+
+                        val phoneKeyArtTrailerHeight = baseHeroHeight
+                        val isKeyArtTrailerTarget = isKeyArtStage &&
+                            !hasTrailerFailed &&
+                            isBackdropTrailerEnabled &&
+                            previewSource is TrailerPreviewSource.Direct &&
+                            previewEnvironmentAllowed &&
+                            isTrailerPlaybackActive &&
+                            areOverlaysClosed &&
+                            !isNavigatingAway
+                        var isKeyArtHeroExpandedForTrailer by remember(mediaId) { mutableStateOf(false) }
+                        LaunchedEffect(
+                            isKeyArtStage,
+                            isKeyArtTrailerTarget,
+                            isAtTop,
+                            isNavigatingAway,
+                            areOverlaysClosed,
+                            isBackdropTrailerEnabled,
+                            hasTrailerFailed
+                        ) {
+                            if (!isKeyArtStage || !isBackdropTrailerEnabled || hasTrailerFailed) {
+                                isKeyArtHeroExpandedForTrailer = false
+                            } else if (isNavigatingAway || !areOverlaysClosed || !isAtTop) {
+                                // Keep hero height & artwork stable while scrolled, behind overlays, or exiting
+                            } else {
+                                isKeyArtHeroExpandedForTrailer = isKeyArtTrailerTarget
+                            }
+                        }
+
+                        val heroHeightState = animateDpAsState(
+                            targetValue = if (isKeyArtHeroExpandedForTrailer) phoneKeyArtTrailerHeight else baseHeroHeight,
+                            animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.84f, stiffness = 320f),
+                            label = "keyArtHeroHeight"
+                        )
+                        val headerFadeDistancePx = with(density) { 44.dp.toPx() }
+                        val bigLogoFadeDistancePx = with(density) { 50.dp.toPx() }
+
+                        val heroScrollAlpha by remember(density) {
                             derivedStateOf {
                                 if (lazyListState.firstVisibleItemIndex > 0) {
                                     0f
                                 } else {
+                                    val currentHeroPx = with(density) { heroHeightState.value.toPx() }
+                                    val heroFadeDistancePx = (currentHeroPx * 0.85f).coerceAtLeast(1f)
                                     val offset = lazyListState.firstVisibleItemScrollOffset.toFloat()
-                                    (1f - (offset / 320f)).coerceIn(0f, 1f)
+                                    (1f - (offset / heroFadeDistancePx)).coerceIn(0f, 1f)
                                 }
                             }
                         }
@@ -824,36 +1120,45 @@ fun MediaDetailsScreen(
                             derivedStateOf { heroScrollAlpha > 0.5f }
                         }
 
-                        val totalScrollPx by remember {
+                        val totalScrollPx by remember(density) {
                             derivedStateOf {
+                                val currentHeroPx = with(density) { heroHeightState.value.toPx() }
                                 val firstIndex = lazyListState.firstVisibleItemIndex
                                 val firstOffset = lazyListState.firstVisibleItemScrollOffset.toFloat()
                                 when {
                                     firstIndex == 0 -> firstOffset
-                                    firstIndex == 1 -> heroHeightPx + firstOffset
-                                    else -> heroHeightPx + metaActionsHeightPx + firstOffset
+                                    firstIndex == 1 -> currentHeroPx + firstOffset
+                                    else -> currentHeroPx + metaActionsHeightPx + firstOffset
                                 }
                             }
                         }
 
-                        val playButtonThresholdPx = heroHeightPx + with(density) { 90.dp.toPx() }
-                        val fadeDistancePx = with(density) { 60.dp.toPx() }
-                        val topBarProgress by remember {
+                        val topBarProgress by remember(density, isKeyArtStage) {
                             derivedStateOf {
-                                if (lazyListState.firstVisibleItemIndex >= 2) {
+                                val forceFull = if (isKeyArtStage) {
+                                    lazyListState.firstVisibleItemIndex >= 1
+                                } else {
+                                    lazyListState.firstVisibleItemIndex >= 2
+                                }
+                                if (forceFull) {
                                     1f
                                 } else {
+                                    val currentHeroPx = with(density) { heroHeightState.value.toPx() }
+                                    val headerStartPx = if (isKeyArtStage) {
+                                        (currentHeroPx * 0.40f).coerceAtLeast(1f)
+                                    } else {
+                                        currentHeroPx + bigLogoFadeDistancePx
+                                    }
                                     TavroHeaderTokens.smootherStep(
-                                        (totalScrollPx - playButtonThresholdPx) / fadeDistancePx
+                                        (totalScrollPx - headerStartPx) / headerFadeDistancePx
                                     )
                                 }
                             }
                         }
                         val isCompactTopBarVisible by remember {
-                            derivedStateOf { topBarProgress > 0.01f }
+                            derivedStateOf { topBarProgress > TavroHeaderTokens.GlassActivationThreshold }
                         }
 
-                        val reduceMotion = LocalReduceMotion.current
                         val compactBarAlpha by remember(reduceMotion) { derivedStateOf { if (reduceMotion) (if (isCompactTopBarVisible) 1f else 0f) else topBarProgress } }
                         val isScrolled by remember {
                             derivedStateOf { topBarProgress > 0.5f }
@@ -863,28 +1168,23 @@ fun MediaDetailsScreen(
                             animationSpec = if (reduceMotion) snap() else TavroMotionTokens.SpringPress,
                             label = "backButtonProgress"
                         )
-                        val bigLogoAlpha by remember {
+                        val bigLogoAlpha by remember(density, isKeyArtStage) {
                             derivedStateOf {
-                                if (lazyListState.firstVisibleItemIndex >= 2) 0f
-                                else if (totalScrollPx <= heroHeightPx) 1f
-                                else (1f - (totalScrollPx - heroHeightPx) / with(density) { 50.dp.toPx() }).coerceIn(0f, 1f)
+                                val currentHeroPx = with(density) { heroHeightState.value.toPx() }
+                                if (isKeyArtStage) {
+                                    if (lazyListState.firstVisibleItemIndex > 0) 0f
+                                    else {
+                                        val offset = lazyListState.firstVisibleItemScrollOffset.toFloat()
+                                        val captionFadePx = (currentHeroPx * 0.40f).coerceAtLeast(1f)
+                                        (1f - (offset / captionFadePx)).coerceIn(0f, 1f)
+                                    }
+                                } else {
+                                    if (lazyListState.firstVisibleItemIndex >= 2) 0f
+                                    else if (totalScrollPx <= currentHeroPx) 1f
+                                    else (1f - (totalScrollPx - currentHeroPx) / bigLogoFadeDistancePx).coerceIn(0f, 1f)
+                                }
                             }
                         }
-                        val isTabPinned by remember {
-                            derivedStateOf {
-                                lazyListState.firstVisibleItemIndex >= 2 ||
-                                    (metaActionsHeightPx > 0f && totalScrollPx >= (heroHeightPx + metaActionsHeightPx - topBarHeightPx))
-                            }
-                        }
-
-                        val canPlayAmbientTrailer = !hasTrailerFailed &&
-                            isBackdropTrailerEnabled &&
-                            !detail.trailerUrl.isNullOrBlank() &&
-                            !isMetered &&
-                            !isPowerSaver &&
-                            isAtTop &&
-                            !showTrailerDialog &&
-                            !isNavigatingAway
 
                         Box(modifier = Modifier.fillMaxSize()) {
                             Box(
@@ -898,23 +1198,30 @@ fun MediaDetailsScreen(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(heroHeight)
+                                        .height(heroHeightState.value)
                                         .graphicsLayer {
                                             alpha = heroScrollAlpha
+                                            val currentHeroPx = with(density) { heroHeightState.value.toPx() }
                                             val offset = if (lazyListState.firstVisibleItemIndex == 0) {
-                                                lazyListState.firstVisibleItemScrollOffset.toFloat()
+                                                lazyListState.firstVisibleItemScrollOffset.toFloat().coerceIn(0f, currentHeroPx)
                                             } else {
-                                                1000f
+                                                currentHeroPx
                                             }
-                                            translationY = -offset * 0.4f
+                                            translationY = -offset * 0.35f
                                         }
                                 ) {
                                     DetailsBackdropHero(
                                         backdropUrl = detail.backdropUrl ?: detail.posterUrl,
+                                        posterUrl = if (isKeyArtStage) (detail.posterUrl ?: detail.backdropUrl) else null,
+                                        showBackdropLayer = !isKeyArtStage || isKeyArtHeroExpandedForTrailer,
                                         logoUrl = detail.logoUrl,
                                         title = detail.title,
-                                        trailerUrl = detail.trailerUrl,
-                                        canPlayTrailer = canPlayAmbientTrailer,
+                                        titleForFallback = if (isKeyArtStage) null else detail.title,
+                                        trailerSource = previewSource as? TrailerPreviewSource.Direct,
+                                        trailerStartWithSound = detailPreviewSettings.startWithSound,
+                                        trailerDelaySeconds = detailPreviewSettings.delaySeconds,
+                                        canPlayTrailer = canPlayAmbientTrailer && TrailerPreviewPolicy.atSettledArtworkTop(
+                                            lazyListState.firstVisibleItemScrollOffset.toFloat(), lazyListState.isScrollInProgress),
                                         isMuted = isAmbientMuted,
                                         onPlaybackActive = { isTrailerPlaybackActive = it },
                                         onPlaybackError = {
@@ -923,46 +1230,31 @@ fun MediaDetailsScreen(
                                         },
                                         mediaId = detail.id,
                                         onHeroClick = null,
-                                        hasFailed = hasTrailerFailed
+                                        hasFailed = hasTrailerFailed,
+                                        screenBg = screenBg,
+                                        heroHeightOverride = heroHeightState.value,
+                                        strongTopScrim = isKeyArtStage,
+                                        captionOverlay = if (isKeyArtStage) {
+                                            {
+                                                Box(modifier = Modifier.graphicsLayer { alpha = bigLogoAlpha }) {
+                                                    KeyArtStageHeroCaption(
+                                                        detail = detail,
+                                                        cleanTitle = sanitizeTitle(detail.title),
+                                                        alphaProvider = { 1f }
+                                                    )
+                                                }
+                                            }
+                                        } else null
                                     )
                                 }
 
-                                var expandedEpisodeId by remember(selectedSeason, safeChunkIndex) { mutableStateOf<String?>(null) }
                                 LazyColumn(
                                     state = lazyListState,
                                     modifier = Modifier.fillMaxSize()
                                 ) {
-                                    // 1. Transparent Hero Spacer (tapping toggles ambient trailer between video and poster; mute button overlay)
+                                    // The poster and native trailer share the original hero bounds.
                                     item(key = "hero_spacer") {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(heroHeight)
-                                                .then(
-                                                    if (!detail.trailerUrl.isNullOrBlank() && !hasTrailerFailed) {
-                                                        Modifier.clickable(
-                                                            interactionSource = remember { MutableInteractionSource() },
-                                                            indication = null
-                                                        ) {
-                                                            isBackdropTrailerEnabled = !isBackdropTrailerEnabled
-                                                        }
-                                                    } else Modifier
-                                                )
-                                        ) {
-                                            AnimatedVisibility(
-                                                visible = !hasTrailerFailed && isBackdropTrailerEnabled && isTrailerPlaybackActive && isAtTop && isHeroMostlyVisible,
-                                                enter = if (reduceMotion) fadeIn(snap()) else fadeIn(tween(Motion.DurationEnter, easing = Motion.EaseOutQuint)),
-                                                exit = if (reduceMotion) fadeOut(snap()) else fadeOut(tween(Motion.DurationExit, easing = Motion.DrawerCurve)),
-                                                modifier = Modifier
-                                                    .align(Alignment.BottomEnd)
-                                                    .padding(end = Dimens.spacing16, bottom = Dimens.spacing16)
-                                            ) {
-                                                FrostedMuteButton(
-                                                    isMuted = isAmbientMuted,
-                                                    onToggle = { isAmbientMuted = !isAmbientMuted }
-                                                )
-                                            }
-                                        }
+                                        Spacer(Modifier.fillMaxWidth().height(heroHeightState.value))
                                     }
 
                                 // 2. Metadata & Actions Block
@@ -976,396 +1268,475 @@ fun MediaDetailsScreen(
                                             .background(screenBg)
                                             .padding(horizontal = Dimens.spacing16, vertical = Dimens.spacing12)
                                     ) {
-                                        DetailsTitleHeader(
-                                            title = detail.title,
-                                            logoUrl = detail.logoUrl,
-                                            alphaProvider = { bigLogoAlpha }
-                                        )
+                                        if (previewSource is TrailerPreviewSource.YouTube && detailPreviewSettings.enabled) {
+                                            ManualTrailerButton(previewSource)
+                                        }
+                                        val handleDetailsDownload: () -> Unit = {
+                                            episodeToDownload = if (isTv) {
+                                                targetEpisodeForPlay ?: selectedSeason?.let { s ->
+                                                    detail.episodes.firstOrNull { it.seasonNumber == s }
+                                                } ?: detail.episodes.firstOrNull() ?: EpisodeItem(
+                                                    id = "${detail.id}:1:1",
+                                                    title = context.getString(R.string.details_episode_number, 1),
+                                                    seasonNumber = 1,
+                                                    episodeNumber = 1,
+                                                    data = "${detail.id}:1:1"
+                                                )
+                                            } else null
+                                            showDownloadSheet = true
+                                        }
+                                        val handleDetailsShare: () -> Unit = {
+                                            val shareYear = if (detail.year != null && detail.year != 0) " (${detail.year})" else ""
+                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                setType("text/plain")
+                                                putExtra(Intent.EXTRA_SUBJECT, detail.title)
+                                                putExtra(
+                                                    Intent.EXTRA_TEXT,
+                                                    context.getString(R.string.details_share_text, detail.title, shareYear)
+                                                )
+                                            }
+                                            context.startActivity(
+                                                Intent.createChooser(
+                                                    shareIntent,
+                                                    context.getString(R.string.details_share_chooser, detail.title)
+                                                )
+                                            )
+                                        }
+                                        val handleDetailsTv: () -> Unit = {
+                                            openPlayOnTv(
+                                                detail,
+                                                targetEpisodeForPlay,
+                                                resumePlaybackForPlay,
+                                                !isTv
+                                            )
+                                        }
 
-                                        Spacer(modifier = Modifier.height(Dimens.spacing8))
-
-                                        DetailsMetaBlock(
-                                            detail = detail,
-                                            hazeState = detailsHazeState
-                                        )
-
-                                        Spacer(modifier = Modifier.height(Dimens.spacing16))
-
-                                        DetailsActionBlock(
+                                        val resolvedDetailsActions = rememberResolvedDetailsActionState(
                                             detail = detail,
                                             targetEpisode = targetEpisodeForPlay,
-                                            latestPlayback = resumePlaybackForPlay,
                                             isInWatchlist = isWatchlist,
                                             watchlistStatus = watchlistStatus,
-                                            isInPlaylist = isInPlaylist,
                                             downloads = downloads,
-                                            hasStreamEngine = hasAnyStreamProviders,
-                                            onPlay = { handlePlayRequest(detail, targetEpisodeForPlay) },
-                                            onWatchlist = { showWatchlistSheet = true },
-                                            onDownload = {
-                                                episodeToDownload = if (isTv) {
-                                                    targetEpisodeForPlay ?: selectedSeason?.let { s ->
-                                                        detail.episodes.firstOrNull { it.seasonNumber == s }
-                                                    } ?: detail.episodes.firstOrNull() ?: EpisodeItem(
-                                                        id = "${detail.id}:1:1",
-                                                        title = "Episode 1",
-                                                        seasonNumber = 1,
-                                                        episodeNumber = 1,
-                                                        data = "${detail.id}:1:1"
-                                                    )
-                                                } else null
-                                                showDownloadSheet = true
-                                            },
-                                            onShare = {
-                                                val shareYear = if (detail.year != null && detail.year != 0) " (${detail.year})" else ""
-                                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                    setType("text/plain")
-                                                    putExtra(Intent.EXTRA_SUBJECT, detail.title)
-                                                    putExtra(Intent.EXTRA_TEXT, "Watch ${detail.title}$shareYear on TAVRO")
-                                                }
-                                                context.startActivity(Intent.createChooser(shareIntent, "Share ${detail.title}"))
-                                            },
-                                            onTrailer = if (!detail.trailerUrl.isNullOrBlank()) { { showTrailerDialog = true } } else null,
-                                            onPlaylist = { showAddToPlaylistSheet = true },
-                                            onPlayOnTv = {
-                                                openPlayOnTv(
-                                                    detail,
-                                                    targetEpisodeForPlay,
-                                                    resumePlaybackForPlay,
-                                                    !isTv
-                                                )
-                                            },
-                                            isTvConnected = isTvConnected,
-                                            hazeState = detailsHazeState,
+                                            onDownload = handleDetailsDownload,
                                             onShowMessage = { snackbarController.show(it) }
                                         )
 
-                                        Spacer(modifier = Modifier.height(Dimens.spacing16))
-
-                                        ExpandableOverview(overview = detail.synopsis)
-                                    }
-                                }
-
-                                // 3. Prime Video Style Tabs
-                                item(key = "tabs_content") {
-                                    Box(modifier = Modifier.background(screenBg)) {
-                                        DetailsTabsContent(
-                                            detail = detail,
-                                            isTv = isTv,
-                                            selectedSeason = selectedSeason ?: 1,
-                                            castMembers = castMembers,
-                                            episodePlaybackMap = episodePlaybackMap,
-                                            downloads = downloads,
-                                            onSelectSeason = { showSeasonSheet = true },
-                                            onPlayEpisode = { ep -> handlePlayRequest(detail, ep) },
-                                            onDownloadEpisode = { ep ->
-                                                episodeToDownload = ep
-                                                showDownloadSheet = true
+                                        AnimatedContent(
+                                            targetState = detailsLayoutStyle,
+                                            transitionSpec = {
+                                                if (reduceMotion) {
+                                                    fadeIn(snap()) togetherWith fadeOut(snap())
+                                                } else {
+                                                    fadeIn(tween(180, easing = Motion.EaseOutQuint)) togetherWith
+                                                        fadeOut(tween(120, easing = Motion.DrawerCurve))
+                                                }
                                             },
-                                            onToggleWatched = { ep -> viewModel.toggleEpisodeWatched(detail, ep) },
-                                            onNavigateToMedia = onNavigateToMedia?.let { nav -> { item -> safeNavigate { nav(item) } } },
-                                            onAddToPlaylistEpisode = { selectedEpisodeForPlaylist = it },
-                                            onAddToPlaylistMedia = { selectedRelatedMediaForPlaylist = it },
-                                            isTvConnected = isTvConnected,
-                                            connectedTvName = connectedTv?.name,
-                                            onPlayOnTvEpisode = { ep ->
-                                                openPlayOnTv(
-                                                    detail,
-                                                    ep,
-                                                    episodePlaybackMap[ep.seasonNumber to ep.episodeNumber],
-                                                    true
-                                                )
-                                            },
-                                            selectedTabIndex = selectedTabIndex,
-                                            onTabSelected = { selectedTabIndex = it },
-                                            hazeState = detailsHazeState,
-                                            isTabRowVisible = !isTabPinned
-                                        )
-                                    }
-                                }
-
-                                // 3b. Episodes: virtualized as real LazyColumn items so that series with
-                                // hundreds/thousands of episodes only compose the visible rows.
-                                if (isTv && selectedTabIndex == 0) {
-                                    item(key = "episodes_header") {
-                                        Box(modifier = Modifier.background(screenBg)) {
-                                            EpisodesTabContent(
-                                                selectedSeason = selectedSeason ?: 1,
-                                                episodeCount = totalEpisodes,
-                                                onSelectSeason = { showSeasonSheet = true },
-                                                hazeState = detailsHazeState,
-                                                chunkCount = chunkCount,
-                                                selectedChunkIndex = safeChunkIndex,
-                                                chunkSize = chunkSize,
-                                                onSelectChunk = { idx ->
-                                                    selectedChunkIndex = idx
-                                                },
-                                                batchDownloadState = batchDownloadState,
-                                                onOpenBatchDownload = if (totalEpisodes > 0) {
-                                                    { showBatchDownloadSheet = true }
-                                                } else null
-                                            )
-                                        }
-                                    }
-                                    if (displayedEpisodes.isEmpty()) {
-                                        item(key = "episodes_empty") {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .background(screenBg)
-                                                    .padding(vertical = 32.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = "No episodes available for this season",
-                                                    style = TextStyle(
-                                                        fontFamily = AppFontFamily,
-                                                        fontSize = 13.sp,
-                                                        fontWeight = FontWeight.Normal,
-                                                        color = Color.White.copy(alpha = 0.50f)
+                                            label = "phoneDetailsLayoutPresetTransition"
+                                        ) { activeStyle ->
+                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                if (activeStyle == MediaDetailsLayoutStyle.CLASSIC) {
+                                                    DetailsTitleHeader(
+                                                        title = detail.title,
+                                                        logoUrl = detail.logoUrl,
+                                                        alphaProvider = { bigLogoAlpha }
                                                     )
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        itemsIndexed(
-                                            items = displayedEpisodes,
-                                            key = { index, ep -> "${ep.id}#${safeChunkIndex * chunkSize + index}" },
-                                            contentType = { _, _ -> "episode_row" }
-                                        ) { index, episode ->
-                                            val playback = episodePlaybackMap[episode.seasonNumber to episode.episodeNumber]
-                                            val progress = if (playback != null && playback.durationMs > 0) {
-                                                (playback.currentPositionMs.toFloat() / playback.durationMs.toFloat()).coerceIn(0f, 1f)
-                                            } else 0f
-                                            val isWatched = playback?.isCompleted == true || (playback != null && playback.durationMs > 0 && playback.currentPositionMs >= (playback.durationMs * 0.9f).toLong())
-                                            val isExpanded = expandedEpisodeId == episode.id
-                                            val epDownload = episodeDownloadMap.first[episode.id] ?: episodeDownloadMap.second[episode.seasonNumber to episode.episodeNumber]
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .background(screenBg)
-                                                    .padding(horizontal = 16.dp)
-                                            ) {
-                                                EpisodeRowItem(
-                                                    episode = episode,
-                                                    detail = detail,
-                                                    progress = progress,
-                                                    isWatched = isWatched,
-                                                    isExpanded = isExpanded,
-                                                    downloadItem = epDownload,
-                                                    staggerIndex = index,
-                                                    hazeState = detailsHazeState,
-                                                    onRowClick = { expandedEpisodeId = if (isExpanded) null else episode.id },
-                                                    onPlayClick = { handlePlayRequest(detail, episode) },
-                                                    onDownloadClick = {
-                                                        episodeToDownload = episode
-                                                        showDownloadSheet = true
-                                                    },
-                                                    onToggleWatched = { viewModel.toggleEpisodeWatched(detail, episode) },
-                                                    onAddToPlaylist = { selectedEpisodeForPlaylist = episode },
-                                                    isTvConnected = isTvConnected,
-                                                    connectedTvName = connectedTv?.name,
-                                                    onPlayOnTvEpisode = {
-                                                        openPlayOnTv(detail, episode, playback, true)
-                                                    },
-                                                    onShowMessage = { snackbarController.show(it) }
-                                                )
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(0.5.dp)
-                                                        .background(Color.White.copy(alpha = 0.14f))
-                                                )
-                                            }
-                                        }
 
-                                        if (isChunked) {
-                                            item(key = "episodes_chunk_pagination") {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .background(screenBg)
-                                                        .padding(horizontal = 16.dp)
-                                                ) {
-                                                    EpisodesPaginationButtons(
-                                                        safeChunkIndex = safeChunkIndex,
-                                                        chunkCount = chunkCount,
-                                                        chunkSize = chunkSize,
-                                                        totalEpisodes = totalEpisodes,
+                                                    Spacer(modifier = Modifier.height(Dimens.spacing8))
+
+                                                    DetailsMetaBlock(
+                                                        detail = detail,
+                                                        hazeState = detailsHazeState
+                                                    )
+
+                                                    Spacer(modifier = Modifier.height(Dimens.spacing16))
+
+                                                    DetailsActionBlock(
+                                                        detail = detail,
+                                                        targetEpisode = targetEpisodeForPlay,
+                                                        latestPlayback = resumePlaybackForPlay,
+                                                        isInWatchlist = isWatchlist,
+                                                        watchlistStatus = watchlistStatus,
+                                                        isInPlaylist = isInPlaylist,
+                                                        downloads = downloads,
+                                                        hasStreamEngine = hasAnyStreamProviders,
+                                                        onPlay = { handlePlayRequest(detail, targetEpisodeForPlay) },
+                                                        onWatchlist = { showWatchlistSheet = true },
+                                                        onDownload = handleDetailsDownload,
+                                                        onShare = handleDetailsShare,
+                                                        onTrailer = null,
+                                                        onPlaylist = { showAddToPlaylistSheet = true },
+                                                        onPlayOnTv = handleDetailsTv,
+                                                        isTvConnected = isTvConnected,
                                                         hazeState = detailsHazeState,
-                                                        onSelectChunk = { selectedChunkIndex = it },
-                                                        onScrolled = {
-                                                            coroutineScope.launch {
-                                                                lazyListState.animateScrollToItem(3)
-                                                            }
-                                                        }
+                                                        onShowMessage = { snackbarController.show(it) }
+                                                    )
+
+                                                    Spacer(modifier = Modifier.height(Dimens.spacing16))
+
+                                                    ExpandableOverview(overview = detail.synopsis)
+                                                } else {
+                                                    val actionState = remember(resumePlaybackForPlay, detail.type) {
+                                                        PlaybackTargetHelper.resolveActionState(resumePlaybackForPlay, detail.type)
+                                                    }
+                                                    val resumeState = actionState as? PlaybackActionState.Resume
+                                                    MediaDetailsPresetBlock(
+                                                        style = activeStyle,
+                                                        detail = detail,
+                                                        cleanTitle = sanitizeTitle(detail.title),
+                                                        primaryLabel = if (isLiveTv) {
+                                                            stringResource(R.string.playback_watch_live)
+                                                        } else {
+                                                            actionState.localizedLabel()
+                                                        },
+                                                        resumeProgress = if (!isLiveTv) resumeState?.progress else null,
+                                                        resumeMinutesLeft = if (!isLiveTv) resumeState?.minutesLeft else null,
+                                                        isInWatchlist = isWatchlist,
+                                                        isInPlaylist = isInPlaylist,
+                                                        isTvConnected = isTvConnected,
+                                                        hasStreamEngine = hasAnyStreamProviders,
+                                                        onPlay = { handlePlayRequest(detail, targetEpisodeForPlay) },
+                                                        onWatchlist = { showWatchlistSheet = true },
+                                                        onPlaylist = { showAddToPlaylistSheet = true },
+                                                        onDownload = resolvedDetailsActions.onDownloadClick,
+                                                        onShare = handleDetailsShare,
+                                                        onPlayOnTv = handleDetailsTv,
+                                                        alphaProvider = { bigLogoAlpha },
+                                                        downloadLabel = resolvedDetailsActions.downloadLabel,
+                                                        downloadIcon = resolvedDetailsActions.downloadIcon,
+                                                        isDownloadActive = resolvedDetailsActions.isDownloading ||
+                                                            resolvedDetailsActions.isPaused ||
+                                                            resolvedDetailsActions.isDownloaded,
+                                                        watchlistLabel = resolvedDetailsActions.watchlistLabel
                                                     )
                                                 }
                                             }
                                         }
+                                    }
+                                }
+
+                                // 3. Consistent TV Episode Shelf (inline for every season length; See All opens full glass sheet)
+                                if (isTv) {
+                                    item(key = "episodes_shelf") {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(screenBg)
+                                                .padding(top = Dimens.spacing8, bottom = Dimens.spacing20)
+                                        ) {
+                                            EpisodeShelfSection(
+                                                state = EpisodeShelfState(
+                                                    detail = detail,
+                                                    selectedSeason = selectedSeason ?: 1,
+                                                    seasonEpisodes = lazySeasonEpisodes,
+                                                    targetEpisodeId = targetEpisodeForPlay?.id,
+                                                    episodePlaybackMap = episodePlaybackMap,
+                                                    episodeDownloadMap = episodeDownloadMap,
+                                                    episodeLayoutStyle = episodeLayoutStyle,
+                                                    selectedChunkIndex = safeChunkIndex,
+                                                    chunkSize = chunkSize,
+                                                    isTvConnected = isTvConnected,
+                                                    connectedTvName = connectedTv?.name
+                                                ),
+                                                callbacks = EpisodeShelfCallbacks(
+                                                    onSelectChunk = { selectedChunkIndex = it },
+                                                    onToggleEpisodeLayout = {
+                                                        val next = if (episodeLayoutStyle == EpisodeLayoutStyle.HORIZONTAL) {
+                                                            EpisodeLayoutStyle.VERTICAL
+                                                        } else {
+                                                            EpisodeLayoutStyle.HORIZONTAL
+                                                        }
+                                                        coroutineScope.launch { prefsRepo.setEpisodeLayoutStyle(next) }
+                                                    },
+                                                    onSelectSeason = { showSeasonSheet = true },
+                                                    onOpenBatchDownload = { showBatchDownloadSheet = true },
+                                                    onPlayEpisode = { ep -> handlePlayRequest(detail, ep) },
+                                                    onDownloadEpisode = { ep ->
+                                                        episodeToDownload = ep
+                                                        showDownloadSheet = true
+                                                    },
+                                                    onToggleWatched = { ep -> viewModel.toggleEpisodeWatched(detail, ep) },
+                                                    onAddToPlaylistEpisode = { selectedEpisodeForPlaylist = it },
+                                                    onPlayOnTvEpisode = { ep ->
+                                                        openPlayOnTv(
+                                                            detail,
+                                                            ep,
+                                                            episodePlaybackMap[ep.seasonNumber to ep.episodeNumber],
+                                                            true
+                                                        )
+                                                    },
+                                                    onShowMessage = { snackbarController.show(it) }
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+
+                                item(key = "details_content_tabs") {
+                                    AppTabRow(
+                                        tabs = listOf(stringResource(R.string.details_tab_details_cast), stringResource(R.string.details_tab_more_like_this)),
+                                        selectedTabIndex = selectedTabIndex,
+                                        onTabSelected = { selectedTabIndex = it },
+                                        indicatorColor = Accent
+                                    )
+                                }
+
+                                // 4. Trailers Rail
+                                if (selectedTabIndex == 0 && trailers.isNotEmpty()) {
+                                    item(key = "trailers_rail") {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(screenBg)
+                                                .padding(bottom = Dimens.spacing20)
+                                        ) {
+                                            TrailersRail(
+                                                trailers = trailers,
+                                                fallbackThumbUrl = detail.backdropUrl ?: detail.posterUrl,
+                                                onTrailerClick = { trailer ->
+                                                    val officialId = TrailerPreviewPolicy.youtubeId(trailer.url)
+                                                    if (officialId != null) {
+                                                        openOfficialTrailer(context, TrailerPreviewSource.YouTube(officialId))
+                                                    } else {
+                                                        activeTrailer = trailer
+                                                        showTrailerDialog = true
+                                                    }
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // 5. Cast Gallery
+                                if (selectedTabIndex == 0 && castMembers.isNotEmpty()) {
+                                    item(key = "cast_rail") {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(screenBg)
+                                                .padding(bottom = Dimens.spacing20)
+                                        ) {
+                                            CastGallerySection(
+                                                castMembers = castMembers,
+                                                onCastClick = { viewModel.openCastMember(it) }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // 6. Preset-Tailored Information Section
+                                if (selectedTabIndex == 0) item(key = "information_section") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(screenBg)
+                                            .padding(bottom = Dimens.spacing20)
+                                    ) {
+                                        AnimatedContent(
+                                            targetState = detailsLayoutStyle,
+                                            transitionSpec = {
+                                                if (reduceMotion) {
+                                                    fadeIn(snap()) togetherWith fadeOut(snap())
+                                                } else {
+                                                    fadeIn(tween(180, easing = Motion.EaseOutQuint)) togetherWith
+                                                        fadeOut(tween(120, easing = Motion.DrawerCurve))
+                                                }
+                                            },
+                                            label = "phoneInfoPresetTransition"
+                                        ) { activeStyle ->
+                                            RedesignedInformationSection(
+                                                detail = detail,
+                                                hazeState = null,
+                                                style = activeStyle,
+                                                branding = providerBranding
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // 7. More Like This (2:3 PosterCard rail + AI Similar card)
+                                if (selectedTabIndex == 1) item(key = "more_like_this") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(screenBg)
+                                    ) {
+                                        MoreLikeThisSection(
+                                            detail = detail,
+                                            recommendations = buildDetailRecommendations(detail),
+                                            onNavigateToMedia = onNavigateToMedia?.let { nav -> { item -> safeNavigate { nav(item) } } },
+                                            onAddToPlaylistMedia = { selectedRelatedMediaForPlaylist = it },
+                                            onOpenRecommender = onOpenRecommender
+                                        )
                                     }
                                 }
 
                                 // Bottom spacer
                                 item(key = "bottom_spacer") {
-                                    Spacer(modifier = Modifier.height(80.dp).background(screenBg))
+                                    Spacer(modifier = Modifier.fillMaxWidth().height(80.dp).background(screenBg))
                                 }
                             }
                         }
 
-                            // Pinned Tab Row seamlessly extending Frosted/Liquid glass directly below compact top bar
-                            if (isTabPinned) {
-                                Box(
+                            // Compact Top Bar matching Home Header frosted/liquid tokens & continuous scroll coupling
+                            if (isCompactTopBarVisible) {
+                                val currentCompactAlpha by rememberUpdatedState(compactBarAlpha)
+                                TavroStickyHeaderBar(
                                     modifier = Modifier
                                         .align(Alignment.TopCenter)
-                                        .padding(top = topBarHeight)
-                                        .fillMaxWidth()
-                                        .zIndex(14f)
+                                        .zIndex(15f)
+                                        .pointerInput(Unit) {
+                                            awaitPointerEventScope {
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    if (currentCompactAlpha > 0.05f) {
+                                                        event.changes.forEach { it.consume() }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    visible = true,
+                                    glassFraction = { compactBarAlpha },
+                                    hazeState = detailsHazeState,
+                                    liquidBackdropController = detailsBackdropController,
+                                    showArtworkScrim = false,
+                                    horizontalBasePadding = Dimens.spacing16,
+                                    includeRailClearance = false
                                 ) {
-                                    TavroHeaderBackdrop(
-                                        glassFraction = { 1f },
-                                        hazeState = detailsHazeState,
-                                        liquidBackdropController = detailsBackdropController
-                                    )
-                                    val tabTitles = remember(isTv) {
-                                        if (isTv) listOf("Episodes", "Details & Cast", "More like this")
-                                        else listOf("Details & Cast", "More like this")
+                                    val targetTitleEndPad = when {
+                                        isQuickSearchExpanded -> 172.dp
+                                        depth >= 3 && onCloseToRoot != null -> 104.dp
+                                        else -> 56.dp
                                     }
-                                    AppTabRow(
-                                        tabs = tabTitles,
-                                        selectedTabIndex = selectedTabIndex,
-                                        onTabSelected = { selectedTabIndex = it }
+                                    val animatedTitleEndPad by animateDpAsState(
+                                        targetValue = targetTitleEndPad,
+                                        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.90f, stiffness = 300f),
+                                        label = "compactTitleEndPad"
                                     )
-                                }
-                            }
-
-                            // Compact Top Bar matching Home Header frosted/liquid tokens & appear/disappear physics
-                            val showCompactTopBar = isCompactTopBarVisible || isTabPinned
-                            val compactBarFraction by remember(compactBarAlpha, isTabPinned) {
-                                derivedStateOf { if (isTabPinned) 1f else compactBarAlpha }
-                            }
-                            TavroStickyHeaderBar(
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .zIndex(15f),
-                                visible = showCompactTopBar,
-                                glassFraction = { compactBarFraction },
-                                hazeState = detailsHazeState,
-                                liquidBackdropController = detailsBackdropController,
-                                showArtworkScrim = false,
-                                horizontalBasePadding = Dimens.spacing16,
-                                includeRailClearance = false
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    // Reserved space for the single persistent back button (48dp touch target)
-                                    Spacer(modifier = Modifier.width(Dimens.minTouchTarget))
-
-                                    Spacer(modifier = Modifier.width(Dimens.spacing12))
-
-                                    // Title logo art scaled down to 28dp tall (fallback title 15sp medium)
-                                    Box(
+                                    Row(
                                         modifier = Modifier
-                                            .weight(1f, fill = false)
-                                            .graphicsLayer { alpha = (1f - bigLogoAlpha).coerceIn(0f, 1f) }
+                                            .fillMaxWidth()
+                                            .padding(end = animatedTitleEndPad),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        if (!detail.logoUrl.isNullOrBlank()) {
-                                            AsyncImage(
-                                                model = ImageRequest.Builder(context)
-                                                    .data(detail.logoUrl)
-                                                    .crossfade(200)
-                                                    .transformations(TrimTransparentTransformation())
-                                                    .build(),
-                                                contentDescription = detail.title,
-                                                modifier = Modifier
-                                                    .height(28.dp)
-                                                    .widthIn(max = 200.dp),
-                                                contentScale = ContentScale.Fit,
-                                                alignment = Alignment.CenterStart
-                                            )
-                                        } else {
-                                            Text(
-                                                text = sanitizeTitle(detail.title),
-                                                style = TextStyle(
-                                                    fontFamily = AppFontFamily,
-                                                    fontSize = 15.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    letterSpacing = (-0.2).sp,
-                                                    color = Color.White
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                        // Title logo art docked left so top-right Back/Search orb has clean room
+                                        var isCompactLogoFailed by remember(detail.logoUrl) { mutableStateOf(false) }
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f, fill = false)
+                                                .graphicsLayer { alpha = compactBarAlpha }
+                                        ) {
+                                            val compactLogoRequest = rememberSharedClearLogoRequest(detail.logoUrl, crossfadeMs = 200)
+                                            if (compactLogoRequest != null && !isCompactLogoFailed) {
+                                                AsyncImage(
+                                                    model = compactLogoRequest,
+                                                    contentDescription = detail.title,
+                                                    onError = { isCompactLogoFailed = true },
+                                                    modifier = Modifier
+                                                        .height(28.dp)
+                                                        .widthIn(max = 180.dp),
+                                                    contentScale = ContentScale.Fit,
+                                                    alignment = Alignment.CenterStart
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = sanitizeTitle(detail.title),
+                                                    style = TextStyle(
+                                                        fontFamily = AppFontFamily,
+                                                        fontSize = 15.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        letterSpacing = (-0.2).sp,
+                                                        color = Color.White
+                                                    ),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
-
-                                    if (depth >= 3 && onCloseToRoot != null) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                        Spacer(modifier = Modifier.width(Dimens.minTouchTarget))
-                                    }
                                 }
                             }
 
-                            // Single Unified Persistent Back Button (Seamless Docking into 56dp/48dp Top Bar)
-                            val floatingButtonScale = 1f - (0.06f * backProgress)
-                            val dockedTopOffsetDp = ((barContentHeight - Dimens.minTouchTarget).value * 0.5f).coerceAtLeast(0f)
-                            val buttonTopTranslationDp = dockedTopOffsetDp + 4f * (1f - backProgress)
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopStart)
-                                    .statusBarsPadding()
-                                    .graphicsLayer {
-                                        translationY = with(density) { buttonTopTranslationDp.dp.toPx() }
-                                        scaleX = floatingButtonScale
-                                        scaleY = floatingButtonScale
-                                    }
-                                    .adaptiveHorizontalSafePadding(baseStart = 16.dp, includeRailClearance = false)
-                                    .zIndex(25f)
-                            ) {
-                                MediaDetailsGlassIconButton(
-                                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = "Back",
-                                    onClick = { safeNavigate(onBack) },
-                                    size = 40.dp,
-                                    radius = 20.dp,
-                                    iconSize = 20.dp,
-                                    hazeState = detailsHazeState,
-                                    isOverArtwork = !isScrolled
+                            if (previewSource is TrailerPreviewSource.Direct && isTrailerPlaybackActive &&
+                                canPlayAmbientTrailer && !hasTrailerFailed) {
+                                NativeTrailerMuteButton(
+                                    muted = isAmbientMuted,
+                                    onToggle = { isAmbientMuted = !isAmbientMuted },
+                                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding()
+                                        .padding(top = barContentHeight, start = 12.dp).zIndex(24f)
                                 )
                             }
-
-                            // Single Unified Persistent Close to Tab Root Button (when depth >= 3)
-                            if (depth >= 3 && onCloseToRoot != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .statusBarsPadding()
-                                        .graphicsLayer {
-                                            translationY = with(density) { buttonTopTranslationDp.dp.toPx() }
-                                            scaleX = floatingButtonScale
-                                            scaleY = floatingButtonScale
-                                        }
-                                        .adaptiveHorizontalSafePadding(baseEnd = 16.dp, includeRailClearance = false)
-                                        .zIndex(25f)
+                            val dockedTopOffsetPx = with(density) {
+                                ((barContentHeight - Dimens.minTouchTarget).value * 0.5f).coerceAtLeast(0f).dp.toPx()
+                            }
+                            val floatLiftPx = with(density) { 4.dp.toPx() }
+                            // Top-Right Persistent Back Orb -> Hold 0.32s Morphs to 4x (160dp) Liquid Search Pill
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .statusBarsPadding()
+                                    .graphicsLayer {
+                                        val bp = backProgress
+                                        val s = 1f - (0.06f * bp)
+                                        translationY = dockedTopOffsetPx + floatLiftPx * (1f - bp)
+                                        scaleX = s
+                                        scaleY = s
+                                    }
+                                    .adaptiveHorizontalSafePadding(baseEnd = 16.dp, includeRailClearance = false)
+                                    .zIndex(25f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AnimatedVisibility(
+                                    visible = depth >= 3 && onCloseToRoot != null && !isQuickSearchExpanded,
+                                    enter = if (reduceMotion) fadeIn(snap()) else fadeIn(tween(Motion.DurationEnter, easing = Motion.EaseOutQuint)) + scaleIn(tween(Motion.DurationEnter, easing = Motion.EaseOutQuint), initialScale = 0.90f),
+                                    exit = if (reduceMotion) fadeOut(snap()) else fadeOut(tween(Motion.DurationExit, easing = Motion.DrawerCurve)) + scaleOut(tween(Motion.DurationExit, easing = Motion.DrawerCurve), targetScale = 0.90f)
                                 ) {
-                                    MediaDetailsGlassIconButton(
-                                        icon = Icons.Filled.Close,
-                                        contentDescription = "Close to tab root",
-                                        onClick = { safeNavigate { onCloseToRoot() } },
-                                        size = 40.dp,
-                                        radius = 20.dp,
-                                        iconSize = 20.dp,
-                                        hazeState = detailsHazeState,
-                                        isOverArtwork = !isScrolled
-                                    )
+                                    if (onCloseToRoot != null) {
+                                        MediaDetailsGlassIconButton(
+                                            icon = Icons.Filled.Close,
+                                            contentDescription = stringResource(R.string.details_close_to_root_desc),
+                                            onClick = { safeNavigate { onCloseToRoot() } },
+                                            size = 40.dp,
+                                            radius = 20.dp,
+                                            iconSize = 18.dp,
+                                            hazeState = detailsHazeState,
+                                            isOverArtwork = !isScrolled,
+                                            scrollDockFraction = topBarProgress
+                                        )
+                                    }
                                 }
+                                MediaDetailsBackSearchOrb(
+                                    onBack = { safeNavigate(onBack) },
+                                    onSearchSubmit = { q ->
+                                        onNavigateToSearch?.invoke(q)
+                                    },
+                                    onExpandedChanged = { expanded ->
+                                        isQuickSearchExpanded = expanded
+                                    },
+                                    hazeState = detailsHazeState,
+                                    isOverArtwork = !isScrolled,
+                                    scrollDockFraction = topBarProgress
+                                )
                             }
                         }
                     }
                 }
             }
+        }
+
+        // P3 offline + stale-cache overlays: float above all detail content
+        // (Loading/Error/Success alike) so seasons browsing is covered too.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .zIndex(20f)
+                .align(Alignment.TopCenter)
+        ) {
+            OfflineBanner()
+            StaleResultsNotice(
+                stale = staleResults,
+                onRetry = { viewModel.retry() }
+            )
         }
 
         val successDetail = (uiState as? MediaDetailsUiState.Success)?.detail
@@ -1387,19 +1758,21 @@ fun MediaDetailsScreen(
             val availableSeasons = remember(detail.episodes) {
                 detail.episodes.map { it.seasonNumber }.distinct().sorted()
             }
-            SeasonSheet(
-                seriesTitle = detail.title,
-                availableSeasons = availableSeasons,
-                selectedSeason = selectedSeason ?: availableSeasons.firstOrNull() ?: 1,
-                episodes = detail.episodes,
-                onSelectSeason = { seasonNum ->
-                    viewModel.selectSeason(seasonNum)
-                },
-                onDismiss = {
-                    showSeasonSheet = false
-                },
-                hazeState = detailsHazeState
-            )
+            Box(modifier = Modifier.fillMaxSize().zIndex(40f)) {
+                SeasonSheet(
+                    seriesTitle = detail.title,
+                    availableSeasons = availableSeasons,
+                    selectedSeason = selectedSeason ?: availableSeasons.firstOrNull() ?: 1,
+                    episodes = detail.episodes,
+                    onSelectSeason = { seasonNum ->
+                        viewModel.selectSeason(seasonNum)
+                    },
+                    onDismiss = {
+                        showSeasonSheet = false
+                    },
+                    hazeState = detailsHazeState
+                )
+            }
         }
 
         // Download Quality Bottom Sheet
@@ -1467,7 +1840,11 @@ fun MediaDetailsScreen(
                 hazeState = detailsHazeState,
                 onSelectWatchlistCategory = { statusKey, label ->
                     val isMove = !watchlistStatus.isNullOrBlank() && watchlistStatus != statusKey
-                    val toastMsg = if (isMove) "Moved to $label" else "Added to $label"
+                    val toastMsg = if (isMove) {
+                        context.getString(R.string.home_moved_to_status, label)
+                    } else {
+                        context.getString(R.string.home_added_to_status, label)
+                    }
                     viewModel.setWatchlistCategory(statusKey) { err -> snackbarController.show(err) }
                     snackbarController.show(toastMsg)
                 },
@@ -1475,8 +1852,8 @@ fun MediaDetailsScreen(
                     val previousStatus = watchlistStatus ?: "TO_BE_WATCHED"
                     viewModel.setWatchlistCategory("REMOVE") { err -> snackbarController.show(err) }
                     snackbarController.show(
-                        message = "Removed from watchlist",
-                        actionLabel = "Undo",
+                        message = context.getString(R.string.home_removed_from_watchlist),
+                        actionLabel = context.getString(R.string.action_undo),
                         durationMillis = 4000L
                     ) {
                         viewModel.setWatchlistCategory(previousStatus) { err -> snackbarController.show(err) }
@@ -1563,6 +1940,17 @@ fun MediaDetailsScreen(
             )
         }
 
+        // Cast Member Frosted Glass Dialog
+        CastMemberDialog(
+            state = castDialogState,
+            hazeState = detailsHazeState,
+            onDismiss = { viewModel.dismissCastDialog() },
+            onRetry = { viewModel.retryCastMember() },
+            onSelectTitle = { item ->
+                onNavigateToMedia?.let { nav -> safeNavigate { nav(item) } }
+            }
+        )
+
         // Full Trailer Interactive In-Window Overlay
         AnimatedVisibility(
             visible = showTrailerDialog && successDetail != null,
@@ -1581,7 +1969,9 @@ fun MediaDetailsScreen(
             modifier = Modifier.zIndex(100f)
         ) {
             val trailerDetail = successDetail
-            val tUrl = trailerDetail?.trailerUrl
+            val tUrl = activeTrailer?.url ?: trailerDetail?.trailerUrl
+            val tThumb = activeTrailer?.thumbnailUrl ?: trailerDetail?.backdropUrl ?: trailerDetail?.posterUrl
+            val tDisplayTitle = activeTrailer?.title?.takeIf { it.isNotBlank() } ?: trailerDetail?.title.orEmpty()
             if (trailerDetail != null && !tUrl.isNullOrBlank()) {
                 val context = LocalContext.current
                 val configuration = LocalConfiguration.current
@@ -1597,19 +1987,19 @@ fun MediaDetailsScreen(
 
                 var isForcedLandscape by remember { mutableStateOf(false) }
                 var isChromeVisible by remember { mutableStateOf(true) }
-                var dragOffsetY by remember { mutableFloatStateOf(0f) }
+                val dragOffsetAnim = remember { Animatable(0f) }
+                val dragOffsetRef = remember { FloatArray(1) }
                 val overlayScope = rememberCoroutineScope()
 
                 fun closeTrailerOverlay() {
-                    if (isForcedLandscape) {
-                        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                        isForcedLandscape = false
-                    }
+                    // Keep activeTrailer and requestedOrientation intact during exit fade
                     showTrailerDialog = false
                 }
 
                 DisposableEffect(Unit) {
+                    isTrailerOverlayMounted = true
                     onDispose {
+                        isTrailerOverlayMounted = false
                         if (isForcedLandscape) {
                             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                         }
@@ -1618,8 +2008,6 @@ fun MediaDetailsScreen(
 
                 BackHandler { closeTrailerOverlay() }
 
-                val dragProgress = (dragOffsetY / 600f).coerceIn(0f, 1f)
-                val cardScale = 1f - (dragProgress * 0.06f)
                 val uiBlurEnabled = LocalUiBlurEnabled.current
                 val isLiquidTrailer = LocalGlassStyle.current == GlassStyle.LIQUID
                 val canBlurTrailer = uiBlurEnabled &&
@@ -1630,49 +2018,26 @@ fun MediaDetailsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(
-                            if (canBlurTrailer) {
-                                Modifier.hazeEffect(state = detailsHazeState) {
-                                    backgroundColor = trailerBackdropColor
-                                    blurRadius = if (isLiquidTrailer) {
-                                        TavroLiquidGlassTokens.OverlayCrystalBlurRadius
-                                    } else {
-                                        TavroGlassTokens.AppleFrostBlurRadius
-                                    }
-                                    tints = if (isLiquidTrailer) {
-                                        TavroLiquidGlassTokens.crystalHazeTints(
-                                            isAmoled = isAmoled,
-                                            variant = LiquidGlassVariant.DARK_CRYSTAL
-                                        )
-                                    } else {
-                                        TavroGlassTokens.appleDarkTints(
-                                            material = TavroGlassTokens.AppleHazeMaterial.THICK,
-                                            isAmoled = isAmoled,
-                                            customFill = trailerBackdropColor.copy(alpha = 0.84f * (1f - dragProgress * 0.4f))
-                                        )
-                                    }
-                                    noiseFactor = if (isLiquidTrailer) 0f else TavroGlassTokens.AppleFrostNoiseFactor
-                                    fallbackTint = HazeTint(TavroGlassTokens.fallbackFill(isAmoled))
-                                }
-                            } else {
-                                Modifier.background(
-                                    trailerBackdropColor.copy(alpha = 0.94f * (1f - dragProgress * 0.4f))
-                                )
-                            }
-                        )
                         .draggable(
                             orientation = Orientation.Vertical,
                             state = rememberDraggableState { delta ->
-                                val next = dragOffsetY + if (dragOffsetY + delta < 0f) delta * 0.18f else delta
-                                dragOffsetY = next.coerceAtLeast(-24f)
+                                val cur = dragOffsetRef[0]
+                                val next = (cur + if (cur + delta < 0f) delta * 0.18f else delta).coerceAtLeast(-24f)
+                                dragOffsetRef[0] = next
+                                overlayScope.launch { dragOffsetAnim.snapTo(next) }
+                            },
+                            onDragStarted = {
+                                dragOffsetRef[0] = dragOffsetAnim.value
+                                overlayScope.launch { dragOffsetAnim.stop() }
                             },
                             onDragStopped = { velocity ->
-                                val projected = dragOffsetY + velocity * 0.15f
-                                if (dragOffsetY > 140f || (dragOffsetY > 28f && velocity > 900f) || projected > 240f) {
+                                val cur = dragOffsetRef[0]
+                                val projected = cur + velocity * 0.15f
+                                if (cur > 140f || (cur > 28f && velocity > 900f) || projected > 240f) {
                                     closeTrailerOverlay()
                                 } else {
                                     overlayScope.launch {
-                                        Animatable(dragOffsetY).animateTo(
+                                        dragOffsetAnim.animateTo(
                                             targetValue = 0f,
                                             initialVelocity = velocity,
                                             animationSpec = spring(
@@ -1680,7 +2045,7 @@ fun MediaDetailsScreen(
                                                 stiffness = Spring.StiffnessMedium
                                             )
                                         ) {
-                                            dragOffsetY = value
+                                            dragOffsetRef[0] = value
                                         }
                                     }
                                 }
@@ -1692,6 +2057,43 @@ fun MediaDetailsScreen(
                             onClick = { closeTrailerOverlay() }
                         )
                 ) {
+                    // Constant Haze/fallback backdrop dimmed via GPU graphicsLayer alpha outside hazeEffect
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .graphicsLayer {
+                                val progress = (dragOffsetAnim.value / 600f).coerceIn(0f, 1f)
+                                alpha = 1f - progress * 0.4f
+                            }
+                            .then(
+                                if (canBlurTrailer) {
+                                    Modifier.hazeEffect(state = detailsHazeState) {
+                                        backgroundColor = trailerBackdropColor
+                                        blurRadius = if (isLiquidTrailer) {
+                                            TavroLiquidGlassTokens.OverlayCrystalBlurRadius
+                                        } else {
+                                            TavroGlassTokens.AppleFrostBlurRadius
+                                        }
+                                        tints = if (isLiquidTrailer) {
+                                            TavroLiquidGlassTokens.crystalHazeTints(
+                                                isAmoled = isAmoled,
+                                                variant = LiquidGlassVariant.DARK_CRYSTAL
+                                            )
+                                        } else {
+                                            TavroGlassTokens.appleDarkTints(
+                                                material = TavroGlassTokens.AppleHazeMaterial.THICK,
+                                                isAmoled = isAmoled,
+                                                customFill = trailerBackdropColor.copy(alpha = 0.84f)
+                                            )
+                                        }
+                                        noiseFactor = if (isLiquidTrailer) 0f else TavroGlassTokens.AppleFrostNoiseFactor
+                                        fallbackTint = HazeTint(TavroGlassTokens.fallbackFill(isAmoled))
+                                    }
+                                } else {
+                                    Modifier.background(trailerBackdropColor.copy(alpha = 0.94f))
+                                }
+                            )
+                    )
                     // Floating 16:9 Cinema Frame
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -1702,7 +2104,10 @@ fun MediaDetailsScreen(
                                 Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
-                                        translationY = dragOffsetY
+                                        val offset = dragOffsetAnim.value
+                                        val progress = (offset / 600f).coerceIn(0f, 1f)
+                                        val cardScale = 1f - (progress * 0.06f)
+                                        translationY = offset
                                         scaleX = cardScale
                                         scaleY = cardScale
                                     }
@@ -1712,7 +2117,10 @@ fun MediaDetailsScreen(
                                     .padding(horizontal = 16.dp)
                                     .aspectRatio(16f / 9f)
                                     .graphicsLayer {
-                                        translationY = dragOffsetY
+                                        val offset = dragOffsetAnim.value
+                                        val progress = (offset / 600f).coerceIn(0f, 1f)
+                                        val cardScale = 1f - (progress * 0.06f)
+                                        translationY = offset
                                         scaleX = cardScale
                                         scaleY = cardScale
                                     }
@@ -1729,7 +2137,7 @@ fun MediaDetailsScreen(
                                 trailerUrl = tUrl,
                                 startMuted = false,
                                 autoPlay = true,
-                                posterUrl = trailerDetail.backdropUrl ?: trailerDetail.posterUrl,
+                                posterUrl = tThumb,
                                 showBuiltInTopChrome = false,
                                 isFullscreen = isLandscape || isForcedLandscape,
                                 onToggleFullscreen = {
@@ -1744,7 +2152,7 @@ fun MediaDetailsScreen(
                                 },
                                 onControlsVisibilityChanged = { visible -> isChromeVisible = visible },
                                 onPlaybackFailure = {
-                                    snackbarController.show("Unable to play trailer right now")
+                                    snackbarController.show(context.getString(R.string.details_trailer_unavailable))
                                 },
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -1768,14 +2176,13 @@ fun MediaDetailsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             // Left Side (Logo or Clean Title)
-                            if (!trailerDetail.logoUrl.isNullOrBlank()) {
+                            var isTrailerLogoFailed by remember(trailerDetail.logoUrl) { mutableStateOf(false) }
+                            val trailerHeaderLogoRequest = rememberSharedClearLogoRequest(trailerDetail.logoUrl, crossfadeMs = 200)
+                            if (activeTrailer == null && trailerHeaderLogoRequest != null && !isTrailerLogoFailed) {
                                 AsyncImage(
-                                    model = ImageRequest.Builder(context)
-                                        .data(trailerDetail.logoUrl)
-                                        .crossfade(200)
-                                        .transformations(TrimTransparentTransformation())
-                                        .build(),
+                                    model = trailerHeaderLogoRequest,
                                     contentDescription = trailerDetail.title,
+                                    onError = { isTrailerLogoFailed = true },
                                     modifier = Modifier
                                         .heightIn(max = 32.dp)
                                         .widthIn(max = 180.dp),
@@ -1784,7 +2191,7 @@ fun MediaDetailsScreen(
                                 )
                             } else {
                                 Text(
-                                    text = sanitizeTitle(trailerDetail.title),
+                                    text = sanitizeTitle(tDisplayTitle),
                                     style = TextStyle(
                                         fontFamily = AppFontFamily,
                                         fontSize = 16.sp,
@@ -1807,7 +2214,7 @@ fun MediaDetailsScreen(
                             ) {
                                 MediaDetailsGlassIconButton(
                                     icon = Icons.Outlined.OpenInNew,
-                                    contentDescription = "Open trailer externally",
+                                    contentDescription = stringResource(R.string.details_open_trailer_external_desc),
                                     onClick = {
                                         try {
                                             context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(tUrl)))
@@ -1821,7 +2228,7 @@ fun MediaDetailsScreen(
                                 )
                                 MediaDetailsGlassIconButton(
                                     icon = Icons.Filled.Close,
-                                    contentDescription = "Close trailer",
+                                    contentDescription = stringResource(R.string.details_close_trailer_desc),
                                     onClick = { closeTrailerOverlay() },
                                     size = 40.dp,
                                     radius = 12.dp,
@@ -1851,12 +2258,15 @@ fun FrostedMuteButton(
     hazeState: HazeState? = null
 ) {
     val isAmoled = LocalAmoledMode.current
+    val muteLabel = stringResource(
+        if (isMuted) R.string.details_unmute_trailer_desc else R.string.details_mute_trailer_desc
+    )
     Box(
         modifier = modifier
             .sizeIn(minWidth = Dimens.minTouchTarget, minHeight = Dimens.minTouchTarget)
             .pressable(
                 role = Role.Button,
-                onClickLabel = if (isMuted) "Unmute trailer" else "Mute trailer",
+                onClickLabel = muteLabel,
                 debounceIntervalMs = 0L,
                 onClick = onToggle
             )
@@ -1877,7 +2287,7 @@ fun FrostedMuteButton(
         ) {
             Icon(
                 imageVector = if (isMuted) LucideIcons.VolumeMute else LucideIcons.VolumeUp,
-                contentDescription = if (isMuted) "Unmute trailer" else "Mute trailer",
+                contentDescription = muteLabel,
                 tint = TextPrimary,
                 modifier = Modifier.size(18.dp)
             )
@@ -1906,13 +2316,6 @@ fun Modifier.mediaDetailsGlassSurface(
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
         isOverArtwork &&
         hazeState != null
-
-    val hairlineGradient = Brush.verticalGradient(
-        0.0f to Color.White.copy(alpha = 0.32f),
-        0.33f to Color.White.copy(alpha = 0.10f),
-        0.66f to Color.White.copy(alpha = 0.06f),
-        1.0f to Color.White.copy(alpha = 0.16f)
-    )
 
     val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
 
@@ -1996,9 +2399,10 @@ fun MediaDetailsGlassChip(
         Text(
             text = text,
             style = TextStyle(
-                fontFamily = AppFontFamily,
+                fontFamily = AppSmallFontFamily,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
+                letterSpacing = 0.2.sp,
                 color = TextPrimary
             ).tabularNumbers(),
             maxLines = 1,
@@ -2020,18 +2424,20 @@ fun MediaDetailsGlassIconButton(
     radius: Dp = 20.dp,
     iconSize: Dp = 20.dp,
     hazeState: HazeState? = null,
-    isOverArtwork: Boolean = false
+    isOverArtwork: Boolean = false,
+    scrollDockFraction: Float? = null
 ) {
     val reduceMotion = LocalReduceMotion.current
     HeaderGlassActionButton(
-        onClickLabel = contentDescription ?: "Action",
+        onClickLabel = contentDescription.orEmpty(),
         onClick = onClick,
         modifier = modifier,
         floatingOverArtwork = isOverArtwork,
         hazeState = hazeState,
         reduceMotion = reduceMotion,
         size = size,
-        cornerRadius = radius
+        cornerRadius = radius,
+        scrollDockFraction = scrollDockFraction
     ) { pressProgress ->
         Icon(
             imageVector = icon,
@@ -2041,7 +2447,7 @@ fun MediaDetailsGlassIconButton(
                 .size(iconSize)
                 .liquidButtonIconMotion(
                     pressProgress = pressProgress,
-                    nudgeX = if (contentDescription == "Back") (-2).dp else 0.dp,
+                    nudgeX = if (icon == Icons.AutoMirrored.Filled.ArrowBack) (-2).dp else 0.dp,
                     scaleBoost = 0.16f,
                     reduceMotion = reduceMotion
                 )
@@ -2058,7 +2464,9 @@ private fun DetailsBackdropHero(
     backdropUrl: String?,
     logoUrl: String?,
     title: String,
-    trailerUrl: String? = null,
+    trailerSource: TrailerPreviewSource.Direct? = null,
+    trailerStartWithSound: Boolean = false,
+    trailerDelaySeconds: Int = 0,
     canPlayTrailer: Boolean = false,
     isMuted: Boolean = true,
     onPlaybackActive: (Boolean) -> Unit = {},
@@ -2068,15 +2476,33 @@ private fun DetailsBackdropHero(
     showMuteButton: Boolean = false,
     onToggleMute: () -> Unit = {},
     hasFailed: Boolean = false,
+    screenBg: Color = Color.Black,
+    heroHeightOverride: Dp? = null,
+    strongTopScrim: Boolean = false,
+    captionOverlay: (@Composable () -> Unit)? = null,
+    posterUrl: String? = null,
+    showBackdropLayer: Boolean = true,
+    titleForFallback: String? = title,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val windowDimensions = LocalWindowDimensions.current
-    val heroHeight = if (windowDimensions.isCompactHeight) {
+    val reduceMotion = LocalReduceMotion.current
+    val heroHeight = heroHeightOverride ?: if (windowDimensions.isCompactHeight) {
         (configuration.screenHeightDp * 0.45f).coerceIn(150f, 200f).dp
     } else {
         (configuration.screenHeightDp * 0.38f).coerceIn(240f, 340f).dp
     }
+
+    val baseArtworkUrl = posterUrl?.takeIf { it.isNotBlank() } ?: backdropUrl?.takeIf { it.isNotBlank() }
+    val overlayBackdropUrl = backdropUrl?.takeIf { it.isNotBlank() && it != baseArtworkUrl }
+    var isOverlayBackdropLoaded by remember(overlayBackdropUrl) { mutableStateOf(false) }
+    val backdropLayerAlpha by animateFloatAsState(
+        targetValue = if (showBackdropLayer && overlayBackdropUrl != null && isOverlayBackdropLoaded) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 500, easing = Motion.EaseOutQuint),
+        label = "heroBackdropLayerAlpha"
+    )
 
     val heroArtworkHazeState = remember { HazeState() }
 
@@ -2085,7 +2511,7 @@ private fun DetailsBackdropHero(
             .fillMaxWidth()
             .height(heroHeight)
             .clipToBounds()
-            .background(Color.Black)
+            .background(screenBg)
             .then(
                 if (onHeroClick != null) {
                     Modifier.clickable(
@@ -2098,56 +2524,129 @@ private fun DetailsBackdropHero(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(state = heroArtworkHazeState)
+                .then(if (showMuteButton) Modifier.hazeSource(state = heroArtworkHazeState) else Modifier)
         ) {
-            // Static backdrop image (always present at base to ensure seamless backing)
-            AppAsyncImage(
-                model = backdropUrl,
-                contentDescription = title,
-                contentScale = ContentScale.Crop,
-                titleForFallback = title,
-                modifier = Modifier.fillMaxSize()
-            )
-
-            // Ambient Backdrop Trailer Player
-            if (!trailerUrl.isNullOrBlank() && !hasFailed) {
-                AmbientBackdropPlayer(
-                    trailerUrl = trailerUrl,
-                    canPlay = canPlayTrailer,
-                    isMuted = isMuted,
-                    onPlaybackActive = onPlaybackActive,
-                    onPlaybackError = onPlaybackError,
+            // Base artwork stays mounted underneath (poster for Key Art, backdrop otherwise)
+            if (baseArtworkUrl != null) {
+                if (titleForFallback == null) {
+                    val baseRequest = remember(baseArtworkUrl, context) {
+                        ImageRequest.Builder(context)
+                            .data(baseArtworkUrl)
+                            .crossfade(220)
+                            .build()
+                    }
+                    AsyncImage(
+                        model = baseRequest,
+                        contentDescription = title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    AppAsyncImage(
+                        model = baseArtworkUrl,
+                        contentDescription = title,
+                        contentScale = ContentScale.Crop,
+                        titleForFallback = titleForFallback,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            } else if (!titleForFallback.isNullOrBlank()) {
+                AppAsyncImage(
+                    model = null,
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    titleForFallback = titleForFallback,
                     modifier = Modifier.fillMaxSize()
                 )
             }
 
-            // Gradient dissolve into Black + top HUD scrim inside the blurred layer (Fix 3)
+            // Independent landscape backdrop layer crossfades smoothly without SurfaceLow flash
+            if (overlayBackdropUrl != null) {
+                val overlayRequest = remember(overlayBackdropUrl, context) {
+                    ImageRequest.Builder(context)
+                        .data(overlayBackdropUrl)
+                        .crossfade(false)
+                        .build()
+                }
+                AsyncImage(
+                    model = overlayRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { isOverlayBackdropLoaded = true },
+                    onError = { isOverlayBackdropLoaded = false },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = backdropLayerAlpha }
+                )
+            }
+
+            if (trailerSource != null && canPlayTrailer && !hasFailed) {
+                AutomaticTrailerPreview(
+                    source = trailerSource,
+                    eligible = true,
+                    startWithSound = trailerStartWithSound,
+                    nativeMuted = isMuted,
+                    delaySeconds = trailerDelaySeconds,
+                    modifier = Modifier.fillMaxSize(),
+                    onBusyChanged = onPlaybackActive,
+                    onFinished = onPlaybackError,
+                    onFailure = onPlaybackError
+                )
+            }
+
+            // dp-based gradient dissolve into screenBg so video window stays clear at every hero height
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.Black.copy(alpha = 0.55f),
-                                0.25f to Color.Transparent,
-                                0.60f to Color.Black.copy(alpha = 0.65f),
-                                1.0f to Color.Black
+                    .drawBehind {
+                        val h = size.height.coerceAtLeast(1f)
+                        val isKeyArtPosterVisible = !posterUrl.isNullOrBlank() && !showBackdropLayer
+                        val topEnd = ((if (strongTopScrim) 76.dp else 60.dp).toPx() / h).coerceIn(0f, 0.45f)
+                        val bottomStart = (1f - (if (isKeyArtPosterVisible) 96.dp else if (captionOverlay != null) 116.dp else 108.dp).toPx() / h).coerceIn(topEnd, 1f)
+                        val bottomMid = (1f - (if (isKeyArtPosterVisible) 44.dp else 58.dp).toPx() / h).coerceIn(bottomStart, 1f)
+                        val bottomLow = (1f - (if (isKeyArtPosterVisible) 18.dp else 24.dp).toPx() / h).coerceIn(bottomMid, 1f)
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color.Black.copy(alpha = if (strongTopScrim) 0.62f else 0.46f),
+                                    topEnd to Color.Transparent,
+                                    bottomStart to Color.Transparent,
+                                    bottomMid to screenBg.copy(alpha = if (isKeyArtPosterVisible) 0.48f else 0.58f),
+                                    bottomLow to screenBg.copy(alpha = if (isKeyArtPosterVisible) 0.84f else 0.88f),
+                                    1.0f to screenBg
+                                )
                             )
                         )
-                    )
+                    }
             )
         }
 
-        // Frosted / Liquid Mute Button overlay (if visible)
-        val muteReduceMotion = LocalReduceMotion.current
+        if (captionOverlay != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.spacing16, vertical = 12.dp)
+            ) {
+                captionOverlay()
+            }
+        }
+
+        // Frosted / Liquid Mute Button overlay (TopEnd when captionOverlay is present so they never overlap)
         AnimatedVisibility(
             visible = showMuteButton,
-            enter = if (muteReduceMotion) fadeIn(snap()) else fadeIn(tween(Motion.DurationEnter, easing = Motion.EaseOutQuint)),
-            exit = if (muteReduceMotion) fadeOut(snap()) else fadeOut(tween(Motion.DurationExit, easing = Motion.DrawerCurve)),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .adaptiveHorizontalSafePadding(baseEnd = Dimens.spacing16, includeRailClearance = false)
-                .padding(bottom = Dimens.spacing16)
+            enter = if (reduceMotion) fadeIn(snap()) else fadeIn(tween(Motion.DurationEnter, easing = Motion.EaseOutQuint)) + scaleIn(tween(Motion.DurationEnter, easing = Motion.EaseOutQuint), initialScale = 0.90f),
+            exit = if (reduceMotion) fadeOut(snap()) else fadeOut(tween(Motion.DurationExit, easing = Motion.DrawerCurve)) + scaleOut(tween(Motion.DurationExit, easing = Motion.DrawerCurve), targetScale = 0.90f),
+            modifier = if (captionOverlay != null) {
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = Dimens.spacing8, end = Dimens.spacing8)
+            } else {
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .adaptiveHorizontalSafePadding(baseEnd = Dimens.spacing16, includeRailClearance = false)
+                    .padding(bottom = Dimens.spacing16)
+            }
         ) {
             FrostedMuteButton(
                 isMuted = isMuted,
@@ -2271,12 +2770,9 @@ private fun MediaDetailsLoadingView(
                         )
                 )
 
+                val loadingLogoRequest = rememberSharedClearLogoRequest(logoUrl, crossfadeMs = 260)
                 AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(logoUrl)
-                        .crossfade(260)
-                        .transformations(TrimTransparentTransformation())
-                        .build(),
+                    model = loadingLogoRequest,
                     contentDescription = cleanTitle,
                     onError = { isLogoFailed = true },
                     modifier = Modifier
@@ -2321,7 +2817,7 @@ private fun MediaDetailsLoadingView(
         ) {
             MediaDetailsGlassIconButton(
                 icon = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
+                contentDescription = stringResource(R.string.onboarding_back),
                 onClick = onBack,
                 hazeState = loadingBackdropHaze,
                 size = 40.dp,
@@ -2343,19 +2839,17 @@ private fun DetailsTitleHeader(
     modifier: Modifier = Modifier,
     alphaProvider: () -> Float = { 1f }
 ) {
-    val context = LocalContext.current
     val cleanTitle = remember(title) { sanitizeTitle(title) }
+    var isLogoFailed by remember(logoUrl) { mutableStateOf(false) }
+    val titleLogoRequest = rememberSharedClearLogoRequest(logoUrl, crossfadeMs = 220)
     Box(
         modifier = modifier.graphicsLayer { this.alpha = alphaProvider() }
     ) {
-        if (!logoUrl.isNullOrBlank()) {
+        if (titleLogoRequest != null && !isLogoFailed) {
             AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(logoUrl)
-                    .crossfade(220)
-                    .transformations(TrimTransparentTransformation())
-                    .build(),
+                model = titleLogoRequest,
                 contentDescription = cleanTitle,
+                onError = { isLogoFailed = true },
                 modifier = Modifier
                     .heightIn(min = 40.dp, max = 64.dp)
                     .widthIn(max = 260.dp),
@@ -2391,20 +2885,23 @@ private fun DetailsMetaBlock(
     detail: MediaDetail,
     hazeState: HazeState? = null
 ) {
-    val isLiveTv = detail.type == MediaType.LIVE_TV ||
-        detail.url.contains("stremio_type:channel", ignoreCase = true) ||
-        detail.url.contains("stremio_type:tv_channel", ignoreCase = true) ||
-        detail.url.contains("stremio_type:live", ignoreCase = true)
+    val isLiveTv = isLiveTvDetail(detail)
     val isTv = !isLiveTv && (detail.type == MediaType.TV_SERIES || detail.type == MediaType.ANIME)
-    val metaTextItems = remember(detail, isLiveTv) {
+    val liveTvLabel = stringResource(R.string.search_type_live_tv)
+    val totalSeasons = if (isTv) resolveDisplaySeasonCount(detail) else 0
+    val seasonsLabel = if (totalSeasons > 1) {
+        stringResource(R.string.details_seasons_many, totalSeasons)
+    } else if (totalSeasons == 1) {
+        stringResource(R.string.details_season_one)
+    } else null
+    val metaTextItems = remember(detail, isLiveTv, liveTvLabel, seasonsLabel) {
         buildList {
             if (isLiveTv) {
-                add("Live TV")
+                add(liveTvLabel)
             } else {
                 detail.year?.let { if (it > 0) add("$it") }
                 val durationOrSeasons = if (isTv && detail.episodes.isNotEmpty()) {
-                    val totalSeasons = detail.episodes.map { it.seasonNumber }.distinct().size
-                    if (totalSeasons > 1) "$totalSeasons Seasons" else "1 Season"
+                    seasonsLabel
                 } else {
                     detail.duration
                 }
@@ -2420,13 +2917,11 @@ private fun DetailsMetaBlock(
     val qualityLabel = when {
         detail.episodes.any { it.title.contains("4K", ignoreCase = true) } || detail.title.contains("4K", ignoreCase = true) -> "4K"
         detail.episodes.any { it.title.contains("1080", ignoreCase = true) } || detail.title.contains("1080", ignoreCase = true) -> "1080p"
-        detail.episodes.isNotEmpty() || detail.type == MediaType.MOVIE -> "HD"
+        !isLiveTv && (detail.episodes.isNotEmpty() || detail.type == MediaType.MOVIE) -> "HD"
         else -> null
     }
 
-    val imdbRating = detail.rating?.toDoubleOrNull()?.let { imdbVal ->
-        if (imdbVal > 0.0) String.format(java.util.Locale.US, "%.1f", imdbVal) else null
-    }
+    val imdbRating = remember(detail.rating) { formatImdbScoreValue(detail.rating) }
     val rtScore = detail.rottenTomatoesRating?.takeIf { it.isNotBlank() }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -2477,15 +2972,21 @@ private fun DetailsMetaBlock(
                 )
             }
             if (!imdbRating.isNullOrBlank()) {
-                MediaDetailsGlassChip(
-                    text = "IMDb $imdbRating",
+                ImdbGlassBadgeChip(
+                    rawRating = detail.rating,
                     hazeState = hazeState
                 )
             }
             if (!rtScore.isNullOrBlank()) {
                 val formattedRt = if (rtScore.endsWith("%")) rtScore else "$rtScore%"
                 MediaDetailsGlassChip(
-                    text = "RT $formattedRt",
+                    text = stringResource(R.string.details_rt_badge, formattedRt),
+                    hazeState = hazeState
+                )
+            }
+            detail.anilistScore?.takeIf { it > 0.0 }?.let { score ->
+                MediaDetailsGlassChip(
+                    text = "AniList ${score.toInt()}%",
                     hazeState = hazeState
                 )
             }
@@ -2502,48 +3003,43 @@ private fun DetailsMetaBlock(
  * - Label under it: 11sp, white 70%, regular weight. Full white at medium weight for active states (no bold).
  * - State indicators: small white dot on Playlist tile, checked bookmark on Watchlist tile.
  */
+private enum class MediaDetailsStage {
+    LOADING,
+    ERROR,
+    SUCCESS
+}
+
+private class MediaDetailsStageCache {
+    var loading: MediaDetailsUiState.Loading? = null
+    var error: MediaDetailsUiState.Error? = null
+    var success: MediaDetailsUiState.Success? = null
+}
+
+private data class ResolvedDetailsActionState(
+    val downloadLabel: String,
+    val downloadIcon: ImageVector,
+    val isDownloading: Boolean,
+    val isPaused: Boolean,
+    val isDownloaded: Boolean,
+    val isDownloadFailed: Boolean,
+    val progressFraction: Float,
+    val watchlistLabel: String,
+    val onDownloadClick: () -> Unit
+)
+
 @Composable
-private fun DetailsActionBlock(
+private fun rememberResolvedDetailsActionState(
     detail: MediaDetail,
     targetEpisode: EpisodeItem?,
-    latestPlayback: PlaybackHistoryEntity?,
     isInWatchlist: Boolean,
-    watchlistStatus: String? = null,
-    isInPlaylist: Boolean = false,
-    downloads: List<DownloadItem> = emptyList(),
-    hasStreamEngine: Boolean = true,
-    onPlay: () -> Unit,
-    onWatchlist: () -> Unit,
+    watchlistStatus: String?,
+    downloads: List<DownloadItem>,
     onDownload: () -> Unit,
-    onShare: () -> Unit,
-    onTrailer: (() -> Unit)? = null,
-    onPlaylist: (() -> Unit)? = null,
-    onPlayOnTv: (() -> Unit)? = null,
-    isTvConnected: Boolean = false,
-    hazeState: HazeState? = null,
-    onShowMessage: (String) -> Unit = {}
-) {
+    onShowMessage: (String) -> Unit
+): ResolvedDetailsActionState {
     val context = LocalContext.current
-    val isLiveTv = detail.type == MediaType.LIVE_TV ||
-        detail.url.contains("stremio_type:channel", ignoreCase = true) ||
-        detail.url.contains("stremio_type:tv_channel", ignoreCase = true) ||
-        detail.url.contains("stremio_type:live", ignoreCase = true)
+    val isLiveTv = isLiveTvDetail(detail)
     val isTv = !isLiveTv && (detail.type == MediaType.TV_SERIES || detail.type == MediaType.ANIME || detail.episodes.isNotEmpty())
-    val actionState = remember(latestPlayback, detail.type) {
-        PlaybackTargetHelper.resolveActionState(latestPlayback, detail.type)
-    }
-
-    val playFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
-    val windowDimensions = rememberWindowDimensions()
-
-    LaunchedEffect(windowDimensions.isTV, detail.id) {
-        if (windowDimensions.isTV) {
-            kotlinx.coroutines.delay(120)
-            try {
-                playFocusRequester.requestFocus()
-            } catch (_: Exception) {}
-        }
-    }
 
     val mediaDownload = remember(downloads, detail.id, detail.title) {
         downloads.firstOrNull {
@@ -2551,12 +3047,12 @@ private fun DetailsActionBlock(
         }
     }
 
-    val seriesDownloads = remember(downloads, detail.id, detail.title, detail.episodes) {
+    val seriesDownloads = remember(downloads, detail.id, detail.title, detail.episodes, isTv) {
         if (!isTv) emptyList()
         else downloads.filter { item ->
             item.mediaId == detail.id ||
-            item.title.contains(detail.title, ignoreCase = true) ||
-            detail.episodes.any { ep -> ep.id == item.episodeId }
+                item.title.contains(detail.title, ignoreCase = true) ||
+                detail.episodes.any { ep -> ep.id == item.episodeId }
         }
     }
 
@@ -2573,7 +3069,7 @@ private fun DetailsActionBlock(
         if (targetEpisode == null) null
         else seriesDownloads.firstOrNull {
             it.episodeId == targetEpisode.id ||
-            (it.seasonNumber == targetEpisode.seasonNumber && it.episodeNumber == targetEpisode.episodeNumber)
+                (it.seasonNumber == targetEpisode.seasonNumber && it.episodeNumber == targetEpisode.episodeNumber)
         }
     }
 
@@ -2618,11 +3114,11 @@ private fun DetailsActionBlock(
     val isDownloadFailed = resolvedDownloadState == DownloadState.FAILED
 
     val downloadLabel = when {
-        isDownloaded -> "Downloaded"
-        isDownloading -> "Downloading"
-        isPaused -> "Paused"
-        isDownloadFailed -> "Retry"
-        else -> "Download"
+        isDownloaded -> stringResource(R.string.details_downloaded)
+        isDownloading -> stringResource(R.string.details_downloading)
+        isPaused -> stringResource(R.string.library_status_paused)
+        isDownloadFailed -> stringResource(R.string.action_retry)
+        else -> stringResource(R.string.details_download)
     }
     val downloadIcon = when {
         isDownloaded -> Icons.Outlined.Check
@@ -2631,12 +3127,19 @@ private fun DetailsActionBlock(
         isDownloadFailed -> Icons.Outlined.Refresh
         else -> Icons.Outlined.Download
     }
+    val watchlistLabel = when {
+        !isInWatchlist -> stringResource(R.string.details_add_to_watchlist)
+        watchlistStatus == "WATCHING" -> stringResource(R.string.details_status_watching)
+        watchlistStatus == "COMPLETED" -> stringResource(R.string.details_status_completed)
+        watchlistStatus == "TO_BE_WATCHED" -> stringResource(R.string.details_status_to_watch)
+        else -> stringResource(R.string.details_status_saved)
+    }
 
     val handleDownloadClick: () -> Unit = {
         val downloadRepo = DownloadRepository.getInstance(context)
         when {
             isLiveTv -> {
-                onShowMessage("Live channels cannot be downloaded offline")
+                onShowMessage(context.getString(R.string.details_live_no_download))
             }
             isDownloading -> {
                 val activeItem = if (isTv) activeDownloadingEp else mediaDownload
@@ -2651,11 +3154,79 @@ private fun DetailsActionBlock(
                 if (failedItem != null) downloadRepo.resumeDownload(failedItem.id) else onDownload()
             }
             isDownloaded -> {
-                onShowMessage("Media is already downloaded for offline playback")
+                onShowMessage(context.getString(R.string.details_already_downloaded))
             }
             else -> onDownload()
         }
     }
+
+    return ResolvedDetailsActionState(
+        downloadLabel = downloadLabel,
+        downloadIcon = downloadIcon,
+        isDownloading = isDownloading,
+        isPaused = isPaused,
+        isDownloaded = isDownloaded,
+        isDownloadFailed = isDownloadFailed,
+        progressFraction = resolvedProgressFraction,
+        watchlistLabel = watchlistLabel,
+        onDownloadClick = handleDownloadClick
+    )
+}
+
+@Composable
+private fun DetailsActionBlock(
+    detail: MediaDetail,
+    targetEpisode: EpisodeItem?,
+    latestPlayback: PlaybackHistoryEntity?,
+    isInWatchlist: Boolean,
+    watchlistStatus: String? = null,
+    isInPlaylist: Boolean = false,
+    downloads: List<DownloadItem> = emptyList(),
+    hasStreamEngine: Boolean = true,
+    onPlay: () -> Unit,
+    onWatchlist: () -> Unit,
+    onDownload: () -> Unit,
+    onShare: () -> Unit,
+    onTrailer: (() -> Unit)? = null,
+    onPlaylist: (() -> Unit)? = null,
+    onPlayOnTv: (() -> Unit)? = null,
+    isTvConnected: Boolean = false,
+    hazeState: HazeState? = null,
+    onShowMessage: (String) -> Unit = {}
+) {
+    val isLiveTv = isLiveTvDetail(detail)
+    val actionState = remember(latestPlayback, detail.type) {
+        PlaybackTargetHelper.resolveActionState(latestPlayback, detail.type)
+    }
+
+    val playFocusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
+    val windowDimensions = rememberWindowDimensions()
+
+    LaunchedEffect(windowDimensions.isTV, detail.id) {
+        if (windowDimensions.isTV) {
+            kotlinx.coroutines.delay(120)
+            try {
+                playFocusRequester.requestFocus()
+            } catch (_: Exception) {}
+        }
+    }
+
+    val resolvedActions = rememberResolvedDetailsActionState(
+        detail = detail,
+        targetEpisode = targetEpisode,
+        isInWatchlist = isInWatchlist,
+        watchlistStatus = watchlistStatus,
+        downloads = downloads,
+        onDownload = onDownload,
+        onShowMessage = onShowMessage
+    )
+    val isDownloading = resolvedActions.isDownloading
+    val isPaused = resolvedActions.isPaused
+    val isDownloaded = resolvedActions.isDownloaded
+    val resolvedProgressFraction = resolvedActions.progressFraction
+    val downloadLabel = resolvedActions.downloadLabel
+    val downloadIcon = resolvedActions.downloadIcon
+    val handleDownloadClick = resolvedActions.onDownloadClick
 
     val primaryAmbientGlow = rememberPosterTint(
         itemId = detail.id,
@@ -2664,8 +3235,11 @@ private fun DetailsActionBlock(
     )
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // Primary Play Pill (Sculpted Luminous Porcelain CTA)
-        val primaryLabel = if (isLiveTv) "Watch Live" else actionState.label
+        val primaryLabel = if (isLiveTv) {
+            stringResource(R.string.playback_watch_live)
+        } else {
+            actionState.localizedLabel()
+        }
         PrimaryButton(
             text = primaryLabel,
             icon = LucideIcons.Play,
@@ -2691,7 +3265,7 @@ private fun DetailsActionBlock(
                     trackColor = Color.White.copy(alpha = 0.14f)
                 )
                 Text(
-                    text = "${actionState.minutesLeft} min left",
+                    text = stringResource(R.string.hero_minutes_left, actionState.minutesLeft),
                     style = AppTypography.timeLabel.copy(
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Normal
@@ -2703,13 +3277,10 @@ private fun DetailsActionBlock(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        val watchlistLabel = when {
-            !isInWatchlist -> "Watchlist"
-            watchlistStatus == "WATCHING" -> "Watching"
-            watchlistStatus == "COMPLETED" -> "Completed"
-            watchlistStatus == "TO_BE_WATCHED" -> "To Watch"
-            else -> "Saved"
-        }
+        val watchlistLabel = resolvedActions.watchlistLabel
+        val playlistButtonLabel = stringResource(R.string.details_playlist)
+        val shareButtonLabel = stringResource(R.string.details_share)
+        val tvButtonLabel = stringResource(if (isTvConnected) R.string.details_on_tv else R.string.details_tv)
         val watchlistIcon = if (isInWatchlist) Icons.Outlined.Check else LucideIcons.Bookmark
 
         // Action Buttons Row: 5 equal columns, glass rounded squares (up to 46x46dp, 15dp radius)
@@ -2733,7 +3304,7 @@ private fun DetailsActionBlock(
                     if (onPlaylist != null) {
                         ActionButtonItem(
                             icon = Icons.Outlined.PlaylistAdd,
-                            label = "Playlist",
+                            label = playlistButtonLabel,
                             onClick = onPlaylist,
                             showDot = isInPlaylist,
                             isActive = isInPlaylist,
@@ -2741,20 +3312,22 @@ private fun DetailsActionBlock(
                             modifier = tightModifier
                         )
                     }
-                    ActionButtonItem(
-                        icon = downloadIcon,
-                        label = downloadLabel,
-                        onClick = handleDownloadClick,
-                        isActive = isDownloaded || isDownloading || isPaused,
-                        isDownloading = isDownloading,
-                        isPaused = isPaused,
-                        downloadProgress = resolvedProgressFraction,
-                        hazeState = hazeState,
-                        modifier = tightModifier
-                    )
+                    if (!isLiveTv) {
+                        ActionButtonItem(
+                            icon = downloadIcon,
+                            label = downloadLabel,
+                            onClick = handleDownloadClick,
+                            isActive = isDownloaded || isDownloading || isPaused,
+                            isDownloading = isDownloading,
+                            isPaused = isPaused,
+                            downloadProgress = resolvedProgressFraction,
+                            hazeState = hazeState,
+                            modifier = tightModifier
+                        )
+                    }
                     ActionButtonItem(
                         icon = Icons.Outlined.Share,
-                        label = "Share",
+                        label = shareButtonLabel,
                         onClick = onShare,
                         hazeState = hazeState,
                         modifier = tightModifier
@@ -2762,19 +3335,10 @@ private fun DetailsActionBlock(
                     if (onPlayOnTv != null) {
                         ActionButtonItem(
                             icon = if (isTvConnected) Icons.Outlined.CastConnected else Icons.Outlined.Tv,
-                            label = if (isTvConnected) "On TV" else "TV",
+                            label = tvButtonLabel,
                             onClick = onPlayOnTv,
                             isActive = isTvConnected,
                             showDot = isTvConnected,
-                            hazeState = hazeState,
-                            modifier = tightModifier
-                        )
-                    }
-                    if (onTrailer != null) {
-                        ActionButtonItem(
-                            icon = Icons.Outlined.Movie,
-                            label = "Trailer",
-                            onClick = onTrailer,
                             hazeState = hazeState,
                             modifier = tightModifier
                         )
@@ -2797,7 +3361,7 @@ private fun DetailsActionBlock(
                     if (onPlaylist != null) {
                         ActionButtonItem(
                             icon = Icons.Outlined.PlaylistAdd,
-                            label = "Playlist",
+                            label = playlistButtonLabel,
                             onClick = onPlaylist,
                             showDot = isInPlaylist,
                             isActive = isInPlaylist,
@@ -2805,20 +3369,22 @@ private fun DetailsActionBlock(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    ActionButtonItem(
-                        icon = downloadIcon,
-                        label = downloadLabel,
-                        onClick = handleDownloadClick,
-                        isActive = isDownloaded || isDownloading || isPaused,
-                        isDownloading = isDownloading,
-                        isPaused = isPaused,
-                        downloadProgress = resolvedProgressFraction,
-                        hazeState = hazeState,
-                        modifier = Modifier.weight(1f)
-                    )
+                    if (!isLiveTv) {
+                        ActionButtonItem(
+                            icon = downloadIcon,
+                            label = downloadLabel,
+                            onClick = handleDownloadClick,
+                            isActive = isDownloaded || isDownloading || isPaused,
+                            isDownloading = isDownloading,
+                            isPaused = isPaused,
+                            downloadProgress = resolvedProgressFraction,
+                            hazeState = hazeState,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     ActionButtonItem(
                         icon = Icons.Outlined.Share,
-                        label = "Share",
+                        label = shareButtonLabel,
                         onClick = onShare,
                         hazeState = hazeState,
                         modifier = Modifier.weight(1f)
@@ -2826,19 +3392,10 @@ private fun DetailsActionBlock(
                     if (onPlayOnTv != null) {
                         ActionButtonItem(
                             icon = if (isTvConnected) Icons.Outlined.CastConnected else Icons.Outlined.Tv,
-                            label = if (isTvConnected) "On TV" else "TV",
+                            label = tvButtonLabel,
                             onClick = onPlayOnTv,
                             isActive = isTvConnected,
                             showDot = isTvConnected,
-                            hazeState = hazeState,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    if (onTrailer != null) {
-                        ActionButtonItem(
-                            icon = Icons.Outlined.Movie,
-                            label = "Trailer",
-                            onClick = onTrailer,
                             hazeState = hazeState,
                             modifier = Modifier.weight(1f)
                         )
@@ -2943,7 +3500,7 @@ private fun ActionButtonItem(
                     }
                     Icon(
                         imageVector = LucideIcons.Pause,
-                        contentDescription = "Pause",
+                        contentDescription = stringResource(R.string.library_action_pause),
                         tint = Color.White,
                         modifier = Modifier.size(11.dp)
                     )
@@ -2960,7 +3517,7 @@ private fun ActionButtonItem(
                     )
                     Icon(
                         imageVector = LucideIcons.Play,
-                        contentDescription = "Resume",
+                        contentDescription = stringResource(R.string.details_resume),
                         tint = Color.White,
                         modifier = Modifier.size(12.dp)
                     )
@@ -3009,9 +3566,10 @@ private fun ActionButtonItem(
         Text(
             text = label,
             style = TextStyle(
-                fontFamily = AppFontFamily,
+                fontFamily = AppSmallFontFamily,
                 fontSize = 11.sp,
                 fontWeight = if (isActive) FontWeight.Medium else FontWeight.Normal,
+                letterSpacing = 0.2.sp,
                 color = if (isActive) Color.White else Color.White.copy(alpha = 0.70f)
             ),
             maxLines = 1,
@@ -3054,218 +3612,11 @@ private fun ExpandableOverview(overview: String?) {
                 contentAlignment = Alignment.CenterStart
             ) {
                 Text(
-                    text = if (expanded) "Less" else "More",
+                    text = stringResource(if (expanded) R.string.details_less else R.string.details_more),
                     style = AppTypography.labelLarge,
                     fontWeight = FontWeight.Medium,
                     color = TextPrimary
                 )
-            }
-        }
-    }
-}
-
-/**
- * Details Tabs: Episodes, Details & Cast, More Like This (Fix 7).
- * Transparent background on black page, 0.5px hairline underneath.
- */
-@Composable
-private fun DetailsTabsContent(
-    detail: MediaDetail,
-    isTv: Boolean,
-    selectedSeason: Int,
-    castMembers: List<CastMember>,
-    episodePlaybackMap: Map<Pair<Int, Int>, PlaybackHistoryEntity>,
-    downloads: List<DownloadItem> = emptyList(),
-    onSelectSeason: () -> Unit,
-    onPlayEpisode: (EpisodeItem) -> Unit,
-    onDownloadEpisode: (EpisodeItem) -> Unit,
-    onToggleWatched: (EpisodeItem) -> Unit,
-    onNavigateToMedia: ((MediaItem) -> Unit)?,
-    onAddToPlaylistEpisode: (EpisodeItem) -> Unit = {},
-    onAddToPlaylistMedia: ((MediaItem) -> Unit)? = null,
-    isTvConnected: Boolean = false,
-    connectedTvName: String? = null,
-    onPlayOnTvEpisode: ((EpisodeItem) -> Unit)? = null,
-    selectedTabIndex: Int,
-    onTabSelected: (Int) -> Unit,
-    hazeState: HazeState? = null,
-    isTabRowVisible: Boolean = true,
-    displayedEpisodes: List<EpisodeItem> = emptyList(),
-    totalEpisodesCount: Int = 0,
-    chunkCount: Int = 1,
-    selectedChunkIndex: Int = 0,
-    chunkSize: Int = 20,
-    onSelectChunk: (Int) -> Unit = {},
-    onScrollToEpisodesHeader: (() -> Unit)? = null,
-    renderEpisodes: Boolean = false,
-    batchDownloadState: BatchDownloadState = BatchDownloadState(),
-    onOpenBatchDownload: (() -> Unit)? = null
-) {
-    val tabTitles = remember(isTv) {
-        if (isTv) listOf("Episodes", "Details & Cast", "More like this")
-        else listOf("Details & Cast", "More like this")
-    }
-
-    val episodeDownloadMap = remember(downloads, detail.id, detail.title) {
-        val byId = HashMap<String, DownloadItem>()
-        val bySeasonEp = HashMap<Pair<Int, Int>, DownloadItem>()
-        for (d in downloads) {
-            if (d.episodeId != null) byId[d.episodeId] = d
-            if (d.seasonNumber != null && d.episodeNumber != null &&
-                (d.mediaId == detail.id || d.title.contains(detail.title, ignoreCase = true))
-            ) {
-                bySeasonEp[d.seasonNumber to d.episodeNumber] = d
-            }
-        }
-        byId to bySeasonEp
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (isTabRowVisible) {
-            AppTabRow(
-                tabs = tabTitles,
-                selectedTabIndex = selectedTabIndex,
-                onTabSelected = onTabSelected
-            )
-        } else {
-            // Keep identical height space when tab row is pinned outside to avoid jump
-            Spacer(modifier = Modifier.height(44.dp))
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        val reduceMotion = LocalReduceMotion.current
-        val density = LocalDensity.current
-        val slideOffsetPx = with(density) { 6.dp.roundToPx() }
-        val currentTitle = tabTitles.getOrNull(selectedTabIndex) ?: ""
-        val tabSnackbarController = LocalSnackbarController.current
-        AnimatedContent(
-            targetState = currentTitle,
-            transitionSpec = {
-                if (reduceMotion) {
-                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                } else {
-                    val targetIdx = tabTitles.indexOf(targetState)
-                    val initialIdx = tabTitles.indexOf(initialState)
-                    val slideDirection = if (targetIdx >= initialIdx) 1 else -1
-                    (fadeIn(tween(180)) + slideInHorizontally(tween(180)) { slideOffsetPx * slideDirection })
-                        .togetherWith(fadeOut(tween(140)) + slideOutHorizontally(tween(140)) { -slideOffsetPx * slideDirection })
-                }
-            },
-            label = "tabContentAnim"
-        ) { title ->
-            when (title) {
-                "Episodes" -> {
-                    // Rendered here for tablet two-column layout. On phone, LazyColumn virtualizes below tabs_content.
-                    if (renderEpisodes || displayedEpisodes.isNotEmpty() || totalEpisodesCount > 0) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            var expandedEpId by remember(selectedSeason, selectedChunkIndex) { mutableStateOf<String?>(null) }
-                            EpisodesTabContent(
-                                selectedSeason = selectedSeason,
-                                episodeCount = totalEpisodesCount,
-                                onSelectSeason = onSelectSeason,
-                                hazeState = hazeState,
-                                chunkCount = chunkCount,
-                                selectedChunkIndex = selectedChunkIndex,
-                                chunkSize = chunkSize,
-                                onSelectChunk = onSelectChunk,
-                                batchDownloadState = batchDownloadState,
-                                onOpenBatchDownload = onOpenBatchDownload
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            if (displayedEpisodes.isEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 32.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "No episodes available for this season",
-                                        style = TextStyle(
-                                            fontFamily = AppFontFamily,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Normal,
-                                            color = Color.White.copy(alpha = 0.50f)
-                                        )
-                                    )
-                                }
-                            } else {
-                                displayedEpisodes.forEachIndexed { index, episode ->
-                                    val playback = episodePlaybackMap[episode.seasonNumber to episode.episodeNumber]
-                                    val progress = if (playback != null && playback.durationMs > 0) {
-                                        (playback.currentPositionMs.toFloat() / playback.durationMs.toFloat()).coerceIn(0f, 1f)
-                                    } else 0f
-                                    val isWatched = playback?.isCompleted == true || (playback != null && playback.durationMs > 0 && playback.currentPositionMs >= (playback.durationMs * 0.9f).toLong())
-                                    val isExpanded = expandedEpId == episode.id
-                                    val epDownload = episodeDownloadMap.first[episode.id] ?: episodeDownloadMap.second[episode.seasonNumber to episode.episodeNumber]
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp)
-                                    ) {
-                                        EpisodeRowItem(
-                                            episode = episode,
-                                            detail = detail,
-                                            progress = progress,
-                                            isWatched = isWatched,
-                                            isExpanded = isExpanded,
-                                            downloadItem = epDownload,
-                                            staggerIndex = index,
-                                            hazeState = hazeState,
-                                            onRowClick = {
-                                                expandedEpId = if (isExpanded) null else episode.id
-                                            },
-                                            onPlayClick = { onPlayEpisode(episode) },
-                                            onDownloadClick = { onDownloadEpisode(episode) },
-                                            onToggleWatched = { onToggleWatched(episode) },
-                                            onAddToPlaylist = { onAddToPlaylistEpisode(episode) },
-                                            isTvConnected = isTvConnected,
-                                            connectedTvName = connectedTvName,
-                                            onPlayOnTvEpisode = onPlayOnTvEpisode?.let { handler -> { handler(episode) } },
-                                            onShowMessage = { tabSnackbarController.show(it) }
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(0.5.dp)
-                                                .background(Color.White.copy(alpha = 0.14f))
-                                        )
-                                    }
-                                }
-
-                                if (chunkCount > 1) {
-                                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                        EpisodesPaginationButtons(
-                                            safeChunkIndex = selectedChunkIndex,
-                                            chunkCount = chunkCount,
-                                            chunkSize = chunkSize,
-                                            totalEpisodes = totalEpisodesCount,
-                                            hazeState = hazeState,
-                                            onSelectChunk = onSelectChunk,
-                                            onScrolled = {
-                                                onScrollToEpisodesHeader?.invoke()
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                "Details & Cast", "Details" -> {
-                    DetailsMetaTabContent(
-                        detail = detail,
-                        castMembers = castMembers
-                    )
-                }
-                "More like this" -> {
-                    RecommendationsTabContent(
-                        recommendations = detail.recommendations,
-                        onNavigateToMedia = onNavigateToMedia,
-                        onAddToPlaylistMedia = onAddToPlaylistMedia
-                    )
-                }
             }
         }
     }
@@ -3372,7 +3723,7 @@ private fun EpisodesTabContent(
                                 label = "seasonLabelCrossfade"
                             ) { s ->
                                 Text(
-                                    text = "Season $s",
+                                    text = stringResource(R.string.details_season_number, s),
                                     style = TextStyle(
                                         fontFamily = AppFontFamily,
                                         fontSize = 13.sp,
@@ -3404,9 +3755,17 @@ private fun EpisodesTabContent(
                 ) { count ->
                     Text(
                         text = if (onOpenBatchDownload != null) {
-                            if (count == 1) "1 ep" else "$count eps"
+                            if (count == 1) {
+                                stringResource(R.string.details_ep_one_short)
+                            } else {
+                                stringResource(R.string.details_ep_many_short, count)
+                            }
                         } else {
-                            "$count ${if (count == 1) "episode" else "episodes"}"
+                            if (count == 1) {
+                                stringResource(R.string.details_episodes_one)
+                            } else {
+                                stringResource(R.string.details_episodes_many, count)
+                            }
                         },
                         style = TextStyle(
                             fontFamily = AppFontFamily,
@@ -3430,6 +3789,7 @@ private fun EpisodesTabContent(
                     label = "batchDownloadScale"
                 )
 
+                val downloadMultipleDesc = stringResource(R.string.details_download_multiple_desc)
                 Box(
                     modifier = Modifier
                         .height(Dimens.minTouchTarget)
@@ -3441,7 +3801,7 @@ private fun EpisodesTabContent(
                             interactionSource = batchInteractionSource,
                             indication = null,
                             role = Role.Button,
-                            onClickLabel = "Download multiple episodes",
+                            onClickLabel = downloadMultipleDesc,
                             onClick = {
                                 try {
                                     batchHaptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -3483,13 +3843,17 @@ private fun EpisodesTabContent(
                             }
                             Text(
                                 text = if (batchDownloadState.isRunning && batchDownloadState.totalCount > 0) {
-                                    "Resolving ${batchDownloadState.processedCount}/${batchDownloadState.totalCount}"
+                                    stringResource(
+                                        R.string.details_resolving_count,
+                                        batchDownloadState.processedCount,
+                                        batchDownloadState.totalCount
+                                    )
                                 } else if (batchDownloadState.isRunning) {
-                                    "Resolving…"
+                                    stringResource(R.string.details_resolving)
                                 } else if (isCompactHeader) {
-                                    "Download All"
+                                    stringResource(R.string.details_download_all)
                                 } else {
-                                    "Download Episodes"
+                                    stringResource(R.string.details_download_episodes)
                                 },
                                 maxLines = 1,
                                 softWrap = false,
@@ -3628,7 +3992,7 @@ internal fun EpisodesPaginationButtons(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Previous: Episodes $prevStart–$prevEnd",
+                        text = stringResource(R.string.details_prev_episodes_range, prevStart, prevEnd),
                         style = TextStyle(
                             fontFamily = AppFontFamily,
                             fontSize = 13.sp,
@@ -3676,7 +4040,7 @@ internal fun EpisodesPaginationButtons(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                 ) {
                     Text(
-                        text = "Episodes $nextStart–$nextEnd",
+                        text = stringResource(R.string.details_next_episodes_range, nextStart, nextEnd),
                         style = TextStyle(
                             fontFamily = AppFontFamily,
                             fontSize = 13.sp,
@@ -3742,9 +4106,6 @@ private fun EpisodeRowItem(
         }
     }
 
-    val staggerOffsetY = (1f - enterAnimProgress.value) * 10f
-    val staggerAlpha = enterAnimProgress.value
-
     // 80ms delayed fade for expanded description
     val descFadeAlpha by animateFloatAsState(
         targetValue = if (isExpanded) 1f else 0.85f,
@@ -3784,15 +4145,24 @@ private fun EpisodeRowItem(
 
     // Clean title to avoid "1. 1. Title" or duplicate numbering
     val rawTitle = episode.title.trim()
-    val displayTitle = remember(episode.episodeNumber, rawTitle) {
+    val episodeNumberFallback = stringResource(R.string.details_episode_number, episode.episodeNumber)
+    val displayTitle = remember(episode.episodeNumber, rawTitle, episodeNumberFallback) {
         if (rawTitle.matches(Regex("""^(?:Episode\s+)?${episode.episodeNumber}[:.\s\-]+.*""", RegexOption.IGNORE_CASE))) {
             rawTitle
         } else if (rawTitle.isBlank()) {
-            "Episode ${episode.episodeNumber}"
+            episodeNumberFallback
         } else {
             "${episode.episodeNumber}. $rawTitle"
         }
     }
+
+    val isNarrowRow = LocalConfiguration.current.screenWidthDp < 360
+    val thumbWidth = if (isNarrowRow) 84.dp else 104.dp
+    val thumbHeight = if (isNarrowRow) 48.dp else 60.dp
+    val thumbGap = if (isNarrowRow) Dimens.spacing8 else Dimens.spacing12
+    val actionsGap = if (isNarrowRow) Dimens.spacing2 else Dimens.spacing4
+    val downloadTapWidth = Dimens.minTouchTarget
+    val overflowTapWidth = Dimens.minTouchTarget
 
     Box(
         modifier = Modifier
@@ -3800,8 +4170,9 @@ private fun EpisodeRowItem(
             .graphicsLayer {
                 scaleX = rowScale
                 scaleY = rowScale
-                translationY = staggerOffsetY
-                alpha = staggerAlpha
+                val enterP = enterAnimProgress.value
+                translationY = (1f - enterP) * 10f
+                alpha = enterP
             }
             .background(if (isRowPressed) Color.White.copy(alpha = 0.06f) else Color.Transparent)
             .clickable(
@@ -3811,22 +4182,13 @@ private fun EpisodeRowItem(
             )
             .padding(vertical = 12.dp)
     ) {
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val isNarrowRow = maxWidth < 360.dp
-        val thumbWidth = if (isNarrowRow) 84.dp else 104.dp
-        val thumbHeight = if (isNarrowRow) 48.dp else 60.dp
-        val thumbGap = if (isNarrowRow) Dimens.spacing8 else Dimens.spacing12
-        val actionsGap = if (isNarrowRow) Dimens.spacing2 else Dimens.spacing4
-        val downloadTapWidth = Dimens.minTouchTarget
-        val overflowTapWidth = Dimens.minTouchTarget
-
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Thumbnail: responsive up to 104x60dp, 10dp radius, with a 0.5px hairline border
-                val thumbHazeState = remember { HazeState() }
+                val playEpDesc = stringResource(R.string.details_play_episode_desc, episode.episodeNumber)
                 Box(
                     modifier = Modifier
                         .size(width = thumbWidth, height = thumbHeight)
@@ -3837,7 +4199,7 @@ private fun EpisodeRowItem(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             role = Role.Button,
-                            onClickLabel = "Play episode ${episode.episodeNumber}",
+                            onClickLabel = playEpDesc,
                             onClick = onPlayClick
                         )
                 ) {
@@ -3845,10 +4207,8 @@ private fun EpisodeRowItem(
                         model = episode.thumbnail ?: detail.backdropUrl ?: detail.posterUrl,
                         contentDescription = episode.title,
                         contentScale = ContentScale.Crop,
-                        titleForFallback = "E${episode.episodeNumber}",
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .hazeSource(state = thumbHazeState)
+                        titleForFallback = stringResource(R.string.details_episode_fallback_short, episode.episodeNumber),
+                        modifier = Modifier.fillMaxSize()
                     )
 
                     // 2 dp white progress line runs along bottom edge
@@ -3862,24 +4222,21 @@ private fun EpisodeRowItem(
                         )
                     }
 
-                    // Watched indicator: tiny outline check on a frosted/liquid chip at thumbnail corner
+                    // Watched indicator: crisp frosted check chip (zero per-row Haze GPU blur)
                     if (isWatched) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(4.dp)
                                 .size(18.dp)
-                                .mediaDetailsGlassSurface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    hazeState = thumbHazeState,
-                                    isOverArtwork = true,
-                                    alphaFill = 0.20f
-                                ),
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xB80E1017))
+                                .border(0.5.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(6.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Check,
-                                contentDescription = "Watched",
+                                contentDescription = stringResource(R.string.details_watched_desc),
                                 tint = Color.White,
                                 modifier = Modifier.size(12.dp)
                             )
@@ -3931,12 +4288,12 @@ private fun EpisodeRowItem(
                                 fontSize = 12.sp,
                                 lineHeight = 16.8.sp,
                                 fontWeight = FontWeight.Normal,
-                                color = Color.White.copy(alpha = (if (isWatched) 0.50f else 0.62f) * if (isExpanded) descFadeAlpha else 1f)
+                                color = Color.White.copy(alpha = (if (isWatched) 0.50f else 0.62f) * descFadeAlpha)
                             ),
                             maxLines = if (isExpanded) Int.MAX_VALUE else 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.animateContentSize(
-                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 400f)
+                                animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 0.85f, stiffness = 400f)
                             )
                         )
                     }
@@ -3985,112 +4342,31 @@ private fun EpisodeRowItem(
                         isEpPaused && downloadItem != null -> downloadRepo.resumeDownload(downloadItem.id)
                         isEpDownloadFailed && downloadItem != null -> downloadRepo.resumeDownload(downloadItem.id)
                         isEpDownloaded -> {
-                            onShowMessage("Episode is downloaded")
+                            onShowMessage(context.getString(R.string.details_episode_downloaded_msg))
                         }
                         else -> onDownloadClick()
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(width = downloadTapWidth, height = 48.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            role = Role.Button,
-                            onClickLabel = when {
-                                isEpDownloaded -> "Episode downloaded"
-                                isEpDownloading -> "Downloading episode ${(animatedEpProgress * 100).toInt()}%"
-                                isEpPaused -> "Paused at ${(animatedEpProgress * 100).toInt()}%"
-                                isEpDownloadFailed -> "Retry episode download"
-                                else -> "Download episode"
-                            },
-                            onClick = handleEpDownloadClick
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .mediaDetailsGlassSurface(
-                                shape = RoundedCornerShape(11.dp),
-                                hazeState = hazeState,
-                                alphaFill = if (isEpDownloaded) 0.16f else 0.08f
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isEpDownloading) {
-                            Box(contentAlignment = Alignment.Center) {
-                                if (epDownloadProgress <= 0.001f) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 1.75.dp,
-                                        color = Color.White,
-                                        trackColor = Color.White.copy(alpha = 0.20f),
-                                        strokeCap = StrokeCap.Round
-                                    )
-                                } else {
-                                    CircularProgressIndicator(
-                                        progress = { animatedEpProgress.coerceAtLeast(0.04f) },
-                                        modifier = Modifier.size(18.dp),
-                                        strokeWidth = 1.75.dp,
-                                        color = Color.White,
-                                        trackColor = Color.White.copy(alpha = 0.20f),
-                                        strokeCap = StrokeCap.Round
-                                    )
-                                }
-                                Icon(
-                                    imageVector = LucideIcons.Pause,
-                                    contentDescription = "Pause",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(9.dp)
-                                )
-                            }
-                        } else if (isEpPaused) {
-                            Box(contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(
-                                    progress = { animatedEpProgress.coerceAtLeast(0.04f) },
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 1.75.dp,
-                                    color = Color.White.copy(alpha = 0.50f),
-                                    trackColor = Color.White.copy(alpha = 0.20f),
-                                    strokeCap = StrokeCap.Round
-                                )
-                                Icon(
-                                    imageVector = LucideIcons.Play,
-                                    contentDescription = "Resume",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(10.dp)
-                                )
-                            }
-                        } else {
-                            AnimatedContent(
-                                targetState = epDownloadIcon,
-                                transitionSpec = {
-                                    if (reduceMotion) {
-                                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                                    } else {
-                                        (scaleIn(tween(160), initialScale = 0.94f) + fadeIn(tween(160)))
-                                            .togetherWith(scaleOut(tween(140), targetScale = 0.94f) + fadeOut(tween(140)))
-                                    }
-                                },
-                                label = "epDownloadIconAnim"
-                            ) { targetIcon ->
-                                Icon(
-                                    imageVector = targetIcon,
-                                    contentDescription = null,
-                                    tint = Color.White.copy(alpha = if (isEpDownloaded) 1f else 0.90f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+                EpisodeRowDownloadActionTile(
+                    epDownloadProgress = epDownloadProgress,
+                    animatedEpProgress = animatedEpProgress,
+                    isEpDownloading = isEpDownloading,
+                    isEpPaused = isEpPaused,
+                    isEpDownloaded = isEpDownloaded,
+                    isEpDownloadFailed = isEpDownloadFailed,
+                    epDownloadIcon = epDownloadIcon,
+                    downloadTapWidth = downloadTapWidth,
+                    hazeState = hazeState,
+                    reduceMotion = reduceMotion,
+                    onClick = handleEpDownloadClick,
+                )
 
                 // Overflow menu icon as a small outline three-dot button with accessible tap area
                 var overflowBounds by remember { mutableStateOf<Rect?>(null) }
                 val isAmoledOptions = LocalAmoledMode.current
                 val densityOptions = LocalDensity.current
+                val epOptionsDesc = stringResource(R.string.details_episode_options_desc)
                 Box(
                     modifier = Modifier
                         .size(width = overflowTapWidth, height = 48.dp)
@@ -4099,14 +4375,14 @@ private fun EpisodeRowItem(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             role = Role.Button,
-                            onClickLabel = "Episode options",
+                            onClickLabel = epOptionsDesc,
                             onClick = { showOptions = true }
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
-                        contentDescription = "Episode options",
+                        contentDescription = epOptionsDesc,
                         tint = Color.White.copy(alpha = 0.70f),
                         modifier = Modifier.size(18.dp)
                     )
@@ -4178,7 +4454,9 @@ private fun EpisodeRowItem(
                                     modifier = Modifier.size(Dimens.iconM)
                                 )
                                 Text(
-                                    text = if (isWatched) "Mark as unwatched" else "Mark as watched",
+                                    text = stringResource(
+                                        if (isWatched) R.string.details_mark_unwatched else R.string.details_mark_watched
+                                    ),
                                     style = AppTypography.bodyMedium,
                                     color = Color.White
                                 )
@@ -4202,7 +4480,7 @@ private fun EpisodeRowItem(
                                     modifier = Modifier.size(Dimens.iconM)
                                 )
                                 Text(
-                                    text = "Add to playlist\u2026",
+                                    text = stringResource(R.string.details_add_to_playlist_ellipsis),
                                     style = AppTypography.bodyMedium,
                                     color = Color.White
                                 )
@@ -4226,7 +4504,7 @@ private fun EpisodeRowItem(
                             .heightIn(min = 48.dp)
                             .mediaDetailsGlassSurface(
                                 shape = RoundedCornerShape(10.dp),
-                                hazeState = hazeState,
+                                hazeState = null,
                                 alphaFill = 0.14f
                             )
                             .pressable(onClick = onPlayClick)
@@ -4244,7 +4522,11 @@ private fun EpisodeRowItem(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = if (progress > 0f && !isWatched) "Resume Episode (${(progress * 100).toInt()}%)" else "Play Episode",
+                                text = if (progress > 0f && !isWatched) {
+                                    stringResource(R.string.details_resume_episode_pct, (progress * 100).toInt())
+                                } else {
+                                    stringResource(R.string.details_play_episode)
+                                },
                                 style = TextStyle(
                                     fontFamily = AppFontFamily,
                                     fontSize = 12.sp,
@@ -4259,158 +4541,226 @@ private fun EpisodeRowItem(
                 }
             }
         }
-        }
     }
 }
 
+/**
+ * TMDB recommendations first (existing behavior), then AniList relations +
+ * recommendations appended with an `anilist:<id>` MediaItem. getDetails
+ * resolves that id through AniZip → TMDB — a missing mapping surfaces the
+ * AniList detail honestly instead of a fabricated id. Title-deduped so the
+ * rail never shows the same title twice.
+ */
+internal fun buildDetailRecommendations(detail: MediaDetail): List<MediaItem> {
+    val tmdbRecs = detail.recommendations
+    val seenTitles = tmdbRecs
+        .mapNotNull { it.title.trim().lowercase().takeIf { t -> t.isNotEmpty() } }
+        .toSet()
+    val anilistRecs = detail.anilistRecommendations.mapNotNull { rec ->
+        val key = rec.title.trim().lowercase()
+        if (key.isEmpty() || key in seenTitles) return@mapNotNull null
+        MediaItem(
+            id = "anilist:${rec.anilistId}",
+            title = rec.title,
+            url = "https://anilist.co/anime/${rec.anilistId}",
+            posterUrl = rec.posterUrl,
+            backdropUrl = rec.bannerUrl,
+            type = MediaType.ANIME,
+            year = rec.year,
+            provider = "anilist"
+        )
+    }
+    return tmdbRecs + anilistRecs
+}
+
 @Composable
-private fun RecommendationsTabContent(
-    recommendations: List<MediaItem>,
-    onNavigateToMedia: ((MediaItem) -> Unit)?,
-    onAddToPlaylistMedia: ((MediaItem) -> Unit)? = null
+private fun EpisodeRowDownloadActionTile(
+    epDownloadProgress: Float,
+    animatedEpProgress: Float,
+    isEpDownloading: Boolean,
+    isEpPaused: Boolean,
+    isEpDownloaded: Boolean,
+    isEpDownloadFailed: Boolean,
+    epDownloadIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    downloadTapWidth: androidx.compose.ui.unit.Dp,
+    hazeState: HazeState?,
+    reduceMotion: Boolean,
+    onClick: () -> Unit,
 ) {
-    if (recommendations.isEmpty()) {
+    val epDownloadA11yLabel = when {
+        isEpDownloaded -> stringResource(R.string.details_episode_downloaded_desc)
+        isEpDownloading -> stringResource(R.string.details_episode_downloading_pct, (animatedEpProgress * 100).toInt())
+        isEpPaused -> stringResource(R.string.details_episode_paused_pct, (animatedEpProgress * 100).toInt())
+        isEpDownloadFailed -> stringResource(R.string.details_episode_retry_desc)
+        else -> stringResource(R.string.details_episode_download_desc)
+    }
+
+    Box(
+        modifier = Modifier
+            .size(width = downloadTapWidth, height = 48.dp)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClickLabel = epDownloadA11yLabel,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(Dimens.spacing32),
+                .size(32.dp)
+                .mediaDetailsGlassSurface(
+                    shape = RoundedCornerShape(11.dp),
+                    hazeState = hazeState,
+                    alphaFill = if (isEpDownloaded) 0.16f else 0.08f
+                ),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = "No related titles found",
-                style = AppTypography.bodyMedium,
-                color = TextTertiary
-            )
-        }
-        return
-    }
-
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = Dimens.spacing16),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.posterGap),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        itemsIndexed(recommendations, key = { index, item -> "${item.id}_$index" }) { _, item ->
-            PosterCard(
-                posterUrl = item.posterUrl ?: item.backdropUrl,
-                title = item.title,
-                onClick = { onNavigateToMedia?.invoke(item) },
-                onLongClick = onAddToPlaylistMedia?.let { cb -> { cb(item) } }
-            )
+            if (isEpDownloading) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (epDownloadProgress <= 0.001f) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 1.75.dp,
+                            color = Color.White,
+                            trackColor = Color.White.copy(alpha = 0.20f),
+                            strokeCap = StrokeCap.Round
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            progress = { animatedEpProgress.coerceAtLeast(0.04f) },
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 1.75.dp,
+                            color = Color.White,
+                            trackColor = Color.White.copy(alpha = 0.20f),
+                            strokeCap = StrokeCap.Round
+                        )
+                    }
+                    Icon(
+                        imageVector = LucideIcons.Pause,
+                        contentDescription = stringResource(R.string.library_action_pause),
+                        tint = Color.White,
+                        modifier = Modifier.size(9.dp)
+                    )
+                }
+            } else if (isEpPaused) {
+                Box(contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        progress = { animatedEpProgress.coerceAtLeast(0.04f) },
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 1.75.dp,
+                        color = Color.White.copy(alpha = 0.50f),
+                        trackColor = Color.White.copy(alpha = 0.20f),
+                        strokeCap = StrokeCap.Round
+                    )
+                    Icon(
+                        imageVector = LucideIcons.Play,
+                        contentDescription = stringResource(R.string.details_resume),
+                        tint = Color.White,
+                        modifier = Modifier.size(10.dp)
+                    )
+                }
+            } else {
+                AnimatedContent(
+                    targetState = epDownloadIcon,
+                    transitionSpec = {
+                        if (reduceMotion) {
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        } else {
+                            (scaleIn(tween(160), initialScale = 0.94f) + fadeIn(tween(160)))
+                                .togetherWith(scaleOut(tween(140), targetScale = 0.94f) + fadeOut(tween(140)))
+                        }
+                    },
+                    label = "epDownloadIconAnim"
+                ) { targetIcon ->
+                    Icon(
+                        imageVector = targetIcon,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = if (isEpDownloaded) 1f else 0.90f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun DetailsMetaTabContent(
-    detail: MediaDetail,
-    castMembers: List<CastMember>
+private fun CastGallerySection(
+    castMembers: List<CastMember>,
+    onCastClick: (CastMember) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Dimens.spacing16)
-    ) {
-        // Cast Gallery
-        if (castMembers.isNotEmpty()) {
-            Text(
-                text = "Cast & Crew",
-                style = AppTypography.titleMedium,
-                color = TextPrimary,
-                modifier = Modifier
-                    .padding(bottom = Dimens.spacing8)
-                    .semantics { heading() }
-            )
+    if (castMembers.isEmpty()) return
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.details_cast_and_crew),
+            style = AppTypography.titleMedium,
+            color = TextPrimary,
+            modifier = Modifier
+                .padding(horizontal = Dimens.spacing16)
+                .padding(bottom = Dimens.spacing8)
+                .semantics { heading() }
+        )
 
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                itemsIndexed(castMembers, key = { index, it -> "${it.name}_${it.character}_$index" }) { _, cast ->
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.width(80.dp)
-                    ) {
-                        AppAsyncImage(
-                            model = cast.profileUrl,
-                            contentDescription = cast.name,
-                            contentScale = ContentScale.Crop,
-                            titleForFallback = cast.name,
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = Dimens.spacing16),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            itemsIndexed(castMembers, key = { index, it -> "${it.name}_${it.character}_$index" }) { _, cast ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .width(80.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .pressable(
+                            onClick = { onCastClick(cast) },
+                            role = Role.Button,
+                            onClickLabel = cast.name
                         )
-                        Spacer(modifier = Modifier.height(Dimens.spacing4))
+                        .padding(vertical = 4.dp)
+                ) {
+                    AppAsyncImage(
+                        model = cast.profileUrl,
+                        contentDescription = cast.name,
+                        contentScale = ContentScale.Crop,
+                        titleForFallback = cast.name,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .border(0.5.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                    )
+                    Spacer(modifier = Modifier.height(Dimens.spacing4))
+                    // Fixed footer height keeps Cast rail height identical whether character text exists or not
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(30.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Top
+                    ) {
                         Text(
                             text = cast.name,
-                            style = AppTypography.labelSmall,
+                            style = AppTypography.labelSmall.copy(lineHeight = 14.sp),
                             fontWeight = FontWeight.Medium,
                             color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        val character = cast.character
-                        if (!character.isNullOrBlank()) {
-                            Text(
-                                text = character,
-                                style = AppTypography.labelSmall.copy(fontSize = 10.sp),
-                                color = TextTertiary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            text = cast.character.orEmpty(),
+                            style = AppTypography.labelSmall.copy(fontSize = 10.sp, lineHeight = 14.sp),
+                            color = TextTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
             }
-
-            Spacer(modifier = Modifier.height(Dimens.spacing16))
         }
-
-        // Additional Metadata
-        Text(
-            text = "Information",
-            style = AppTypography.titleMedium,
-            color = TextPrimary,
-            modifier = Modifier
-                .padding(bottom = Dimens.spacing8)
-                .semantics { heading() }
-        )
-
-        detail.genres.takeIf { it.isNotEmpty() }?.let { genres ->
-            MetaRow(label = "Genres", value = genres.joinToString(", "))
-        }
-
-        detail.contentRating?.let { rating ->
-            MetaRow(label = "Content Rating", value = rating)
-        }
-
-        MetaRow(label = "Source Provider", value = detail.provider ?: "Default")
     }
 }
-
-@Composable
-private fun MetaRow(label: String, value: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = Dimens.spacing4),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.spacing16),
-        verticalAlignment = Alignment.Top
-    ) {
-        Text(text = label, style = AppTypography.bodyMedium, color = TextTertiary)
-        Spacer(modifier = Modifier.weight(1f))
-        Text(
-            text = value,
-            style = AppTypography.bodyMedium.tabularNumbers(),
-            color = TextPrimary,
-            textAlign = TextAlign.End,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
-        )
-    }
-}
-
 
 private fun Context.findActivity(): Activity? {
     var ctx = this

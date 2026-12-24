@@ -79,3 +79,6 @@ plugin-repo-staging/
 *.keystore
 *.p12
 *.pfx
+
+# Upstream reference clone (audit workspace, never tracked)
+.upstream-ref/

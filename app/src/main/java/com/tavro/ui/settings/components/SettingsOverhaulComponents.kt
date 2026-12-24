@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -160,11 +161,6 @@ object SettingsTokens {
 }
 
 /**
- * Checks if the device is low RAM to disable heavy GPU RenderEffects.
- */
-fun isDeviceLowEnd(context: Context): Boolean = context.isLowEndHardware()
-
-/**
  * Universal frosted glass modifier with Haze blur, AMOLED true black, and low-end fallback.
  * Reserves Haze blur exclusively for elevated overlays/bars/popovers and avoids double-painting
  * opaque backgrounds on top of [hazeEffect].
@@ -182,7 +178,7 @@ fun Modifier.settingsGlass(
     val uiBlurEnabled = LocalUiBlurEnabled.current
     val isLowEnd = LocalContext.current.isLowEndHardware()
 
-    val canBlur = uiBlurEnabled && !isLowEnd && hazeState != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val canBlur = uiBlurEnabled && !isLowEnd && !isAmoled && hazeState != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val fallback = customFill ?: if (isLowEnd) TavroGlassTokens.fallbackFill(isAmoled) else {
         if (isAmoled) SettingsTokens.GlassFillAmoled else SettingsTokens.GlassFillLcd
     }
@@ -308,30 +304,30 @@ fun SettingsScaffold(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .hazeSource(state = settingsAmbientHazeState)
+                    .then(if (!isAmoled) Modifier.hazeSource(state = settingsAmbientHazeState) else Modifier)
                     .background(animatedBgColor)
                     .then(
                         if (!isAmoled) {
-                            Modifier.drawBehind {
+                            Modifier.drawWithCache {
                                 val maxDim = maxOf(size.width, size.height)
-                                drawRect(
-                                    brush = Brush.radialGradient(
-                                        0.00f to SettingsTokens.HazeIndigoBlob.copy(alpha = 0.14f),
-                                        0.45f to SettingsTokens.HazeIndigoBlob.copy(alpha = 0.07f),
-                                        0.80f to Color.Transparent,
-                                        center = Offset(size.width * 0.88f, size.height * 0.12f),
-                                        radius = maxDim * 0.80f
-                                    )
+                                val topBrush = Brush.radialGradient(
+                                    0.00f to SettingsTokens.HazeIndigoBlob.copy(alpha = 0.14f),
+                                    0.45f to SettingsTokens.HazeIndigoBlob.copy(alpha = 0.07f),
+                                    0.80f to Color.Transparent,
+                                    center = Offset(size.width * 0.88f, size.height * 0.12f),
+                                    radius = maxDim * 0.80f
                                 )
-                                drawRect(
-                                    brush = Brush.radialGradient(
-                                        0.00f to SettingsTokens.HazeTealBlob.copy(alpha = 0.12f),
-                                        0.45f to SettingsTokens.HazeVioletBlob.copy(alpha = 0.06f),
-                                        0.80f to Color.Transparent,
-                                        center = Offset(size.width * 0.12f, size.height * 0.52f),
-                                        radius = maxDim * 0.72f
-                                    )
+                                val midBrush = Brush.radialGradient(
+                                    0.00f to SettingsTokens.HazeTealBlob.copy(alpha = 0.12f),
+                                    0.45f to SettingsTokens.HazeVioletBlob.copy(alpha = 0.06f),
+                                    0.80f to Color.Transparent,
+                                    center = Offset(size.width * 0.12f, size.height * 0.52f),
+                                    radius = maxDim * 0.72f
                                 )
+                                onDrawBehind {
+                                    drawRect(brush = topBrush)
+                                    drawRect(brush = midBrush)
+                                }
                             }
                         } else Modifier
                     )
@@ -1075,90 +1071,15 @@ fun <T> FrostedGlassDropdown(
                         .padding(vertical = Dimens.spacing8)
                 ) {
                     options.forEachIndexed { index, option ->
-                        val isSelected = option.value == selected
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = Dimens.minTouchTarget)
-                                .settingsPressable(
-                                    onClick = {
-                                        try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
-                                        onSelected(option.value)
-                                        dismissPopover()
-                                    }
-                                )
-                                .padding(vertical = Dimens.spacing12, horizontal = Dimens.spacing16)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(end = Dimens.spacing12)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
-                                    ) {
-                                        if (option.colorSwatch != null) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(Dimens.spacing12 - Dimens.spacing2)
-                                                    .clip(RoundedCornerShape(TavroRadii.xs))
-                                                    .background(option.colorSwatch)
-                                                    .border(SettingsTokens.HairlineWidth, Color.White.copy(alpha = 0.35f), RoundedCornerShape(TavroRadii.xs))
-                                            )
-                                        }
-
-                                        Text(
-                                            text = option.title,
-                                            style = AppTypography.bodyMedium.copy(
-                                                fontWeight = FontWeight.Medium,
-                                                color = SettingsTokens.TextWhite96
-                                            ),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
-                                    }
-
-                                    if (!option.description.isNullOrBlank()) {
-                                        Spacer(modifier = Modifier.height(Dimens.spacing4))
-                                        Text(
-                                            text = option.description,
-                                            style = AppGlassTypography.caption,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-
-                                Box(
-                                    modifier = Modifier.size(Dimens.spacing20),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (isSelected) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(Dimens.spacing20)
-                                                .clip(CircleShape)
-                                                .background(Color.White),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Check,
-                                                contentDescription = "Selected",
-                                                tint = SettingsTokens.TextDark,
-                                                modifier = Modifier.size(Dimens.iconXS)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        FrostedGlassDropdownOptionRow(
+                            option = option,
+                            isSelected = option.value == selected,
+                            onSelect = {
+                                try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+                                onSelected(option.value)
+                                dismissPopover()
+                            },
+                        )
 
                         if (index < options.lastIndex) {
                             HorizontalDivider(
@@ -1199,6 +1120,90 @@ fun <T> FrostedGlassDropdown(
                     dismissing = !dialogVisible
                 )
                 renderPopoverContent(null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> FrostedGlassDropdownOptionRow(
+    option: PopoverOption<T>,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = Dimens.minTouchTarget)
+            .settingsPressable(onClick = onSelect)
+            .padding(vertical = Dimens.spacing12, horizontal = Dimens.spacing16)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = Dimens.spacing12)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
+                ) {
+                    if (option.colorSwatch != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(Dimens.spacing12 - Dimens.spacing2)
+                                .clip(RoundedCornerShape(TavroRadii.xs))
+                                .background(option.colorSwatch)
+                                .border(SettingsTokens.HairlineWidth, Color.White.copy(alpha = 0.35f), RoundedCornerShape(TavroRadii.xs))
+                        )
+                    }
+
+                    Text(
+                        text = option.title,
+                        style = AppTypography.bodyMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                            color = SettingsTokens.TextWhite96
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+
+                if (!option.description.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(Dimens.spacing4))
+                    Text(
+                        text = option.description,
+                        style = AppGlassTypography.caption,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier.size(Dimens.spacing20),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .size(Dimens.spacing20)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Check,
+                            contentDescription = "Selected",
+                            tint = SettingsTokens.TextDark,
+                            modifier = Modifier.size(Dimens.iconXS)
+                        )
+                    }
+                }
             }
         }
     }

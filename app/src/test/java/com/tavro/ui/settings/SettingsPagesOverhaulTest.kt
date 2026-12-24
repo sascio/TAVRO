@@ -36,11 +36,12 @@ class SettingsPagesOverhaulTest {
 
     @Test
     fun testSettingsPageTitlesReflectConciseRedesign() {
-        assertEquals("Playback", SettingsPage.Playback.title)
-        assertEquals("Appearance", SettingsPage.Appearance.title)
-        assertEquals("Integrations", SettingsPage.Integrations.title)
-        assertEquals("Storage & cache", SettingsPage.Storage.title)
-        assertEquals("About TAVRO", SettingsPage.About.title)
+        // v1.9.2 localized the settings pages: titles are string resources now.
+        assertEquals(com.tavro.R.string.settings_page_playback_title, SettingsPage.Playback.titleRes)
+        assertEquals(com.tavro.R.string.settings_appearance_title, SettingsPage.Appearance.titleRes)
+        assertEquals(com.tavro.R.string.settings_page_integrations_title, SettingsPage.Integrations.titleRes)
+        assertEquals(com.tavro.R.string.settings_storage_cache_title, SettingsPage.Storage.titleRes)
+        assertEquals(com.tavro.R.string.settings_page_about_title, SettingsPage.About.titleRes)
     }
 
     @Test

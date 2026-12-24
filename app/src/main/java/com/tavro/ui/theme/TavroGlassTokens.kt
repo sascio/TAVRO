@@ -59,17 +59,24 @@ internal fun rememberIsHostedInSeparateWindow(): Boolean {
     return remember(view) { isHostedInSeparateWindow(view) }
 }
 
+@Volatile
+private var cachedIsLowEndHardware: Boolean? = null
+
 /**
  * Shared low-end hardware heuristic used to gracefully downgrade heavy backdrop blur
  * to high-contrast calibrated dark fills on RAM-constrained devices.
+ * Cached once per process to avoid repeated Binder IPC inside Compose modifiers.
  */
 fun Context.isLowEndHardware(): Boolean {
-    return try {
-        val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+    cachedIsLowEndHardware?.let { return it }
+    val result = try {
+        val am = applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
         am?.isLowRamDevice == true
     } catch (_: Throwable) {
         false
     }
+    cachedIsLowEndHardware = result
+    return result
 }
 
 /**
@@ -122,6 +129,32 @@ object TavroGlassTokens {
      * 1. Soft partial-alpha cool vibrancy lift (`Overlay`, preserving backdrop chroma without muddying shadows)
      * 2. Translucent obsidian-quartz tint leaving underlying backdrop hues glowing deeply
      */
+    fun appleDarkFillColor(
+        material: AppleHazeMaterial,
+        isAmoled: Boolean = false
+    ): Color = when (material) {
+        AppleHazeMaterial.ULTRA_THIN -> if (isAmoled) {
+            Color(0xFF0E1017).copy(alpha = 0.24f)
+        } else {
+            Color(0xFF141824).copy(alpha = 0.18f)
+        }
+        AppleHazeMaterial.THIN -> if (isAmoled) {
+            Color(0xFF0E1017).copy(alpha = 0.36f)
+        } else {
+            Color(0xFF151924).copy(alpha = 0.28f)
+        }
+        AppleHazeMaterial.REGULAR -> if (isAmoled) {
+            Color(0xFF0C0E14).copy(alpha = 0.66f)
+        } else {
+            Color(0xFF141720).copy(alpha = 0.56f)
+        }
+        AppleHazeMaterial.THICK -> if (isAmoled) {
+            Color(0xFF090B10).copy(alpha = 0.82f)
+        } else {
+            Color(0xFF11131B).copy(alpha = 0.74f)
+        }
+    }
+
     fun appleDarkTints(
         material: AppleHazeMaterial,
         isAmoled: Boolean = false,
@@ -133,28 +166,7 @@ object TavroGlassTokens {
             AppleHazeMaterial.REGULAR -> Color(0xFFB4BED2).copy(alpha = 0.20f)
             AppleHazeMaterial.THICK -> Color(0xFFA2ACC0).copy(alpha = 0.16f)
         }
-        val fillColor = customFill ?: when (material) {
-            AppleHazeMaterial.ULTRA_THIN -> if (isAmoled) {
-                Color(0xFF0E1017).copy(alpha = 0.24f)
-            } else {
-                Color(0xFF141824).copy(alpha = 0.18f)
-            }
-            AppleHazeMaterial.THIN -> if (isAmoled) {
-                Color(0xFF0E1017).copy(alpha = 0.36f)
-            } else {
-                Color(0xFF151924).copy(alpha = 0.28f)
-            }
-            AppleHazeMaterial.REGULAR -> if (isAmoled) {
-                Color(0xFF0C0E14).copy(alpha = 0.66f)
-            } else {
-                Color(0xFF141720).copy(alpha = 0.56f)
-            }
-            AppleHazeMaterial.THICK -> if (isAmoled) {
-                Color(0xFF090B10).copy(alpha = 0.82f)
-            } else {
-                Color(0xFF11131B).copy(alpha = 0.74f)
-            }
-        }
+        val fillColor = customFill ?: appleDarkFillColor(material, isAmoled)
         return listOf(
             HazeTint(
                 color = overlayColor,
@@ -373,7 +385,8 @@ fun Modifier.tavroGlassCard(
     cornerRadius: Dp = TavroGlassTokens.RadiusDialog,
     useLiveRefraction: Boolean = false,
     pressProgress: Float = 0f,
-    surfaceRole: GlassSurfaceRole = GlassSurfaceRole.MODAL_DIALOG
+    surfaceRole: GlassSurfaceRole = GlassSurfaceRole.MODAL_DIALOG,
+    useLocalActiveHaze: Boolean = true
 ): Modifier = composed {
     val uiBlurEnabled = LocalUiBlurEnabled.current
     val resolvedAmoled = isAmoled ?: LocalAmoledMode.current
@@ -382,7 +395,12 @@ fun Modifier.tavroGlassCard(
     val inSeparateWindow = rememberIsHostedInSeparateWindow()
     // Never sample Activity-window HazeState across separate OS Dialog/Popup windows (would block
     // ApplyWindowBlurEffect with opaque backdropBaseColor or draw stale/missing window pixels).
-    val resolvedHazeState = if (inSeparateWindow) null else (hazeState ?: LocalActiveHazeState.current)
+    val resolvedHazeState = when {
+        inSeparateWindow -> null
+        hazeState != null -> hazeState
+        useLocalActiveHaze -> LocalActiveHazeState.current
+        else -> null
+    }
     val maxSourceZIndex = if (inSeparateWindow) null else LocalHazeMaxSourceZIndex.current
     val canDrawAreaFilter = remember(maxSourceZIndex) {
         maxSourceZIndex?.let { limit ->

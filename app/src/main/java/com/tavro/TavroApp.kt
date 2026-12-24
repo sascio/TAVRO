@@ -29,15 +29,46 @@ import java.util.concurrent.TimeUnit
 class TavroApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
-        val prefs = getSharedPreferences("tavro_session", Context.MODE_PRIVATE)
-        val lastIndex = prefs.getInt("launch_session_index", 0)
-        val nextIndex = lastIndex + 1
-        prefs.edit().putInt("launch_session_index", nextIndex).apply()
-        AppSessionManager.initialize(nextIndex)
-
-        // Initialize 50MB HTTP disk cache and connection pool immediately
-        DohDns.initHttpCache(cacheDir)
+        val isDebuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (isDebuggable) {
+            com.tavro.core.network.VaultCallTelemetry.enabled = true
+            try {
+                val filter = android.content.IntentFilter().apply {
+                    addAction("com.tavro.DEBUG_DUMP_CF_SPIKES")
+                    addAction("com.tavro.DEBUG_RESET_CF_SPIKES")
+                }
+                val receiver = object : android.content.BroadcastReceiver() {
+                    override fun onReceive(ctx: Context?, intent: android.content.Intent?) {
+                        when (intent?.action) {
+                            "com.tavro.DEBUG_DUMP_CF_SPIKES" ->
+                                com.tavro.core.network.VaultCallTelemetry.dumpSummary(
+                                    intent.getStringExtra("label") ?: "manual"
+                                )
+                            "com.tavro.DEBUG_RESET_CF_SPIKES" ->
+                                com.tavro.core.network.VaultCallTelemetry.reset(
+                                    intent.getStringExtra("label") ?: "manual"
+                                )
+                        }
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+                } else {
+                    @Suppress("UnspecifiedRegisterReceiverFlag")
+                    registerReceiver(receiver, filter)
+                }
+            } catch (_: Throwable) {}
+        }
+        com.tavro.data.telemetry.AppCrashReporter.install(this)
+        com.tavro.data.preferences.AppFontManager.restoreSync(this)
+        com.tavro.data.gifts.OfficialVaultBootstrap.registerIfPresent(this)
+        // Lightweight non-blocking reference wiring on main thread
         com.tavro.core.util.TmdbBridge.initDiskCache(cacheDir)
+        // AniList official GraphQL client: shared pooled metadata client +
+        // persistent cache (rate-limited, stale-on-failure offline support).
+        com.tavro.core.anilist.AniListClient.setSharedClient(DohDns.metadataClient)
+        com.tavro.core.anilist.AniListClient.initDiskCache(cacheDir)
+        com.tavro.core.util.TmdbMediaExtrasClient.initDiskCache(cacheDir)
         com.tavro.core.util.TmdbBridge.configureStaticCatalog(com.tavro.core.BuildConfig.STATIC_CATALOG_BASE_URL)
 
         // Immediately warm DNS in parallel for all critical media, poster CDN, and metadata hosts
@@ -55,11 +86,47 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
         com.tavro.core.js.JsPluginStorage.getInstance(this)
         com.tavro.core.addons.AddonRepository.getInstance(this)
         com.tavro.core.p2p.P2pStreamingEngine.initialize(this)
-        com.tavro.core.p2p.P2pSettingsRepository.initialize(this)
         com.tavro.core.browser.HeadlessWebResolver.getInstance(this)
-        com.tavro.data.tv.TvCompanionManager.getInstance(this)
 
         val appScope = CoroutineScope(Dispatchers.IO)
+
+        // Offload blocking SharedPreferences, 50MB OkHttp disk cache creation, DNS prefetch,
+        // and companion network callback registration off the cold-start UI thread
+        appScope.launch {
+            try {
+                val prefs = getSharedPreferences("tavro_session", Context.MODE_PRIVATE)
+                val nextIndex = prefs.getInt("launch_session_index", 0) + 1
+                prefs.edit().putInt("launch_session_index", nextIndex).apply()
+                AppSessionManager.initialize(nextIndex)
+            } catch (_: Exception) {}
+
+            try {
+                DohDns.initHttpCache(cacheDir)
+                DohDns.DEFAULT.prefetch(
+                    "catalog.nuvio.tv",
+                    "v3.sg.media-imdb.com",
+                    "image.tmdb.org",
+                    "api.themoviedb.org",
+                    "graphql.anilist.co"
+                )
+            } catch (_: Exception) {}
+
+            try {
+                com.tavro.core.p2p.P2pSettingsRepository.initialize(this@TavroApp)
+            } catch (_: Exception) {}
+
+            try {
+                com.tavro.data.tv.TvCompanionManager.getInstance(this@TavroApp)
+            } catch (_: Exception) {}
+
+            try {
+                val crashEnabled = com.tavro.core.telemetry.FeedbackHubClient.WORKER_BASE_URL.isNotBlank() && PreferencesRepository.getInstance(this@TavroApp).crashReportingEnabled.first()
+                com.tavro.data.telemetry.AppCrashReporter.setEnabledSync(this@TavroApp, crashEnabled)
+                if (crashEnabled) {
+                    com.tavro.data.telemetry.AppCrashReporter.flushPendingAsync(this@TavroApp)
+                }
+            } catch (_: Exception) {}
+        }
 
         // Critical startup path: initialize plugins & restore active provider immediately
         appScope.launch {
@@ -147,6 +214,14 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
                         }
                     }.collect { }
                 }
+            } catch (_: Exception) {}
+        }
+
+        // Deferred pre-warm for Discover Sakura/Winter botanical atlas after startup completes
+        CoroutineScope(Dispatchers.Default).launch {
+            delay(2_500L)
+            try {
+                com.tavro.ui.recommender.SeasonalBotanicalAtlas.preloadAsync()
             } catch (_: Exception) {}
         }
 

@@ -20,11 +20,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tavro.R
 import com.tavro.ui.icons.LucideIcons
 import com.tavro.ui.settings.models.SettingsCategory
 import com.tavro.ui.settings.models.SettingsPage
@@ -32,6 +34,15 @@ import com.tavro.ui.settings.models.SettingsSearchEntry
 import com.tavro.ui.theme.*
 
 fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
+    SettingsSearchEntry(
+        id = "tavro_account",
+        title = "Account",
+        description = "Account and sync status",
+        category = SettingsCategory.Account,
+        page = SettingsPage.Account,
+        keywords = listOf("sign in", "login", "signup", "google", "email", "password", "cloud sync", "account"),
+        icon = Icons.Outlined.AccountCircle
+    ),
     // Playback
     SettingsSearchEntry(
         id = "stream_quality",
@@ -81,10 +92,14 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(
         id = "subtitles",
         title = "Subtitles & Captions Styling",
-        description = "Customize subtitle font size, color, background box and outline",
+        description = "Customize caption presets, font, color, edge outline, backdrop, animation, and placement",
         category = SettingsCategory.General,
         page = SettingsPage.Playback,
-        keywords = listOf("subtitles", "captions", "font", "size", "color", "opensubtitles"),
+        keywords = listOf(
+            "subtitles", "captions", "font", "size", "color", "opensubtitles",
+            "animation", "fade", "slide", "wipe", "placement", "position", "top", "bottom",
+            "align", "height", "offset", "outline", "shadow", "glass", "preset"
+        ),
         icon = Icons.Outlined.Subtitles
     ),
     SettingsSearchEntry(
@@ -105,8 +120,44 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         keywords = listOf("audio", "sound", "passthrough", "surround", "dolby", "atmos", "dts", "receiver", "bitstream"),
         icon = Icons.Outlined.Cable
     ),
+    SettingsSearchEntry(
+        id = "preferred_audio_language",
+        title = "Preferred Audio Language",
+        description = "Auto-select this language for audio tracks whenever the source provides it",
+        category = SettingsCategory.General,
+        page = SettingsPage.Playback,
+        keywords = listOf("audio language", "audio track", "dub", "preferred audio", "japanese", "hindi", "tamil", "language"),
+        icon = Icons.Outlined.GraphicEq
+    ),
+    SettingsSearchEntry(
+        id = "preferred_subtitle_language",
+        title = "Preferred Subtitle Language",
+        description = "Auto-select this language for subtitles whenever the source provides it",
+        category = SettingsCategory.General,
+        page = SettingsPage.Playback,
+        keywords = listOf("subtitle language", "subtitles", "captions", "preferred subtitle", "language"),
+        icon = Icons.Outlined.Subtitles
+    ),
+    SettingsSearchEntry(
+        id = "subtitle_mode",
+        title = "Subtitle Mode",
+        description = "Off, preferred language, original language, or first available",
+        category = SettingsCategory.General,
+        page = SettingsPage.Playback,
+        keywords = listOf("subtitle mode", "subtitles off", "first available", "original language", "auto subtitles"),
+        icon = Icons.Outlined.Tune
+    ),
 
     // Appearance
+    SettingsSearchEntry(
+        id = "app_language",
+        title = "App Language",
+        description = "Switch display language across English, Hindi, Spanish, Portuguese, Arabic, French, Indonesian, or Turkish",
+        category = SettingsCategory.General,
+        page = SettingsPage.Appearance,
+        keywords = listOf("language", "locale", "hindi", "spanish", "arabic", "french", "portuguese", "indonesian", "turkish", "english", "rtl", "translation"),
+        icon = Icons.Outlined.Language
+    ),
     SettingsSearchEntry(
         id = "catalog_region",
         title = "Catalog Regions",
@@ -115,6 +166,15 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         page = SettingsPage.Appearance,
         keywords = listOf("region", "country", "language", "catalog", "blend", "multi", "india", "korea", "japan", "content", "discovery"),
         icon = Icons.Outlined.Public
+    ),
+    SettingsSearchEntry(
+        id = "typography_fonts",
+        title = "Typography & Fonts",
+        description = "Switch between Cinema Mix, Inter Classic, JetBrains, Serif, or import .ttf/.otf files",
+        category = SettingsCategory.General,
+        page = SettingsPage.Appearance,
+        keywords = listOf("font", "typography", "typeface", "inter", "jetbrains", "oswald", "serif", "custom", "ttf", "otf", "text size", "scale", "normalize"),
+        icon = Icons.Outlined.TextFields
     ),
     SettingsSearchEntry(
         id = "section_header_style",
@@ -154,6 +214,33 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         icon = Icons.Outlined.FormatListNumbered
     ),
     SettingsSearchEntry(
+        id = "home_trailer_previews",
+        title = "Home Hero Trailer Playback",
+        description = "Autoplay compatible direct trailers in the Home hero, start with sound and trailer delay",
+        category = SettingsCategory.General,
+        page = SettingsPage.Appearance,
+        keywords = listOf("trailer", "autoplay", "preview", "hero", "details", "home"),
+        icon = LucideIcons.AspectRatio
+    ),
+    SettingsSearchEntry(
+        id = "details_trailer_previews",
+        title = "Detail Page Hero Trailer Playback",
+        description = "Autoplay compatible direct trailers in the details hero; configure sound and start delay",
+        category = SettingsCategory.General,
+        page = SettingsPage.Appearance,
+        keywords = listOf("trailer", "autoplay", "preview", "hero", "details", "delay", "sound"),
+        icon = LucideIcons.AspectRatio
+    ),
+    SettingsSearchEntry(
+        id = "media_details_layout",
+        title = "Media Details Layout",
+        description = "Choose Classic, Monograph, Poster Ledger, Screening Room, or Key Art layout",
+        category = SettingsCategory.General,
+        page = SettingsPage.Appearance,
+        keywords = listOf("details", "layout", "classic", "monograph", "poster", "poster ledger", "screening", "screening room", "key art", "key-art", "hero"),
+        icon = LucideIcons.AspectRatio
+    ),
+    SettingsSearchEntry(
         id = "long_press_style",
         title = "Long-Press Sheet Style",
         description = "Select preview style: Hero peek, Glass menu, Tinted resume, Trailer card, Pill actions, Reaction list",
@@ -170,6 +257,42 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         page = SettingsPage.Appearance,
         keywords = listOf("motion", "animation", "reduce", "speed", "smooth"),
         icon = Icons.Outlined.MotionPhotosOff
+    ),
+    SettingsSearchEntry(
+        id = "haptic_feedback",
+        title = "Haptic Feedback",
+        description = "Enable or disable tactile vibration on taps, toggles, and gestures",
+        category = SettingsCategory.General,
+        page = SettingsPage.Appearance,
+        keywords = listOf("haptic", "vibration", "vibrate", "feedback", "tactile", "buzz"),
+        icon = Icons.Outlined.Vibration
+    ),
+    SettingsSearchEntry(
+        id = "audio_decoder",
+        title = "Audio Decoder (Auto / System / FFmpeg)",
+        description = "Switch audio decoding engine for unsupported AC3, EAC3, DTS, or TrueHD tracks",
+        category = SettingsCategory.General,
+        page = SettingsPage.Playback,
+        keywords = listOf("audio", "codec", "ffmpeg", "dts", "ac3", "eac3", "truehd", "unsupported", "sound", "decoder"),
+        icon = Icons.Outlined.GraphicEq
+    ),
+    SettingsSearchEntry(
+        id = "preferred_audio_language",
+        title = "Default Audio Language",
+        description = "Set your preferred default audio language (English, Hindi, etc.)",
+        category = SettingsCategory.General,
+        page = SettingsPage.Playback,
+        keywords = listOf("audio language", "english", "default language", "track", "dub"),
+        icon = Icons.Outlined.RecordVoiceOver
+    ),
+    SettingsSearchEntry(
+        id = "preferred_subtitle_language",
+        title = "Default Subtitle Language",
+        description = "Set your preferred default subtitle language or keep subtitles off",
+        category = SettingsCategory.General,
+        page = SettingsPage.Playback,
+        keywords = listOf("subtitle language", "captions", "english", "default subtitles", "off"),
+        icon = Icons.Outlined.Subtitles
     ),
 
     // Integrations
@@ -326,29 +449,20 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
     SettingsSearchEntry(
         id = "creator_gifts",
         title = "Creator Gift Box",
-        description = "Unwrap creator gifts, redeem gift codes, supporter perks, custom avatars and pixel art scenes",
+        description = "Unwrap creator gifts, redeem gift codes, supporter perks & Premium Cosmetics",
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.Gifts,
-        keywords = listOf("gift", "gifts", "code", "redeem", "avatar", "pixel", "supporter", "coffee", "bmac"),
+        keywords = listOf("gift", "gifts", "code", "redeem", "avatar", "pixel", "supporter"),
         icon = Icons.Outlined.CardGiftcard
     ),
     SettingsSearchEntry(
-        id = "bmac_supporters_wall",
-        title = "BMAC Supporters Wall",
-        description = "View Buy Me a Coffee members and donators supporting TAVRO",
+        id = "supporters_wall",
+        title = "Supporters Wall",
+        description = "View recognized supporters of TAVRO",
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.Supporters,
-        keywords = listOf("members", "donators", "supporters", "wall", "bmac", "buy me a coffee"),
-        icon = Icons.Outlined.Coffee
-    ),
-    SettingsSearchEntry(
-        id = "support_tavro",
-        title = "Support TAVRO",
-        description = "Buy me a coffee and help keep the application free",
-        category = SettingsCategory.About,
-        page = SettingsPage.About,
-        keywords = listOf("donate", "coffee", "support", "sponsor", "contribution", "tip"),
-        icon = Icons.Outlined.Coffee
+        keywords = listOf("members", "donators", "supporters", "wall", "community"),
+        icon = Icons.Outlined.Favorite
     )
 )
 
@@ -401,7 +515,7 @@ fun SettingsSearchBar(
             ) {
                 if (query.isEmpty()) {
                     Text(
-                        text = "Search settings",
+                        text = stringResource(R.string.settings_search_placeholder),
                         style = AppTypography.bodyMedium.copy(color = TavroColors.TextWhite54),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -420,19 +534,20 @@ fun SettingsSearchBar(
             }
 
             if (query.isNotEmpty()) {
+                val clearSearchDesc = stringResource(R.string.settings_search_clear_desc)
                 Box(
                     modifier = Modifier
                         .size(Dimens.minTouchTarget)
                         .pressable(
                             scaleDown = TavroMotionTokens.PressScaleCompact,
-                            onClickLabel = "Clear search",
+                            onClickLabel = clearSearchDesc,
                             onClick = { onQueryChange("") }
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
-                        contentDescription = "Clear search",
+                        contentDescription = clearSearchDesc,
                         tint = TavroColors.TextWhite72,
                         modifier = Modifier.size(Dimens.iconS)
                     )

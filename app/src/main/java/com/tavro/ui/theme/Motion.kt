@@ -220,7 +220,6 @@ object Motion {
 }
 
 val AppleDecelCurve = CubicBezierEasing(0.12f, 0.98f, 0.24f, 1.0f)
-val HudEnterEasing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
 val HudExitEasing = CubicBezierEasing(0.40f, 0.0f, 1.0f, 1.0f)
 
 /**
@@ -476,7 +475,7 @@ object TavroNavTransitions {
 
     fun isLateralChildRoute(route: String?): Boolean {
         val base = route?.substringBefore('?') ?: return false
-        return base.startsWith("settings/") || base == "plugin_manager" || base.startsWith("details")
+        return base.startsWith("settings/") || base.startsWith("details")
     }
 
     fun tabEnter(
@@ -591,7 +590,7 @@ object TavroNavTransitions {
     fun lateralPopExit(reduceMotion: Boolean, isRtl: Boolean = false): ExitTransition =
         if (reduceMotion) fadeOut(snap())
         else slideOutHorizontally(
-            animationSpec = tween(250, easing = Motion.DrawerCurve),
+            animationSpec = TavroMotionTokens.SpringLateralNavigation,
             targetOffsetX = { fullWidth -> if (isRtl) -fullWidth else fullWidth }
         ) + fadeOut(tween(210, delayMillis = 30, easing = Motion.EaseOutQuint))
 
@@ -726,6 +725,7 @@ fun Modifier.pressScale(
 val LocalReduceMotion = compositionLocalOf { false }
 val LocalAmoledMode = compositionLocalOf { true }
 val LocalUiBlurEnabled = compositionLocalOf { true }
+val LocalHapticFeedbackEnabled = compositionLocalOf { true }
 
 /**
  * Standard pressable modifier for consumer-grade streaming UI (recoil scale 0.96, alpha 1.0, tuned spring, haptics).

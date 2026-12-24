@@ -59,6 +59,8 @@ import androidx.core.content.res.ResourcesCompat
 import com.tavro.R
 import com.tavro.ui.theme.TavroColors
 import com.tavro.ui.theme.LocalAmoledMode
+import androidx.compose.runtime.rememberUpdatedState
+import com.tavro.ui.theme.LocalHapticFeedbackEnabled
 import com.tavro.ui.theme.LocalReduceMotion
 import com.tavro.ui.theme.LocalUiBlurEnabled
 import com.tavro.ui.theme.isLowEndHardware
@@ -352,6 +354,7 @@ fun AppIgnitionSequence(
     val isAmoled = LocalAmoledMode.current
     val context = LocalContext.current
     val view = LocalView.current
+    val hapticsEnabled by rememberUpdatedState(LocalHapticFeedbackEnabled.current)
     val density = LocalDensity.current
 
     val baseBg = if (isAmoled) TavroColors.AmoledBackground else TavroColors.Background
@@ -456,7 +459,7 @@ fun AppIgnitionSequence(
 
         val hapticTickJob = launch {
             delay(380L)
-            performCalmIgnitionTick(view, isRise = false)
+            performCalmIgnitionTick(view, isRise = false, enabled = hapticsEnabled)
         }
 
         withTimeoutOrNull(AppIgnitionTokens.OpticalHoldSafetyCeilingMs) {
@@ -511,7 +514,7 @@ fun AppIgnitionSequence(
             nonHomeExitProgress.floatValue = 1f
         } else {
             phaseState.value = AppIgnitionPhase.PORTAL_ZOOM
-            performCalmIgnitionTick(view, isRise = true)
+            performCalmIgnitionTick(view, isRise = true, enabled = hapticsEnabled)
 
             val headerJob = launch {
                 delay(AppIgnitionTokens.PortalHeaderRevealMs)
@@ -1409,8 +1412,10 @@ private fun sliceAndShearPath(
 
 private fun performCalmIgnitionTick(
     view: View,
-    isRise: Boolean
+    isRise: Boolean,
+    enabled: Boolean = true
 ) {
+    if (!enabled) return
     try {
         val constant = when {
             isRise && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> HapticFeedbackConstants.CONFIRM

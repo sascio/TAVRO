@@ -8,8 +8,10 @@ import com.tavro.core.model.StreamResult
 import com.tavro.core.model.UniversalPlugin
 import com.tavro.core.registry.PluginRegistry
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -118,6 +120,38 @@ class GlobalSearchSpeedAndDedupTest {
     }
 
     @Test
+    fun deduplicateSearchResults_keepsDistinctSameProviderFilmsSharingTitleAndYear() {
+        // Exact TMDB /search/multi page-1 order for query "Leo" (page-probe,
+        // PR #22 comment 7777943420): the animated "Leo" (1075794, 2023-11-17)
+        // precedes Vijay's "Leo" (949229, 2023-09-18). Both are distinct movies
+        // from the SAME provider — the title+year rule must only collapse
+        // cross-source duplicates, never silently discard one of them.
+        fun tmdbItem(id: String, title: String, year: Int?, type: MediaType) = MediaItem(
+            id = id,
+            title = title,
+            url = "tmdb://$id",
+            posterUrl = null,
+            type = type,
+            year = year,
+            provider = "tmdb",
+        )
+        val ultramanLeo = tmdbItem("5157", "Ultraman Leo", 1974, MediaType.TV_SERIES)
+        val animatedLeo = tmdbItem("1075794", "Leo", 2023, MediaType.MOVIE)
+        val georgeAndLeo = tmdbItem("16913", "George & Leo", 1997, MediaType.TV_SERIES)
+        val vijayLeo = tmdbItem("949229", "Leo", 2023, MediaType.MOVIE)
+
+        val deduped = deduplicateSearchResults(
+            listOf(ultramanLeo, animatedLeo, georgeAndLeo, vijayLeo),
+        )
+
+        assertEquals(
+            "every distinct work in the probe order must survive dedup",
+            listOf("5157", "1075794", "16913", "949229"),
+            deduped.map { it.id },
+        )
+    }
+
+    @Test
     fun globalSearch_doesNotHangPastSecondaryCap_whenPluginStalls() = runBlocking {
         val registry = PluginRegistry()
         registry.registerPlugin(object : UniversalPlugin {
@@ -151,5 +185,40 @@ class GlobalSearchSpeedAndDedupTest {
 
         assertTrue("Expected fast plugin item to survive despite slow peer", results.any { it.id == "fast-1" })
         assertTrue("Expected bounded wait well under 10s, took ${elapsedMs}ms", elapsedMs < 9_500L)
+    }
+
+    @Test
+    fun globalSearch_oneProviderThrowingDoesNotKillTheOthers() = runBlocking {
+        val registry = PluginRegistry()
+        registry.registerPlugin(object : UniversalPlugin {
+            override val name = "BoomPlugin"
+            override val mainUrl = "https://boom.local"
+            override val supportedTypes = setOf(MediaType.MOVIE)
+            override suspend fun getHomeCatalog(): List<CatalogRow> = emptyList()
+            override suspend fun search(query: String): List<MediaItem> =
+                throw IllegalStateException("provider exploded")
+            override suspend fun getDetails(mediaItem: MediaItem): MediaDetail = throw UnsupportedOperationException()
+            override suspend fun getStreamLinks(episodeData: String): StreamResult = throw UnsupportedOperationException()
+        })
+        registry.registerPlugin(object : UniversalPlugin {
+            override val name = "HealthyPlugin"
+            override val mainUrl = "https://healthy.local"
+            override val supportedTypes = setOf(MediaType.MOVIE)
+            override suspend fun getHomeCatalog(): List<CatalogRow> = emptyList()
+            override suspend fun search(query: String): List<MediaItem> = listOf(
+                MediaItem(id = "ok-1", title = "Healthy Hit", url = "https://healthy.local/1", posterUrl = null, type = MediaType.MOVIE)
+            )
+            override suspend fun getDetails(mediaItem: MediaItem): MediaDetail = throw UnsupportedOperationException()
+            override suspend fun getStreamLinks(episodeData: String): StreamResult = throw UnsupportedOperationException()
+        })
+
+        val repo = ProviderRepository(registry)
+        val finalSnapshot = repo.searchGlobalProgressive("anything").last()
+
+        assertTrue(
+            "Healthy provider's item must survive a peer throwing",
+            finalSnapshot.items.any { it.id == "ok-1" }
+        )
+        assertFalse("Flow must complete with isRefining=false", finalSnapshot.isRefining)
     }
 }

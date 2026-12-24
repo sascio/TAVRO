@@ -27,16 +27,22 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import com.tavro.core.sync.simkl.SimklClient
+import com.tavro.data.preferences.AppLocaleManager
 import com.tavro.data.preferences.PreferencesRepository
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.ContextCompat
 import androidx.compose.material3.MaterialTheme
 import com.tavro.core.registry.PluginRegistry
@@ -99,6 +105,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleManager.wrapAttachBaseContext(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -171,36 +181,69 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {}
         }
         setContent {
-            TavroTheme {
-                var showSplash by rememberSaveable { mutableStateOf(!isWarmStart) }
+            val preferencesRepository = remember { PreferencesRepository.getInstance(applicationContext) }
+            val selectedLanguageTag by preferencesRepository.appLanguageTag.collectAsState(
+                initial = AppLocaleManager.readSavedTagSync(this@MainActivity)
+            )
+            androidx.compose.runtime.LaunchedEffect(selectedLanguageTag) {
+                com.tavro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
+                    appLanguageTag = selectedLanguageTag,
+                    regionPresets = com.tavro.core.util.TmdbBridge.activeRegionPresets
+                )
+            }
+            val baseConfig = LocalConfiguration.current
+            val (localizedContext, localizedConfig) = remember(selectedLanguageTag, baseConfig) {
+                AppLocaleManager.createLocalizedContextWrapper(
+                    activityContext = this@MainActivity,
+                    tag = selectedLanguageTag,
+                    baseConfig = baseConfig,
+                )
+            }
+            val resolvedLocale = remember(selectedLanguageTag, baseConfig) {
+                AppLocaleManager.resolveLocale(this@MainActivity, selectedLanguageTag)
+            }
+            val resolvedLayoutDir = if (AppLocaleManager.isRtlLocale(resolvedLocale)) {
+                LayoutDirection.Rtl
+            } else {
+                LayoutDirection.Ltr
+            }
 
-                androidx.compose.runtime.LaunchedEffect(showSplash) {
-                    if (!showSplash) {
-                        hasShownSplashInProcess = true
-                        com.tavro.ui.splash.AppLaunchCoordinator.notifyIgnitionFinished()
-                    } else {
-                        // Safety watchdog prevents any OS frame/animator stall from holding a black splash curtain.
-                        delay(com.tavro.ui.splash.AppIgnitionTokens.OpticalHoldSafetyCeilingMs + 2_500L)
-                        hasShownSplashInProcess = true
-                        com.tavro.ui.splash.AppLaunchCoordinator.notifyIgnitionFinished()
-                        showSplash = false
+            CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalContext provides localizedContext,
+                LocalConfiguration provides localizedConfig,
+                LocalLayoutDirection provides resolvedLayoutDir,
+            ) {
+                TavroTheme {
+                    var showSplash by rememberSaveable { mutableStateOf(!isWarmStart) }
+
+                    androidx.compose.runtime.LaunchedEffect(showSplash) {
+                        if (!showSplash) {
+                            hasShownSplashInProcess = true
+                            com.tavro.ui.splash.AppLaunchCoordinator.notifyIgnitionFinished()
+                        } else {
+                            // Safety watchdog prevents any OS frame/animator stall from holding a black splash curtain.
+                            delay(com.tavro.ui.splash.AppIgnitionTokens.OpticalHoldSafetyCeilingMs + 2_500L)
+                            hasShownSplashInProcess = true
+                            com.tavro.ui.splash.AppLaunchCoordinator.notifyIgnitionFinished()
+                            showSplash = false
+                        }
                     }
-                }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                ) {
-                    AppNavHost(registry = PluginRegistry.Default)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                    ) {
+                        AppNavHost(registry = PluginRegistry.Default)
 
-                    if (showSplash) {
-                        AppIgnitionSequence(
-                            onIgnitionFinished = {
-                                hasShownSplashInProcess = true
-                                showSplash = false
-                            }
-                        )
+                        if (showSplash) {
+                            AppIgnitionSequence(
+                                onIgnitionFinished = {
+                                    hasShownSplashInProcess = true
+                                    showSplash = false
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -254,6 +297,8 @@ class MainActivity : ComponentActivity() {
         PipController.setInPipMode(isInPictureInPictureMode)
         if (isInPictureInPictureMode) {
             updatePipActions(PipController.isPlaying())
+        } else if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+            PipController.onPipDismissed?.invoke()
         }
     }
 
@@ -395,36 +440,74 @@ class MainActivity : ComponentActivity() {
             uri.host.equals("auth", ignoreCase = true) &&
             uri.path?.startsWith("/simkl") == true
         ) {
-            val code = uri.getQueryParameter("code")
-            if (!code.isNullOrBlank() && lastHandledOAuthCode != "simkl:$code") {
-                lastHandledOAuthCode = "simkl:$code"
-                intent.data = null
-                lifecycleScope.launch(Dispatchers.IO) {
-                    try {
+            intent.data = null
+            when (val callback = com.tavro.core.sync.oauth.OAuthCallback.parse(uri.toString())) {
+                is com.tavro.core.sync.oauth.OAuthCallbackResult.Failure -> {
+                    val simklPrefs = applicationContext.getSharedPreferences("simkl_auth_prefs", Context.MODE_PRIVATE)
+                    simklPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
+                    publishOAuthFailure(
+                        "simkl",
+                        com.tavro.core.sync.oauth.OAuthCallback.userMessage(
+                            "Simkl",
+                            callback.error,
+                            callback.description,
+                        ),
+                    )
+                }
+                is com.tavro.core.sync.oauth.OAuthCallbackResult.Success -> {
+                    val code = callback.code
+                    if (lastHandledOAuthCode != "simkl:$code") {
+                        lastHandledOAuthCode = "simkl:$code"
+                        val simklPrefs = applicationContext.getSharedPreferences("simkl_auth_prefs", Context.MODE_PRIVATE)
+                        val syncVerifier = simklPrefs.getString("pending_code_verifier", null)
+                        val pendingState = simklPrefs.getString("pending_state", null)
                         val prefs = PreferencesRepository.getInstance(applicationContext)
-                        val syncVerifier = applicationContext.getSharedPreferences("simkl_auth_prefs", Context.MODE_PRIVATE)
-                            .getString("pending_code_verifier", null)
-                        val storedVerifier = prefs.simklCodeVerifier.firstOrNull()?.ifBlank { null }
-                        val verifier = syncVerifier ?: storedVerifier ?: SimklClient.getInstance().pendingCodeVerifier
-                        val result = SimklClient.getInstance().exchangeCodeForToken(code, codeVerifier = verifier)
-                        result.fold(
-                            onSuccess = { tokenResp ->
-                                if (tokenResp.accessToken.isNotBlank()) {
-                                    prefs.setSimklAuth(tokenResp.accessToken)
-                                    prefs.setSimklScrobbleEnabled(true)
-                                    prefs.clearSimklCodeVerifier()
-                                    applicationContext.getSharedPreferences("simkl_auth_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-                                    com.tavro.data.sync.MediaSyncManager.getInstance(applicationContext).syncSimklNow()
+                        if (!com.tavro.core.sync.oauth.OAuthCallback.stateMatches(pendingState, callback.state)) {
+                            simklPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
+                            android.util.Log.w("MainActivity", "Simkl OAuth state mismatch — rejecting stale callback")
+                            publishOAuthFailure(
+                                "simkl",
+                                "Simkl authorization response didn't match this device — tap Connect to retry.",
+                            )
+                        } else {
+                            // One-shot: consume the pending request before the exchange so
+                            // a replayed callback cannot re-use it.
+                            simklPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                try {
+                                    val storedVerifier = prefs.simklCodeVerifier.firstOrNull()?.ifBlank { null }
+                                    val verifier = syncVerifier ?: storedVerifier ?: SimklClient.getInstance().pendingCodeVerifier
+                                    val result = SimklClient.getInstance().exchangeCodeForToken(code, codeVerifier = verifier)
+                                    result.fold(
+                                        onSuccess = { tokenResp ->
+                                            if (tokenResp.accessToken.isNotBlank()) {
+                                                prefs.setSimklAuth(tokenResp.accessToken)
+                                                prefs.setSimklScrobbleEnabled(true)
+                                                prefs.clearSimklCodeVerifier()
+                                                applicationContext.getSharedPreferences("simkl_auth_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+                                                com.tavro.data.sync.MediaSyncManager.getInstance(applicationContext).syncSimklNow()
+                                                publishOAuthSuccess("simkl")
+                                            }
+                                        },
+                                        onFailure = { err ->
+                                            android.util.Log.e("MainActivity", "Simkl token exchange failed: ${err.message}", err)
+                                            publishOAuthFailure(
+                                                "simkl",
+                                                err.message ?: "Simkl authorization failed — tap Connect to retry.",
+                                            )
+                                        },
+                                    )
+                                } catch (e: Exception) {
+                                    android.util.Log.e("MainActivity", "Simkl OAuth error: ${e.message}", e)
+                                    publishOAuthFailure("simkl", "Simkl authorization failed — tap Connect to retry.")
                                 }
-                            },
-                            onFailure = { err ->
-                                android.util.Log.e("MainActivity", "Simkl token exchange failed: ${err.message}", err)
                             }
-                        )
-                    } catch (e: Exception) {
-                        android.util.Log.e("MainActivity", "Simkl OAuth error: ${e.message}", e)
+                        }
+                    } else {
+                        android.util.Log.w("MainActivity", "Duplicate Simkl OAuth callback ignored")
                     }
                 }
+                else -> android.util.Log.w("MainActivity", "Simkl OAuth deep link without code or error — ignored")
             }
         }
 
@@ -437,47 +520,91 @@ class MainActivity : ComponentActivity() {
             uri.host?.equals("localhost", ignoreCase = true) == true)
 
         if (isTrakt) {
-            val oauthError = uri.getQueryParameter("error")
-            if (!oauthError.isNullOrBlank()) {
-                val errorDesc = uri.getQueryParameter("error_description")
-                android.util.Log.w("MainActivity", "Trakt OAuth returned error: $oauthError ($errorDesc)")
-                intent.data = null
-                return
-            }
-            val code = uri.getQueryParameter("code")
-            if (!code.isNullOrBlank() && lastHandledOAuthCode != "trakt:$code") {
-                lastHandledOAuthCode = "trakt:$code"
-                intent.data = null
-                lifecycleScope.launch(Dispatchers.IO) {
-                    try {
+            intent.data = null
+            when (val callback = com.tavro.core.sync.oauth.OAuthCallback.parse(uri.toString())) {
+                is com.tavro.core.sync.oauth.OAuthCallbackResult.Failure -> {
+                    val traktPrefs = applicationContext.getSharedPreferences("trakt_auth_prefs", Context.MODE_PRIVATE)
+                    traktPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
+                    publishOAuthFailure(
+                        "trakt",
+                        com.tavro.core.sync.oauth.OAuthCallback.userMessage(
+                            "Trakt",
+                            callback.error,
+                            callback.description,
+                        ),
+                    )
+                }
+                is com.tavro.core.sync.oauth.OAuthCallbackResult.Success -> {
+                    val code = callback.code
+                    if (lastHandledOAuthCode != "trakt:$code") {
+                        lastHandledOAuthCode = "trakt:$code"
+                        val traktPrefs = applicationContext.getSharedPreferences("trakt_auth_prefs", Context.MODE_PRIVATE)
+                        val syncVerifier = traktPrefs.getString("pending_code_verifier", null)
+                        val pendingState = traktPrefs.getString("pending_state", null)
                         val prefs = PreferencesRepository.getInstance(applicationContext)
-                        val syncVerifier = applicationContext.getSharedPreferences("trakt_auth_prefs", Context.MODE_PRIVATE)
-                            .getString("pending_code_verifier", null)
-                        val storedVerifier = prefs.traktCodeVerifier.firstOrNull()?.ifBlank { null }
-                        val verifier = syncVerifier ?: storedVerifier ?: com.tavro.core.sync.trakt.TraktClient.getInstance().pendingCodeVerifier
-                        val result = com.tavro.core.sync.trakt.TraktClient.getInstance().exchangeCodeForToken(code, codeVerifier = verifier)
-                        result.fold(
-                            onSuccess = { tokenResp ->
-                                if (tokenResp.accessToken.isNotBlank()) {
-                                    val profile = com.tavro.core.sync.trakt.TraktClient.getInstance().getUserProfile(tokenResp.accessToken).getOrNull()
-                                    val username = profile?.username?.ifBlank { "Trakt User" } ?: "Trakt User"
-                                    prefs.setTraktAuth(tokenResp.accessToken, tokenResp.refreshToken, username)
-                                    prefs.setTraktScrobbleEnabled(true)
-                                    prefs.clearTraktCodeVerifier()
-                                    applicationContext.getSharedPreferences("trakt_auth_prefs", Context.MODE_PRIVATE).edit().clear().commit()
-                                    com.tavro.data.sync.MediaSyncManager.getInstance(applicationContext).syncTraktNow()
+                        if (!com.tavro.core.sync.oauth.OAuthCallback.stateMatches(pendingState, callback.state)) {
+                            traktPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
+                            android.util.Log.w("MainActivity", "Trakt OAuth state mismatch — rejecting stale callback")
+                            publishOAuthFailure(
+                                "trakt",
+                                "Trakt authorization response didn't match this device — tap Connect to retry.",
+                            )
+                        } else {
+                            // One-shot: consume the pending request before the exchange so
+                            // a replayed callback cannot re-use it.
+                            traktPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
+                            lifecycleScope.launch(Dispatchers.IO) {
+                                try {
+                                    val storedVerifier = prefs.traktCodeVerifier.firstOrNull()?.ifBlank { null }
+                                    val verifier = syncVerifier ?: storedVerifier ?: com.tavro.core.sync.trakt.TraktClient.getInstance().pendingCodeVerifier
+                                    val result = com.tavro.core.sync.trakt.TraktClient.getInstance().exchangeCodeForToken(code, codeVerifier = verifier)
+                                    result.fold(
+                                        onSuccess = { tokenResp ->
+                                            if (tokenResp.accessToken.isNotBlank()) {
+                                                val profile = com.tavro.core.sync.trakt.TraktClient.getInstance().getUserProfile(tokenResp.accessToken).getOrNull()
+                                                val username = profile?.username?.ifBlank { "Trakt User" } ?: "Trakt User"
+                                                prefs.setTraktAuth(tokenResp.accessToken, tokenResp.refreshToken, username)
+                                                prefs.setTraktScrobbleEnabled(true)
+                                                prefs.clearTraktCodeVerifier()
+                                                applicationContext.getSharedPreferences("trakt_auth_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+                                                com.tavro.data.sync.MediaSyncManager.getInstance(applicationContext).syncTraktNow()
+                                                publishOAuthSuccess("trakt")
+                                            }
+                                        },
+                                        onFailure = { err ->
+                                            android.util.Log.e("MainActivity", "Trakt token exchange failed: ${err.message}", err)
+                                            publishOAuthFailure(
+                                                "trakt",
+                                                err.message ?: "Trakt authorization failed — tap Connect to retry.",
+                                            )
+                                        },
+                                    )
+                                } catch (e: Exception) {
+                                    android.util.Log.e("MainActivity", "Trakt OAuth error: ${e.message}", e)
+                                    publishOAuthFailure("trakt", "Trakt authorization failed — tap Connect to retry.")
                                 }
-                            },
-                            onFailure = { err ->
-                                android.util.Log.e("MainActivity", "Trakt token exchange failed: ${err.message}", err)
                             }
-                        )
-                    } catch (e: Exception) {
-                        android.util.Log.e("MainActivity", "Trakt OAuth error: ${e.message}", e)
+                        }
+                    } else {
+                        android.util.Log.w("MainActivity", "Duplicate Trakt OAuth callback ignored")
                     }
                 }
+                else -> android.util.Log.w("MainActivity", "Trakt OAuth deep link without code or error — ignored")
             }
         }
+    }
+
+    /** Publishes a credential-free OAuth result so the Connect dialogs can surface it. */
+    private fun publishOAuthSuccess(tracker: String) {
+        com.tavro.ui.settings.components.OAuthCallbackBus.publish(
+            com.tavro.ui.settings.components.OAuthCallbackEvent.Success(tracker),
+        )
+    }
+
+    private fun publishOAuthFailure(tracker: String, message: String) {
+        com.tavro.ui.settings.components.OAuthCallbackBus.publish(
+            com.tavro.ui.settings.components.OAuthCallbackEvent.Failure(tracker, message),
+        )
     }
 
     override fun onDestroy() {

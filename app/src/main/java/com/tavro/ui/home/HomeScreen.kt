@@ -36,10 +36,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.stringResource
+import com.tavro.R
 import com.tavro.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.delay
 import com.tavro.ui.theme.rememberWindowDimensions
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -79,8 +82,6 @@ import com.tavro.ui.components.TopHeaderBar
 import com.tavro.ui.components.TopTenRow
 import com.tavro.ui.components.HomeUpdateBanner
 import com.tavro.ui.components.UpdateInfoDialog
-import com.tavro.ui.components.DonationReminderDialog
-import com.tavro.data.common.DonationConfig
 import com.tavro.data.preferences.PreferencesRepository
 import com.tavro.data.update.AppUpdateManager
 import com.tavro.data.update.UpdateCheckState
@@ -107,6 +108,7 @@ fun HomeScreen(
     onPlayHero: ((MediaItem, com.tavro.data.local.PlaybackHistoryEntity?) -> Unit)? = null,
     onNavigateToPluginManager: (() -> Unit)? = null,
     onOpenGiftBox: (() -> Unit)? = null,
+    onOpenRecommender: (() -> Unit)? = null,
     viewModel: HomeViewModel = viewModel(),
     registry: PluginRegistry = PluginRegistry.Default,
     liquidBackdropController: LiquidBackdropController? = null,
@@ -146,7 +148,6 @@ fun HomeScreen(
     val autoCheckUpdates by preferencesRepository.autoCheckUpdates.collectAsState(initial = true)
     val skippedUpdateVersion by preferencesRepository.skippedUpdateVersion.collectAsState(initial = "")
     var showUpdateDialog by remember { mutableStateOf(false) }
-    var showDonationDialog by remember { mutableStateOf(false) }
 
     // Notify AppLaunchCoordinator when Home catalog data is ready for dynamic early release
     LaunchedEffect(uiState) {
@@ -178,68 +179,20 @@ fun HomeScreen(
         }
     }
 
-    // Home Donation Reminder Evaluation (New Install first content load, Post-App Update, 24-Hour Cooldown)
-    var donationEvaluatedThisSession by rememberSaveable { mutableStateOf(false) }
-
+    // Keep the persisted app version in sync (used by the walkthrough coordinator
+    // and update detection). The former donation-reminder popup and its cooldown
+    // triggers were removed as requested.
     LaunchedEffect(uiState) {
-        if (donationEvaluatedThisSession) return@LaunchedEffect
-        // Must wait until home page gets loaded with content for the first time
-        if (uiState !is HomeUiState.Success) return@LaunchedEffect
-
-        // Smooth settling delay after home rails and hero render
-        delay(1800L)
-
         val currentVersion = updateManager.getCurrentVersionName()
         val lastSavedVersion = preferencesRepository.lastAppVersion.first()
-        val lastPrompt = preferencesRepository.lastDonationPromptTimestamp.first()
-        val now = System.currentTimeMillis()
-
-        // If an automatic update check is actively in-flight, give it up to 1.5s to settle
-        var checksRemaining = 15
-        while (updateState is UpdateCheckState.Checking && checksRemaining > 0) {
-            delay(100L)
-            checksRemaining--
-        }
-
-        // Suppress if an app update is checking or available, or an action sheet is active
-        val isUpdateActive = updateState is UpdateCheckState.Checking ||
-            updateState is UpdateCheckState.UpdateAvailable ||
-            showUpdateDialog
-        val isSheetActive = quickActionItem != null ||
-            addToPlaylistMedia != null ||
-            watchlistSheetMedia != null
-
-        if (isUpdateActive || isSheetActive) {
-            return@LaunchedEffect
-        }
-
-        // Trigger conditions:
-        // 1. New installers after onboarding and content loaded for the first time (lastPrompt == 0L)
-        // 2. After application update (lastSavedVersion is set and differs from currentVersion)
-        // 3. 24-hour recurring cooldown expired
-        // 4. System clock skew recovery
-        val isNewInstallFirstContent = (lastPrompt == 0L)
-        val isPostAppUpdate = (lastSavedVersion.isNotBlank() && lastSavedVersion != currentVersion)
-        val isCooldownExpired = (lastPrompt > 0L && (now - lastPrompt >= DonationConfig.COOLDOWN_MS))
-        val isClockSkew = (lastPrompt > now)
-
-        if (isNewInstallFirstContent || isPostAppUpdate || isCooldownExpired || isClockSkew) {
-            preferencesRepository.setLastDonationPromptTimestamp(now)
+        if (lastSavedVersion != currentVersion) {
             preferencesRepository.setLastAppVersion(currentVersion)
-            showDonationDialog = true
-            donationEvaluatedThisSession = true
-        } else {
-            // Keep app version up-to-date even when donation popup is not triggered
-            if (lastSavedVersion != currentVersion) {
-                preferencesRepository.setLastAppVersion(currentVersion)
-            }
-            donationEvaluatedThisSession = true
         }
     }
+
     val lazyListState = rememberLazyListState()
     val navbarVisible = com.tavro.ui.navigation.LocalNavbarVisible.current
     val shouldHideHomeNavbar = showUpdateDialog ||
-        showDonationDialog ||
         quickActionItem != null ||
         addToPlaylistMedia != null ||
         watchlistSheetMedia != null
@@ -333,6 +286,15 @@ fun HomeScreen(
         ) {
             // Screen content behind the sheet & sticky header (single shared Haze + GPU backdrop source).
             // Place background INSIDE hazeSource/liquidBackdropSource so captured layers stay opaque (alpha = 1).
+            val giftManager = remember(context) { com.tavro.data.gifts.GiftManager.getInstance(context) }
+            val unopenedGiftsCount by giftManager.unopenedGiftsCount.collectAsState()
+            val needsHomeHaze = liquidBackdropController == null ||
+                quickActionItem != null ||
+                addToPlaylistMedia != null ||
+                watchlistSheetMedia != null ||
+                showUpdateDialog ||
+                updateState is UpdateCheckState.UpdateAvailable ||
+                (onOpenGiftBox != null && unopenedGiftsCount > 0)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -365,7 +327,7 @@ fun HomeScreen(
                             Modifier
                         }
                     )
-                    .hazeSource(state = homeHazeState)
+                    .then(if (needsHomeHaze) Modifier.hazeSource(state = homeHazeState) else Modifier)
                     .liquidBackdropSource(
                         controller = liquidBackdropController,
                         active = liquidBackdropController != null
@@ -411,9 +373,13 @@ fun HomeScreen(
                         if (state.error is com.tavro.ui.util.UserError.NoSources) {
                             EmptyState(
                                 icon = Icons.Outlined.Extension,
-                                title = "No sources yet",
-                                message = "Add a source to start watching.",
-                                actionLabel = if (onNavigateToPluginManager != null) "Browse Sources" else null,
+                                title = stringResource(R.string.error_no_sources_title),
+                                message = stringResource(R.string.error_no_sources_hint),
+                                actionLabel = if (onNavigateToPluginManager != null) {
+                                    stringResource(R.string.home_browse_sources)
+                                } else {
+                                    null
+                                },
                                 onActionClick = onNavigateToPluginManager
                             )
                         } else {
@@ -426,7 +392,11 @@ fun HomeScreen(
                 }
 
                 is HomeUiState.Success -> {
-                    if (state.filteredRows.isEmpty() && state.heroItems.isEmpty()) {
+                    val activeHeroItems = remember(state.heroItemsByTab, state.heroItems, selectedTab) {
+                        state.heroItemsByTab[selectedTab]?.takeIf { it.isNotEmpty() } ?: state.heroItems
+                    }
+
+                    if (state.filteredRows.isEmpty() && activeHeroItems.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -436,42 +406,36 @@ fun HomeScreen(
                         ) {
                             EmptyState(
                                 icon = Icons.Outlined.Extension,
-                                title = "No sources yet",
-                                message = "Add a source to start watching.",
-                                actionLabel = if (onNavigateToPluginManager != null) "Browse Sources" else null,
+                                title = stringResource(R.string.error_no_sources_title),
+                                message = stringResource(R.string.error_no_sources_hint),
+                                actionLabel = if (onNavigateToPluginManager != null) {
+                                    stringResource(R.string.home_browse_sources)
+                                } else {
+                                    null
+                                },
                                 onActionClick = onNavigateToPluginManager
                             )
                         }
                     } else {
-                        val heroItemCount = state.heroItems.size
-                        val pagerState = rememberPagerState(
-                            initialPage = remember(heroItemCount) {
-                                if (heroItemCount > 1) (1000 / 2) * heroItemCount else 0
-                            },
-                            pageCount = { if (heroItemCount > 1) heroItemCount * 1000 else heroItemCount.coerceAtLeast(1) }
-                        )
-                    val rankedTop10Row = remember(state.filteredRows) {
-                        state.filteredRows.firstOrNull { row ->
-                            val t = row.title.trim().lowercase()
-                            (t == "top 10" || t.startsWith("top 10") || t.startsWith("top ten") || t == "top 10 today") &&
-                            row.items.size >= 5
+                        val heroItemCount = activeHeroItems.size
+                        val pagerState = key(selectedTab) {
+                            rememberPagerState(
+                                initialPage = remember(selectedTab, heroItemCount) {
+                                    if (heroItemCount > 1) (1000 / 2) * heroItemCount else 0
+                                },
+                                pageCount = { if (heroItemCount > 1) heroItemCount * 1000 else heroItemCount.coerceAtLeast(1) }
+                            )
                         }
-                    }
-                    val topTenDisplayItems = remember(universalTopTen, rankedTop10Row) {
-                        if (universalTopTen.isNotEmpty()) universalTopTen.take(10) else rankedTop10Row?.items?.take(10) ?: emptyList()
-                    }
-                    val displayContentRows = remember(state.filteredRows, rankedTop10Row, topTenDisplayItems) {
-                        val base = if (rankedTop10Row != null) {
-                            state.filteredRows.filter { it.title != rankedTop10Row.title }
-                        } else {
-                            state.filteredRows
+                        LaunchedEffect(selectedTab, heroItemCount) {
+                            if (heroItemCount > 0 && pagerState.pageCount > 0) {
+                                val targetInitial = if (heroItemCount > 1) (1000 / 2) * heroItemCount else 0
+                                if (pagerState.currentPage >= pagerState.pageCount ||
+                                    pagerState.currentPage % heroItemCount != 0
+                                ) {
+                                    pagerState.scrollToPage(targetInitial.coerceIn(0, pagerState.pageCount - 1))
+                                }
+                            }
                         }
-                        deduplicateProminentRows(
-                            topTenItems = topTenDisplayItems,
-                            rows = base,
-                            maxRowsToFilter = 3
-                        )
-                    }
 
                     val heroStretchState = rememberHeroStretchState(
                         listState = lazyListState,
@@ -482,14 +446,14 @@ fun HomeScreen(
                             lazyListState.isScrollInProgress || heroStretchState.stretchPx > 0f
                         }
                     }
-                    val heroStretchModifier = if (state.heroItems.isNotEmpty()) {
+                    val heroStretchModifier = if (activeHeroItems.isNotEmpty()) {
                         Modifier.nestedScroll(heroStretchState.nestedScrollConnection)
                     } else {
                         Modifier
                     }
 
                     val currentTabIndex = state.availableTabs.indexOf(selectedTab).coerceAtLeast(0)
-                    val rowsForTab = state.rowsByTab[selectedTab] ?: displayContentRows
+                    val rowsForTab = state.rowsByTab[selectedTab] ?: state.filteredRows
                     val rankedTop10 = remember(rowsForTab) {
                         rowsForTab.firstOrNull { row ->
                             val t = row.title.trim().lowercase()
@@ -511,10 +475,9 @@ fun HomeScreen(
                             rowsForTab
                         }
                         val distinctRows = base.distinctBy { "${it.title}_${it.subtitle.orEmpty()}_${it.eyebrow.orEmpty()}" }
-                        deduplicateProminentRows(
+                        deduplicateHomeCatalogRows(
                             topTenItems = topTenForTab,
-                            rows = distinctRows,
-                            maxRowsToFilter = 3
+                            rows = distinctRows
                         )
                     }
 
@@ -523,7 +486,7 @@ fun HomeScreen(
                     ) {
 
                         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-                        val lazyTopPadding = if (state.heroItems.isEmpty()) {
+                        val lazyTopPadding = if (activeHeroItems.isEmpty()) {
                             statusBarTop + Dimens.spacing56 + Dimens.spacing16
                         } else {
                             0.dp
@@ -541,11 +504,12 @@ fun HomeScreen(
                                     .then(heroStretchModifier)
                             ) {
                             // 1. Apple TV Style Hero Carousel
-                            if (state.heroItems.isNotEmpty()) {
+                            if (activeHeroItems.isNotEmpty()) {
                                 item(key = "hero_carousel", contentType = "hero") {
-                                    HeroCarousel(
-                                        items = state.heroItems,
-                                        pagerState = pagerState,
+                                    key(selectedTab) {
+                                        HeroCarousel(
+                                            items = activeHeroItems,
+                                            pagerState = pagerState,
                                         bookmarkedIds = bookmarkedIds,
                                         playbackMap = playbackHistoryMap,
                                         onPlayClick = { item, history ->
@@ -559,20 +523,22 @@ fun HomeScreen(
                                         },
                                         onDetailsClick = { onMediaClick(it) },
                                         onBookmarkClick = { watchlistSheetMedia = it },
-                                        isOffScreen = isHeroOffScreen || isIgnitionActive,
+                                        isOffScreen = isHeroOffScreen || isIgnitionActive || shouldHideHomeNavbar,
                                         isFeedScrolling = { isFeedScrolling },
                                         playFocusRequester = heroPlayFocusRequester,
                                         stretchPx = { heroStretchState.stretchPx },
                                         scrollOffsetPx = { heroScrollOffsetPx }
                                     )
+                                    }
                                 }
                             }
 
                             // 2. Category Snap Wheel Selector
                             if (state.availableTabs.size > 1) {
                                 item(key = "category_tabs", contentType = "snap_wheel") {
+                                    val tabLabels = state.availableTabs.map { stringResource(it.labelRes) }
                                     SnapWheelSelector(
-                                        options = state.availableTabs.map { it.label },
+                                        options = tabLabels,
                                         selectedIndex = currentTabIndex,
                                         onSelected = { index ->
                                             if (index in state.availableTabs.indices) {
@@ -581,7 +547,7 @@ fun HomeScreen(
                                         },
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = Dimens.spacing8)
+                                            .padding(top = 4.dp, bottom = 6.dp)
                                     )
                                 }
                             }
@@ -642,8 +608,8 @@ fun HomeScreen(
                                                     reduceMotion = isReducedMotion
                                                 ) { undo ->
                                                     snackbarController.show(
-                                                        message = "Removed from Continue Watching",
-                                                        actionLabel = "Undo",
+                                                        message = context.getString(R.string.home_removed_continue_watching),
+                                                        actionLabel = context.getString(R.string.action_undo),
                                                         durationMillis = 5000L
                                                     ) { undo() }
                                                 }
@@ -654,8 +620,8 @@ fun HomeScreen(
                                                     reduceMotion = isReducedMotion
                                                 ) { undo ->
                                                     snackbarController.show(
-                                                        message = "Cleared Continue Watching",
-                                                        actionLabel = "Undo",
+                                                        message = context.getString(R.string.home_cleared_continue_watching),
+                                                        actionLabel = context.getString(R.string.action_undo),
                                                         durationMillis = 5000L
                                                     ) { undo() }
                                                 }
@@ -675,10 +641,10 @@ fun HomeScreen(
                                 item(key = "watchlist_row", contentType = "watchlist") {
                                     ContentRow(
                                         row = com.tavro.core.model.CatalogRow(
-                                            title = "My List",
+                                            title = stringResource(R.string.home_my_list_title),
                                             items = watchlistItems,
-                                            subtitle = "Your saved movies & shows",
-                                            eyebrow = "Watchlist"
+                                            subtitle = stringResource(R.string.home_my_list_subtitle),
+                                            eyebrow = stringResource(R.string.home_my_list_eyebrow)
                                         ),
                                         sectionLabelStyle = sectionLabelStyle,
                                         onItemClick = { onMediaClick(it) },
@@ -706,12 +672,16 @@ fun HomeScreen(
                             if (topTenForTab.isNotEmpty()) {
                                 item(key = "universal_top_10", contentType = "top_10") {
                                     TopTenRow(
-                                        title = if (selectedTab == HomeFilterTab.ANIME) "Top 10 Anime today" else "Top 10 today",
+                                        title = if (selectedTab == HomeFilterTab.ANIME) {
+                                            stringResource(R.string.home_top_10_anime_today)
+                                        } else {
+                                            stringResource(R.string.home_top_10_today)
+                                        },
                                         items = topTenForTab,
                                         style = top10Style,
                                         sectionLabelStyle = sectionLabelStyle,
-                                        subtitle = "Updated daily",
-                                        eyebrow = "This week",
+                                        subtitle = stringResource(R.string.home_top_10_subtitle),
+                                        eyebrow = stringResource(R.string.home_top_10_eyebrow),
                                         onItemClick = { onMediaClick(it) },
                                         onItemLongClick = { quickActionItem = it },
                                         modifier = Modifier
@@ -732,7 +702,6 @@ fun HomeScreen(
                                     )
                                 }
                             }
-
                             if (selectedTab == HomeFilterTab.ANIME && contentRowsForTab.isEmpty() && isAnimeLoading) {
                                 item(key = "anime_tab_loader", contentType = "loader") {
                                     Box(
@@ -758,8 +727,9 @@ fun HomeScreen(
                                 val rowKey = "${selectedTab}_${row.title}_${row.subtitle.orEmpty()}"
                                 val stagger = index + 3
                                 if (row.items.isEmpty()) {
+                                    val localizedRowTitle = rememberLocalizedCatalogHeader(row).title
                                     CompactErrorState(
-                                        message = "Could not load ${row.title}",
+                                        message = stringResource(R.string.home_row_load_error, localizedRowTitle),
                                         onRetry = { viewModel.refreshCatalog() },
                                         modifier = Modifier.gpuStaggeredEntrance(
                                             key = rowKey,
@@ -773,11 +743,21 @@ fun HomeScreen(
                                         sectionLabelStyle = sectionLabelStyle,
                                         onItemClick = { onMediaClick(it) },
                                         onItemLongClick = { quickActionItem = it },
-                                        modifier = Modifier.gpuStaggeredEntrance(
-                                            key = rowKey,
-                                            index = stagger,
-                                            revealedKeys = revealedRowKeys
-                                        )
+                                        modifier = Modifier
+                                            .animateItem(
+                                                fadeInSpec = null,
+                                                fadeOutSpec = null,
+                                                placementSpec = if (isReducedMotion) {
+                                                    QuietRecedeMotionTokens.ReduceMotionPlacementSpec
+                                                } else {
+                                                    spring(dampingRatio = 1.0f, stiffness = 280f)
+                                                }
+                                            )
+                                            .gpuStaggeredEntrance(
+                                                key = rowKey,
+                                                index = stagger,
+                                                revealedKeys = revealedRowKeys
+                                            )
                                     )
                                 }
                             }
@@ -897,8 +877,10 @@ fun HomeScreen(
             onToggleWatchlist = {
                 viewModel.toggleBookmark(item)
                 snackbarController.show(
-                    message = if (isBookmarked) "Removed from watchlist" else "Added to watchlist",
-                    actionLabel = "Undo",
+                    message = context.getString(
+                        if (isBookmarked) R.string.home_removed_from_watchlist else R.string.home_added_to_watchlist
+                    ),
+                    actionLabel = context.getString(R.string.action_undo),
                     durationMillis = 4000L
                 ) {
                     viewModel.toggleBookmark(item)
@@ -912,9 +894,14 @@ fun HomeScreen(
                 val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(android.content.Intent.EXTRA_SUBJECT, item.title)
-                    putExtra(android.content.Intent.EXTRA_TEXT, "Watch ${item.title} on TAVRO")
+                    putExtra(android.content.Intent.EXTRA_TEXT, context.getString(R.string.home_share_text, item.title))
                 }
-                context.startActivity(android.content.Intent.createChooser(shareIntent, "Share ${item.title}"))
+                context.startActivity(
+                    android.content.Intent.createChooser(
+                        shareIntent,
+                        context.getString(R.string.home_share_chooser, item.title)
+                    )
+                )
             },
             onDownload = {
                 quickActionItem = null
@@ -926,7 +913,7 @@ fun HomeScreen(
             },
             onNotInterested = {
                 quickActionItem = null
-                snackbarController.show("We'll show fewer recommendations like this")
+                snackbarController.show(context.getString(R.string.home_fewer_like_this))
             },
             onAddToPlaylist = {
                 val target = item
@@ -973,7 +960,11 @@ fun HomeScreen(
             hazeState = homeHazeState,
             onSelectWatchlistCategory = { statusKey, label ->
                 val isMove = !currentStatus.isNullOrBlank() && currentStatus != statusKey
-                val toastMsg = if (isMove) "Moved to $label" else "Added to $label"
+                val toastMsg = if (isMove) {
+                    context.getString(R.string.home_moved_to_status, label)
+                } else {
+                    context.getString(R.string.home_added_to_status, label)
+                }
                 viewModel.setWatchlistStatus(media, statusKey)
                 snackbarController.show(toastMsg)
             },
@@ -981,8 +972,8 @@ fun HomeScreen(
                 val previousStatus = currentStatus ?: "TO_BE_WATCHED"
                 viewModel.removeFromWatchlist(media.id)
                 snackbarController.show(
-                    message = "Removed from watchlist",
-                    actionLabel = "Undo",
+                    message = context.getString(R.string.home_removed_from_watchlist),
+                    actionLabel = context.getString(R.string.action_undo),
                     durationMillis = 4000L
                 ) {
                     viewModel.setWatchlistStatus(media, previousStatus)
@@ -1019,16 +1010,6 @@ fun HomeScreen(
                 )
             }
         }
-        com.tavro.ui.components.RegisterInWindowGlassOverlay(
-            host = homeOverlayHost,
-            key = "home_donation_reminder_dialog",
-            visible = showDonationDialog && !showUpdateDialog
-        ) { hostHaze ->
-            DonationReminderDialog(
-                hazeState = hostHaze ?: homeHazeState,
-                onDismiss = { showDonationDialog = false }
-            )
-        }
     } else {
         // Application Update Information Popup
         if (showUpdateDialog && availableUpdateRelease != null) {
@@ -1046,67 +1027,61 @@ fun HomeScreen(
                 }
             )
         }
-
-        // Home Donation Reminder Popup
-        if (showDonationDialog && !showUpdateDialog) {
-            DonationReminderDialog(
-                hazeState = homeHazeState,
-                onDismiss = { showDonationDialog = false }
-            )
-        }
     }
 } // Close outer Box
 } // Close CompositionLocalProvider
 } // Close fun HomeScreen
 
 /**
- * Deduplicates content cards across the Top 10 row and the first [maxRowsToFilter] catalog rows.
- * Prevents prominent repetitive cards while leaving subsequent/genre rows untouched.
+ * Deduplicates content cards sequentially from Top 10 all the way through the bottom catalog row
+ * using canonical IDs and canonical type/title/year keys while dropping empty rows.
  */
-private fun deduplicateProminentRows(
+internal fun deduplicateHomeCatalogRows(
     topTenItems: List<MediaItem>,
-    rows: List<CatalogRow>,
-    maxRowsToFilter: Int = 3
+    rows: List<CatalogRow>
 ): List<CatalogRow> {
-    if (rows.isEmpty()) return rows
+    if (rows.isEmpty()) return emptyList()
 
     val seenIds = HashSet<String>()
-    val seenNormalizedTitles = HashSet<String>()
+    val seenTitleKeys = HashSet<String>()
 
-    fun normTitle(t: String): String = t.lowercase().filter { it.isLetterOrDigit() }
-    fun normId(id: String): String = id.trim().removePrefix("movie_").removePrefix("tv_")
+    fun canonicalIdKey(id: String): String =
+        id.trim().removePrefix("tmdb:").removePrefix("tmdb/").lowercase(java.util.Locale.US)
 
-    for (item in topTenItems) {
-        val cleanId = normId(item.id)
-        if (cleanId.isNotEmpty()) seenIds.add(cleanId)
-        val cleanTitle = normTitle(item.title)
-        if (cleanTitle.isNotEmpty()) seenNormalizedTitles.add(cleanTitle)
+    fun normalizeDedupeTitle(t: String): String =
+        t.lowercase(java.util.Locale.US).filter { it.isLetterOrDigit() }
+
+    fun canonicalTitleKey(item: MediaItem): String {
+        val normTitle = normalizeDedupeTitle(item.title)
+        if (normTitle.isEmpty()) return ""
+        return if (item.year != null) {
+            "${item.type.name}|$normTitle|${item.year}"
+        } else {
+            "${item.type.name}|$normTitle"
+        }
     }
 
-    return rows.mapIndexed { index, row ->
-        if (index < maxRowsToFilter) {
-            val uniqueItems = row.items.filter { item ->
-                val cleanId = normId(item.id)
-                val cleanTitle = normTitle(item.title)
+    for (item in topTenItems) {
+        val idKey = canonicalIdKey(item.id)
+        if (idKey.isNotEmpty()) seenIds.add(idKey)
+        val titleKey = canonicalTitleKey(item)
+        if (titleKey.isNotEmpty()) seenTitleKeys.add(titleKey)
+    }
 
-                val isDuplicate = (cleanId.isNotEmpty() && cleanId in seenIds) ||
-                        (cleanTitle.isNotEmpty() && cleanTitle in seenNormalizedTitles)
-
-                if (!isDuplicate) {
-                    if (cleanId.isNotEmpty()) seenIds.add(cleanId)
-                    if (cleanTitle.isNotEmpty()) seenNormalizedTitles.add(cleanTitle)
-                    true
-                } else {
-                    false
-                }
-            }
-            if (uniqueItems.size >= 3) {
-                row.copy(items = uniqueItems)
+    return rows.mapNotNull { row ->
+        val uniqueItems = row.items.filter { item ->
+            val idKey = canonicalIdKey(item.id)
+            val titleKey = canonicalTitleKey(item)
+            val isDuplicate = (idKey.isNotEmpty() && idKey in seenIds) ||
+                (titleKey.isNotEmpty() && titleKey in seenTitleKeys)
+            if (!isDuplicate) {
+                if (idKey.isNotEmpty()) seenIds.add(idKey)
+                if (titleKey.isNotEmpty()) seenTitleKeys.add(titleKey)
+                true
             } else {
-                row
+                false
             }
-        } else {
-            row
         }
+        if (uniqueItems.isEmpty()) null else row.copy(items = uniqueItems)
     }
 }
