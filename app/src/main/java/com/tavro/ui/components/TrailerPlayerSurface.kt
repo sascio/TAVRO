@@ -72,6 +72,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
 import com.tavro.core.trailer.TrailerPlaybackResolver
 import com.tavro.core.trailer.TrailerPlaybackSource
+import com.tavro.core.trailer.TrailerPreviewPolicy
 import com.tavro.ui.details.YoutubeChunkedDataSourceFactory
 import com.tavro.ui.longpress.ImageTopScrim
 import com.tavro.ui.theme.pressable
@@ -120,6 +121,7 @@ fun TrailerPlayerSurface(
     val latestOnControlsVisibilityChanged = rememberUpdatedState(onControlsVisibilityChanged)
     val latestOnPlaybackFailure = rememberUpdatedState(onPlaybackFailure)
 
+    val directUrl = remember(trailerUrl) { TrailerPreviewPolicy.directMediaUrl(trailerUrl) }
     var playbackSource by remember(trailerUrl) { mutableStateOf<TrailerPlaybackSource?>(null) }
     var isPlayerReady by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
@@ -155,8 +157,14 @@ fun TrailerPlayerSurface(
             return@LaunchedEffect
         }
         isBuffering = true
-        val resolved = withContext(Dispatchers.IO) {
-            TrailerPlaybackResolver.resolveFromYouTubeUrl(trailerUrl)
+        // A catalog-provided direct video is already a playable source.
+        // Do not send it to a platform-specific resolver.
+        val resolved = if (directUrl != null) {
+            TrailerPlaybackSource(directUrl)
+        } else {
+            withContext(Dispatchers.IO) {
+                TrailerPlaybackResolver.resolveFromYouTubeUrl(trailerUrl)
+            }
         }
         if (resolved == null) {
             isBuffering = false
@@ -169,11 +177,14 @@ fun TrailerPlayerSurface(
     val source = playbackSource
 
     // Build ExoPlayer instance when playbackSource is resolved
-    val exoPlayer = remember(source) {
+    val exoPlayer = remember(source, directUrl) {
         if (source == null) null
         else {
-            val dataSourceFactory = YoutubeChunkedDataSourceFactory()
-            val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+            val mediaSourceFactory = if (directUrl != null) {
+                DefaultMediaSourceFactory(context)
+            } else {
+                DefaultMediaSourceFactory(YoutubeChunkedDataSourceFactory())
+            }
             ExoPlayer.Builder(context)
                 .setMediaSourceFactory(mediaSourceFactory)
                 .setLoadControl(com.tavro.ui.details.fastStartLoadControl())
@@ -249,7 +260,7 @@ fun TrailerPlayerSurface(
             override fun onPlayerError(error: PlaybackException) {
                 android.util.Log.w("TavroTrailer", "Trailer error code=${error.errorCode} cause=${error.cause?.message}")
                 detachVideoSurface()
-                TrailerPlaybackResolver.invalidateCache(trailerUrl)
+                if (directUrl == null) TrailerPlaybackResolver.invalidateCache(trailerUrl)
                 isBuffering = false
                 isPlaying = false
                 latestOnPlaybackFailure.value?.invoke()
