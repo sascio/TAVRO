@@ -134,12 +134,6 @@ class GiftManager private constructor(private val context: Context) {
 
     private var lastEntitlementCheckAtMs: Long = 0L
 
-    init {
-        scope.launch {
-            hydrateFromDisk(currentUserId = null)
-        }
-    }
-
     /**
      * TAVRO free-tier policy: every install holds the Full Vault. Server receipts may add
      * badges/features on top, but bundled scenes and collector avatars are never gated by
@@ -577,6 +571,13 @@ class GiftManager private constructor(private val context: Context) {
                 prefs[Keys.RECEIPT_KID] = envelope.kid
                 prefs[Keys.RECEIPT_VER] = envelope.entitlementVersion
             }
+        }
+    }
+
+    // Launch only after all instance fields have been initialized.
+    init {
+        scope.launch {
+            hydrateFromDisk(currentUserId = null)
         }
     }
 
