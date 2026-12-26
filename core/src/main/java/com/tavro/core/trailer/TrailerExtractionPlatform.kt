@@ -1,10 +1,12 @@
 package com.tavro.core.trailer
 
 import android.net.Uri
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -16,6 +18,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.concurrent.TimeUnit
+
+private const val PROBE_TIMEOUT_MS = 2_000L
+private const val PROBE_TIER_TIMEOUT_MS = 3_000L
 
 object TrailerExtractionPlatform {
     val defaultHeaders: Map<String, String> = mapOf(
@@ -31,8 +36,10 @@ object TrailerExtractionPlatform {
         }
     }
 
-    private val httpClient = OkHttpClient.Builder()
+    /** Shared client (IPv4-first DNS) also used by the chunked trailer datasource. */
+    val httpClient: OkHttpClient = OkHttpClient.Builder()
         .dns(ipv4FirstDns)
+        .callTimeout(TRAILER_REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .connectTimeout(TRAILER_REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .readTimeout(TRAILER_REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .writeTimeout(TRAILER_REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
@@ -42,8 +49,9 @@ object TrailerExtractionPlatform {
 
     private val probeClient = OkHttpClient.Builder()
         .dns(ipv4FirstDns)
-        .connectTimeout(2, TimeUnit.SECONDS)
-        .readTimeout(2, TimeUnit.SECONDS)
+        .callTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        .readTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
@@ -67,6 +75,7 @@ object TrailerExtractionPlatform {
         }
 
         httpClient.newBuilder()
+            .callTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
             .connectTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
             .readTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
             .writeTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
@@ -83,46 +92,110 @@ object TrailerExtractionPlatform {
             }
     }
 
-    internal suspend fun buildPlaybackSource(
-        bestManifest: ManifestCandidate?,
-        bestProgressive: StreamCandidate?,
-        bestVideo: StreamCandidate?,
-        bestAudio: StreamCandidate?,
-    ): TrailerPlaybackSource? = withContext(Dispatchers.IO) {
-        val bestCombinedIsManifest = bestManifest != null &&
-            (bestProgressive == null || bestManifest.height > bestProgressive.height)
-
-        val combinedUrl = if (bestCombinedIsManifest) {
-            bestManifest.selectedVariantUrl
-        } else {
-            bestProgressive?.url
-        }
-
-        val separatedVideoUrl = bestVideo?.url?.let { resolveReachableUrlOrNull(it) }
-        val combinedCandidateUrl = combinedUrl?.let { resolveReachableUrlOrNull(it) }
-        val videoUrl = separatedVideoUrl ?: combinedCandidateUrl ?: return@withContext null
-        val audioUrl = if (!separatedVideoUrl.isNullOrBlank()) {
-            bestAudio?.url?.let { resolveReachableUrlOrNull(it) }
-        } else {
-            null
-        }
-
-        TrailerPlaybackSource(
-            videoUrl = videoUrl,
-            audioUrl = audioUrl,
-        )
+    /**
+     * GET that stops reading as soon as every [markers] string has been seen
+     * in the body (or [maxBytes] is reached). The YouTube watch page is
+     * megabytes of HTML, but the extractor only needs the Innertube API key
+     * and visitor data near the top; downloading the whole page before the
+     * player requests can even start was pure hero-trailer latency.
+     */
+    internal suspend fun performRequestUntilMarkers(
+        url: String,
+        headers: Map<String, String>,
+        timeoutMillis: Long,
+        markers: List<String>,
+        maxBytes: Int = 1_500_000,
+    ): TrailerRequestResponse = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(url)
+            .headers(buildHeaders(headers))
+            .get()
+            .build()
+        httpClient.newBuilder()
+            .callTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
+            .connectTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
+            .readTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
+            .build()
+            .newCall(request)
+            .execute().use { response ->
+                val body = response.body
+                if (body == null) {
+                    return@use TrailerRequestResponse(
+                        ok = response.isSuccessful,
+                        status = response.code,
+                        statusText = response.message,
+                        url = response.request.url.toString(),
+                        body = "",
+                    )
+                }
+                val source = body.source()
+                val buffer = okio.Buffer()
+                val text = StringBuilder()
+                var read = 0L
+                while (read < maxBytes) {
+                    val count = source.read(
+                        buffer,
+                        minOf(16_384L, (maxBytes - read).coerceAtLeast(1L)),
+                    )
+                    if (count == -1L) break
+                    read += count
+                    text.append(buffer.readUtf8())
+                    if (markers.all { it in text }) break
+                }
+                TrailerRequestResponse(
+                    ok = response.isSuccessful,
+                    status = response.code,
+                    statusText = response.message,
+                    url = response.request.url.toString(),
+                    body = text.toString(),
+                )
+            }
     }
 
-    private suspend fun resolveReachableUrlOrNull(url: String): String? {
-        if (!url.contains("googlevideo.com")) return url
-        val uri = Uri.parse(url)
-        val mnParam = uri.getQueryParameter("mn") ?: return url
-        val servers = mnParam.split(',').map { it.trim() }.filter { it.isNotBlank() }
-        if (servers.size < 2) {
-            return if (isUrlReachable(url)) url else null
+    suspend fun resolvePlayableUrl(url: String): String? = withContext(Dispatchers.IO) {
+        if (!url.contains("googlevideo.com")) return@withContext url
+
+        val candidates = buildHostCandidates(url)
+        if (candidates.size == 1) {
+            return@withContext if (isUrlReachable(candidates[0])) candidates[0] else null
         }
 
-        val host = uri.host ?: return if (isUrlReachable(url)) url else null
+        // Race the host candidates: first reachable host wins. Waiting for
+        // every probe (awaitAll) made the slowest/dead host decide how long
+        // the hero trailer took to start, up to the full tier timeout.
+        coroutineScope {
+            val results = Channel<String?>(Channel.UNLIMITED)
+            val jobs = candidates.map { candidate ->
+                launch {
+                    results.trySend(if (isUrlReachable(candidate)) candidate else null)
+                }
+            }
+            try {
+                withTimeoutOrNull(PROBE_TIER_TIMEOUT_MS) {
+                    var remaining = candidates.size
+                    var winner: String? = null
+                    while (remaining > 0 && winner == null) {
+                        winner = results.receive()
+                        remaining--
+                    }
+                    winner
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } finally {
+                jobs.forEach { it.cancel() }
+                coroutineContext.cancelChildren()
+            }
+        }
+    }
+
+    private fun buildHostCandidates(url: String): List<String> {
+        val uri = Uri.parse(url)
+        val host = uri.host ?: return listOf(url)
+        val mnParam = uri.getQueryParameter("mn") ?: return listOf(url)
+        val servers = mnParam.split(',').map { it.trim() }.filter { it.isNotBlank() }
+        if (servers.size < 2) return listOf(url)
+
         val candidates = mutableListOf(url)
         servers.forEachIndexed { index, server ->
             val altHost = host
@@ -132,35 +205,15 @@ object TrailerExtractionPlatform {
                 candidates += url.replace(host, altHost)
             }
         }
-
-        if (candidates.size == 1) {
-            return if (isUrlReachable(candidates[0])) candidates[0] else null
-        }
-
-        val result = CompletableDeferred<String>()
-        val probeScope = CoroutineScope(Dispatchers.IO)
-        candidates.forEach { candidate ->
-            probeScope.launch {
-                if (isUrlReachable(candidate)) {
-                    result.complete(candidate)
-                }
-            }
-        }
-
-        return try {
-            withTimeoutOrNull(2_000L) { result.await() }
-        } finally {
-            probeScope.cancel()
-        }
+        return candidates
     }
 
-    private fun isUrlReachable(url: String): Boolean {
-        return runCatching {
+    private suspend fun isUrlReachable(url: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
             val request = Request.Builder()
                 .url(url)
                 .get()
-                .header("Range", "bytes=0-0")
-                .headers(buildHeaders(defaultHeaders))
+                .headers(buildHeaders(defaultHeaders + mapOf("Range" to "bytes=0-0")))
                 .build()
 
             probeClient.newCall(request).execute().use { response ->

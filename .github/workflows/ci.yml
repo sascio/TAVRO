@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+  pull-requests: write
+
 jobs:
   build-and-test:
     name: Build & Test
@@ -13,16 +17,30 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: 'temurin'
           java-version: '17'
 
       - name: Setup Gradle Cache
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@d9c87d481d55275bb5441eef3fe0e46805f9ef70 # v3
+        with:
+          # Same-repository PRs may reuse their own dependency cache on later runs.
+          # Never save Gradle state from an external fork.
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+
+      - name: Restore Robolectric SDK artifacts
+        id: robolectric-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          # Robolectric's runtime Maven resolver is independent of Gradle's cache.
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-sdk-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts', 'gradle/libs.versions.toml') }}
 
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew
@@ -30,10 +48,16 @@ jobs:
       - name: Release-pin verification script tests
         run: python3 .github/scripts/test_verify_release_signing.py -v
 
+      - name: OAuth client wiring tests
+        run: python3 .github/scripts/test_oauth_wiring.py -v
+
+      - name: Identity & upstream-port regression tests
+        run: python3 .github/scripts/test_identity.py -v
+
       - name: Provide non-secret CI config placeholders
         # The upstream test suite requires TRAKT_CLIENT_ID to be present in
         # local.properties (assertTrue(isNotBlank)). These are placeholders, not
-        # credentials; real keys are per-builder configuration (see BLOCKERS.md).
+        # credentials; real keys are per-builder configuration (see FIRST_PARTY_SETUP.md).
         run: |
           printf 'TRAKT_CLIENT_ID=ci-placeholder-client-id\nTRAKT_CLIENT_SECRET=\n' > local.properties
           echo "local.properties written (placeholder values)"
@@ -44,6 +68,15 @@ jobs:
           set +e
           ./gradlew testDebugUnitTest --no-daemon 2>&1 | tee gradle-test.log
           rc=$?
+          if [ "$rc" -ne 0 ] && grep -Eiq '429 (Too Many Requests|from server)|HTTP (status )?429|status code 429|response code: 429' gradle-test.log; then
+            # Respect rate limiting: one bounded retry after a quiet period.
+            # Reuse downloads already completed in this runner; never skip tests.
+            cp gradle-test.log gradle-test-attempt-1.log
+            echo "::warning::Maven rate limited dependency resolution; waiting 120 seconds before one retry."
+            sleep 120
+            ./gradlew testDebugUnitTest --no-daemon 2>&1 | tee gradle-test.log
+            rc=$?
+          fi
           set -e
           if [ $rc -ne 0 ]; then
             echo "::error::Gradle testDebugUnitTest failed (exit $rc). What went wrong:"
@@ -51,17 +84,119 @@ jobs:
             echo "::error::Failing tests:"
             grep -E "FAILED$|> Task .*FAILED" gradle-test.log | head -40 | sed 's/^/::error:: /' || true
             echo "::error::Exceptions:"
-            grep -E "Exception|Caused by:|error:" gradle-test.log | head -40 | sed 's/^/::error:: /' || true
+            grep -E "e: file://|e: file:|Exception|Caused by:|error:" gradle-test.log | head -60 | sed 's/^/::error:: /' || true
             echo "::error::Log tail:"
             tail -50 gradle-test.log | sed 's/^/::error:: /' || true
             echo "::error::test-results dirs:"
             find app/build/test-results core/build/test-results -maxdepth 2 -type d 2>/dev/null | sed 's/^/::error:: /' || true
             find app/build/reports/tests -name "index.html" 2>/dev/null | sed 's/^/::error::report /' || true
+            grep -Ei "^e: |^w: .*compile|internal error|java\.lang\..*Error" gradle-test.log | head -40 | sed 's/^/::error:: /' || true
+            python3 - <<'PYCMT' || true
+          import os
+          try:
+              log = open("gradle-test.log", encoding="utf-8", errors="replace").read()
+          except Exception as exc:
+              log = "(no gradle-test.log: %s)" % exc
+          lines = log.splitlines()
+          fail_idx = next((i for i, l in enumerate(lines) if "FAILED" in l), max(0, len(lines) - 120))
+          start = max(0, fail_idx - 150)
+          context = lines[start:fail_idx + 60]
+          diag = [l for l in lines
+                  if l.startswith("e: ") or "exception" in l.lower()
+                  or "error:" in l.lower() or "internal error" in l.lower()]
+          body = ["<!-- tavro-ci-diagnostics -->",
+                  "### CI failure diagnostics (automated)",
+                  "",
+                  "**Compiler/error lines (first 150):**", "", "```"]
+          body += (diag[:150] or ["(no e:/error lines found in gradle-test.log)"])
+          body += ["```", "",
+                   "**Context around first FAILED (log lines %d-%d):**" % (start + 1, fail_idx + 60),
+                   "", "```"]
+          body += context
+          body += ["```"]
+          text = "\n".join(body)
+          if len(text) > 60000:
+              text = text[:60000] + "\n...(truncated)"
+          try:
+              with open(os.environ.get("GITHUB_STEP_SUMMARY", "/dev/null"), "a") as fh:
+                  fh.write(text + "\n")
+          except Exception:
+              pass
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "tavro-ci-diagnostics.md"), "w", encoding="utf-8") as fh:
+              fh.write(text + "\n")
+          PYCMT
           fi
           exit $rc
 
+      - name: Save verified Robolectric SDK artifacts
+        if: success() && steps.robolectric-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
+
       - name: Assemble Debug APK
         run: ./gradlew assembleDebug --no-daemon
+
+      - name: Lint (static analysis)
+        run: |
+          set +e
+          ./gradlew lintDebug --no-daemon 2>&1 | tee lint.log
+          rc=$?
+          set -e
+          if [ $rc -ne 0 ]; then
+            echo "::error::lintDebug failed (exit $rc)"
+            grep -E "Lint found|error:|Warning:" lint.log | head -40 | sed 's/^/::error:: /' || true
+            python3 - <<'PYLINT' || true
+          import os, glob
+          import xml.etree.ElementTree as ET
+          rows = []
+          for f in (glob.glob("app/build/reports/lint-results*.xml")
+                    + glob.glob("core/build/reports/lint-results*.xml")):
+              try:
+                  root = ET.parse(f).getroot()
+              except Exception:
+                  continue
+              for issue in root.iter("issue"):
+                  sev = issue.get("severity") or ""
+                  if sev not in ("Fatal", "Error"):
+                      continue
+                  loc = issue.find("location")
+                  fn = (loc.get("file") if loc is not None else "") or ""
+                  ln = (loc.get("line") if loc is not None else "") or ""
+                  rows.append("%s [%s] %s:%s — %s" % (
+                      issue.get("id"), sev, fn, ln,
+                      (issue.get("message") or "")[:300]))
+          body = ["<!-- tavro-ci-lint -->",
+                  "### Lint failure diagnostics (automated)", "",
+                  "**Fatal/Error issues (%d):**" % len(rows), "", "```"]
+          body += rows[:200] or ["(lint failed without XML issues parsed)"]
+          body += ["```"]
+          text = "\n".join(body)
+          if len(text) > 60000:
+              text = text[:60000] + "\n...(truncated)"
+          try:
+              with open(os.environ.get("GITHUB_STEP_SUMMARY", "/dev/null"), "a") as fh:
+                  fh.write(text + "\n")
+          except Exception:
+              pass
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "tavro-ci-lint.md"), "w", encoding="utf-8") as fh:
+              fh.write(text + "\n")
+          PYLINT
+          fi
+          exit $rc
+
+      - name: Post failure diagnostics on same-repository PR
+        if: failure() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          for body in "$RUNNER_TEMP/tavro-ci-diagnostics.md" "$RUNNER_TEMP/tavro-ci-lint.md"; do
+            if [ -s "$body" ]; then
+              gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$body" || true
+            fi
+          done
 
       - name: Test summary (evidence)
         if: always()
@@ -103,7 +238,7 @@ jobs:
           PYEOF
 
       - name: Upload Debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: tavro-debug-apk
           path: app/build/outputs/apk/debug/*.apk

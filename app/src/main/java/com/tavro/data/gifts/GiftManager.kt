@@ -13,7 +13,6 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.tavro.core.BuildConfig as CoreBuildConfig
-import com.tavro.core.gifts.BmacSupportersWallResponse
 import com.tavro.core.gifts.ClockAnchor
 import com.tavro.core.gifts.CosmeticSlot
 import com.tavro.core.gifts.EntitlementSnapshot
@@ -26,6 +25,7 @@ import com.tavro.core.gifts.GiftStatus
 import com.tavro.core.gifts.MintGiftReceiptEnvelope
 import com.tavro.core.gifts.ReceiptVerificationResult
 import com.tavro.core.gifts.SupabaseGiftClient
+import com.tavro.core.gifts.SupporterVaultRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -75,6 +75,8 @@ class GiftManager private constructor(private val context: Context) {
         val ANCHOR_SERVER_MS = longPreferencesKey("clock_anchor_server_ms")
         val ANCHOR_WALL_MS = longPreferencesKey("clock_anchor_wall_ms")
         val ANCHOR_ELAPSED_MS = longPreferencesKey("clock_anchor_elapsed_ms")
+        val PREVIEW_SCENE_KEY = stringPreferencesKey("preview_scene_key")
+        val PREVIEW_AVATAR_KEY = stringPreferencesKey("preview_avatar_key")
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -92,7 +94,7 @@ class GiftManager private constructor(private val context: Context) {
         json = json,
     )
 
-    private val _entitlements = MutableStateFlow(EntitlementSnapshot.EMPTY)
+    private val _entitlements = MutableStateFlow(fullVault(EntitlementSnapshot.EMPTY))
     val entitlements: StateFlow<EntitlementSnapshot> = _entitlements.asStateFlow()
 
     private val _grants = MutableStateFlow<List<GiftGrantRecord>>(emptyList())
@@ -110,16 +112,6 @@ class GiftManager private constructor(private val context: Context) {
     fun requestOpenGiftBox(code: String? = null) {
         _openGiftBoxEvents.tryEmit(code)
     }
-
-    private val _openSupportersWallEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 2)
-    val openSupportersWallEvents: SharedFlow<Unit> = _openSupportersWallEvents.asSharedFlow()
-
-    fun requestOpenSupportersWall() {
-        _openSupportersWallEvents.tryEmit(Unit)
-    }
-
-    private val _supportersWall = MutableStateFlow<BmacSupportersWallResponse?>(null)
-    val supportersWall: StateFlow<BmacSupportersWallResponse?> = _supportersWall.asStateFlow()
 
     private val _pendingEquipPromptGrant = MutableStateFlow<GiftGrantRecord?>(null)
     val pendingEquipPromptGrant: StateFlow<GiftGrantRecord?> = _pendingEquipPromptGrant.asStateFlow()
@@ -142,9 +134,44 @@ class GiftManager private constructor(private val context: Context) {
 
     private var lastEntitlementCheckAtMs: Long = 0L
 
-    init {
-        scope.launch {
-            hydrateFromDisk(currentUserId = null)
+    /**
+     * TAVRO free-tier policy: every install holds the Full Vault. Server receipts may add
+     * badges/features on top, but bundled scenes and collector avatars are never gated by
+     * payment, donation, tier, or account state. Applied to EVERY entitlement emission so
+     * all UI surfaces (Gift Box, profile studio, header backdrop, settings) agree.
+     */
+    private fun fullVault(base: EntitlementSnapshot): EntitlementSnapshot {
+        val withFeature = if (base.hasAllCosmeticsAccess) {
+            base
+        } else {
+            base.copy(unlockedFeatures = base.unlockedFeatures + EntitlementSnapshot.ALL_COSMETICS_ACCESS_FEATURE)
+        }
+        return withFeature.withBundledCatalogIfAllAccess(PixelArtCatalog.allBundledCosmeticDescriptors())
+    }
+
+    private val _previewSceneKey = MutableStateFlow<String?>(null)
+    /** Last scene shown in the Gift Box live preview (restored across restarts). */
+    val previewSceneKey: StateFlow<String?> = _previewSceneKey.asStateFlow()
+
+    private val _previewAvatarKey = MutableStateFlow<String?>(null)
+    /** Last collector avatar shown in the Gift Box live preview (restored across restarts). */
+    val previewAvatarKey: StateFlow<String?> = _previewAvatarKey.asStateFlow()
+
+    suspend fun setPreviewScene(key: String?) {
+        val clean = key?.trim()?.takeIf { it.isNotEmpty() }
+        if (_previewSceneKey.value == clean) return
+        _previewSceneKey.value = clean
+        context.giftsDataStore.edit { prefs ->
+            if (clean == null) prefs.remove(Keys.PREVIEW_SCENE_KEY) else prefs[Keys.PREVIEW_SCENE_KEY] = clean
+        }
+    }
+
+    suspend fun setPreviewAvatar(key: String?) {
+        val clean = key?.trim()?.takeIf { it.isNotEmpty() }
+        if (_previewAvatarKey.value == clean) return
+        _previewAvatarKey.value = clean
+        context.giftsDataStore.edit { prefs ->
+            if (clean == null) prefs.remove(Keys.PREVIEW_AVATAR_KEY) else prefs[Keys.PREVIEW_AVATAR_KEY] = clean
         }
     }
 
@@ -158,17 +185,26 @@ class GiftManager private constructor(private val context: Context) {
             _pendingGiftCode.value = diskPending
         }
 
+        // Preview state is local-only and account-independent: restore it before any
+        // receipt/user early-return so the Live Preview survives restarts and sign-out.
+        if (_previewSceneKey.value == null) {
+            _previewSceneKey.value = prefs[Keys.PREVIEW_SCENE_KEY]?.takeIf { it.isNotBlank() }
+        }
+        if (_previewAvatarKey.value == null) {
+            _previewAvatarKey.value = prefs[Keys.PREVIEW_AVATAR_KEY]?.takeIf { it.isNotBlank() }
+        }
+
         val storedUser = prefs[Keys.RECEIPT_USER_ID]?.takeIf { it.isNotBlank() } ?: run {
             _grants.value = emptyList()
             _unopenedGiftsCount.value = 0
-            _entitlements.value = EntitlementSnapshot.EMPTY
+            _entitlements.value = fullVault(EntitlementSnapshot.EMPTY)
             return false
         }
 
         if (!currentUserId.isNullOrBlank() && storedUser != currentUserId) {
             _grants.value = emptyList()
             _unopenedGiftsCount.value = 0
-            _entitlements.value = EntitlementSnapshot.EMPTY
+            _entitlements.value = fullVault(EntitlementSnapshot.EMPTY)
             return false
         }
 
@@ -217,30 +253,36 @@ class GiftManager private constructor(private val context: Context) {
                 )
                 _clockTamperDetected.value = fullEval.isClockTampered
                 if (fullEval.isClockTampered || fullEval.isOfflineGraceExpired) {
-                    _entitlements.value = EntitlementSnapshot.EMPTY.copy(
-                        userId = storedUser,
-                        entitlementVersion = receipt.ver,
-                        unopenedCount = unopenedCount,
-                        isOfflineDegraded = true,
+                    _entitlements.value = fullVault(
+                        EntitlementSnapshot.EMPTY.copy(
+                            userId = storedUser,
+                            entitlementVersion = receipt.ver,
+                            unopenedCount = unopenedCount,
+                            isOfflineDegraded = true,
+                        )
                     )
                     true
                 } else {
-                    _entitlements.value = GiftEntitlementResolver.resolveFromReceipt(
-                        receipt = receipt,
-                        currentAppBuild = currentAppBuildCode,
-                        nowMs = fullEval.effectiveNowMs,
-                        grantMetadataById = cachedGrants.associateBy { it.id },
-                        unopenedCount = unopenedCount,
-                        isOfflineDegraded = false,
-                    ).withBundledCatalogIfAllAccess(PixelArtCatalog.allBundledCosmeticDescriptors())
+                    _entitlements.value = fullVault(
+                        GiftEntitlementResolver.resolveFromReceipt(
+                            receipt = receipt,
+                            currentAppBuild = currentAppBuildCode,
+                            nowMs = fullEval.effectiveNowMs,
+                            grantMetadataById = cachedGrants.associateBy { it.id },
+                            unopenedCount = unopenedCount,
+                            isOfflineDegraded = false,
+                        )
+                    )
                     fullEval.needsServerRefresh
                 }
             }
             is ReceiptVerificationResult.Rejected -> {
-                _entitlements.value = EntitlementSnapshot.EMPTY.copy(
-                    userId = storedUser,
-                    unopenedCount = unopenedCount,
-                    isOfflineDegraded = true,
+                _entitlements.value = fullVault(
+                    EntitlementSnapshot.EMPTY.copy(
+                        userId = storedUser,
+                        unopenedCount = unopenedCount,
+                        isOfflineDegraded = true,
+                    )
                 )
                 true
             }
@@ -260,6 +302,7 @@ class GiftManager private constructor(private val context: Context) {
         val currentSnapshot = _entitlements.value
 
         if (!forceRefresh && !needsOfflineOrVersionCheck && (nowWall - lastEntitlementCheckAtMs) < VERSION_CHECK_MIN_INTERVAL_MS) {
+            scheduleVaultPrefetchIfNeeded(giftClient, currentSnapshot, _grants.value)
             return@withLock Result.success(currentSnapshot)
         }
 
@@ -270,6 +313,7 @@ class GiftManager private constructor(private val context: Context) {
                 lastEntitlementCheckAtMs = System.currentTimeMillis()
                 val remoteVer = versionRes.getOrNull()
                 if (versionRes.isSuccess && remoteVer == currentSnapshot.entitlementVersion) {
+                    scheduleVaultPrefetchIfNeeded(giftClient, currentSnapshot, _grants.value)
                     return@withLock Result.success(currentSnapshot)
                 }
             }
@@ -282,6 +326,8 @@ class GiftManager private constructor(private val context: Context) {
             }
 
             val syncPayload = syncRes.getOrThrow()
+            val prevRevokedCount = _grants.value.count { it.statusEnum == GiftStatus.REVOKED }
+            val nextRevokedCount = syncPayload.grants.count { it.statusEnum == GiftStatus.REVOKED }
             lastEntitlementCheckAtMs = System.currentTimeMillis()
             _grants.value = syncPayload.grants
             val unopenedCount = syncPayload.grants.count { it.statusEnum == GiftStatus.UNOPENED }
@@ -311,8 +357,8 @@ class GiftManager private constructor(private val context: Context) {
                         unopenedCount = unopenedCount,
                         isOfflineDegraded = false,
                     ).withBundledCatalogIfAllAccess(PixelArtCatalog.allBundledCosmeticDescriptors())
-                    _entitlements.value = resolved
-                    Result.success(resolved)
+                    _entitlements.value = fullVault(resolved)
+                    Result.success(fullVault(resolved))
                 }
                 is ReceiptVerificationResult.Rejected -> {
                     _lastSyncError.value = verified.reason
@@ -372,25 +418,6 @@ class GiftManager private constructor(private val context: Context) {
         return res
     }
 
-    suspend fun claimBmacSupport(
-        giftClient: SupabaseGiftClient,
-        bmacEmail: String,
-        supportId: String,
-        currentUserId: String,
-        confirmTransfer: Boolean = false,
-        offerGlobalEquipPrompt: Boolean = true,
-    ): Result<GiftGrantRecord> {
-        val res = giftClient.claimBmacSupport(bmacEmail, supportId, confirmTransfer = confirmTransfer)
-        if (res.isSuccess) {
-            val claimed = res.getOrThrow()
-            syncWithServer(giftClient, currentUserId, forceRefresh = true)
-            if (offerGlobalEquipPrompt && !claimed.hasPendingChoices) {
-                maybeOfferEquipPrompt(claimed)
-            }
-        }
-        return res
-    }
-
     suspend fun finalizeGrantChoices(
         giftClient: SupabaseGiftClient,
         grantId: String,
@@ -401,19 +428,16 @@ class GiftManager private constructor(private val context: Context) {
         val res = giftClient.finalizeGrantChoices(grantId, selectedBySlot)
         if (res.isSuccess) {
             val finalized = res.getOrThrow()
-            syncWithServer(giftClient, currentUserId, forceRefresh = true)
+            val synced = syncWithServer(giftClient, currentUserId, forceRefresh = true).getOrNull()
+            if (synced != null) {
+                val retained = collectEntitledVaultKeys(synced, _grants.value)
+                SupporterVaultRegistry.bridge.pruneCacheExcept(retained)
+                PixelArtCatalog.clearDecodedCaches()
+            }
             if (offerGlobalEquipPrompt) {
                 maybeOfferEquipPrompt(finalized)
             }
         }
-        return res
-    }
-
-    suspend fun refreshSupportersWall(
-        giftClient: SupabaseGiftClient,
-    ): Result<BmacSupportersWallResponse> {
-        val res = giftClient.fetchBmacSupportersWall()
-        res.onSuccess { wall -> _supportersWall.value = wall }
         return res
     }
 
@@ -443,10 +467,12 @@ class GiftManager private constructor(private val context: Context) {
         lastEntitlementCheckAtMs = 0L
         _grants.value = emptyList()
         _unopenedGiftsCount.value = 0
-        _entitlements.value = EntitlementSnapshot.EMPTY
+        _entitlements.value = fullVault(EntitlementSnapshot.EMPTY)
         _pendingEquipPromptGrant.value = null
         _clockTamperDetected.value = false
         _lastSyncError.value = null
+        SupporterVaultRegistry.bridge.clearVaultCache()
+        PixelArtCatalog.clearDecodedCaches()
         context.giftsDataStore.edit { prefs ->
             prefs.remove(Keys.RECEIPT_USER_ID)
             prefs.remove(Keys.RECEIPT_PAYLOAD_B64)
@@ -458,6 +484,64 @@ class GiftManager private constructor(private val context: Context) {
             prefs.remove(Keys.ANCHOR_WALL_MS)
             prefs.remove(Keys.ANCHOR_ELAPSED_MS)
         }
+    }
+
+    fun ensureVaultAssetsCached(
+        giftClient: SupabaseGiftClient,
+        keys: Collection<String>,
+    ) {
+        if (keys.isEmpty()) return
+        val bridge = SupporterVaultRegistry.bridge
+        if (!bridge.isOfficialBuild) return
+        val missing = keys.map { it.trim().lowercase() }.filter { it.isNotEmpty() && bridge.getCachedAssetFile(it) == null }
+        if (missing.isEmpty()) return
+        scope.launch {
+            val token = giftClient.getValidAccessToken() ?: return@launch
+            bridge.prefetchAssets(missing, token)
+        }
+    }
+
+    private fun scheduleVaultPrefetchIfNeeded(
+        giftClient: SupabaseGiftClient,
+        snapshot: EntitlementSnapshot,
+        grants: List<GiftGrantRecord>,
+    ) {
+        val keysToCache = collectEntitledVaultKeys(snapshot, grants)
+        if (keysToCache.isNotEmpty()) {
+            ensureVaultAssetsCached(giftClient, keysToCache)
+        }
+    }
+
+    private fun collectEntitledVaultKeys(
+        snapshot: EntitlementSnapshot,
+        grants: List<GiftGrantRecord>,
+    ): Set<String> {
+        val out = LinkedHashSet<String>()
+        snapshot.unlockedPixelBanners().forEach { out.add(it.key.trim().lowercase()) }
+        snapshot.unlockedAvatars().forEach { out.add(it.key.trim().lowercase()) }
+
+        // Include cosmetics inside unopened packs & pending Tier 2 choice slots so unboxing/picking renders full art
+        val bundled by lazy(LazyThreadSafetyMode.NONE) { PixelArtCatalog.allBundledCosmeticDescriptors() }
+        for (grant in grants) {
+            if (grant.statusEnum != GiftStatus.ACTIVE && grant.statusEnum != GiftStatus.UNOPENED) continue
+            for (ent in grant.entitlements) {
+                if (ent is GiftEntitlement.CosmeticUnlock) {
+                    out.add(ent.key.trim().lowercase())
+                } else if (ent is GiftEntitlement.FeatureUnlock &&
+                    (ent.key == EntitlementSnapshot.ALL_COSMETICS_ACCESS_FEATURE ||
+                        ent.key == EntitlementSnapshot.CREATOR_ALL_ACCESS_FEATURE)
+                ) {
+                    bundled.values.flatten().forEach { out.add(it.key.trim().lowercase()) }
+                }
+            }
+            val pending = grant.pendingSlotChoices.orEmpty()
+            for ((slotKey, quota) in pending) {
+                if (quota <= 0) continue
+                val slotEnum = CosmeticSlot.fromWire(slotKey) ?: continue
+                bundled[slotEnum].orEmpty().forEach { out.add(it.key.trim().lowercase()) }
+            }
+        }
+        return out
     }
 
     private fun maybeOfferEquipPrompt(grant: GiftGrantRecord) {
@@ -490,13 +574,21 @@ class GiftManager private constructor(private val context: Context) {
         }
     }
 
+    // Launch only after all instance fields have been initialized.
+    init {
+        scope.launch {
+            hydrateFromDisk(currentUserId = null)
+        }
+    }
+
     companion object {
         private const val VERSION_CHECK_MIN_INTERVAL_MS = 30_000L
 
         internal fun grantHasEquippableCosmetics(grant: GiftGrantRecord): Boolean =
             grant.entitlements.any { ent ->
                 (ent is GiftEntitlement.CosmeticUnlock &&
-                    (ent.slot == CosmeticSlot.AVATAR_PRESET || ent.slot == CosmeticSlot.PIXEL_BANNER)) ||
+                    (ent.slot == CosmeticSlot.AVATAR_PRESET ||
+                        ent.slot == CosmeticSlot.PIXEL_BANNER)) ||
                     (ent is GiftEntitlement.FeatureUnlock &&
                         (ent.key == EntitlementSnapshot.ALL_COSMETICS_ACCESS_FEATURE ||
                             ent.key == EntitlementSnapshot.CREATOR_ALL_ACCESS_FEATURE))
@@ -516,22 +608,22 @@ class GiftManager private constructor(private val context: Context) {
             "RATE_LIMITED" -> "Too many attempts right now. Please wait 15 minutes before trying again."
             "INVALID_OR_EXPIRED_CODE", "INVALID_OR_UNAVAILABLE_CODE" -> "This code is invalid, revoked, or unavailable for this account."
             "CODE_ALREADY_USED" -> "This single-use gift code has already been claimed."
-            "CODE_RESERVED_FOR_ANOTHER_EMAIL" -> "This creator gift is reserved for a different Google account."
+            "CODE_RESERVED_FOR_ANOTHER_EMAIL" -> "This gift is reserved for a different Google account."
             "ALREADY_REDEEMED", "ALREADY_REDEEMED_BY_YOU", "CAMPAIGN_ALREADY_CLAIMED" -> "You have already redeemed this gift on this Google account."
             "LIFETIME_GIFT_ALREADY_OWNED" -> "You already have everything in this gift unlocked on your account — no code was consumed."
             "GIFT_REVOKED" -> "This gift is no longer active."
-            "INVALID_OR_UNAVAILABLE_CLAIM" -> "No matching supporter receipt found. Double-check your Buy Me a Coffee email and Receipt ID."
-            "CLAIM_ALREADY_USED" -> "That supporter receipt has already been linked to an account."
-            "ALREADY_CLAIMED_ON_THIS_ACCOUNT" -> "This Buy Me a Coffee perk is already active on your current Google account."
-            "CLAIM_OWNED_BY_OTHER_ACCOUNT" -> "This Buy Me a Coffee perk is active on another Google account. Confirm transfer to move perks here and remove them from the old account."
-            "TRANSFER_COOLDOWN_ACTIVE" -> "Supporter perks can only be shifted between accounts once every 7 days."
-            "CHOICES_REQUIRED" -> "Choose your Tier 2 supporter rewards before unlocking this pack."
+            "INVALID_OR_UNAVAILABLE_CLAIM" -> "No matching receipt found. Double-check your email and Receipt ID."
+            "CLAIM_ALREADY_USED" -> "That receipt has already been linked to an account."
+            "ALREADY_CLAIMED_ON_THIS_ACCOUNT" -> "This perk is already active on your current Google account."
+            "CLAIM_OWNED_BY_OTHER_ACCOUNT" -> "This perk is active on another Google account. Confirm transfer to move perks here and remove them from the old account."
+            "TRANSFER_COOLDOWN_ACTIVE" -> "Perks can only be shifted between accounts once every 7 days."
+            "CHOICES_REQUIRED" -> "Choose your Tier 2 rewards before unlocking this pack."
             "INVALID_CHOICE_COUNT" -> "Please select the required number of unowned rewards for every category."
             "COSMETIC_ALREADY_OWNED" -> "One of your selected cosmetics is already permanently unlocked on your account — pick a different item."
             "GIFT_NOT_FOUND_OR_REVOKED" -> "This gift pack was revoked or is no longer available."
             "PGRST202", "GIFT_SERVER_NOT_CONFIGURED", "RECEIPT_SIGNER_NOT_CONFIGURED",
             "RECEIPT_SIGNER_MISCONFIGURED", "RECEIPT_SIGNER_ERROR" ->
-                "Creator Gift Box backend is still finishing server setup. Check back shortly."
+                "Gift Box backend is still finishing server setup. Check back shortly."
             else -> rawMessage?.take(120)?.ifBlank { null } ?: "Unable to process gift right now."
         }
     }

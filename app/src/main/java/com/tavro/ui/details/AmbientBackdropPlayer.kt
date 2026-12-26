@@ -2,14 +2,18 @@ package com.tavro.ui.details
 
 import android.content.Context
 import android.graphics.Matrix
+import android.os.SystemClock
 import android.view.TextureView
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import com.tavro.ui.theme.Motion
+import kotlin.math.abs
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -29,20 +33,23 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
-import com.tavro.core.trailer.TrailerExtractionPlatform
 import com.tavro.core.trailer.TrailerPlaybackResolver
 import com.tavro.core.trailer.TrailerPlaybackSource
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 /**
  * Native Media3 ExoPlayer TextureView ambient backdrop trailer player.
@@ -56,41 +63,124 @@ fun AmbientBackdropPlayer(
     trailerUrl: String,
     canPlay: Boolean,
     isMuted: Boolean = true,
+    delaySeconds: Int = 0,
     onPlaybackActive: (Boolean) -> Unit = {},
     onPlaybackError: () -> Unit = {},
+    onPlaybackFinished: () -> Unit = {},
+    modifier: Modifier = Modifier
+) = AmbientBackdropPlayer(
+    trailerUrls = listOf(trailerUrl),
+    canPlay = canPlay,
+    isMuted = isMuted,
+    delaySeconds = delaySeconds,
+    onPlaybackActive = onPlaybackActive,
+    onPlaybackError = onPlaybackError,
+    onPlaybackFinished = onPlaybackFinished,
+    modifier = modifier
+)
+
+/**
+ * Hero player over an ordered candidate list: when a candidate cannot be
+ * extracted (private / age-gated / region-blocked) or the player errors on
+ * it, the next trailer for the title is tried immediately instead of the
+ * hero giving up. Only when every candidate fails is [onPlaybackError]
+ * reported.
+ */
+@Composable
+fun AmbientBackdropPlayer(
+    trailerUrls: List<String>,
+    canPlay: Boolean,
+    isMuted: Boolean = true,
+    delaySeconds: Int = 0,
+    onPlaybackActive: (Boolean) -> Unit = {},
+    onPlaybackError: () -> Unit = {},
+    onPlaybackFinished: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    if (trailerUrl.isBlank()) return
+    val candidates = remember(trailerUrls) { trailerUrls.filter { it.isNotBlank() }.distinct() }
+    if (candidates.isEmpty()) return
 
     val currentOnPlaybackError by rememberUpdatedState(onPlaybackError)
-    var playbackSource by remember(trailerUrl) { mutableStateOf<TrailerPlaybackSource?>(null) }
+    var candidateIndex by remember(candidates) { mutableStateOf(0) }
+    var resolved by remember(candidates) {
+        mutableStateOf<Pair<String, TrailerPlaybackSource>?>(null)
+    }
 
-    LaunchedEffect(trailerUrl) {
-        val resolved = withContext(Dispatchers.IO) {
-            TrailerPlaybackResolver.resolveFromYouTubeUrl(trailerUrl)
-        }
-        if (resolved == null) {
+    // Hero timing: extraction starts immediately and runs in
+    // parallel with the configured start delay (0 = Instant); the player
+    // only mounts once both are done. Fallback candidates start at once,
+    // with no second delay.
+    LaunchedEffect(candidates, delaySeconds, candidateIndex) {
+        val trailerUrl = candidates.getOrNull(candidateIndex)
+        if (trailerUrl == null) {
             currentOnPlaybackError()
+            return@LaunchedEffect
+        }
+        resolved = null
+        val source = coroutineScope {
+            val resolving = async(Dispatchers.IO) {
+                // Hero surface is small: 720p starts visibly faster than
+                // 1080p on the same connection and still fills the artwork.
+                TrailerPlaybackResolver.resolveFromYouTubeUrl(trailerUrl, maxHeight = 720)
+            }
+            if (candidateIndex == 0 && delaySeconds > 0) {
+                delay(delaySeconds.coerceIn(0, 10) * 1000L)
+            }
+            resolving.await()
+        }
+        if (source == null) {
+            Log.w(
+                "TavroHeroTrailer",
+                "Hero candidate ${candidateIndex + 1}/${candidates.size} unplayable, " +
+                    if (candidateIndex + 1 < candidates.size) "trying next" else "no candidates left"
+            )
+            if (candidateIndex + 1 < candidates.size) {
+                candidateIndex += 1
+            } else {
+                currentOnPlaybackError()
+            }
         } else {
-            playbackSource = resolved
+            resolved = trailerUrl to source
         }
     }
 
-    val source = playbackSource
-    if (source != null) {
+    val current = resolved
+    if (current != null) {
         AmbientBackdropPlayerSurface(
-            source = source,
-            trailerUrl = trailerUrl,
+            source = current.second,
+            trailerUrl = current.first,
             canPlay = canPlay,
             isMuted = isMuted,
             onPlaybackActive = onPlaybackActive,
-            onPlaybackError = onPlaybackError,
+            onPlaybackError = {
+                resolved = null
+                if (candidateIndex + 1 < candidates.size) {
+                    candidateIndex += 1
+                } else {
+                    onPlaybackError()
+                }
+            },
+            onPlaybackFinished = onPlaybackFinished,
             modifier = modifier
         )
     } else {
         Box(modifier = modifier)
     }
 }
+
+/**
+ * Fast-start buffering for trailer surfaces. ExoPlayer's default load
+ * control waits for ~2.5s of media before first playback; a hero trailer
+ * should appear as soon as the first frames can render, so playback starts
+ * after 0.5s buffered (1s after a rebuffer) while the buffer keeps filling
+ * behind it.
+ */
+@OptIn(UnstableApi::class)
+internal fun fastStartLoadControl(): DefaultLoadControl =
+    DefaultLoadControl.Builder()
+        .setBufferDurationsMs(15_000, 50_000, 500, 1_000)
+        .setPrioritizeTimeOverSizeThresholds(true)
+        .build()
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -101,6 +191,7 @@ private fun AmbientBackdropPlayerSurface(
     isMuted: Boolean,
     onPlaybackActive: (Boolean) -> Unit,
     onPlaybackError: () -> Unit,
+    onPlaybackFinished: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -108,15 +199,17 @@ private fun AmbientBackdropPlayerSurface(
     val latestCanPlay = rememberUpdatedState(canPlay)
     val latestOnPlaybackActive = rememberUpdatedState(onPlaybackActive)
     val latestOnPlaybackError = rememberUpdatedState(onPlaybackError)
+    val latestOnPlaybackFinished = rememberUpdatedState(onPlaybackFinished)
 
     var playerContainer by remember { mutableStateOf<HeroTrailerTextureContainer?>(null) }
     var hasRenderedFirstFrame by remember(source) { mutableStateOf(false) }
 
     val exoPlayer = remember(source) {
-        val dataSourceFactory = YoutubeChunkedDataSourceFactory(TrailerExtractionPlatform.defaultHeaders)
+        val dataSourceFactory = YoutubeChunkedDataSourceFactory()
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(mediaSourceFactory)
+            .setLoadControl(fastStartLoadControl())
             .build()
             .apply {
                 val audioUrl = source.audioUrl
@@ -135,17 +228,22 @@ private fun AmbientBackdropPlayerSurface(
     }
 
     val reduceMotion = com.tavro.ui.theme.LocalReduceMotion.current
-    var letterboxZoom by remember(exoPlayer) { mutableFloatStateOf(1f) }
-    val letterboxZoomState = animateFloatAsState(
-        targetValue = letterboxZoom,
-        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 360),
-        label = "ambientLetterboxZoom",
-    )
+    val cachedZoom = remember(trailerUrl) { TrailerLetterboxCache.get(trailerUrl) }
+    var isZoomReady by remember(exoPlayer, trailerUrl) { mutableStateOf(cachedZoom != null) }
+    var hasDetectedZoom by remember(exoPlayer, trailerUrl) { mutableStateOf(cachedZoom != null) }
+    val letterboxZoomAnim = remember(exoPlayer, trailerUrl) { Animatable(cachedZoom ?: 1f) }
+    val latestIsZoomReady = rememberUpdatedState(isZoomReady)
 
-    // Smooth Fade-In without Layout Shift: 0f until first frame renders AND canPlay == true
+    // The hero trailer is revealed over the artwork with a 300ms
+    // fade once frames render; letterbox zoom is applied afterwards.
+    val isPlayerVisible = hasRenderedFirstFrame && canPlay
     val playerAlpha by animateFloatAsState(
-        targetValue = if (hasRenderedFirstFrame && canPlay) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 500),
+        targetValue = if (isPlayerVisible) 1f else 0f,
+        animationSpec = when {
+            reduceMotion -> snap()
+            isPlayerVisible -> tween(durationMillis = 300)
+            else -> tween(durationMillis = 150, easing = Motion.EaseOutQuint)
+        },
         label = "ambientPlayerAlpha",
     )
 
@@ -167,21 +265,25 @@ private fun AmbientBackdropPlayerSurface(
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                latestOnPlaybackActive.value(isPlaying && hasRenderedFirstFrame && latestCanPlay.value)
+                latestOnPlaybackActive.value(
+                    isPlaying && hasRenderedFirstFrame && latestCanPlay.value
+                )
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
-                    exoPlayer.seekTo(0)
-                    if (latestCanPlay.value) {
-                        exoPlayer.play()
-                    }
+                    // The hero trailer does not loop: playback
+                    // ends and the artwork comes back.
+                    latestOnPlaybackActive.value(false)
+                    latestOnPlaybackFinished.value()
                 }
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                Log.w("TavroHeroTrailer", "Hero trailer error code=${error.errorCode} cause=${error.cause?.message}")
                 detachVideoSurface()
                 TrailerPlaybackResolver.invalidateCache(trailerUrl)
+                TrailerLetterboxCache.remove(trailerUrl)
                 latestOnPlaybackActive.value(false)
                 latestOnPlaybackError.value()
             }
@@ -222,8 +324,11 @@ private fun AmbientBackdropPlayerSurface(
         exoPlayer.playWhenReady = canPlay
         if (canPlay) {
             playerContainer?.attachPlayer(exoPlayer)
+            if (exoPlayer.playbackState == Player.STATE_IDLE) {
+                exoPlayer.prepare()
+            }
             exoPlayer.play()
-            if (hasRenderedFirstFrame && exoPlayer.isPlaying) {
+            if (hasRenderedFirstFrame && isZoomReady) {
                 latestOnPlaybackActive.value(true)
             }
         } else {
@@ -232,24 +337,71 @@ private fun AmbientBackdropPlayerSurface(
         }
     }
 
-    LaunchedEffect(exoPlayer, isMuted) {
-        exoPlayer.volume = if (isMuted) 0f else 1f
+    LaunchedEffect(exoPlayer, isMuted, reduceMotion) {
+        val target = if (isMuted) 0f else 1f
+        if (reduceMotion) {
+            exoPlayer.volume = target
+            return@LaunchedEffect
+        }
+        val start = exoPlayer.volume.coerceIn(0f, 1f)
+        if (abs(start - target) < 0.001f) {
+            exoPlayer.volume = target
+            return@LaunchedEffect
+        }
+        val ramp = Animatable(start)
+        ramp.animateTo(
+            targetValue = target,
+            animationSpec = tween(durationMillis = 100, easing = Motion.EaseOutQuint)
+        ) {
+            exoPlayer.volume = value.coerceIn(0f, 1f)
+        }
     }
 
-    LaunchedEffect(exoPlayer, hasRenderedFirstFrame) {
-        letterboxZoom = 1f
-        if (!hasRenderedFirstFrame) return@LaunchedEffect
+    LaunchedEffect(exoPlayer, hasRenderedFirstFrame, lifecycleOwner, trailerUrl) {
+        if (!hasRenderedFirstFrame || hasDetectedZoom) return@LaunchedEffect
         val tracker = LetterboxTracker()
         val sampler = LetterboxSampler()
+        val preRevealStartMs = SystemClock.elapsedRealtime()
         try {
-            while (true) {
-                delay(LetterboxDetector.SAMPLE_INTERVAL_MS)
-                if (LetterboxDetector.isSampleWindowOver(exoPlayer.currentPosition, exoPlayer.duration)) break
-                if (!exoPlayer.isPlaying) continue
-                val textureView = playerContainer?.textureView ?: continue
-                val bar = sampler.sample(textureView) ?: continue
-                letterboxZoom = tracker.onSample(bar) ?: continue
-                break
+            lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    val waitMs = if (!isZoomReady) 120L else LetterboxDetector.SAMPLE_INTERVAL_MS
+                    delay(waitMs)
+                    if (!isZoomReady && SystemClock.elapsedRealtime() - preRevealStartMs >= 1_600L) {
+                        isZoomReady = true
+                        if (exoPlayer.isPlaying && latestCanPlay.value) {
+                            latestOnPlaybackActive.value(true)
+                        }
+                    }
+                    if (LetterboxDetector.isSampleWindowOver(exoPlayer.currentPosition, exoPlayer.duration)) {
+                        if (!isZoomReady) {
+                            isZoomReady = true
+                            if (exoPlayer.isPlaying && latestCanPlay.value) {
+                                latestOnPlaybackActive.value(true)
+                            }
+                        }
+                        break
+                    }
+                    if (!exoPlayer.isPlaying) continue
+                    val textureView = playerContainer?.textureView ?: continue
+                    val bar = sampler.sample(textureView) ?: continue
+                    val resolvedZoom = tracker.resolveSample(bar) ?: continue
+                    TrailerLetterboxCache.put(trailerUrl, resolvedZoom)
+                    hasDetectedZoom = true
+                    if (!isZoomReady || reduceMotion) {
+                        letterboxZoomAnim.snapTo(resolvedZoom)
+                        isZoomReady = true
+                        if (exoPlayer.isPlaying && latestCanPlay.value) {
+                            latestOnPlaybackActive.value(true)
+                        }
+                    } else {
+                        letterboxZoomAnim.animateTo(
+                            targetValue = resolvedZoom,
+                            animationSpec = tween(durationMillis = 260, easing = Motion.EaseOutQuint)
+                        )
+                    }
+                    break
+                }
             }
         } finally {
             sampler.release()
@@ -262,8 +414,8 @@ private fun AmbientBackdropPlayerSurface(
                 .fillMaxSize()
                 .clipToBounds()
                 .graphicsLayer {
-                    scaleX = letterboxZoomState.value
-                    scaleY = letterboxZoomState.value
+                    scaleX = letterboxZoomAnim.value
+                    scaleY = letterboxZoomAnim.value
                     alpha = playerAlpha
                 },
             factory = { viewContext ->
@@ -283,7 +435,7 @@ private fun AmbientBackdropPlayerSurface(
     }
 }
 
-private class HeroTrailerTextureContainer(
+internal class HeroTrailerTextureContainer(
     context: Context,
 ) : FrameLayout(context) {
     val textureView = TextureView(context)
@@ -304,10 +456,14 @@ private class HeroTrailerTextureContainer(
     }
 
     fun attachPlayer(player: ExoPlayer) {
-        if (attachedPlayer === player) return
+        if (attachedPlayer === player) {
+            updateTextureTransform()
+            return
+        }
         attachedPlayer?.clearVideoTextureView(textureView)
         attachedPlayer = player
         player.setVideoTextureView(textureView)
+        updateTextureTransform()
     }
 
     fun detachPlayer(player: ExoPlayer) {

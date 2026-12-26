@@ -1,0 +1,52 @@
+# Supabase CLI local/dev configuration for TAVRO (Phase 1).
+# Contains NO secrets — credentials are supplied per-machine via
+# supabase/.env (gitignored) or the hosted project dashboard.
+# Migrations live in ./migrations and are applied with
+# `supabase db push` (hosted) or `supabase db reset` (local).
+
+project_id = "tavro"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+# Hosted redirect for Google sign-in (replace with the real project ref when
+# configuring Auth -> URL Configuration in the dashboard):
+#   https://<PROJECT_REF>.supabase.co/auth/v1/callback
+additional_redirect_urls = ["https://<PROJECT_REF>.supabase.co/auth/v1/callback"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+enable_signup = true
+# Local config supports verified email auth; anonymous accounts stay disabled.
+enable_anonymous_sign_ins = false
+
+[auth.email]
+enabled = true
+double_confirm_changes = true
+enable_confirmations = true
+
+[auth.email.template.confirmation]
+subject = "Verify your TAVRO email"
+content_path = "./supabase/templates/confirm-email.html"
+
+[auth.email.template.recovery]
+subject = "Reset your TAVRO password"
+content_path = "./supabase/templates/reset-password.html"
+
+# The mint-gift-receipt function requires a valid Supabase Auth JWT at the
+# platform level (verify_jwt), and re-verifies it inside the handler as
+# defense in depth. This also keeps anonymous invocations from counting
+# against the Free-tier Edge Function quota.
+[functions.mint-gift-receipt]
+verify_jwt = true

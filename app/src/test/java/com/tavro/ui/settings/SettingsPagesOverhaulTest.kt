@@ -36,11 +36,41 @@ class SettingsPagesOverhaulTest {
 
     @Test
     fun testSettingsPageTitlesReflectConciseRedesign() {
-        assertEquals("Playback", SettingsPage.Playback.title)
-        assertEquals("Appearance", SettingsPage.Appearance.title)
-        assertEquals("Integrations", SettingsPage.Integrations.title)
-        assertEquals("Storage & cache", SettingsPage.Storage.title)
-        assertEquals("About TAVRO", SettingsPage.About.title)
+        // v1.9.2 localized the settings pages: titles are string resources now.
+        assertEquals(com.tavro.R.string.settings_page_playback_title, SettingsPage.Playback.titleRes)
+        assertEquals(com.tavro.R.string.settings_appearance_title, SettingsPage.Appearance.titleRes)
+        assertEquals(com.tavro.R.string.settings_page_integrations_title, SettingsPage.Integrations.titleRes)
+        assertEquals(com.tavro.R.string.settings_storage_cache_title, SettingsPage.Storage.titleRes)
+        assertEquals(com.tavro.R.string.settings_page_about_title, SettingsPage.About.titleRes)
+    }
+
+    @Test
+    fun layoutRoutesAndSearchPointToDedicatedPages() {
+        val pages = listOf(SettingsPage.Layout, SettingsPage.LayoutHome, SettingsPage.LayoutCards, SettingsPage.LayoutDetails)
+        assertEquals(4, pages.map { it.route }.distinct().size)
+        pages.forEach { page ->
+            assertEquals(page, SettingsPage.fromRoute(page.route))
+            assertEquals(SettingsCategory.General, page.category)
+        }
+        val search = com.tavro.ui.settings.search.getAllSettingsSearchEntries().associateBy { it.id }
+        val expected = mapOf(
+            "layout_settings" to SettingsPage.Layout,
+            "catalog_region" to SettingsPage.LayoutHome,
+            "section_header_style" to SettingsPage.LayoutHome,
+            "top10_style" to SettingsPage.LayoutHome,
+            "home_trailer_previews" to SettingsPage.LayoutHome,
+            "card_scale" to SettingsPage.LayoutCards,
+            "long_press_style" to SettingsPage.LayoutCards,
+            "details_trailer_previews" to SettingsPage.LayoutDetails,
+            "media_details_layout" to SettingsPage.LayoutDetails,
+            "episode_layout" to SettingsPage.LayoutDetails,
+            "app_language" to SettingsPage.Appearance,
+            "typography_fonts" to SettingsPage.Appearance,
+            "amoled_black" to SettingsPage.Appearance,
+            "reduce_motion" to SettingsPage.Appearance,
+            "haptic_feedback" to SettingsPage.Appearance
+        )
+        expected.forEach { (id, page) -> assertEquals(page, search.getValue(id).page) }
     }
 
     @Test

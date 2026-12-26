@@ -182,6 +182,43 @@ fun IntegrationsSettingsPage(
         }
     }
 
+    // OAuth deep-link results published by MainActivity (Trakt/Simkl): surface
+    // failures in the Connect dialogs instead of losing them to logcat.
+    val oauthEvent by com.tavro.ui.settings.components.OAuthCallbackBus.events.collectAsState()
+    LaunchedEffect(oauthEvent) {
+        when (val event = oauthEvent) {
+            null -> Unit
+            is com.tavro.ui.settings.components.OAuthCallbackEvent.Success -> {
+                when (event.tracker) {
+                    "trakt" -> {
+                        showTraktConnectDialog = false
+                        isTraktValidating = false
+                        traktAuthError = null
+                    }
+                    "simkl" -> {
+                        showSimklConnectDialog = false
+                        isSimklValidating = false
+                        simklAuthError = null
+                    }
+                }
+                com.tavro.ui.settings.components.OAuthCallbackBus.consume()
+            }
+            is com.tavro.ui.settings.components.OAuthCallbackEvent.Failure -> {
+                when (event.tracker) {
+                    "trakt" -> {
+                        traktAuthError = event.message
+                        isTraktValidating = false
+                    }
+                    "simkl" -> {
+                        simklAuthError = event.message
+                        isSimklValidating = false
+                    }
+                }
+                com.tavro.ui.settings.components.OAuthCallbackBus.consume()
+            }
+        }
+    }
+
     val debridOptions = remember {
         listOf(
             PopoverOption("realdebrid", "Real-Debrid", "High-speed multi-hoster & cloud cache"),
@@ -606,6 +643,107 @@ fun IntegrationsSettingsPage(
                     hazeState = hazeState
                 )
             }
+        }
+
+        // Section 4: Movie Recommendations · Google AI Studio (Bring Your Own Key)
+        val geminiVault = remember(context) { com.tavro.data.recommender.GeminiKeyVault.getInstance(context) }
+        val geminiApi = remember { com.tavro.data.recommender.GeminiApiClient() }
+        val geminiVaultState by geminiVault.vaultState.collectAsState()
+        var showGeminiKeySheet by remember { mutableStateOf(false) }
+        var isGeminiVerifying by remember { mutableStateOf(false) }
+        var isGeminiRefreshing by remember { mutableStateOf(false) }
+        var geminiError by remember { mutableStateOf<String?>(null) }
+        var geminiBanner by remember { mutableStateOf<String?>(null) }
+
+        OpenSettingsSectionHeader(title = "Google AI Studio")
+
+        OpenSettingsRow(
+            title = "API key for recommendations",
+            subtitle = if (geminiVaultState.hasKey) {
+                "${geminiVaultState.maskedKey} · ${geminiVaultState.activeModelLabel}"
+            } else {
+                "Bring your free Google AI Studio key (stored on-device only)"
+            },
+            trailingContent = {
+                SettingsPillButton(
+                    text = if (geminiVaultState.hasKey) "Manage" else "Set up",
+                    onClick = {
+                        geminiError = null
+                        geminiBanner = null
+                        showGeminiKeySheet = true
+                    },
+                    hazeState = hazeState
+                )
+            }
+        )
+
+        if (showGeminiKeySheet) {
+            com.tavro.ui.recommender.GeminiKeySetupSheet(
+                vaultState = geminiVaultState,
+                isVerifying = isGeminiVerifying,
+                isRefreshingModels = isGeminiRefreshing,
+                errorMessage = geminiError,
+                statusBanner = geminiBanner,
+                onVerifyAndSave = { rawKey ->
+                    if (!isGeminiVerifying) {
+                        isGeminiVerifying = true
+                        geminiError = null
+                        geminiBanner = null
+                        coroutineScope.launch {
+                            when (val res = geminiApi.verifyKeyAndDiscoverModels(rawKey)) {
+                                is com.tavro.data.recommender.KeyVerificationResult.Success -> {
+                                    geminiVault.saveVerifiedConnection(rawKey.trim(), res.models)
+                                    isGeminiVerifying = false
+                                    val hiddenNote = if (res.filteredOutPaidCount > 0) " · paid-only hidden" else ""
+                                    geminiBanner = "Connected · ${res.models.size} working model${if (res.models.size == 1) "" else "s"}$hiddenNote"
+                                }
+                                is com.tavro.data.recommender.KeyVerificationResult.Failure -> {
+                                    isGeminiVerifying = false
+                                    geminiError = res.message
+                                }
+                            }
+                        }
+                    }
+                },
+                onRefreshModels = {
+                    if (!isGeminiRefreshing) {
+                        isGeminiRefreshing = true
+                        geminiError = null
+                        coroutineScope.launch {
+                            val key = geminiVault.getDecryptedApiKey()
+                            if (key.isNullOrBlank()) {
+                                isGeminiRefreshing = false
+                                geminiError = "No saved API key found."
+                            } else {
+                                geminiApi.fetchVerifiedWorkingModels(key)
+                                    .onSuccess { models ->
+                                        geminiVault.updateDiscoveredModels(models)
+                                        geminiBanner = "Updated · ${models.size} working model${if (models.size == 1) "" else "s"} verified"
+                                    }
+                                    .onFailure { err ->
+                                        geminiError = err.message ?: "Couldn't refresh models."
+                                    }
+                                isGeminiRefreshing = false
+                            }
+                        }
+                    }
+                },
+                onSelectModel = { modelId ->
+                    coroutineScope.launch { geminiVault.setPreferredModelId(modelId) }
+                },
+                onClearKey = {
+                    coroutineScope.launch {
+                        geminiVault.clearKey()
+                        geminiError = null
+                        geminiBanner = null
+                    }
+                },
+                onClearFeedback = {
+                    geminiError = null
+                    geminiBanner = null
+                },
+                onDismiss = { showGeminiKeySheet = false }
+            )
         }
 
         // Trakt Connect Glass Dialog

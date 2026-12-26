@@ -7,12 +7,18 @@ import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import com.tavro.core.model.ContentRegionPreset
 import com.tavro.core.sync.supabase.SupabaseSession
+import com.tavro.data.security.KeystoreTokenCipher
+import com.tavro.data.security.TokenBlob
+import com.tavro.data.security.TokenCipher
 import com.tavro.ui.longpress.LongPressSheetStyle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.io.IOException
 
 val Context.preferencesDataStore: DataStore<Preferences> by preferencesDataStore(name = "tavro_settings")
@@ -24,7 +30,7 @@ enum class CardScaleMode(
     val verticalFactor: Float,
     val horizontalFactor: Float
 ) {
-    FLAGSHIP("flagship", "Large (Default)", "2.0x Vertical, 1.5x Horizontal cards", 2.0f, 1.5f),
+    FLAGSHIP("flagship", "Large (Default)", "1.74x Vertical, 1.38x Horizontal cards", 1.74f, 1.38f),
     BALANCED("balanced", "Balanced", "1.5x Vertical, 1.25x Horizontal cards", 1.5f, 1.25f),
     COMPACT("compact", "Compact (Original)", "1.0x Vertical, 1.0x Horizontal cards", 1.0f, 1.0f);
 
@@ -90,20 +96,71 @@ enum class GlassStyle(
     }
 }
 
+enum class MediaDetailsLayoutStyle(
+    val id: String,
+    val label: String,
+    val description: String
+) {
+    CLASSIC("classic", "Classic", "Current title header, metadata chips, and 5 action tiles"),
+    MONOGRAPH("monograph", "Monograph", "Centered editorial serif rhythm with open ghost actions"),
+    POSTER_LEDGER("poster_ledger", "Poster", "Flush 2:3 key art beside the title with a quiet utility strip"),
+    SCREENING_ROOM("screening_room", "Screening", "Synopsis hook above Play with tonal Save and bare utility row"),
+    KEY_ART_STAGE("key_art_stage", "Key-Art", "Poster hero that transitions to backdrop for trailers, plus 3-fact credits");
+
+    companion object {
+        fun fromId(id: String?): MediaDetailsLayoutStyle = when (id) {
+            "centered_cinema" -> MONOGRAPH
+            "poster_lockup" -> POSTER_LEDGER
+            "glass_rail" -> SCREENING_ROOM
+            else -> entries.firstOrNull { it.id == id } ?: MONOGRAPH
+        }
+    }
+}
+
+enum class EpisodeLayoutStyle(
+    val id: String,
+    val label: String,
+    val description: String
+) {
+    HORIZONTAL("horizontal", "Horizontal", "Wide cards with liquid inline See all transition"),
+    VERTICAL("vertical", "Vertical", "Classic stacked episode rows with descriptions");
+
+    companion object {
+        fun fromId(id: String?): EpisodeLayoutStyle =
+            entries.firstOrNull { it.id == id } ?: HORIZONTAL
+    }
+}
+
 /**
  * Thread-safe preferences repository backed by Jetpack DataStore Preferences.
  */
-class PreferencesRepository private constructor(private val context: Context) {
+class PreferencesRepository private constructor(
+    private val context: Context,
+    private val tokenCipher: TokenCipher,
+) {
 
     private object PreferencesKeys {
         val DEFAULT_QUALITY = stringPreferencesKey("default_quality")
         val AUTO_PLAY_NEXT_EPISODE = booleanPreferencesKey("auto_play_next_episode")
         val SEEK_INTERVAL_SECONDS = intPreferencesKey("seek_interval_seconds")
         val PLAYER_ASPECT_RATIO = stringPreferencesKey("player_aspect_ratio")
+        // 1.9.2 Local-only sliding 2-hour player brightness memory (never cloud-synced)
+        val PLAYER_BRIGHTNESS_OVERRIDE = floatPreferencesKey("player_brightness_override")
+        val PLAYER_BRIGHTNESS_UPDATED_AT_MS = longPreferencesKey("player_brightness_updated_at_ms")
         val SUBTITLE_SIZE_SP = intPreferencesKey("subtitle_size_sp")
         val SUBTITLE_BACKGROUND_ENABLED = booleanPreferencesKey("subtitle_background_enabled")
         val SUBTITLE_COLOR = stringPreferencesKey("subtitle_color")
         val SUBTITLE_OUTLINE = booleanPreferencesKey("subtitle_outline")
+        // 1.9 Caption Style, Animation & Placement Studio
+        val SUBTITLE_FONT_STYLE = stringPreferencesKey("subtitle_font_style")
+        val SUBTITLE_BOLD = booleanPreferencesKey("subtitle_bold")
+        val SUBTITLE_EDGE_STYLE = stringPreferencesKey("subtitle_edge_style")
+        val SUBTITLE_BG_STYLE = stringPreferencesKey("subtitle_bg_style")
+        val SUBTITLE_BG_OPACITY = intPreferencesKey("subtitle_bg_opacity")
+        val SUBTITLE_ANIMATION_STYLE = stringPreferencesKey("subtitle_animation_style")
+        val SUBTITLE_VERTICAL_POSITION = stringPreferencesKey("subtitle_vertical_position")
+        val SUBTITLE_HORIZONTAL_ALIGN = stringPreferencesKey("subtitle_horizontal_align")
+        val SUBTITLE_VERTICAL_OFFSET_PCT = intPreferencesKey("subtitle_vertical_offset_pct")
         val WIFI_ONLY_DOWNLOADS = booleanPreferencesKey("wifi_only_downloads")
         val CUSTOM_DOWNLOAD_DIR = stringPreferencesKey("custom_download_dir")
         val FIRST_DOWNLOAD_ALERT_DISMISSED = booleanPreferencesKey("first_download_alert_dismissed")
@@ -119,6 +176,14 @@ class PreferencesRepository private constructor(private val context: Context) {
         val DOH_PROVIDER = stringPreferencesKey("doh_provider")
         val FAVORITE_MEDIA_IDS = stringPreferencesKey("favorite_media_ids")
         val REDUCE_MOTION = booleanPreferencesKey("reduce_motion")
+        val HOME_TRAILER_ENABLED = booleanPreferencesKey("home_trailer_enabled")
+        val HOME_TRAILER_SOUND = booleanPreferencesKey("home_trailer_sound")
+        val HOME_TRAILER_DELAY = intPreferencesKey("home_trailer_delay")
+        val DETAILS_TRAILER_ENABLED = booleanPreferencesKey("details_trailer_enabled")
+        val DETAILS_TRAILER_SOUND = booleanPreferencesKey("details_trailer_sound")
+        val DETAILS_TRAILER_DELAY = intPreferencesKey("details_trailer_delay")
+        val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
+        val CRASH_REPORTING_ENABLED = booleanPreferencesKey("crash_reporting_enabled")
         val HIDDEN_DEFAULT_AVATAR_IDS = stringSetPreferencesKey("hidden_default_avatar_ids")
         val LIBRARY_LAST_TAB = intPreferencesKey("library_last_tab")
         val LIBRARY_OFFLINE_ONLY = booleanPreferencesKey("library_offline_only")
@@ -153,6 +218,7 @@ class PreferencesRepository private constructor(private val context: Context) {
         val SKIP_OUTRO_DURATION_SECONDS = intPreferencesKey("skip_outro_duration_seconds")
         val COUNTDOWN_NEXT_EPISODE_SECONDS = intPreferencesKey("countdown_next_episode_seconds")
         val EXTERNAL_SUBTITLES_ENABLED = booleanPreferencesKey("external_subtitles_enabled")
+        val SUBTITLE_MODE = stringPreferencesKey("subtitle_mode")
         val TOP_10_STYLE = stringPreferencesKey("top_10_style")
         val SECTION_LABEL_STYLE = stringPreferencesKey("section_label_style")
         val LONG_PRESS_STYLE = stringPreferencesKey("long_press_style")
@@ -160,9 +226,21 @@ class PreferencesRepository private constructor(private val context: Context) {
         val PLAYBACK_BUFFER_SIZE_MB = intPreferencesKey("playback_buffer_size_mb")
         val HARDWARE_ACCELERATION_ENABLED = booleanPreferencesKey("hardware_acceleration_enabled")
         val PLAYER_DECODER_MODE = stringPreferencesKey("player_decoder_mode")
+        val AUDIO_DECODER_MODE = stringPreferencesKey("audio_decoder_mode")
+        val PREFERRED_AUDIO_LANGUAGE = stringPreferencesKey("preferred_audio_language")
+        val PREFERRED_SUBTITLE_LANGUAGE = stringPreferencesKey("preferred_subtitle_language")
         val AMOLED_MODE = booleanPreferencesKey("amoled_mode")
+        val APP_LANGUAGE_TAG = stringPreferencesKey("app_language_tag")
+        val APP_FONT_ID = stringPreferencesKey("app_font_id")
+        val USE_CONDENSED_METADATA = booleanPreferencesKey("use_condensed_metadata")
+        val APP_TEXT_SCALE = stringPreferencesKey("app_text_scale")
+        val CUSTOM_FONT_SCOPE = stringPreferencesKey("custom_font_scope")
+        val CUSTOM_FONTS_JSON = stringPreferencesKey("custom_fonts_json")
+        val DISPLAY_NORMALIZE_ENABLED = booleanPreferencesKey("display_normalize_enabled")
         val UI_BLUR_ENABLED = booleanPreferencesKey("ui_blur_enabled")
         val GLASS_STYLE = stringPreferencesKey("glass_style")
+        val MEDIA_DETAILS_LAYOUT_STYLE = stringPreferencesKey("media_details_layout_style")
+        val EPISODE_LAYOUT_STYLE = stringPreferencesKey("episode_layout_style")
         val LIQUID_GLASS_DEFAULT_V170_MIGRATED = booleanPreferencesKey("liquid_glass_default_v170_migrated")
         val SMART_FAILOVER_ENABLED = booleanPreferencesKey("smart_failover_enabled")
         val AUDIO_PASSTHROUGH_ENABLED = booleanPreferencesKey("audio_passthrough_enabled")
@@ -174,7 +252,6 @@ class PreferencesRepository private constructor(private val context: Context) {
         val LAST_UPDATE_CHECK_TIMESTAMP = longPreferencesKey("last_update_check_timestamp")
 
         // 1.5 Support & Donation Preferences
-        val LAST_DONATION_PROMPT_TIMESTAMP = longPreferencesKey("last_donation_prompt_timestamp")
         val LAST_APP_VERSION = stringPreferencesKey("last_app_version")
         val LAST_APP_VERSION_CODE = intPreferencesKey("last_app_version_code")
         val WALKTHROUGH_COMPLETED_VERSION = stringPreferencesKey("walkthrough_completed_version")
@@ -468,6 +545,11 @@ class PreferencesRepository private constructor(private val context: Context) {
             preferences[PreferencesKeys.CONTENT_REGION_PRESET] = normalized.first().id
             preferences[PreferencesKeys.CONTENT_REGION_PRESETS] = ContentRegionPreset.encodeList(normalized)
         }
+        com.tavro.core.util.TmdbBridge.activeRegionPresets = normalized
+        com.tavro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
+            appLanguageTag = AppLocaleManager.readSavedTagSync(context),
+            regionPresets = normalized
+        )
     }
 
     val cardScaleMode: Flow<CardScaleMode> = context.preferencesDataStore.data
@@ -494,6 +576,58 @@ class PreferencesRepository private constructor(private val context: Context) {
             preferences[PreferencesKeys.SUBTITLE_OUTLINE] ?: true
         }
 
+    val captionStyleConfig: Flow<com.tavro.ui.player.subtitles.CaptionStyleConfig> =
+        context.preferencesDataStore.data
+            .catch { exception ->
+                if (exception is IOException) emit(emptyPreferences()) else throw exception
+            }
+            .map { preferences ->
+                val legacyBgEnabled = preferences[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] ?: false
+                val legacyOutline = preferences[PreferencesKeys.SUBTITLE_OUTLINE] ?: true
+                val edgeStyle = preferences[PreferencesKeys.SUBTITLE_EDGE_STYLE]
+                    ?.let { com.tavro.ui.player.subtitles.CaptionEdgeStyle.fromId(it) }
+                    ?: if (legacyOutline) {
+                        com.tavro.ui.player.subtitles.CaptionEdgeStyle.DROP_SHADOW
+                    } else {
+                        com.tavro.ui.player.subtitles.CaptionEdgeStyle.NONE
+                    }
+                val bgStyle = preferences[PreferencesKeys.SUBTITLE_BG_STYLE]
+                    ?.let { com.tavro.ui.player.subtitles.CaptionBackgroundStyle.fromId(it) }
+                    ?: if (legacyBgEnabled) {
+                        com.tavro.ui.player.subtitles.CaptionBackgroundStyle.SOFT_PILL
+                    } else {
+                        com.tavro.ui.player.subtitles.CaptionBackgroundStyle.NONE
+                    }
+                com.tavro.ui.player.subtitles.CaptionStyleConfig(
+                    fontSizeSp = (preferences[PreferencesKeys.SUBTITLE_SIZE_SP] ?: 18)
+                        .coerceIn(
+                            com.tavro.ui.player.subtitles.CaptionStyleConfig.MIN_FONT_SIZE_SP,
+                            com.tavro.ui.player.subtitles.CaptionStyleConfig.MAX_FONT_SIZE_SP
+                        ),
+                    color = preferences[PreferencesKeys.SUBTITLE_COLOR] ?: "WHITE",
+                    fontStyle = com.tavro.ui.player.subtitles.CaptionFontStyle.fromId(
+                        preferences[PreferencesKeys.SUBTITLE_FONT_STYLE]
+                    ),
+                    isBold = preferences[PreferencesKeys.SUBTITLE_BOLD] ?: true,
+                    edgeStyle = edgeStyle,
+                    backgroundStyle = bgStyle,
+                    backgroundOpacityPercent = (preferences[PreferencesKeys.SUBTITLE_BG_OPACITY] ?: 60)
+                        .coerceIn(0, 100),
+                    animationStyle = com.tavro.ui.player.subtitles.CaptionAnimationStyle.fromId(
+                        preferences[PreferencesKeys.SUBTITLE_ANIMATION_STYLE]
+                    ),
+                    verticalPosition = com.tavro.ui.player.subtitles.CaptionVerticalPosition.fromId(
+                        preferences[PreferencesKeys.SUBTITLE_VERTICAL_POSITION]
+                    ),
+                    horizontalAlign = com.tavro.ui.player.subtitles.CaptionHorizontalAlign.fromId(
+                        preferences[PreferencesKeys.SUBTITLE_HORIZONTAL_ALIGN]
+                    ),
+                    verticalOffsetPercent = (preferences[PreferencesKeys.SUBTITLE_VERTICAL_OFFSET_PCT] ?: 6)
+                        .coerceIn(0, com.tavro.ui.player.subtitles.CaptionStyleConfig.MAX_VERTICAL_OFFSET_PERCENT)
+                )
+            }
+            .distinctUntilChanged()
+
     val recentSearches: Flow<List<String>> = context.preferencesDataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
@@ -512,13 +646,121 @@ class PreferencesRepository private constructor(private val context: Context) {
 
     suspend fun setSubtitleColor(colorName: String) {
         context.preferencesDataStore.edit { preferences ->
-            preferences[PreferencesKeys.SUBTITLE_COLOR] = colorName
+            preferences[PreferencesKeys.SUBTITLE_COLOR] = colorName.trim().uppercase()
         }
     }
 
     suspend fun setSubtitleOutline(enabled: Boolean) {
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_OUTLINE] = enabled
+            val currentEdge = preferences[PreferencesKeys.SUBTITLE_EDGE_STYLE]
+                ?.let { com.tavro.ui.player.subtitles.CaptionEdgeStyle.fromId(it) }
+            preferences[PreferencesKeys.SUBTITLE_EDGE_STYLE] = if (enabled) {
+                if (currentEdge == null || currentEdge == com.tavro.ui.player.subtitles.CaptionEdgeStyle.NONE) {
+                    com.tavro.ui.player.subtitles.CaptionEdgeStyle.DROP_SHADOW.id
+                } else {
+                    currentEdge.id
+                }
+            } else {
+                com.tavro.ui.player.subtitles.CaptionEdgeStyle.NONE.id
+            }
+        }
+    }
+
+    suspend fun setCaptionFontStyle(style: com.tavro.ui.player.subtitles.CaptionFontStyle) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_FONT_STYLE] = style.id
+        }
+    }
+
+    suspend fun setCaptionBold(bold: Boolean) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_BOLD] = bold
+        }
+    }
+
+    suspend fun setCaptionEdgeStyle(style: com.tavro.ui.player.subtitles.CaptionEdgeStyle) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_EDGE_STYLE] = style.id
+            preferences[PreferencesKeys.SUBTITLE_OUTLINE] =
+                style != com.tavro.ui.player.subtitles.CaptionEdgeStyle.NONE
+        }
+    }
+
+    suspend fun setCaptionBackgroundStyle(style: com.tavro.ui.player.subtitles.CaptionBackgroundStyle) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_BG_STYLE] = style.id
+            preferences[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] =
+                style != com.tavro.ui.player.subtitles.CaptionBackgroundStyle.NONE
+        }
+    }
+
+    suspend fun setCaptionBackgroundOpacity(opacityPercent: Int) {
+        val clamped = opacityPercent.coerceIn(0, 100)
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_BG_OPACITY] = clamped
+        }
+    }
+
+    suspend fun setCaptionAnimationStyle(style: com.tavro.ui.player.subtitles.CaptionAnimationStyle) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_ANIMATION_STYLE] = style.id
+        }
+    }
+
+    suspend fun setCaptionVerticalPosition(position: com.tavro.ui.player.subtitles.CaptionVerticalPosition) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_VERTICAL_POSITION] = position.id
+        }
+    }
+
+    suspend fun setCaptionHorizontalAlign(align: com.tavro.ui.player.subtitles.CaptionHorizontalAlign) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_HORIZONTAL_ALIGN] = align.id
+        }
+    }
+
+    suspend fun setCaptionVerticalOffsetPercent(offsetPercent: Int) {
+        val clamped = offsetPercent.coerceIn(
+            0,
+            com.tavro.ui.player.subtitles.CaptionStyleConfig.MAX_VERTICAL_OFFSET_PERCENT
+        )
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_VERTICAL_OFFSET_PCT] = clamped
+        }
+    }
+
+    suspend fun applyCaptionPreset(preset: com.tavro.ui.player.subtitles.SubtitlePreset) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_SIZE_SP] = preset.sizeSp
+            preferences[PreferencesKeys.SUBTITLE_COLOR] = preset.color
+            preferences[PreferencesKeys.SUBTITLE_FONT_STYLE] = preset.fontStyle.id
+            preferences[PreferencesKeys.SUBTITLE_BOLD] = preset.isBold
+            preferences[PreferencesKeys.SUBTITLE_EDGE_STYLE] = preset.edgeStyle.id
+            preferences[PreferencesKeys.SUBTITLE_OUTLINE] = preset.outline
+            preferences[PreferencesKeys.SUBTITLE_BG_STYLE] = preset.backgroundStyle.id
+            preferences[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] = preset.backgroundEnabled
+            preferences[PreferencesKeys.SUBTITLE_BG_OPACITY] = preset.backgroundOpacityPercent
+            preferences[PreferencesKeys.SUBTITLE_ANIMATION_STYLE] = preset.animationStyle.id
+        }
+    }
+
+    suspend fun resetCaptionStyleDefaults() {
+        val def = com.tavro.ui.player.subtitles.CaptionStyleConfig()
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.SUBTITLE_SIZE_SP] = def.fontSizeSp
+            preferences[PreferencesKeys.SUBTITLE_COLOR] = def.color
+            preferences[PreferencesKeys.SUBTITLE_FONT_STYLE] = def.fontStyle.id
+            preferences[PreferencesKeys.SUBTITLE_BOLD] = def.isBold
+            preferences[PreferencesKeys.SUBTITLE_EDGE_STYLE] = def.edgeStyle.id
+            preferences[PreferencesKeys.SUBTITLE_OUTLINE] = def.outlineEnabled
+            preferences[PreferencesKeys.SUBTITLE_BG_STYLE] = def.backgroundStyle.id
+            preferences[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] = def.backgroundEnabled
+            preferences[PreferencesKeys.SUBTITLE_BG_OPACITY] = def.backgroundOpacityPercent
+            preferences[PreferencesKeys.SUBTITLE_ANIMATION_STYLE] = def.animationStyle.id
+            preferences[PreferencesKeys.SUBTITLE_VERTICAL_POSITION] = def.verticalPosition.id
+            preferences[PreferencesKeys.SUBTITLE_HORIZONTAL_ALIGN] = def.horizontalAlign.id
+            preferences[PreferencesKeys.SUBTITLE_VERTICAL_OFFSET_PCT] = def.verticalOffsetPercent
         }
     }
 
@@ -563,33 +805,44 @@ class PreferencesRepository private constructor(private val context: Context) {
         }
         .map { preferences ->
             val profileKey = stringPreferencesKey("recent_searches_csv_$profileId")
-            val raw = preferences[profileKey] ?: preferences[PreferencesKeys.RECENT_SEARCHES] ?: ""
+            val raw = preferences[profileKey] ?: legacyRecentSearchesForUnclaimedProfiles(preferences)
             if (raw.isBlank()) emptyList()
             else raw.split("\u001F").filter { it.isNotBlank() }
         }
+
+    /**
+     * Legacy `recent_searches_csv` seeds ONLY the first profile that touches
+     * search history (one-time migration). Once any profile-specific key
+     * exists, other profiles must never inherit entries through the shared
+     * legacy key — that was a cross-profile leak.
+     */
+    private fun legacyRecentSearchesForUnclaimedProfiles(
+        preferences: androidx.datastore.preferences.core.Preferences
+    ): String {
+        val profileKeysClaimed = preferences.asMap().keys.any { it.name.startsWith("recent_searches_csv_") }
+        return if (profileKeysClaimed) "" else preferences[PreferencesKeys.RECENT_SEARCHES] ?: ""
+    }
 
     suspend fun addRecentSearchForProfile(profileId: String, query: String) {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return
         context.preferencesDataStore.edit { preferences ->
             val profileKey = stringPreferencesKey("recent_searches_csv_$profileId")
-            val raw = preferences[profileKey] ?: preferences[PreferencesKeys.RECENT_SEARCHES] ?: ""
+            val raw = preferences[profileKey] ?: legacyRecentSearchesForUnclaimedProfiles(preferences)
             val current = raw.split("\u001F").filter { it.isNotBlank() && !it.equals(trimmed, ignoreCase = true) }
             val updated = listOf(trimmed) + current.take(9)
-            val joined = updated.joinToString("\u001F")
-            preferences[profileKey] = joined
-            preferences[PreferencesKeys.RECENT_SEARCHES] = joined
+            // Profile-scoped write only — mirroring into the legacy shared key
+            // let later profiles inherit earlier profiles' entries.
+            preferences[profileKey] = updated.joinToString("\u001F")
         }
     }
 
     suspend fun removeRecentSearchForProfile(profileId: String, query: String) {
         context.preferencesDataStore.edit { preferences ->
             val profileKey = stringPreferencesKey("recent_searches_csv_$profileId")
-            val raw = preferences[profileKey] ?: preferences[PreferencesKeys.RECENT_SEARCHES] ?: ""
+            val raw = preferences[profileKey] ?: legacyRecentSearchesForUnclaimedProfiles(preferences)
             val current = raw.split("\u001F").filter { it.isNotBlank() && !it.equals(query.trim(), ignoreCase = true) }
-            val joined = current.joinToString("\u001F")
-            preferences[profileKey] = joined
-            preferences[PreferencesKeys.RECENT_SEARCHES] = joined
+            preferences[profileKey] = current.joinToString("\u001F")
         }
     }
 
@@ -597,16 +850,13 @@ class PreferencesRepository private constructor(private val context: Context) {
         context.preferencesDataStore.edit { preferences ->
             val profileKey = stringPreferencesKey("recent_searches_csv_$profileId")
             preferences[profileKey] = ""
-            preferences[PreferencesKeys.RECENT_SEARCHES] = ""
         }
     }
 
     suspend fun restoreRecentSearchesForProfile(profileId: String, items: List<String>) {
         context.preferencesDataStore.edit { preferences ->
             val profileKey = stringPreferencesKey("recent_searches_csv_$profileId")
-            val joined = items.joinToString("\u001F")
-            preferences[profileKey] = joined
-            preferences[PreferencesKeys.RECENT_SEARCHES] = joined
+            preferences[profileKey] = items.joinToString("\u001F")
         }
     }
 
@@ -635,14 +885,29 @@ class PreferencesRepository private constructor(private val context: Context) {
     }
 
     suspend fun setSubtitleSizeSp(sizeSp: Int) {
+        val clamped = sizeSp.coerceIn(
+            com.tavro.ui.player.subtitles.CaptionStyleConfig.MIN_FONT_SIZE_SP,
+            com.tavro.ui.player.subtitles.CaptionStyleConfig.MAX_FONT_SIZE_SP
+        )
         context.preferencesDataStore.edit { preferences ->
-            preferences[PreferencesKeys.SUBTITLE_SIZE_SP] = sizeSp
+            preferences[PreferencesKeys.SUBTITLE_SIZE_SP] = clamped
         }
     }
 
     suspend fun setSubtitleBackgroundEnabled(enabled: Boolean) {
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] = enabled
+            val currentBg = preferences[PreferencesKeys.SUBTITLE_BG_STYLE]
+                ?.let { com.tavro.ui.player.subtitles.CaptionBackgroundStyle.fromId(it) }
+            preferences[PreferencesKeys.SUBTITLE_BG_STYLE] = if (enabled) {
+                if (currentBg == null || currentBg == com.tavro.ui.player.subtitles.CaptionBackgroundStyle.NONE) {
+                    com.tavro.ui.player.subtitles.CaptionBackgroundStyle.SOFT_PILL.id
+                } else {
+                    currentBg.id
+                }
+            } else {
+                com.tavro.ui.player.subtitles.CaptionBackgroundStyle.NONE.id
+            }
         }
     }
 
@@ -908,6 +1173,48 @@ class PreferencesRepository private constructor(private val context: Context) {
         context.preferencesDataStore.edit { it[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED] = enabled }
     }
 
+    /** Preferred audio language code ("" = automatic/system default). */
+    val preferredAudioLanguage: Flow<String> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { it[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] ?: "" }
+        .distinctUntilChanged()
+
+    suspend fun setPreferredAudioLanguage(code: String) {
+        context.preferencesDataStore.edit { it[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] = code.trim() }
+    }
+
+    /** Preferred subtitle language code ("" = automatic per subtitle mode). */
+    val preferredSubtitleLanguage: Flow<String> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { it[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE] ?: "" }
+        .distinctUntilChanged()
+
+    suspend fun setPreferredSubtitleLanguage(code: String) {
+        context.preferencesDataStore.edit { it[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE] = code.trim() }
+    }
+
+    /**
+     * Subtitle selection mode: OFF | PREFERRED_LANGUAGE | ORIGINAL_LANGUAGE |
+     * FIRST_AVAILABLE ("" treated as OFF for backward compatibility).
+     */
+    val subtitleMode: Flow<String> = context.preferencesDataStore.data
+        // FIRST_AVAILABLE preserves the pre-existing provider-subs default
+        // (English/first sidecar was auto-enabled); OFF is one tap away.
+        .map { it[PreferencesKeys.SUBTITLE_MODE] ?: "FIRST_AVAILABLE" }
+        .distinctUntilChanged()
+
+    suspend fun setSubtitleMode(mode: String) {
+        val normalized = mode.trim().uppercase(java.util.Locale.US)
+        val valid = normalized in setOf("OFF", "PREFERRED_LANGUAGE", "ORIGINAL_LANGUAGE", "FIRST_AVAILABLE")
+        context.preferencesDataStore.edit {
+            it[PreferencesKeys.SUBTITLE_MODE] = if (valid) normalized else "OFF"
+        }
+    }
+
     val navbarStyle: Flow<NavbarStyle> = context.preferencesDataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
@@ -1021,6 +1328,70 @@ class PreferencesRepository private constructor(private val context: Context) {
         }
     }
 
+    /** Separate device-local opt-ins so Home and Details can be controlled independently. */
+    val homeTrailerPreview: Flow<com.tavro.core.trailer.TrailerPreviewSettings> = context.preferencesDataStore.data
+        .catch { exception -> if (exception is IOException) emit(emptyPreferences()) else throw exception }
+        .map { com.tavro.core.trailer.TrailerPreviewSettings(
+            enabled = it[PreferencesKeys.HOME_TRAILER_ENABLED] ?: false,
+            startWithSound = it[PreferencesKeys.HOME_TRAILER_SOUND] ?: false,
+            delaySeconds = it[PreferencesKeys.HOME_TRAILER_DELAY] ?: 0
+        ).normalized() }.distinctUntilChanged()
+
+    val detailsTrailerPreview: Flow<com.tavro.core.trailer.TrailerPreviewSettings> = context.preferencesDataStore.data
+        .catch { exception -> if (exception is IOException) emit(emptyPreferences()) else throw exception }
+        .map { com.tavro.core.trailer.TrailerPreviewSettings(
+            // Details hero trailer autoplay is on by default; the
+            // settings toggle wins once the user changes it.
+            enabled = it[PreferencesKeys.DETAILS_TRAILER_ENABLED] ?: true,
+            startWithSound = it[PreferencesKeys.DETAILS_TRAILER_SOUND] ?: false,
+            delaySeconds = it[PreferencesKeys.DETAILS_TRAILER_DELAY] ?: 0
+        ).normalized() }.distinctUntilChanged()
+
+    suspend fun setHomeTrailerPreview(settings: com.tavro.core.trailer.TrailerPreviewSettings) {
+        context.preferencesDataStore.edit {
+            it[PreferencesKeys.HOME_TRAILER_ENABLED] = settings.enabled
+            it[PreferencesKeys.HOME_TRAILER_SOUND] = settings.startWithSound
+            it[PreferencesKeys.HOME_TRAILER_DELAY] = settings.normalized().delaySeconds
+        }
+    }
+
+    suspend fun setDetailsTrailerPreview(settings: com.tavro.core.trailer.TrailerPreviewSettings) {
+        context.preferencesDataStore.edit {
+            it[PreferencesKeys.DETAILS_TRAILER_ENABLED] = settings.enabled
+            it[PreferencesKeys.DETAILS_TRAILER_SOUND] = settings.startWithSound
+            it[PreferencesKeys.DETAILS_TRAILER_DELAY] = settings.normalized().delaySeconds
+        }
+    }
+
+    val hapticFeedbackEnabled: Flow<Boolean> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.HAPTIC_FEEDBACK_ENABLED] ?: true
+        }
+        .distinctUntilChanged()
+
+    suspend fun setHapticFeedbackEnabled(enabled: Boolean) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.HAPTIC_FEEDBACK_ENABLED] = enabled
+        }
+    }
+
+    val crashReportingEnabled: Flow<Boolean> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            preferences[PreferencesKeys.CRASH_REPORTING_ENABLED] ?: false
+        }
+
+    suspend fun setCrashReportingEnabled(enabled: Boolean) {
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.CRASH_REPORTING_ENABLED] = enabled
+        }
+    }
+
     val hiddenDefaultAvatarIds: Flow<Set<String>> = context.preferencesDataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
@@ -1082,6 +1453,49 @@ class PreferencesRepository private constructor(private val context: Context) {
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.GLASS_STYLE] = style.id
             preferences[PreferencesKeys.LIQUID_GLASS_DEFAULT_V170_MIGRATED] = true
+        }
+    }
+
+    @Volatile
+    var cachedMediaDetailsLayoutStyle: MediaDetailsLayoutStyle = MediaDetailsLayoutStyle.MONOGRAPH
+        private set
+
+    val mediaDetailsLayoutStyle: Flow<MediaDetailsLayoutStyle> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            MediaDetailsLayoutStyle.fromId(preferences[PreferencesKeys.MEDIA_DETAILS_LAYOUT_STYLE]).also {
+                cachedMediaDetailsLayoutStyle = it
+            }
+        }
+        .distinctUntilChanged()
+
+    suspend fun setMediaDetailsLayoutStyle(style: MediaDetailsLayoutStyle) {
+        cachedMediaDetailsLayoutStyle = style
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.MEDIA_DETAILS_LAYOUT_STYLE] = style.id
+        }
+    }
+
+    @Volatile
+    var cachedEpisodeLayoutStyle: EpisodeLayoutStyle = EpisodeLayoutStyle.HORIZONTAL
+        private set
+
+    val episodeLayoutStyle: Flow<EpisodeLayoutStyle> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            EpisodeLayoutStyle.fromId(preferences[PreferencesKeys.EPISODE_LAYOUT_STYLE]).also {
+                cachedEpisodeLayoutStyle = it
+            }
+        }
+
+    suspend fun setEpisodeLayoutStyle(style: EpisodeLayoutStyle) {
+        cachedEpisodeLayoutStyle = style
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.EPISODE_LAYOUT_STYLE] = style.id
         }
     }
 
@@ -1209,6 +1623,26 @@ class PreferencesRepository private constructor(private val context: Context) {
         }
     }
 
+    val audioDecoderMode: Flow<String> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            com.tavro.ui.player.AudioDecoderMode.fromPreference(
+                preferences[PreferencesKeys.AUDIO_DECODER_MODE]
+            ).prefValue
+        }
+        .distinctUntilChanged()
+
+    suspend fun setAudioDecoderMode(mode: String) {
+        val normalized = com.tavro.ui.player.AudioDecoderMode.fromPreference(mode).prefValue
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.AUDIO_DECODER_MODE] = normalized
+        }
+    }
+
+
+
     val libraryLastTab: Flow<Int> = context.preferencesDataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
@@ -1252,6 +1686,59 @@ class PreferencesRepository private constructor(private val context: Context) {
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.AMOLED_MODE] = enabled
         }
+    }
+
+    val appLanguageTag: Flow<String> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            val raw = preferences[PreferencesKeys.APP_LANGUAGE_TAG]
+                ?: AppLocaleManager.readSavedTagSync(context)
+            AppLanguage.fromTag(raw).tag
+        }
+        .distinctUntilChanged()
+
+    suspend fun setAppLanguageTag(tag: String) {
+        val clean = AppLanguage.fromTag(tag).tag
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.APP_LANGUAGE_TAG] = clean
+        }
+        AppLocaleManager.saveTagSync(context, clean)
+        com.tavro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
+            appLanguageTag = clean,
+            regionPresets = com.tavro.core.util.TmdbBridge.activeRegionPresets
+        )
+    }
+
+    val typographyState: Flow<TypographyPreferencesState> = context.preferencesDataStore.data
+        .catch { exception ->
+            if (exception is IOException) emit(emptyPreferences()) else throw exception
+        }
+        .map { preferences ->
+            val sync = AppFontManager.readSyncState(context)
+            TypographyPreferencesState(
+                selectedFontId = preferences[PreferencesKeys.APP_FONT_ID] ?: sync.selectedFontId,
+                useCondensedMetadata = preferences[PreferencesKeys.USE_CONDENSED_METADATA] ?: sync.useCondensedMetadata,
+                textScale = AppTextScale.fromId(preferences[PreferencesKeys.APP_TEXT_SCALE] ?: sync.textScale.id),
+                customFontScope = CustomFontScope.fromId(preferences[PreferencesKeys.CUSTOM_FONT_SCOPE] ?: sync.customFontScope.id),
+                customFonts = AppFontManager.decodeRecords(preferences[PreferencesKeys.CUSTOM_FONTS_JSON] ?: AppFontManager.encodeRecords(sync.customFonts)),
+                displayNormalizeEnabled = preferences[PreferencesKeys.DISPLAY_NORMALIZE_ENABLED] ?: sync.displayNormalizeEnabled
+            )
+        }
+        .distinctUntilChanged()
+
+    suspend fun setTypographyState(state: TypographyPreferencesState) {
+        AppFontManager.saveSyncState(context, state)
+        context.preferencesDataStore.edit { preferences ->
+            preferences[PreferencesKeys.APP_FONT_ID] = state.selectedFontId
+            preferences[PreferencesKeys.USE_CONDENSED_METADATA] = state.useCondensedMetadata
+            preferences[PreferencesKeys.APP_TEXT_SCALE] = state.textScale.id
+            preferences[PreferencesKeys.CUSTOM_FONT_SCOPE] = state.customFontScope.id
+            preferences[PreferencesKeys.CUSTOM_FONTS_JSON] = AppFontManager.encodeRecords(state.customFonts)
+            preferences[PreferencesKeys.DISPLAY_NORMALIZE_ENABLED] = state.displayNormalizeEnabled
+        }
+        AppFontManager.applyTypography(context, state)
     }
 
     val smartFailoverEnabled: Flow<Boolean> = context.preferencesDataStore.data
@@ -1344,21 +1831,6 @@ class PreferencesRepository private constructor(private val context: Context) {
         }
     }
 
-    val lastDonationPromptTimestamp: Flow<Long> = context.preferencesDataStore.data
-        .catch { exception ->
-            if (exception is IOException) emit(emptyPreferences()) else throw exception
-        }
-        .map { preferences ->
-            preferences[PreferencesKeys.LAST_DONATION_PROMPT_TIMESTAMP] ?: 0L
-        }
-        .distinctUntilChanged()
-
-    suspend fun setLastDonationPromptTimestamp(timestampMs: Long) {
-        context.preferencesDataStore.edit { preferences ->
-            preferences[PreferencesKeys.LAST_DONATION_PROMPT_TIMESTAMP] = timestampMs
-        }
-    }
-
     val lastAppVersion: Flow<String> = context.preferencesDataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
@@ -1404,25 +1876,67 @@ class PreferencesRepository private constructor(private val context: Context) {
         }
     }
 
+    init {
+        // One-shot, best-effort migration of legacy plaintext session tokens
+        // to Keystore encryption. Idempotent (only acts on values without the
+        // `v1.` prefix) and failure-safe: when encryption is unavailable the
+        // existing value is left untouched for a later retry — plaintext is
+        // never rewritten and the session stays readable in the meantime.
+        CoroutineScope(Dispatchers.IO).launch { migrateLegacySupabaseSession() }
+    }
+
+    internal suspend fun migrateLegacySupabaseSession() {
+        val preferences = context.preferencesDataStore.data.first()
+        val storedToken = preferences[PreferencesKeys.SUPABASE_ACCESS_TOKEN] ?: return
+        if (!TokenBlob.isLegacyPlaintext(storedToken)) return
+        val storedRefresh = preferences[PreferencesKeys.SUPABASE_REFRESH_TOKEN] ?: return
+        val userId = preferences[PreferencesKeys.SUPABASE_USER_ID] ?: return
+        // decrypt() passes legacy plaintext through unchanged; if it cannot
+        // produce a value there is nothing safe to rewrite.
+        val token = tokenCipher.decrypt(storedToken) ?: return
+        val refresh = tokenCipher.decrypt(storedRefresh) ?: return
+        val session = SupabaseSession(
+            accessToken = token,
+            refreshToken = refresh,
+            expiresIn = preferences[PreferencesKeys.SUPABASE_EXPIRES_IN] ?: 3600L,
+            expiresAtMs = preferences[PreferencesKeys.SUPABASE_EXPIRES_AT] ?: (System.currentTimeMillis() + 3600_000L),
+            userId = userId,
+            email = preferences[PreferencesKeys.SUPABASE_USER_EMAIL],
+            displayName = preferences[PreferencesKeys.SUPABASE_USER_DISPLAY_NAME],
+            avatarUrl = preferences[PreferencesKeys.SUPABASE_USER_AVATAR]
+        )
+        // Re-writes every session field through the encrypting path.
+        setSupabaseSession(session)
+    }
+
     val supabaseSession: Flow<SupabaseSession?> = context.preferencesDataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
         .map { preferences ->
-            val token = preferences[PreferencesKeys.SUPABASE_ACCESS_TOKEN]
-            val refresh = preferences[PreferencesKeys.SUPABASE_REFRESH_TOKEN]
+            val storedToken = preferences[PreferencesKeys.SUPABASE_ACCESS_TOKEN]
+            val storedRefresh = preferences[PreferencesKeys.SUPABASE_REFRESH_TOKEN]
             val userId = preferences[PreferencesKeys.SUPABASE_USER_ID]
-            if (token != null && refresh != null && userId != null) {
-                SupabaseSession(
-                    accessToken = token,
-                    refreshToken = refresh,
-                    expiresIn = preferences[PreferencesKeys.SUPABASE_EXPIRES_IN] ?: 3600L,
-                    expiresAtMs = preferences[PreferencesKeys.SUPABASE_EXPIRES_AT] ?: (System.currentTimeMillis() + 3600_000L),
-                    userId = userId,
-                    email = preferences[PreferencesKeys.SUPABASE_USER_EMAIL],
-                    displayName = preferences[PreferencesKeys.SUPABASE_USER_DISPLAY_NAME],
-                    avatarUrl = preferences[PreferencesKeys.SUPABASE_USER_AVATAR]
-                )
+            if (storedToken != null && storedRefresh != null && userId != null) {
+                val token = tokenCipher.decrypt(storedToken)
+                val refresh = tokenCipher.decrypt(storedRefresh)
+                if (token == null || refresh == null) {
+                    // Unreadable (corrupt blob or key unavailable): surface a
+                    // signed-out state instead of a broken session; the next
+                    // sign-in rewrites the value. Never log token material.
+                    null
+                } else {
+                    SupabaseSession(
+                        accessToken = token,
+                        refreshToken = refresh,
+                        expiresIn = preferences[PreferencesKeys.SUPABASE_EXPIRES_IN] ?: 3600L,
+                        expiresAtMs = preferences[PreferencesKeys.SUPABASE_EXPIRES_AT] ?: (System.currentTimeMillis() + 3600_000L),
+                        userId = userId,
+                        email = preferences[PreferencesKeys.SUPABASE_USER_EMAIL],
+                        displayName = preferences[PreferencesKeys.SUPABASE_USER_DISPLAY_NAME],
+                        avatarUrl = preferences[PreferencesKeys.SUPABASE_USER_AVATAR]
+                    )
+                }
             } else null
         }
         .distinctUntilChanged()
@@ -1430,18 +1944,26 @@ class PreferencesRepository private constructor(private val context: Context) {
     suspend fun setSupabaseSession(session: SupabaseSession?) {
         context.preferencesDataStore.edit { preferences ->
             if (session != null) {
-                preferences[PreferencesKeys.SUPABASE_ACCESS_TOKEN] = session.accessToken
-                preferences[PreferencesKeys.SUPABASE_REFRESH_TOKEN] = session.refreshToken
-                preferences[PreferencesKeys.SUPABASE_EXPIRES_IN] = session.expiresIn
-                preferences[PreferencesKeys.SUPABASE_EXPIRES_AT] = session.expiresAtMs
-                preferences[PreferencesKeys.SUPABASE_USER_ID] = session.userId
-                val email = session.email
-                if (email != null) preferences[PreferencesKeys.SUPABASE_USER_EMAIL] = email else preferences.remove(PreferencesKeys.SUPABASE_USER_EMAIL)
-                val displayName = session.displayName
-                if (displayName != null) preferences[PreferencesKeys.SUPABASE_USER_DISPLAY_NAME] = displayName else preferences.remove(PreferencesKeys.SUPABASE_USER_DISPLAY_NAME)
-                val avatarUrl = session.avatarUrl
-                if (avatarUrl != null) preferences[PreferencesKeys.SUPABASE_USER_AVATAR] = avatarUrl else preferences.remove(PreferencesKeys.SUPABASE_USER_AVATAR)
-                preferences[PreferencesKeys.SUPABASE_LAST_SYNCED_USER_ID] = session.userId
+                // Tokens are encrypted before they reach disk. If either value
+                // cannot be encrypted, NOTHING is written for this session
+                // (previous stored values stay untouched): never persist
+                // plaintext, never wipe a still-valid stored session.
+                val encryptedToken = tokenCipher.encrypt(session.accessToken)
+                val encryptedRefresh = tokenCipher.encrypt(session.refreshToken)
+                if (encryptedToken != null && encryptedRefresh != null) {
+                    preferences[PreferencesKeys.SUPABASE_ACCESS_TOKEN] = encryptedToken
+                    preferences[PreferencesKeys.SUPABASE_REFRESH_TOKEN] = encryptedRefresh
+                    preferences[PreferencesKeys.SUPABASE_EXPIRES_IN] = session.expiresIn
+                    preferences[PreferencesKeys.SUPABASE_EXPIRES_AT] = session.expiresAtMs
+                    preferences[PreferencesKeys.SUPABASE_USER_ID] = session.userId
+                    val email = session.email
+                    if (email != null) preferences[PreferencesKeys.SUPABASE_USER_EMAIL] = email else preferences.remove(PreferencesKeys.SUPABASE_USER_EMAIL)
+                    val displayName = session.displayName
+                    if (displayName != null) preferences[PreferencesKeys.SUPABASE_USER_DISPLAY_NAME] = displayName else preferences.remove(PreferencesKeys.SUPABASE_USER_DISPLAY_NAME)
+                    val avatarUrl = session.avatarUrl
+                    if (avatarUrl != null) preferences[PreferencesKeys.SUPABASE_USER_AVATAR] = avatarUrl else preferences.remove(PreferencesKeys.SUPABASE_USER_AVATAR)
+                    preferences[PreferencesKeys.SUPABASE_LAST_SYNCED_USER_ID] = session.userId
+                }
             } else {
                 preferences.remove(PreferencesKeys.SUPABASE_ACCESS_TOKEN)
                 preferences.remove(PreferencesKeys.SUPABASE_REFRESH_TOKEN)
@@ -1770,6 +2292,8 @@ class PreferencesRepository private constructor(private val context: Context) {
         prefs[PreferencesKeys.CONTENT_REGION_PRESET]?.let { result["content_region_preset"] = it }
         prefs[PreferencesKeys.CONTENT_REGION_PRESETS]?.let { result["content_region_presets"] = it }
         prefs[PreferencesKeys.AMOLED_MODE]?.let { result["amoled_mode"] = it.toString() }
+        val rawLang = prefs[PreferencesKeys.APP_LANGUAGE_TAG] ?: AppLocaleManager.readSavedTagSync(context)
+        result["app_language_tag"] = AppLanguage.fromTag(rawLang).tag
         val migratedV170 = prefs[PreferencesKeys.LIQUID_GLASS_DEFAULT_V170_MIGRATED] == true
         val effectiveUiBlur = resolveUiBlurEnabledPreference(
             storedBlurEnabled = prefs[PreferencesKeys.UI_BLUR_ENABLED],
@@ -1793,8 +2317,21 @@ class PreferencesRepository private constructor(private val context: Context) {
         prefs[PreferencesKeys.SUBTITLE_COLOR]?.let { result["subtitle_color"] = it }
         prefs[PreferencesKeys.SUBTITLE_OUTLINE]?.let { result["subtitle_outline"] = it.toString() }
         prefs[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED]?.let { result["subtitle_background_enabled"] = it.toString() }
+        prefs[PreferencesKeys.SUBTITLE_FONT_STYLE]?.let { result["subtitle_font_style"] = it }
+        prefs[PreferencesKeys.SUBTITLE_BOLD]?.let { result["subtitle_bold"] = it.toString() }
+        prefs[PreferencesKeys.SUBTITLE_EDGE_STYLE]?.let { result["subtitle_edge_style"] = it }
+        prefs[PreferencesKeys.SUBTITLE_BG_STYLE]?.let { result["subtitle_bg_style"] = it }
+        prefs[PreferencesKeys.SUBTITLE_BG_OPACITY]?.let { result["subtitle_bg_opacity"] = it.toString() }
+        prefs[PreferencesKeys.SUBTITLE_ANIMATION_STYLE]?.let { result["subtitle_animation_style"] = it }
+        prefs[PreferencesKeys.SUBTITLE_VERTICAL_POSITION]?.let { result["subtitle_vertical_position"] = it }
+        prefs[PreferencesKeys.SUBTITLE_HORIZONTAL_ALIGN]?.let { result["subtitle_horizontal_align"] = it }
+        prefs[PreferencesKeys.SUBTITLE_VERTICAL_OFFSET_PCT]?.let { result["subtitle_vertical_offset_pct"] = it.toString() }
         prefs[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED]?.let { result["external_subtitles_enabled"] = it.toString() }
+        prefs[PreferencesKeys.SUBTITLE_MODE]?.let { result["subtitle_mode"] = it }
         prefs[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED]?.let { result["hardware_acceleration_enabled"] = it.toString() }
+        prefs[PreferencesKeys.AUDIO_DECODER_MODE]?.let { result["audio_decoder_mode"] = it }
+        prefs[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE]?.let { result["preferred_audio_language"] = it }
+        prefs[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE]?.let { result["preferred_subtitle_language"] = it }
         prefs[PreferencesKeys.SMART_FAILOVER_ENABLED]?.let { result["smart_failover_enabled"] = it.toString() }
         prefs[PreferencesKeys.AUDIO_PASSTHROUGH_ENABLED]?.let { result["audio_passthrough_enabled"] = it.toString() }
         prefs[PreferencesKeys.WIFI_ONLY_DOWNLOADS]?.let { result["wifi_only_downloads"] = it.toString() }
@@ -1805,6 +2342,9 @@ class PreferencesRepository private constructor(private val context: Context) {
         prefs[PreferencesKeys.AUTO_CLEAR_P2P_ON_EXIT]?.let { result["auto_clear_p2p_on_exit"] = it.toString() }
         prefs[PreferencesKeys.EXTRA_CONTENT_ENABLED]?.let { result["extra_content_enabled"] = it.toString() }
         prefs[PreferencesKeys.REDUCE_MOTION]?.let { result["reduce_motion"] = it.toString() }
+        prefs[PreferencesKeys.HAPTIC_FEEDBACK_ENABLED]?.let { result["haptic_feedback_enabled"] = it.toString() }
+        prefs[PreferencesKeys.MEDIA_DETAILS_LAYOUT_STYLE]?.let { result["media_details_layout_style"] = it }
+        prefs[PreferencesKeys.EPISODE_LAYOUT_STYLE]?.let { result["episode_layout_style"] = it }
         result["hidden_default_avatar_ids"] = (prefs[PreferencesKeys.HIDDEN_DEFAULT_AVATAR_IDS] ?: emptySet()).sorted().joinToString(",")
         result["favorite_media_ids"] = prefs[PreferencesKeys.FAVORITE_MEDIA_IDS] ?: ""
         result["media_reactions"] = prefs[PreferencesKeys.MEDIA_REACTIONS] ?: ""
@@ -1835,6 +2375,15 @@ class PreferencesRepository private constructor(private val context: Context) {
                 com.tavro.core.util.TmdbBridge.activeRegionPresets = parsed
             }
             settings["amoled_mode"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.AMOLED_MODE] = it }
+            settings["app_language_tag"]?.let { rawTag ->
+                val cleanTag = AppLanguage.fromTag(rawTag).tag
+                prefs[PreferencesKeys.APP_LANGUAGE_TAG] = cleanTag
+                AppLocaleManager.saveTagSync(context, cleanTag)
+            }
+            com.tavro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
+                appLanguageTag = AppLocaleManager.readSavedTagSync(context),
+                regionPresets = com.tavro.core.util.TmdbBridge.activeRegionPresets
+            )
             val resolvedSyncBlur = resolveSyncableUiBlurEnabled(
                 incomingBlurEnabled = settings["ui_blur_enabled"]?.toBooleanStrictOrNull(),
                 incomingEpoch = settings["glass_style_default_epoch"]
@@ -1857,12 +2406,55 @@ class PreferencesRepository private constructor(private val context: Context) {
             settings["skip_intro_duration_seconds"]?.toIntOrNull()?.let { prefs[PreferencesKeys.SKIP_INTRO_DURATION_SECONDS] = it }
             settings["skip_outro_duration_seconds"]?.toIntOrNull()?.let { prefs[PreferencesKeys.SKIP_OUTRO_DURATION_SECONDS] = it }
             settings["countdown_next_episode_seconds"]?.toIntOrNull()?.let { prefs[PreferencesKeys.COUNTDOWN_NEXT_EPISODE_SECONDS] = it }
-            settings["subtitle_size_sp"]?.toIntOrNull()?.let { prefs[PreferencesKeys.SUBTITLE_SIZE_SP] = it }
-            settings["subtitle_color"]?.let { prefs[PreferencesKeys.SUBTITLE_COLOR] = it }
+               settings["preferred_audio_language"]?.let { prefs[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] = it }
+               settings["preferred_subtitle_language"]?.let { prefs[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE] = it }
+               settings["subtitle_mode"]?.let { prefs[PreferencesKeys.SUBTITLE_MODE] = it }
+               settings["subtitle_size_sp"]?.toIntOrNull()?.let {
+                   prefs[PreferencesKeys.SUBTITLE_SIZE_SP] = it.coerceIn(
+                       com.tavro.ui.player.subtitles.CaptionStyleConfig.MIN_FONT_SIZE_SP,
+                       com.tavro.ui.player.subtitles.CaptionStyleConfig.MAX_FONT_SIZE_SP
+                   )
+               }
+               settings["subtitle_color"]?.let { prefs[PreferencesKeys.SUBTITLE_COLOR] = it.trim().uppercase() }
             settings["subtitle_outline"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.SUBTITLE_OUTLINE] = it }
             settings["subtitle_background_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] = it }
+            settings["subtitle_font_style"]?.let {
+                prefs[PreferencesKeys.SUBTITLE_FONT_STYLE] = com.tavro.ui.player.subtitles.CaptionFontStyle.fromId(it).id
+            }
+            settings["subtitle_bold"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.SUBTITLE_BOLD] = it }
+            settings["subtitle_edge_style"]?.let {
+                val edge = com.tavro.ui.player.subtitles.CaptionEdgeStyle.fromId(it)
+                prefs[PreferencesKeys.SUBTITLE_EDGE_STYLE] = edge.id
+                prefs[PreferencesKeys.SUBTITLE_OUTLINE] = edge != com.tavro.ui.player.subtitles.CaptionEdgeStyle.NONE
+            }
+            settings["subtitle_bg_style"]?.let {
+                val bg = com.tavro.ui.player.subtitles.CaptionBackgroundStyle.fromId(it)
+                prefs[PreferencesKeys.SUBTITLE_BG_STYLE] = bg.id
+                prefs[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] = bg != com.tavro.ui.player.subtitles.CaptionBackgroundStyle.NONE
+            }
+            settings["subtitle_bg_opacity"]?.toIntOrNull()?.let {
+                prefs[PreferencesKeys.SUBTITLE_BG_OPACITY] = it.coerceIn(0, 100)
+            }
+            settings["subtitle_animation_style"]?.let {
+                prefs[PreferencesKeys.SUBTITLE_ANIMATION_STYLE] = com.tavro.ui.player.subtitles.CaptionAnimationStyle.fromId(it).id
+            }
+            settings["subtitle_vertical_position"]?.let {
+                prefs[PreferencesKeys.SUBTITLE_VERTICAL_POSITION] = com.tavro.ui.player.subtitles.CaptionVerticalPosition.fromId(it).id
+            }
+            settings["subtitle_horizontal_align"]?.let {
+                prefs[PreferencesKeys.SUBTITLE_HORIZONTAL_ALIGN] = com.tavro.ui.player.subtitles.CaptionHorizontalAlign.fromId(it).id
+            }
+            settings["subtitle_vertical_offset_pct"]?.toIntOrNull()?.let {
+                prefs[PreferencesKeys.SUBTITLE_VERTICAL_OFFSET_PCT] = it.coerceIn(
+                    0,
+                    com.tavro.ui.player.subtitles.CaptionStyleConfig.MAX_VERTICAL_OFFSET_PERCENT
+                )
+            }
             settings["external_subtitles_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED] = it }
             settings["hardware_acceleration_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED] = it }
+            settings["audio_decoder_mode"]?.let {
+                prefs[PreferencesKeys.AUDIO_DECODER_MODE] = com.tavro.ui.player.AudioDecoderMode.fromPreference(it).prefValue
+            }
             settings["smart_failover_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.SMART_FAILOVER_ENABLED] = it }
             settings["audio_passthrough_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.AUDIO_PASSTHROUGH_ENABLED] = it }
             settings["wifi_only_downloads"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.WIFI_ONLY_DOWNLOADS] = it }
@@ -1877,6 +2469,13 @@ class PreferencesRepository private constructor(private val context: Context) {
             settings["auto_clear_p2p_on_exit"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.AUTO_CLEAR_P2P_ON_EXIT] = it }
             settings["extra_content_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.EXTRA_CONTENT_ENABLED] = it }
             settings["reduce_motion"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.REDUCE_MOTION] = it }
+            settings["haptic_feedback_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.HAPTIC_FEEDBACK_ENABLED] = it }
+            settings["media_details_layout_style"]?.let {
+                prefs[PreferencesKeys.MEDIA_DETAILS_LAYOUT_STYLE] = MediaDetailsLayoutStyle.fromId(it).id
+            }
+            settings["episode_layout_style"]?.let {
+                prefs[PreferencesKeys.EPISODE_LAYOUT_STYLE] = EpisodeLayoutStyle.fromId(it).id
+            }
 
             settings["favorite_media_ids"]?.let { remoteFavsRaw ->
                 if (isInitialRestore) {
@@ -1935,6 +2534,32 @@ class PreferencesRepository private constructor(private val context: Context) {
         }
     }
 
+    suspend fun getSavedPlayerBrightness(): Pair<Float, Long> {
+        val prefs = context.preferencesDataStore.data
+            .catch { exception ->
+                if (exception is IOException) emit(emptyPreferences()) else throw exception
+            }
+            .first()
+        val level = prefs[PreferencesKeys.PLAYER_BRIGHTNESS_OVERRIDE] ?: -1f
+        val updatedAtMs = prefs[PreferencesKeys.PLAYER_BRIGHTNESS_UPDATED_AT_MS] ?: 0L
+        return level to updatedAtMs
+    }
+
+    suspend fun setSavedPlayerBrightness(brightness: Float, updatedAtMs: Long = System.currentTimeMillis()) {
+        val clamped = brightness.coerceIn(0.01f, 1.0f)
+        context.preferencesDataStore.edit { prefs ->
+            prefs[PreferencesKeys.PLAYER_BRIGHTNESS_OVERRIDE] = clamped
+            prefs[PreferencesKeys.PLAYER_BRIGHTNESS_UPDATED_AT_MS] = updatedAtMs
+        }
+    }
+
+    suspend fun clearSavedPlayerBrightness() {
+        context.preferencesDataStore.edit { prefs ->
+            prefs.remove(PreferencesKeys.PLAYER_BRIGHTNESS_OVERRIDE)
+            prefs.remove(PreferencesKeys.PLAYER_BRIGHTNESS_UPDATED_AT_MS)
+        }
+    }
+
     companion object {
         internal const val LIQUID_GLASS_DEFAULT_EPOCH = "1.7.0"
 
@@ -1986,9 +2611,17 @@ class PreferencesRepository private constructor(private val context: Context) {
 
         fun getInstance(context: Context): PreferencesRepository {
             return instance ?: synchronized(this) {
-                instance ?: PreferencesRepository(context.applicationContext).also { instance = it }
+                instance ?: PreferencesRepository(context.applicationContext, KeystoreTokenCipher()).also { instance = it }
             }
         }
+
+        /**
+         * Test-only factory: bypasses the singleton so unit tests can inject a
+         * deterministic [TokenCipher] (the Android Keystore is unavailable
+         * under Robolectric). Production code must use [getInstance].
+         */
+        internal fun createForTesting(context: Context, tokenCipher: TokenCipher): PreferencesRepository =
+            PreferencesRepository(context.applicationContext, tokenCipher)
 
         fun getMaxSupportedBufferSizeMb(context: Context): Int {
             val actMan = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager

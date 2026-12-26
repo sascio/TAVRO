@@ -1,15 +1,17 @@
 # Privacy Policy for TAVRO
 
-**Last updated:** November 6, 2026
+**Last updated:** December 23, 2026
 
 **TAVRO** is an open-source, client-side Android application designed for media discovery, personal watchlist management, and viewing history tracking. We value your privacy and are committed to transparency.
 
 ---
 
 ## 1. Information Collection & Storage
-* **Zero Personal Data Collection:** TAVRO does not collect, log, track, or transmit your personal information, IP addresses, or browsing history to any centralized or private servers.
-* **On-Device Storage:** All preferences, cached metadata, and local watch progress remain stored strictly on your local device storage.
+* **No advertising analytics:** TAVRO does not sell user data. When you choose a TAVRO cloud account, the TAVRO Supabase project processes account details and the data needed for your library synchronization. Automatic crash upload is disabled in this build.
+* **On-device and optional cloud storage:** Guest mode stores data on-device. Signed-in cloud sync may store your email/account identity, profile names and avatars, watchlist, viewing progress, playlists, add-on/repository URLs, settings and gift entitlements. Passwords are handled by the auth provider, not stored as plaintext in TAVRO. Media files are not stored in the sync database. Public metadata services receive title queries and connection metadata needed to resolve results.
 * **Open Source Transparency:** The entire source code of TAVRO is publicly available on [GitHub](https://github.com/sascio/TAVRO).
+
+* **Optional trailer previews:** If you enable automatic trailer previews, the official embedded video player (YouTube) may receive basic device, connection and playback information under its own privacy policy. Both settings are off by default, and preview playback may consume mobile data.
 
 ---
 

@@ -86,7 +86,12 @@ android {
         unitTests.all {
             it.systemProperty("robolectric.sqliteMode", "NATIVE")
             it.maxHeapSize = "2048m"
-            it.forkEvery = 4
+            // Robolectric reuses Android framework state inside a test worker.
+            // Isolate each class to prevent AppOpsManager initialization failures
+            // in UI tests after another class has used the same worker.
+            it.forkEvery = 1
+            it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            it.testLogging.showCauses = true
             it.jvmArgs(
                 "--add-opens=java.base/java.lang=ALL-UNNAMED",
                 "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
@@ -175,6 +180,16 @@ dependencies {
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.google.id)
     implementation("com.google.android.gms:play-services-auth:20.7.0")
+
+    // Custom Tabs: OAuth authorization pages open in a real browser surface
+    // (full CSS/JS/cookies) instead of any embedded WebView.
+    implementation(libs.androidx.browser)
+
+    // Device regression tests exercise real Media3 playback and artwork frames.
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 
     // Testing
     testImplementation("junit:junit:4.13.2")

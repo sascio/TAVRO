@@ -1,6 +1,7 @@
 package com.tavro.core.model
 
 import androidx.compose.runtime.Immutable
+import com.tavro.core.anilist.AniListRecommendationEntry
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -32,6 +33,14 @@ data class MediaItem(
     val genres: List<String> = emptyList(),
     val releaseDate: String? = null,
     val releaseStatus: ReleaseStatus? = null,
+       /**
+        * Known alternate/original titles for this item (TMDB original_title /
+        * original_name, AniList synonyms when attached). Used by search ranking
+        * and token matching so romaji/native/synonym queries find the right
+        * entry. Additive with a default — cached snapshots stay decodable.
+        */
+       val altTitles: List<String> = emptyList(),
+       val episodeCount: Int? = null
 ) {
     fun withEnrichment(
         logoUrl: String? = this.logoUrl,
@@ -43,7 +52,8 @@ data class MediaItem(
         rottenTomatoesRating: String? = this.rottenTomatoesRating,
         genres: List<String> = this.genres,
         releaseDate: String? = this.releaseDate,
-        releaseStatus: ReleaseStatus? = this.releaseStatus
+        releaseStatus: ReleaseStatus? = this.releaseStatus,
+        episodeCount: Int? = this.episodeCount
     ): MediaItem {
         return this.copy(
             logoUrl = logoUrl ?: this.logoUrl,
@@ -55,7 +65,8 @@ data class MediaItem(
             rottenTomatoesRating = rottenTomatoesRating ?: this.rottenTomatoesRating,
             genres = if (genres.isNotEmpty()) genres else this.genres,
             releaseDate = releaseDate ?: this.releaseDate,
-            releaseStatus = releaseStatus ?: this.releaseStatus
+            releaseStatus = releaseStatus ?: this.releaseStatus,
+            episodeCount = episodeCount ?: this.episodeCount
         )
     }
 }
@@ -97,6 +108,17 @@ data class AudioTrackDescriptor(
 
 @Immutable
 @Serializable
+data class MediaTrailer(
+    val id: String,
+    val url: String,
+    val title: String,
+    val type: String? = null,
+    val thumbnailUrl: String? = null,
+    val youtubeKey: String? = null
+)
+
+@Immutable
+@Serializable
 data class MediaDetail(
     val id: String,
     val title: String,
@@ -119,7 +141,21 @@ data class MediaDetail(
     val rottenTomatoesRating: String? = null,
     val recommendations: List<MediaItem> = emptyList(),
     val trailerUrl: String? = null,
-    val directors: List<String> = emptyList()
+    val trailers: List<MediaTrailer> = emptyList(),
+    val seasonPosters: Map<Int, String> = emptyMap(),
+    val directors: List<String> = emptyList(),
+    /** AniList average score (0-100) — shown on the details rating chip. */
+    val anilistScore: Double? = null,
+    /** AniList banner — backdrop fallback when TMDB has no backdrop. */
+    val anilistBanner: String? = null,
+    /** AniList description — synopsis fallback when TMDB has none. */
+    val anilistDescription: String? = null,
+    /**
+     * AniList relations + recommendations for the details rec-rail. Entries
+     * carry their own AniList id; getDetails resolves `anilist:`/`mal:` ids
+     * through AniZip→TMDB (never a fabricated id).
+     */
+    val anilistRecommendations: List<AniListRecommendationEntry> = emptyList()
 )
 
 @Immutable
@@ -134,7 +170,8 @@ data class EpisodeItem(
     val description: String? = null,
     val duration: String? = null,
     val audioType: AudioReleaseType = AudioReleaseType.SUB,
-    val availableLanguages: List<String> = emptyList()
+    val availableLanguages: List<String> = emptyList(),
+    val rating: String? = null
 )
 
 enum class StreamContainer {

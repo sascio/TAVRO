@@ -79,6 +79,12 @@ class ConfigurationBackupManager(private val context: Context) {
             // String preferences
             "default_quality" to KeyType.STRING,
             "subtitle_color" to KeyType.STRING,
+            "subtitle_font_style" to KeyType.STRING,
+            "subtitle_edge_style" to KeyType.STRING,
+            "subtitle_bg_style" to KeyType.STRING,
+            "subtitle_animation_style" to KeyType.STRING,
+            "subtitle_vertical_position" to KeyType.STRING,
+            "subtitle_horizontal_align" to KeyType.STRING,
             "custom_download_dir" to KeyType.STRING,
             "active_provider" to KeyType.STRING,
             "content_region_preset" to KeyType.STRING,
@@ -96,16 +102,23 @@ class ConfigurationBackupManager(private val context: Context) {
             "skipped_update_version" to KeyType.STRING,
             "last_app_version" to KeyType.STRING,
             "glass_style" to KeyType.STRING,
+            "media_details_layout_style" to KeyType.STRING,
+            "episode_layout_style" to KeyType.STRING,
+            "audio_decoder_mode" to KeyType.STRING,
+            "preferred_audio_language" to KeyType.STRING,
+            "preferred_subtitle_language" to KeyType.STRING,
 
             // Boolean preferences
             "auto_play_next_episode" to KeyType.BOOLEAN,
             "subtitle_background_enabled" to KeyType.BOOLEAN,
             "subtitle_outline" to KeyType.BOOLEAN,
+            "subtitle_bold" to KeyType.BOOLEAN,
             "wifi_only_downloads" to KeyType.BOOLEAN,
             "first_download_alert_dismissed" to KeyType.BOOLEAN,
             "extra_content_enabled" to KeyType.BOOLEAN,
             "first_run_completed" to KeyType.BOOLEAN,
             "reduce_motion" to KeyType.BOOLEAN,
+            "haptic_feedback_enabled" to KeyType.BOOLEAN,
             "library_offline_only" to KeyType.BOOLEAN,
             "trakt_scrobble_enabled" to KeyType.BOOLEAN,
             "simkl_scrobble_enabled" to KeyType.BOOLEAN,
@@ -124,6 +137,8 @@ class ConfigurationBackupManager(private val context: Context) {
             // Int preferences
             "seek_interval_seconds" to KeyType.INT,
             "subtitle_size_sp" to KeyType.INT,
+            "subtitle_bg_opacity" to KeyType.INT,
+            "subtitle_vertical_offset_pct" to KeyType.INT,
             "library_last_tab" to KeyType.INT,
             "skip_intro_duration_seconds" to KeyType.INT,
             "skip_outro_duration_seconds" to KeyType.INT,
@@ -133,7 +148,8 @@ class ConfigurationBackupManager(private val context: Context) {
 
             // Long preferences
             "last_update_check_timestamp" to KeyType.LONG,
-            "last_donation_prompt_timestamp" to KeyType.LONG,
+            // last_donation_prompt_timestamp removed with the BMC reminder
+            // popup (P4): legacy backups import via the dynamic fallback.
 
             // StringSet preferences
             "repository_urls" to KeyType.STRING_SET,

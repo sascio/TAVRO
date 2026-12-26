@@ -60,7 +60,7 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 
 /**
- * Calm obsidian glass banner prompting when a verified Creator Gift is waiting to unwrap.
+ * Calm obsidian glass banner prompting when a verified gift is waiting to unwrap.
  * Styled to sit cleanly under [com.tavro.ui.components.HomeUpdateBanner] without crowding the Home feed.
  */
 @Composable
@@ -148,7 +148,7 @@ fun HomeGiftBanner(
                 )
                 Spacer(modifier = Modifier.width(Dimens.spacing8))
                 Text(
-                    text = if (unopenedCount == 1) "A creator gift is waiting · Unwrap" else "$unopenedCount creator gifts waiting · Unwrap",
+                    text = if (unopenedCount == 1) "A gift is waiting · Unwrap" else "$unopenedCount gifts waiting · Unwrap",
                     style = TextStyle(
                         fontFamily = AppFontFamily,
                         fontWeight = FontWeight.Medium,

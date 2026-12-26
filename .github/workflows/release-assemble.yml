@@ -1,0 +1,125 @@
+name: TAVRO Release Assemble (no publish)
+
+# Release-configuration build WITHOUT publishing: assembles the production APK
+# with the production keystore, verifies the SHA-256 certificate pin, and uploads
+# it as a workflow artifact only. It never creates tags, GitHub releases, or
+# publishes anything. Marker-gated: the job runs only when the pushed commit
+# message contains [release-assemble].
+on:
+  push:
+    branches: [ arena/262be263-tavro ]
+
+permissions:
+  contents: read
+
+jobs:
+  assemble-release:
+    name: Assemble Release (no publish)
+    runs-on: ubuntu-latest
+    if: contains(github.event.head_commit.message, '[release-assemble]')
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Preflight — production signing secrets must exist
+        env:
+          TAVRO_KEYSTORE_BASE64: ${{ secrets.TAVRO_KEYSTORE_BASE64 }}
+          TAVRO_KEYSTORE_PASSWORD: ${{ secrets.TAVRO_KEYSTORE_PASSWORD }}
+          TAVRO_KEY_ALIAS: ${{ secrets.TAVRO_KEY_ALIAS }}
+          TAVRO_KEY_PASSWORD: ${{ secrets.TAVRO_KEY_PASSWORD }}
+          TAVRO_RELEASE_CERT_SHA256: ${{ secrets.TAVRO_RELEASE_CERT_SHA256 }}
+        run: |
+          missing=""
+          [ -z "$TAVRO_KEYSTORE_BASE64" ] && missing="$missing TAVRO_KEYSTORE_BASE64"
+          [ -z "$TAVRO_KEYSTORE_PASSWORD" ] && missing="$missing TAVRO_KEYSTORE_PASSWORD"
+          [ -z "$TAVRO_KEY_ALIAS" ] && missing="$missing TAVRO_KEY_ALIAS"
+          [ -z "$TAVRO_KEY_PASSWORD" ] && missing="$missing TAVRO_KEY_PASSWORD"
+          rc=0
+          if [ -n "$missing" ]; then
+            echo "::error title=Production signing not provisioned::Missing GitHub Actions secrets:$missing. Release builds never fall back to the debug keystore."
+            rc=1
+          fi
+          if [ -z "$TAVRO_RELEASE_CERT_SHA256" ]; then
+            echo "::error title=SHA-256 pin secret missing::TAVRO_RELEASE_CERT_SHA256 is not set."
+            rc=1
+          fi
+          if [ $rc -ne 0 ]; then
+            exit 1
+          fi
+          echo "All production signing secrets and the SHA-256 certificate pin are present (values are never displayed)."
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@d9c87d481d55275bb5441eef3fe0e46805f9ef70 # v3
+        with:
+          # Restore existing dependency caches but never save signing-job state.
+          cache-read-only: true
+
+      - name: Grant Execute Permission for Gradlew
+        run: chmod +x gradlew
+
+      - name: Identity & upstream-port regression tests
+        run: python3 .github/scripts/test_identity.py -v
+
+      - name: Provide non-secret CI config placeholders
+        run: |
+          if [ ! -f local.properties ]; then
+            printf 'TRAKT_CLIENT_ID=ci-placeholder-client-id\nTRAKT_CLIENT_SECRET=\n' > local.properties
+            echo "local.properties written (placeholder values, same set as CI)"
+          else
+            echo "local.properties already present; leaving untouched"
+          fi
+
+      - name: Assemble Release APK
+        env:
+          TAVRO_KEYSTORE_BASE64: ${{ secrets.TAVRO_KEYSTORE_BASE64 }}
+          TAVRO_KEYSTORE_PASSWORD: ${{ secrets.TAVRO_KEYSTORE_PASSWORD }}
+          TAVRO_KEY_ALIAS: ${{ secrets.TAVRO_KEY_ALIAS }}
+          TAVRO_KEY_PASSWORD: ${{ secrets.TAVRO_KEY_PASSWORD }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+          TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
+          SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY || secrets.SUPABASE_ANON_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || secrets.GOOGLE_WEB_CLIENT_ID }}
+          GIFT_RECEIPT_PUBLIC_KEY: ${{ vars.GIFT_RECEIPT_PUBLIC_KEY || secrets.GIFT_RECEIPT_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          # Only this process and its Gradle child see the signing path.
+          # Decoding and building share a shell: cleanup runs even on failure.
+          export TAVRO_KEYSTORE_PATH="$RUNNER_TEMP/tavro-release.jks"
+          trap 'rm -f -- "$TAVRO_KEYSTORE_PATH"' EXIT
+          rm -f -- "$TAVRO_KEYSTORE_PATH"
+          printf '%s' "$TAVRO_KEYSTORE_BASE64" | base64 -d > "$TAVRO_KEYSTORE_PATH"
+          unset TAVRO_KEYSTORE_BASE64
+          if [ ! -s "$TAVRO_KEYSTORE_PATH" ]; then
+            echo "::error title=Keystore decode failed::Production keystore is empty."
+            exit 1
+          fi
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Verify release APK signature (SHA-256 pin, never debug)
+        env:
+          TAVRO_RELEASE_CERT_SHA256: ${{ secrets.TAVRO_RELEASE_CERT_SHA256 }}
+          TAVRO_RELEASE_CERT_SHA1: ${{ secrets.TAVRO_RELEASE_CERT_SHA1 }}
+        run: python3 .github/scripts/verify_release_signing.py app/build/outputs/apk/release
+
+      - name: Cleanup ephemeral keystore (defense in depth)
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/tavro-release.jks"
+
+      - name: Upload Release APK artifact (workflow artifact only — never published)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tavro-release-apk-no-publish
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error

@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.navigation.compose.NavHost
@@ -100,11 +101,12 @@ class FloatingNavbarSlideTest {
         }
 
         composeTestRule.waitForIdle()
-        val startBounds = composeTestRule.onNodeWithText(startTabTitle).fetchSemanticsNode().boundsInRoot
-        val endBounds = composeTestRule.onNodeWithText(endTabTitle).fetchSemanticsNode().boundsInRoot
+        // v1.9.0 unified navbar: icon-only tabs, labels exposed as contentDescription.
+        val startBounds = composeTestRule.onNodeWithContentDescription(startTabTitle).fetchSemanticsNode().boundsInRoot
+        val endBounds = composeTestRule.onNodeWithContentDescription(endTabTitle).fetchSemanticsNode().boundsInRoot
 
         composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.onNodeWithText(startTabTitle).performTouchInput {
+        composeTestRule.onNodeWithContentDescription(startTabTitle).performTouchInput {
             val start = Offset(startBounds.width * 0.5f, startBounds.height * 0.5f)
             val fullEndX = endBounds.center.x - startBounds.left
             val endX = start.x + (fullEndX - start.x) * targetFraction
@@ -113,15 +115,22 @@ class FloatingNavbarSlideTest {
                 val frac = s / steps.toFloat()
                 moveTo(Offset(start.x + (endX - start.x) * frac, start.y + verticalDriftPx * frac))
                 advanceEventTime(stepDelayMs)
+                // Real devices pump frames while the finger moves; without this the
+                // frozen test clock starves the pill-follow EMA/snap pipeline and the
+                // indicator never tracks the drag.
+                composeTestRule.mainClock.advanceTimeByFrame()
             }
             if (liftJitterPx != 0f) {
                 moveTo(Offset(endX + liftJitterPx, start.y + verticalDriftPx))
                 advanceEventTime(4L)
+                composeTestRule.mainClock.advanceTimeByFrame()
             }
             up()
         }
 
-        for (frame in 0..60) {
+        // The v1.9.0 navbar queues per-event pill snapTos during the frozen drag;
+        // drain the queue + the release spring fully before sampling the trajectory.
+        for (frame in 0..240) {
             composeTestRule.mainClock.advanceTimeByFrame()
             composeTestRule.waitForIdle()
         }
@@ -160,6 +169,12 @@ class FloatingNavbarSlideTest {
         val (route, pos) = runSlideScenario(endTabTitle = "Search", targetFraction = 0.35f, steps = 10, stepDelayMs = 30L)
         println("POS_PARTIAL=$pos")
         assertEquals(NavTab.HOME.route, route)
-        assertTrue("Should move smoothly > 0.1f and return to 0f: $pos", pos.max() > 0.1f && kotlin.math.abs(pos.last()) < 0.05f)
+        // v1.9.0 grab-bias/EMA drag feel: a short partial slide yields a subtle
+        // pill response (peak well below the 0.5 tab commit threshold) and the
+        // indicator settles cleanly back at Home — no commitment toward Search.
+        assertTrue(
+            "Should react subtly (<0.5 tab) and return to 0f: $pos",
+            pos.max() > 0.01f && pos.max() < 0.5f && kotlin.math.abs(pos.last()) < 0.05f,
+        )
     }
 }

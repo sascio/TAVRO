@@ -60,6 +60,9 @@ class SupabaseGiftClient(
 
     fun estimatedServerNowMs(): Long = System.currentTimeMillis() + serverClockSkewMs
 
+    /** Returns the user's current auto-refreshed Supabase JWT for authenticated vault requests. */
+    suspend fun getValidAccessToken(): String? = tokenAuthenticator.getValidAccessToken()
+
     suspend fun fetchAccountEntitlementVersion(userId: String): Result<Int?> = withContext(Dispatchers.IO) {
         if (cleanUrl.isBlank() || anonKey.isBlank()) {
             return@withContext Result.failure(GiftApiException("NOT_CONFIGURED", 0, "Supabase is not configured"))
@@ -105,34 +108,6 @@ class SupabaseGiftClient(
             buildJsonObject { put("p_grant_id", grantId.trim()) }
         )
 
-    suspend fun claimBmacSupport(
-        bmacEmail: String,
-        supportId: String,
-        confirmTransfer: Boolean = false,
-    ): Result<GiftGrantRecord> {
-        val primary = postRpc<GiftGrantRecord>(
-            "rpc_claim_or_transfer_bmac_support",
-            buildJsonObject {
-                put("p_bmac_email", bmacEmail.trim().lowercase())
-                put("p_support_id", supportId.trim())
-                put("p_confirm_transfer", confirmTransfer)
-            }
-        )
-        if (primary.isFailure && !confirmTransfer) {
-            val err = primary.exceptionOrNull() as? GiftApiException
-            if (err?.code == "PGRST202") {
-                return postRpc(
-                    "rpc_claim_bmac_support",
-                    buildJsonObject {
-                        put("p_bmac_email", bmacEmail.trim().lowercase())
-                        put("p_support_id", supportId.trim())
-                    }
-                )
-            }
-        }
-        return primary
-    }
-
     suspend fun finalizeGrantChoices(
         grantId: String,
         selectedBySlot: Map<String, List<String>>,
@@ -172,33 +147,6 @@ class SupabaseGiftClient(
                     return@withContext Result.failure(parseApiException(response.code, raw))
                 }
                 Result.success(json.decodeFromString<List<CosmeticCatalogEntry>>(raw.ifBlank { "[]" }))
-            }
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    suspend fun fetchBmacSupportersWall(): Result<BmacSupportersWallResponse> = withContext(Dispatchers.IO) {
-        if (cleanUrl.isBlank() || anonKey.isBlank()) {
-            return@withContext Result.failure(GiftApiException("NOT_CONFIGURED", 0, "Supabase is not configured"))
-        }
-        try {
-            val bearer = tokenAuthenticator.getValidAccessToken() ?: anonKey
-            val request = Request.Builder()
-                .url("$cleanUrl/rest/v1/rpc/rpc_list_bmac_supporters")
-                .header("apikey", anonKey)
-                .header("Authorization", "Bearer $bearer")
-                .header("Content-Type", "application/json")
-                .post("{}".toRequestBody(jsonMediaType))
-                .build()
-
-            baseClient.newCall(request).execute().use { response ->
-                updateClockSkew(response)
-                val raw = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    return@withContext Result.failure(parseApiException(response.code, raw))
-                }
-                Result.success(json.decodeFromString<BmacSupportersWallResponse>(raw))
             }
         } catch (e: Exception) {
             Result.failure(e)

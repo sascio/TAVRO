@@ -1,6 +1,10 @@
 package com.tavro.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -10,6 +14,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -22,7 +27,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -31,10 +40,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.tavro.ui.theme.LocalLiquidBackdropController
+import com.tavro.ui.theme.LocalReduceMotion
+import com.tavro.ui.theme.Motion
 import com.tavro.ui.theme.rememberIsHostedInSeparateWindow
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlin.math.roundToInt
+import kotlin.math.tanh
 
 /**
  * In-window overlay registry that allows glass dialogs and popovers to render directly inside the
@@ -207,20 +219,58 @@ fun AnchoredInWindowGlassPopup(
     popupContent: @Composable (inWindowHazeState: HazeState?) -> Unit
 ) {
     val overlayHost = rememberWindowSafeGlassOverlayHost()
+    val reduceMotion = LocalReduceMotion.current
+    var keepMounted by remember { mutableStateOf(visible) }
+    val openProgress = remember { Animatable(if (visible) 1f else 0f) }
+
+    LaunchedEffect(visible, reduceMotion) {
+        if (visible) {
+            keepMounted = true
+            if (reduceMotion) {
+                openProgress.snapTo(1f)
+            } else {
+                openProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.66f, stiffness = 340f)
+                )
+            }
+        } else if (keepMounted) {
+            if (reduceMotion) {
+                openProgress.snapTo(0f)
+            } else {
+                openProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 155, easing = Motion.DrawerCurve)
+                )
+            }
+            keepMounted = false
+        }
+    }
+
+    val pivotX = when (alignment) {
+        Alignment.TopEnd, Alignment.BottomEnd, Alignment.CenterEnd -> 0.90f
+        Alignment.TopCenter, Alignment.BottomCenter, Alignment.Center -> 0.50f
+        else -> 0.10f
+    }
+
     if (overlayHost != null && triggerBoundsInRoot != null) {
         RegisterInWindowGlassOverlay(
             host = overlayHost,
             key = overlayKey,
-            visible = visible
+            visible = keepMounted
         ) { hostHaze ->
             BackHandler(enabled = visible) { onDismissRequest() }
             val density = LocalDensity.current
             val edgeMarginPx = with(density) { 12.dp.roundToPx() }
+            val liftPx = with(density) { 10.dp.toPx() }
             var menuSize by remember { mutableStateOf(IntSize.Zero) }
 
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
+                    .drawBehind {
+                        drawRect(Color.Black.copy(alpha = 0.20f * openProgress.value.coerceIn(0f, 1f)))
+                    }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -246,6 +296,16 @@ fun AnchoredInWindowGlassPopup(
                     modifier = Modifier
                         .offset { IntOffset(clampedX, clampedY) }
                         .onSizeChanged { menuSize = it }
+                        .graphicsLayer {
+                            val p = openProgress.value
+                            val clampedP = p.coerceIn(0f, 1f)
+                            val jelly = (tanh(openProgress.velocity / 11.0) * 0.036).toFloat()
+                            transformOrigin = TransformOrigin(pivotX, 0f)
+                            scaleX = (0.86f + 0.14f * p) + jelly
+                            scaleY = (0.84f + 0.16f * p) - jelly
+                            translationY = -liftPx * (1f - p)
+                            alpha = if (menuSize == IntSize.Zero) 0f else (clampedP * 1.18f).coerceIn(0f, 1f)
+                        }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -256,15 +316,30 @@ fun AnchoredInWindowGlassPopup(
                 }
             }
         }
-    } else if (visible) {
+    } else if (keepMounted) {
         Popup(
             alignment = alignment,
             offset = IntOffset(0, verticalOffsetPx),
             onDismissRequest = onDismissRequest,
             properties = PopupProperties(focusable = true)
         ) {
+            val density = LocalDensity.current
+            val liftPx = with(density) { 8.dp.toPx() }
             IsolateSeparateWindowOverlayLocals {
-                popupContent(null)
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        val p = openProgress.value
+                        val clampedP = p.coerceIn(0f, 1f)
+                        val jelly = (tanh(openProgress.velocity / 11.0) * 0.032).toFloat()
+                        transformOrigin = TransformOrigin(pivotX, 0f)
+                        scaleX = (0.88f + 0.12f * p) + jelly
+                        scaleY = (0.86f + 0.14f * p) - jelly
+                        translationY = -liftPx * (1f - p)
+                        alpha = (clampedP * 1.18f).coerceIn(0f, 1f)
+                    }
+                ) {
+                    popupContent(null)
+                }
             }
         }
     }

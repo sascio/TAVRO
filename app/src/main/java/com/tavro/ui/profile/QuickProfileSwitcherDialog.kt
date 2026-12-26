@@ -186,62 +186,9 @@ fun QuickProfileSwitcherDialog(
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                 ) {
-                    // Header Block
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = Dimens.spacing24, end = Dimens.spacing12, top = Dimens.spacing16, bottom = Dimens.spacing16),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Who's watching?",
-                                style = AppGlassTypography.sheetTitle,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(Dimens.spacing4))
-                            Text(
-                                text = "Choose a profile",
-                                style = AppGlassTypography.sheetSubtitle,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(Dimens.spacing8))
-
-                        Box(
-                            modifier = Modifier
-                                .size(Dimens.minTouchTarget)
-                                .adaptiveGlassPressable(
-                                    liquidSwellScale = 1.08f,
-                                    frostedScaleDown = TavroMotionTokens.PressScaleCompact,
-                                    role = Role.Button,
-                                    onClickLabel = "Close",
-                                    onClick = { animateDismiss { onDismissRequest() } }
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .aspectRatio(1f)
-                                    .clip(CircleShape)
-                                    .background(TavroColors.SurfaceSubtle)
-                                    .border(TavroGlassTokens.HairlineWidth, TavroGlassTokens.HairlineBorder, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = "Close",
-                                    tint = TavroColors.TextWhite72,
-                                    modifier = Modifier.size(Dimens.iconM),
-                                )
-                            }
-                        }
-                    }
+                    QuickProfileSwitcherHeader(
+                        onClose = { animateDismiss { onDismissRequest() } },
+                    )
 
                     HairlineDivider()
 
@@ -256,245 +203,40 @@ fun QuickProfileSwitcherDialog(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             profiles.forEach { item ->
-                                val isActive = item.id == activeProfileId
-                                val rawBannerKey = item.equippedPixelBannerKey()
-                                val hasUnlockedBanner = !rawBannerKey.isNullOrBlank() &&
-                                    entitlements.hasCosmetic(com.tavro.core.gifts.CosmeticSlot.PIXEL_BANNER, rawBannerKey)
-                                val resolvedBanner = remember(rawBannerKey, hasUnlockedBanner) {
-                                    if (hasUnlockedBanner) {
-                                        com.tavro.data.gifts.PixelArtCatalog.resolveBanner(rawBannerKey!!)
-                                    } else {
-                                        null
-                                    }
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(68.dp)
-                                        .clip(ShapeL)
-                                        .background(if (isActive) TavroColors.SurfaceHigh else TavroColors.SurfaceSubtle)
-                                        .border(
-                                            width = if (isActive) 1.5.dp else TavroGlassTokens.HairlineWidth,
-                                            color = when {
-                                                isActive -> Color.White
-                                                hasUnlockedBanner -> GoldAccent.copy(alpha = 0.35f)
-                                                else -> TavroGlassTokens.HairlineBorder
-                                            },
-                                            shape = ShapeL,
-                                        )
-                                        .pressable(
-                                            scaleDown = TavroMotionTokens.PressScaleLarge,
-                                            role = Role.Tab,
-                                            onClick = {
-                                                if (item.id != activeProfileId) {
-                                                    if (item.isPinLocked) {
-                                                        pendingUnlockProfile = item
-                                                    } else {
-                                                        animateDismiss {
-                                                            ProfileRepository.unlockProfile(item.id)
-                                                            ProfileRepository.selectProfile(item.id)
-                                                            onDismissRequest()
-                                                        }
-                                                    }
-                                                } else {
-                                                    animateDismiss { onDismissRequest() }
-                                                }
-                                            },
-                                        )
-                                        .semantics {
-                                            this.role = Role.Tab
-                                            this.selected = isActive
-                                        }
-                                        .tvFocusable(shape = ShapeL),
-                                ) {
-                                    if (hasUnlockedBanner) {
-                                        com.tavro.ui.gifts.PixelArtBannerBackdrop(
-                                            bannerKey = rawBannerKey,
-                                            animate = isActive,
-                                            topScrimAlpha = 0.22f,
-                                            bottomScrimAlpha = 0.62f,
-                                            horizontalLeftScrimAlpha = 0.74f,
-                                            showBottomAccentHairline = isActive,
-                                            modifier = Modifier.matchParentSize(),
-                                        )
-                                    }
-
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(horizontal = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        AvatarWithThinRing(
-                                            avatarId = item.avatarId,
-                                            avatarSize = 44.dp,
-                                            ringGap = 2.dp,
-                                            ringBorderWidth = if (isActive) 1.5.dp else TavroGlassTokens.HairlineWidth,
-                                            ringColor = if (item.avatarId.startsWith("gift:")) {
-                                                GoldAccent.copy(alpha = 0.65f)
+                                QuickProfileSwitcherRow(
+                                    item = item,
+                                    isActive = item.id == activeProfileId,
+                                    entitlements = entitlements,
+                                    onClick = {
+                                        if (item.id != activeProfileId) {
+                                            if (item.isPinLocked) {
+                                                pendingUnlockProfile = item
                                             } else {
-                                                Color.White.copy(alpha = 0.28f)
-                                            },
-                                            isSelected = isActive,
-                                            showSelectedCheck = false,
-                                        )
-
-                                        Spacer(modifier = Modifier.width(12.dp))
-
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = item.name,
-                                                style = TextStyle(
-                                                    fontFamily = AppFontFamily,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    fontSize = 15.sp,
-                                                    color = if (isActive) Color.White else TavroColors.TextWhite88,
-                                                ),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            if (resolvedBanner != null) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                                ) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(5.dp)
-                                                            .clip(CircleShape)
-                                                            .background(GoldAccent),
-                                                    )
-                                                    Text(
-                                                        text = resolvedBanner.title,
-                                                        style = AppGlassTypography.caption.copy(
-                                                            fontSize = 11.sp,
-                                                            fontWeight = FontWeight.Medium,
-                                                            color = TavroColors.TextWhite82,
-                                                        ),
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                            } else {
-                                                Text(
-                                                    text = if (item.isKids) "Kids profile" else item.type.displayName,
-                                                    style = AppGlassTypography.caption.copy(
-                                                        fontSize = 11.sp,
-                                                        color = TavroColors.TextWhite54,
-                                                    ),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        }
-
-                                        if (item.isPinLocked || isActive) {
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            ) {
-                                                if (item.isPinLocked) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(26.dp)
-                                                            .clip(CircleShape)
-                                                            .background(Color.Black.copy(alpha = 0.52f))
-                                                            .border(
-                                                                TavroGlassTokens.HairlineWidth,
-                                                                TavroGlassTokens.HairlineBorder,
-                                                                CircleShape,
-                                                            ),
-                                                        contentAlignment = Alignment.Center,
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Outlined.Lock,
-                                                            contentDescription = "PIN",
-                                                            tint = TavroColors.TextWhite82,
-                                                            modifier = Modifier.size(13.dp),
-                                                        )
-                                                    }
-                                                }
-                                                if (isActive) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .clip(ShapeFull)
-                                                            .background(Color.Black.copy(alpha = 0.56f))
-                                                            .border(
-                                                                TavroGlassTokens.HairlineWidth,
-                                                                Color.White.copy(alpha = 0.26f),
-                                                                ShapeFull,
-                                                            )
-                                                            .padding(horizontal = 9.dp, vertical = 4.dp),
-                                                        contentAlignment = Alignment.Center,
-                                                    ) {
-                                                        Text(
-                                                            text = "Active",
-                                                            style = TextStyle(
-                                                                fontFamily = AppFontFamily,
-                                                                fontWeight = FontWeight.SemiBold,
-                                                                fontSize = 10.sp,
-                                                                color = Color.White,
-                                                            ),
-                                                            maxLines = 1,
-                                                        )
-                                                    }
+                                                animateDismiss {
+                                                    ProfileRepository.unlockProfile(item.id)
+                                                    ProfileRepository.selectProfile(item.id)
+                                                    onDismissRequest()
                                                 }
                                             }
+                                        } else {
+                                            animateDismiss { onDismissRequest() }
                                         }
-                                    }
-                                }
+                                    },
+                                )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(Dimens.spacing24))
 
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(Dimens.buttonHeight)
-                                .adaptiveGlassPressable(
-                                    liquidSwellScale = 1.03f,
-                                    frostedScaleDown = TavroMotionTokens.PressScaleLarge,
-                                    role = Role.Button,
-                                    onClick = {
-                                        animateDismiss {
-                                            onDismissRequest()
-                                            onManageProfilesClick()
-                                        }
-                                    }
-                                )
-                                .clip(CircleShape)
-                                .background(if (isLiquidGlass) Color.White.copy(alpha = 0.95f) else Color.White)
-                                .tvFocusable(shape = CircleShape, onClick = {
-                                    animateDismiss {
-                                        onDismissRequest()
-                                        onManageProfilesClick()
-                                    }
-                                }),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Settings,
-                                    contentDescription = null,
-                                    tint = TavroColors.TextDark,
-                                    modifier = Modifier.size(Dimens.iconM)
-                                )
-                                Spacer(modifier = Modifier.width(Dimens.spacing8))
-                                Text(
-                                    text = "Manage Profiles",
-                                    style = AppGlassTypography.primaryButton,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                        QuickProfileManageButton(
+                            isLiquidGlass = isLiquidGlass,
+                            onClick = {
+                                animateDismiss {
+                                    onDismissRequest()
+                                    onManageProfilesClick()
+                                }
+                            },
+                        )
                     }
                 }
             }
@@ -537,5 +279,291 @@ fun QuickProfileSwitcherDialog(
             },
             hazeState = hazeState
         )
+    }
+}
+
+@Composable
+private fun QuickProfileSwitcherHeader(
+    onClose: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = Dimens.spacing24, end = Dimens.spacing12, top = Dimens.spacing16, bottom = Dimens.spacing16),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Who's watching?",
+                style = AppGlassTypography.sheetTitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(Dimens.spacing4))
+            Text(
+                text = "Choose a profile",
+                style = AppGlassTypography.sheetSubtitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Spacer(modifier = Modifier.width(Dimens.spacing8))
+
+        Box(
+            modifier = Modifier
+                .size(Dimens.minTouchTarget)
+                .adaptiveGlassPressable(
+                    liquidSwellScale = 1.08f,
+                    frostedScaleDown = TavroMotionTokens.PressScaleCompact,
+                    role = Role.Button,
+                    onClickLabel = "Close",
+                    onClick = onClose
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .aspectRatio(1f)
+                    .clip(CircleShape)
+                    .background(TavroColors.SurfaceSubtle)
+                    .border(TavroGlassTokens.HairlineWidth, TavroGlassTokens.HairlineBorder, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = "Close",
+                    tint = TavroColors.TextWhite72,
+                    modifier = Modifier.size(Dimens.iconM),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickProfileSwitcherRow(
+    item: UserProfile,
+    isActive: Boolean,
+    entitlements: com.tavro.core.gifts.EntitlementSnapshot,
+    onClick: () -> Unit,
+) {
+    val rawBannerKey = item.equippedPixelBannerKey()
+    val hasUnlockedBanner = !rawBannerKey.isNullOrBlank() &&
+        entitlements.hasCosmetic(com.tavro.core.gifts.CosmeticSlot.PIXEL_BANNER, rawBannerKey)
+    val resolvedBanner = remember(rawBannerKey, hasUnlockedBanner) {
+        if (hasUnlockedBanner) {
+            com.tavro.data.gifts.PixelArtCatalog.resolveBanner(rawBannerKey!!)
+        } else {
+            null
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(68.dp)
+            .clip(ShapeL)
+            .background(if (isActive) TavroColors.SurfaceHigh else TavroColors.SurfaceSubtle)
+            .border(
+                width = if (isActive) 1.5.dp else TavroGlassTokens.HairlineWidth,
+                color = when {
+                    isActive -> Color.White
+                    hasUnlockedBanner -> GoldAccent.copy(alpha = 0.35f)
+                    else -> TavroGlassTokens.HairlineBorder
+                },
+                shape = ShapeL,
+            )
+            .pressable(
+                scaleDown = TavroMotionTokens.PressScaleLarge,
+                role = Role.Tab,
+                onClick = onClick,
+            )
+            .semantics {
+                this.role = Role.Tab
+                this.selected = isActive
+            }
+            .tvFocusable(shape = ShapeL),
+    ) {
+        if (hasUnlockedBanner) {
+            com.tavro.ui.gifts.PixelArtBannerBackdrop(
+                bannerKey = rawBannerKey,
+                animate = isActive,
+                topScrimAlpha = 0.22f,
+                bottomScrimAlpha = 0.62f,
+                horizontalLeftScrimAlpha = 0.74f,
+                showBottomAccentHairline = isActive,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AvatarWithThinRing(
+                avatarId = item.avatarId,
+                avatarSize = 44.dp,
+                ringGap = 2.dp,
+                ringBorderWidth = if (isActive) 1.5.dp else TavroGlassTokens.HairlineWidth,
+                ringColor = if (item.avatarId.startsWith("gift:")) {
+                    GoldAccent.copy(alpha = 0.65f)
+                } else {
+                    Color.White.copy(alpha = 0.28f)
+                },
+                isSelected = isActive,
+                showSelectedCheck = false,
+            )
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.name,
+                    style = TextStyle(
+                        fontFamily = AppFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        color = if (isActive) Color.White else TavroColors.TextWhite88,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                if (resolvedBanner != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(GoldAccent),
+                        )
+                        Text(
+                            text = resolvedBanner.title,
+                            style = AppGlassTypography.caption.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = TavroColors.TextWhite82,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = if (item.isKids) "Kids profile" else item.type.displayName,
+                        style = AppGlassTypography.caption.copy(
+                            fontSize = 11.sp,
+                            color = TavroColors.TextWhite54,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (item.isPinLocked || isActive) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (item.isPinLocked) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.52f))
+                                .border(
+                                    TavroGlassTokens.HairlineWidth,
+                                    TavroGlassTokens.HairlineBorder,
+                                    CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Lock,
+                                contentDescription = "PIN",
+                                tint = TavroColors.TextWhite82,
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+                    }
+                    if (isActive) {
+                        Box(
+                            modifier = Modifier
+                                .clip(ShapeFull)
+                                .background(Color.Black.copy(alpha = 0.56f))
+                                .border(
+                                    TavroGlassTokens.HairlineWidth,
+                                    Color.White.copy(alpha = 0.26f),
+                                    ShapeFull,
+                                )
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "Active",
+                                style = TextStyle(
+                                    fontFamily = AppFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 10.sp,
+                                    color = Color.White,
+                                ),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickProfileManageButton(
+    isLiquidGlass: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(Dimens.buttonHeight)
+            .adaptiveGlassPressable(
+                liquidSwellScale = 1.03f,
+                frostedScaleDown = TavroMotionTokens.PressScaleLarge,
+                role = Role.Button,
+                onClick = onClick
+            )
+            .clip(CircleShape)
+            .background(if (isLiquidGlass) Color.White.copy(alpha = 0.95f) else Color.White)
+            .tvFocusable(shape = CircleShape, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Settings,
+                contentDescription = null,
+                tint = TavroColors.TextDark,
+                modifier = Modifier.size(Dimens.iconM)
+            )
+            Spacer(modifier = Modifier.width(Dimens.spacing8))
+            Text(
+                text = "Manage Profiles",
+                style = AppGlassTypography.primaryButton,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

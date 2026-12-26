@@ -6,9 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.tavro.core.model.ContentRegionPreset
 import com.tavro.data.preferences.*
 import com.tavro.ui.longpress.LongPressSheetStyle
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -36,17 +34,34 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
     private val _longPressStyle = kotlinx.coroutines.flow.MutableStateFlow(LongPressSheetStyle.GLASS_MENU)
     val longPressStyle: StateFlow<LongPressSheetStyle> = _longPressStyle
 
+    private val _homeTrailerPreview = kotlinx.coroutines.flow.MutableStateFlow(com.tavro.core.trailer.TrailerPreviewSettings())
+    val homeTrailerPreview: StateFlow<com.tavro.core.trailer.TrailerPreviewSettings> = _homeTrailerPreview
+    private val _detailsTrailerPreview = kotlinx.coroutines.flow.MutableStateFlow(com.tavro.core.trailer.TrailerPreviewSettings())
+    val detailsTrailerPreview: StateFlow<com.tavro.core.trailer.TrailerPreviewSettings> = _detailsTrailerPreview
+
     private val _reduceMotion = kotlinx.coroutines.flow.MutableStateFlow(false)
     val reduceMotion: StateFlow<Boolean> = _reduceMotion
 
+    private val _hapticFeedbackEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
+    val hapticFeedbackEnabled: StateFlow<Boolean> = _hapticFeedbackEnabled
+
     private val _amoledMode = kotlinx.coroutines.flow.MutableStateFlow(true)
     val amoledMode: StateFlow<Boolean> = _amoledMode
+
+    private val _appLanguageTag = kotlinx.coroutines.flow.MutableStateFlow(AppLocaleManager.readSavedTagSync(application))
+    val appLanguageTag: StateFlow<String> = _appLanguageTag
 
     private val _uiBlurEnabled = kotlinx.coroutines.flow.MutableStateFlow(true)
     val uiBlurEnabled: StateFlow<Boolean> = _uiBlurEnabled
 
     private val _glassStyle = kotlinx.coroutines.flow.MutableStateFlow(GlassStyle.LIQUID)
     val glassStyle: StateFlow<GlassStyle> = _glassStyle
+
+    private val _mediaDetailsLayoutStyle = kotlinx.coroutines.flow.MutableStateFlow(prefs.cachedMediaDetailsLayoutStyle)
+    val mediaDetailsLayoutStyle: StateFlow<MediaDetailsLayoutStyle> = _mediaDetailsLayoutStyle
+
+    private val _episodeLayoutStyle = kotlinx.coroutines.flow.MutableStateFlow(EpisodeLayoutStyle.HORIZONTAL)
+    val episodeLayoutStyle: StateFlow<EpisodeLayoutStyle> = _episodeLayoutStyle
 
     init {
         viewModelScope.launch {
@@ -70,17 +85,31 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         viewModelScope.launch {
             prefs.longPressStyle.collect { _longPressStyle.value = it }
         }
+        viewModelScope.launch { prefs.homeTrailerPreview.collect { _homeTrailerPreview.value = it } }
+        viewModelScope.launch { prefs.detailsTrailerPreview.collect { _detailsTrailerPreview.value = it } }
         viewModelScope.launch {
             prefs.reduceMotion.collect { _reduceMotion.value = it }
         }
         viewModelScope.launch {
+            prefs.hapticFeedbackEnabled.collect { _hapticFeedbackEnabled.value = it }
+        }
+        viewModelScope.launch {
             prefs.amoledMode.collect { _amoledMode.value = it }
+        }
+        viewModelScope.launch {
+            prefs.appLanguageTag.collect { _appLanguageTag.value = it }
         }
         viewModelScope.launch {
             prefs.uiBlurEnabled.collect { _uiBlurEnabled.value = it }
         }
         viewModelScope.launch {
             prefs.glassStyle.collect { _glassStyle.value = it }
+        }
+        viewModelScope.launch {
+            prefs.mediaDetailsLayoutStyle.collect { _mediaDetailsLayoutStyle.value = it }
+        }
+        viewModelScope.launch {
+            prefs.episodeLayoutStyle.collect { _episodeLayoutStyle.value = it }
         }
     }
 
@@ -128,14 +157,35 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         viewModelScope.launch { prefs.setLongPressStyle(style) }
     }
 
+    fun setHomeTrailerPreview(settings: com.tavro.core.trailer.TrailerPreviewSettings) {
+        _homeTrailerPreview.value = settings.normalized()
+        viewModelScope.launch { prefs.setHomeTrailerPreview(settings) }
+    }
+
+    fun setDetailsTrailerPreview(settings: com.tavro.core.trailer.TrailerPreviewSettings) {
+        _detailsTrailerPreview.value = settings.normalized()
+        viewModelScope.launch { prefs.setDetailsTrailerPreview(settings) }
+    }
+
     fun setReduceMotion(enabled: Boolean) {
         _reduceMotion.value = enabled
         viewModelScope.launch { prefs.setReduceMotion(enabled) }
     }
 
+    fun setHapticFeedbackEnabled(enabled: Boolean) {
+        _hapticFeedbackEnabled.value = enabled
+        viewModelScope.launch { prefs.setHapticFeedbackEnabled(enabled) }
+    }
+
     fun setAmoledMode(enabled: Boolean) {
         _amoledMode.value = enabled
         viewModelScope.launch { prefs.setAmoledMode(enabled) }
+    }
+
+    fun setAppLanguageTag(tag: String) {
+        val clean = AppLanguage.fromTag(tag).tag
+        _appLanguageTag.value = clean
+        viewModelScope.launch { prefs.setAppLanguageTag(clean) }
     }
 
     fun setUiBlurEnabled(enabled: Boolean) {
@@ -154,16 +204,39 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         }
     }
 
-    fun resetDefaults() {
+    fun setMediaDetailsLayoutStyle(style: MediaDetailsLayoutStyle) {
+        _mediaDetailsLayoutStyle.value = style
+        viewModelScope.launch { prefs.setMediaDetailsLayoutStyle(style) }
+    }
+
+    fun setEpisodeLayoutStyle(style: EpisodeLayoutStyle) {
+        _episodeLayoutStyle.value = style
+        viewModelScope.launch { prefs.setEpisodeLayoutStyle(style) }
+    }
+
+    fun resetLayoutDefaults() {
         setContentRegionPresets(listOf(ContentRegionPreset.GLOBAL))
         setNavbarStyle(NavbarStyle.FLOATING)
         setCardScaleMode(CardScaleMode.FLAGSHIP)
         setSectionLabelStyle(SectionLabelStyle.AccentBar)
         setTop10Style(Top10Style.PosterTinted)
         setLongPressStyle(LongPressSheetStyle.GLASS_MENU)
+        setMediaDetailsLayoutStyle(MediaDetailsLayoutStyle.MONOGRAPH)
+        setEpisodeLayoutStyle(EpisodeLayoutStyle.HORIZONTAL)
+        setHomeTrailerPreview(com.tavro.core.trailer.TrailerPreviewSettings())
+        setDetailsTrailerPreview(com.tavro.core.trailer.TrailerPreviewSettings())
+    }
+
+    fun resetAppearanceDefaults() {
         setUiBlurEnabled(true)
         setGlassStyle(GlassStyle.LIQUID)
         setReduceMotion(false)
+        setHapticFeedbackEnabled(true)
         setAmoledMode(true)
+    }
+
+    fun resetDefaults() {
+        resetLayoutDefaults()
+        resetAppearanceDefaults()
     }
 }
