@@ -2,6 +2,8 @@ package com.tavro.data.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -23,6 +25,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -294,7 +298,15 @@ class AppUpdateManager private constructor(private val context: Context) {
             return
         }
 
+        if (!ApkUpdateTrustPolicy.isOfficialAssetUrl(downloadUrl) ||
+            (release.apkSizeBytes > 0 && !ApkUpdateTrustPolicy.isAllowedSize(release.apkSizeBytes))) {
+            _downloadState.value = ApkDownloadState.Error("Untrusted update source or size")
+            return
+        }
+
         scope.launch(Dispatchers.IO) {
+            var downloadedFile: File? = null
+            var verified = false
             try {
                 _downloadState.value = ApkDownloadState.Downloading(0f, 0L, release.apkSizeBytes)
                 val updatesDir = File(context.cacheDir, "updates")
@@ -302,12 +314,11 @@ class AppUpdateManager private constructor(private val context: Context) {
                     updatesDir.mkdirs()
                 }
 
-                val apkFile = File(updatesDir, "TAVRO-${release.versionName}.apk")
-                if (apkFile.exists()) {
-                    apkFile.delete()
-                }
+                // Never use a remote release tag as a local filesystem path.
+                val apkFile = File.createTempFile("TAVRO-", ".apk", updatesDir)
+                downloadedFile = apkFile
 
-                val client = DohDns.sharedBaseClient
+                val client = DohDns.sharedBaseClient.newBuilder().followSslRedirects(false).build()
                 val request = Request.Builder()
                     .url(downloadUrl)
                     .header("User-Agent", "TAVRO-App")
@@ -324,6 +335,10 @@ class AppUpdateManager private constructor(private val context: Context) {
                         return@launch
                     }
 
+                    if (!response.request.url.isHttps ||
+                        (body.contentLength() > 0 && !ApkUpdateTrustPolicy.isAllowedSize(body.contentLength()))) {
+                        throw IOException("Untrusted update transport or size")
+                    }
                     val totalBytes = if (body.contentLength() > 0) body.contentLength() else release.apkSizeBytes
                     var downloadedBytes = 0L
 
@@ -334,8 +349,11 @@ class AppUpdateManager private constructor(private val context: Context) {
                             var lastProgressUpdate = 0L
 
                             while (input.read(buffer).also { bytesRead = it } != -1) {
-                                output.write(buffer, 0, bytesRead)
                                 downloadedBytes += bytesRead
+                                if (!ApkUpdateTrustPolicy.isAllowedSize(downloadedBytes)) {
+                                    throw IOException("Update exceeds maximum APK size")
+                                }
+                                output.write(buffer, 0, bytesRead)
 
                                 val now = System.currentTimeMillis()
                                 if (now - lastProgressUpdate > 100 || downloadedBytes == totalBytes) {
@@ -353,49 +371,77 @@ class AppUpdateManager private constructor(private val context: Context) {
                     }
                 }
 
+                if (!isTrustedUpdateApk(apkFile)) {
+                    _downloadState.value = ApkDownloadState.Error("Update package or signing certificate did not match TAVRO")
+                    return@launch
+                }
+                verified = true
                 _downloadState.value = ApkDownloadState.ReadyToInstall(apkFile)
                 withContext(Dispatchers.Main) {
                     triggerInstallApk(apkFile, release.htmlUrl)
                 }
             } catch (e: Exception) {
                 _downloadState.value = ApkDownloadState.Error(e.message ?: "Download failed")
+            } finally {
+                if (!verified) downloadedFile?.delete()
             }
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun PackageInfo.signerDigests(): Set<String> {
+        val signers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) signingInfo?.apkContentsSigners
+            else signatures
+        return signers.orEmpty().map { signature ->
+            MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }.toSet()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isTrustedUpdateApk(apkFile: File): Boolean = runCatching {
+        if (!ApkUpdateTrustPolicy.isOwnedApkFile(File(context.cacheDir, "updates"), apkFile)) return false
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES
+            else PackageManager.GET_SIGNATURES
+        val manager = context.packageManager
+        val installed = manager.getPackageInfo(context.packageName, flags)
+        val archive = manager.getPackageArchiveInfo(apkFile.canonicalPath, flags) ?: return false
+        ApkUpdateTrustPolicy.matchesInstalledIdentity(context.packageName, archive.packageName,
+            installed.signerDigests(), archive.signerDigests())
+    }.getOrDefault(false)
+
+    @Suppress("UNUSED_PARAMETER")
     fun triggerInstallApk(apkFile: File, fallbackUrl: String) {
-        try {
-            if (!apkFile.exists()) {
-                openInBrowser(fallbackUrl)
-                return
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (!context.packageManager.canRequestPackageInstalls()) {
-                    val settingsIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(settingsIntent)
-                    return
+        scope.launch(Dispatchers.IO) {
+            try {
+                // Recheck the exact file on every retry, including return from unknown-app settings.
+                if (!isTrustedUpdateApk(apkFile)) {
+                    _downloadState.value = ApkDownloadState.Error("Update package or signing certificate did not match TAVRO")
+                    return@launch
                 }
+                withContext(Dispatchers.Main) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        !context.packageManager.canRequestPackageInstalls()) {
+                        val settingsIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(settingsIntent)
+                    } else {
+                        val apkUri = FileProvider.getUriForFile(context,
+                            "${context.packageName}.fileprovider", apkFile)
+                        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(apkUri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(installIntent)
+                    }
+                }
+            } catch (_: Exception) {
+                // Do not replace a failed verification with an unverified install path.
+                _downloadState.value = ApkDownloadState.Error("Unable to open verified TAVRO update")
             }
-
-            val apkUri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                apkFile
-            )
-
-            val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-
-            context.startActivity(installIntent)
-        } catch (_: Exception) {
-            openInBrowser(fallbackUrl)
         }
     }
 
