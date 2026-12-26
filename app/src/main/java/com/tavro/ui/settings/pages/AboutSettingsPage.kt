@@ -204,6 +204,20 @@ fun AboutSettingsPage(
         )
 
         OpenSettingsRow(
+            title = "Official Website",
+            subtitle = "sascio.github.io/TAVRO",
+            onClick = { openUrl("https://sascio.github.io/TAVRO/") },
+            trailingContent = {
+                Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = null,
+                    tint = SettingsTokens.TextWhite42,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        )
+
+        OpenSettingsRow(
             title = "GitHub Repository",
             subtitle = "Source code, issue tracking & release notes",
             onClick = { openUrl(AppUpdateConfig.GITHUB_REPO_URL) },
