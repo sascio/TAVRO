@@ -56,7 +56,7 @@ object TrailerExtractionPlatform {
         .followSslRedirects(true)
         .build()
 
-    suspend fun performRequest(
+    internal suspend fun performRequest(
         url: String,
         method: String,
         headers: Map<String, String>,
