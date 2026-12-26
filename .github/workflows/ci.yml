@@ -27,6 +27,18 @@ jobs:
 
       - name: Setup Gradle Cache
         uses: gradle/actions/setup-gradle@v3
+        with:
+          # Same-repository PRs may reuse their own dependency cache on later runs.
+          # Never save Gradle state from an external fork.
+          cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+
+      - name: Restore Robolectric SDK artifacts
+        id: robolectric-cache
+        uses: actions/cache/restore@v4
+        with:
+          # Robolectric's runtime Maven resolver is independent of Gradle's cache.
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-sdk-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts', 'gradle/libs.versions.toml') }}
 
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew
@@ -57,6 +69,15 @@ jobs:
           set +e
           ./gradlew testDebugUnitTest --no-daemon 2>&1 | tee gradle-test.log
           rc=$?
+          if [ "$rc" -ne 0 ] && grep -Eiq '429 (Too Many Requests|from server)|HTTP (status )?429|status code 429|response code: 429' gradle-test.log; then
+            # Respect rate limiting: one bounded retry after a quiet period.
+            # Reuse downloads already completed in this runner; never skip tests.
+            cp gradle-test.log gradle-test-attempt-1.log
+            echo "::warning::Maven rate limited dependency resolution; waiting 120 seconds before one retry."
+            sleep 120
+            ./gradlew testDebugUnitTest --no-daemon 2>&1 | tee gradle-test.log
+            rc=$?
+          fi
           set -e
           if [ $rc -ne 0 ]; then
             echo "::error::Gradle testDebugUnitTest failed (exit $rc). What went wrong:"
@@ -112,6 +133,13 @@ jobs:
           PYCMT
           fi
           exit $rc
+
+      - name: Save verified Robolectric SDK artifacts
+        if: success() && steps.robolectric-cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
 
       - name: Assemble Debug APK
         run: ./gradlew assembleDebug --no-daemon
