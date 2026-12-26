@@ -336,6 +336,12 @@ fun HeroCarousel(
         abs(pagerState.currentPageOffsetFraction) < 0.02f &&
         !windowDimensions.isCompactHeight && !windowDimensions.isTV
     val trailerSource = rememberHomeTrailerSource(currentSlideItem, previewFocused && !previewFinished)
+    // When every YouTube candidate fails, fall back to explicit direct-media
+    // candidates instead of leaving the hero on static artwork.
+    var directFallback by remember(trailerSource) {
+        mutableStateOf<TrailerPreviewSource.Direct?>(null)
+    }
+    val activeTrailerSource = directFallback ?: trailerSource
     val previewTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 70.dp
     // Soft color haze derived from current slide's identity via genuine poster swatch extraction
     val targetHazeColor = if (currentSlideItem != null) {
@@ -410,26 +416,30 @@ fun HeroCarousel(
                         )
                     }
                 }
-                if (trailerSource != null && !previewFinished && previewEnabled) {
-                    key(currentVirtualPage, trailerSource) {
-                        when (trailerSource) {
+                if (activeTrailerSource != null && !previewFinished && previewEnabled) {
+                    key(currentVirtualPage, activeTrailerSource) {
+                        when (activeTrailerSource) {
                             // Trailer backend: extraction resolves
                             // the YouTube trailer and it autoplays in the hero.
                             is TrailerPreviewSource.YouTube ->
                                 com.tavro.ui.details.AmbientBackdropPlayer(
-                                    trailerUrls = (listOf(trailerSource.videoId) + trailerSource.fallbackVideoIds)
+                                    trailerUrls = (listOf(activeTrailerSource.videoId) + activeTrailerSource.fallbackVideoIds)
                                         .map { "https://www.youtube.com/watch?v=$it" },
                                     canPlay = previewFocused,
                                     isMuted = nativeTrailerMuted,
                                     delaySeconds = previewSettings.delaySeconds,
                                     onPlaybackActive = { previewBusy = it },
-                                    onPlaybackError = { previewFinished = true },
+                                    onPlaybackError = {
+                                        val fallback = activeTrailerSource.directFallback()
+                                        if (fallback != null) directFallback = fallback
+                                        else previewFinished = true
+                                    },
                                     onPlaybackFinished = { previewFinished = true },
                                     modifier = Modifier.fillMaxSize()
                                 )
                             is TrailerPreviewSource.Direct -> if (previewFocused) {
                                 AutomaticTrailerPreview(
-                                    source = trailerSource,
+                                    source = activeTrailerSource,
                                     eligible = previewFocused,
                                     startWithSound = previewSettings.startWithSound,
                                     nativeMuted = nativeTrailerMuted,

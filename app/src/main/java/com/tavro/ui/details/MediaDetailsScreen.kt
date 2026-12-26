@@ -2582,25 +2582,35 @@ private fun DetailsBackdropHero(
                 )
             }
 
-            if (trailerSource != null && mountTrailer && !hasFailed) {
-                when (trailerSource) {
+            // When every YouTube candidate fails, fall back to explicit
+            // direct-media candidates instead of giving up on the hero.
+            var directFallback by remember(trailerSource) {
+                mutableStateOf<TrailerPreviewSource.Direct?>(null)
+            }
+            val activeTrailerSource = directFallback ?: trailerSource
+            if (activeTrailerSource != null && mountTrailer && !hasFailed) {
+                when (activeTrailerSource) {
                     // Trailer backend: selector -> extraction backend
                     // (InAppYouTubeExtractor/TrailerPlaybackResolver) ->
                     // ambient player surface autoplaying over the artwork.
                     is TrailerPreviewSource.YouTube -> AmbientBackdropPlayer(
-                        trailerUrls = (listOf(trailerSource.videoId) + trailerSource.fallbackVideoIds)
+                        trailerUrls = (listOf(activeTrailerSource.videoId) + activeTrailerSource.fallbackVideoIds)
                                         .map { "https://www.youtube.com/watch?v=$it" },
                         canPlay = canPlayTrailer,
                         isMuted = isMuted,
                         delaySeconds = trailerDelaySeconds,
                         onPlaybackActive = onPlaybackActive,
-                        onPlaybackError = onPlaybackError,
+                        onPlaybackError = {
+                            val fallback = activeTrailerSource.directFallback()
+                            if (fallback != null) directFallback = fallback
+                            else onPlaybackError()
+                        },
                         onPlaybackFinished = onPlaybackError,
                         modifier = Modifier.fillMaxSize()
                     )
                     is TrailerPreviewSource.Direct -> if (canPlayTrailer) {
                         AutomaticTrailerPreview(
-                            source = trailerSource,
+                            source = activeTrailerSource,
                             eligible = true,
                             startWithSound = trailerStartWithSound,
                             nativeMuted = isMuted,

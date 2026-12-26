@@ -58,14 +58,38 @@ class TrailerPreviewPolicyTest {
             .forEach { assertNull(it, TrailerPreviewPolicy.directMediaUrl(it)) }
     }
 
-    @Test fun explicitNativeTrailerPreferredButTeaserDoesNotReplaceOfficialTrailer() {
+    @Test fun officialYouTubeTrailerPreferredDirectRetainedAsFallback() {
         val official = TrailerPreviewCandidate("dQw4w9WgXcQ", "Official Trailer")
         val url = "https://media.example.org/trailer.mp4"
-        assertEquals(TrailerPreviewSource.Direct(url), TrailerPreviewPolicy.select(listOf(
-            official, TrailerPreviewCandidate(url, "Trailer"))))
-        assertEquals(TrailerPreviewSource.YouTube("dQw4w9WgXcQ"), TrailerPreviewPolicy.select(listOf(
-            official, TrailerPreviewCandidate(url, "Teaser"))))
+        // StreamBridge-style: YouTube extraction backend is primary even when
+        // a direct catalog URL exists; the direct URL is kept as fallback for
+        // when every YouTube candidate fails.
+        assertEquals(
+            TrailerPreviewSource.YouTube("dQw4w9WgXcQ", fallbackDirectUrls = listOf(url)),
+            TrailerPreviewPolicy.select(listOf(official, TrailerPreviewCandidate(url, "Trailer")))
+        )
+        assertEquals(
+            TrailerPreviewSource.YouTube("dQw4w9WgXcQ", fallbackDirectUrls = listOf(url)),
+            TrailerPreviewPolicy.select(listOf(official, TrailerPreviewCandidate(url, "Teaser")))
+        )
         assertNull(TrailerPreviewPolicy.select(listOf(TrailerPreviewCandidate("https://example.org"))))
+    }
+
+    @Test fun youtubeFallbackChainEndsAtDirectCandidates() {
+        val first = "https://fixtures.example.org/first.mp4"
+        val second = "https://fixtures.example.org/second.m3u8"
+        val selected = TrailerPreviewPolicy.select(listOf(
+            TrailerPreviewCandidate(first, "Trailer"),
+            TrailerPreviewCandidate("https://youtu.be/dQw4w9WgXcQ", "Official Trailer"),
+            TrailerPreviewCandidate(second, "Teaser"),
+            TrailerPreviewCandidate("https://www.youtube.com/watch?v=abcdefghijk", "Trailer")
+        )) as TrailerPreviewSource.YouTube
+        assertEquals("dQw4w9WgXcQ", selected.videoId)
+        assertEquals(listOf("abcdefghijk"), selected.fallbackVideoIds)
+        assertEquals(listOf(first, second), selected.fallbackDirectUrls)
+        val direct = requireNotNull(selected.directFallback())
+        assertEquals(first, direct.url)
+        assertEquals(listOf(second), direct.fallbackUrls)
     }
     @Test fun directFallbackRetainsRankedUniqueSupportedCandidates() {
         val first = "https://fixtures.example.org/first.mp4"

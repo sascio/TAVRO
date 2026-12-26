@@ -25,7 +25,12 @@ sealed interface TrailerPreviewSource {
         val videoId: String,
         /** Next candidates to try when [videoId] turns out unplayable. */
         val fallbackVideoIds: List<String> = emptyList(),
-    ) : TrailerPreviewSource
+        /** Explicit direct-media candidates to try when every YouTube candidate fails. */
+        val fallbackDirectUrls: List<String> = emptyList(),
+    ) : TrailerPreviewSource {
+        fun directFallback(): Direct? =
+            fallbackDirectUrls.firstOrNull()?.let { Direct(it, fallbackDirectUrls.drop(1)) }
+    }
 }
 data class TrailerPreviewCandidate(val url: String?, val type: String? = null, val title: String? = null)
 
@@ -82,15 +87,20 @@ object TrailerPreviewPolicy {
                 "teaser" in label -> 20
                 "clip" in label || "featurette" in label -> 0
                 else -> 10
-            } + if (source is TrailerPreviewSource.Direct) 15 else 0
+            }
             source to score
         }.sortedByDescending { it.second }
         val best = ranked.firstOrNull()?.first ?: return null
-        if (best !is TrailerPreviewSource.Direct) return best
-        val remaining = ranked.mapNotNull { (it.first as? TrailerPreviewSource.Direct)?.url }
-            .filterNot { it == best.url }
-            .distinct()
-        return best.copy(fallbackUrls = remaining)
+        val directUrls = ranked.mapNotNull { (it.first as? TrailerPreviewSource.Direct)?.url }.distinct()
+        return when (best) {
+            is TrailerPreviewSource.Direct ->
+                best.copy(fallbackUrls = directUrls.filterNot { it == best.url })
+            is TrailerPreviewSource.YouTube -> best.copy(
+                fallbackVideoIds = ranked.mapNotNull { (it.first as? TrailerPreviewSource.YouTube)?.videoId }
+                    .filterNot { it == best.videoId }.distinct(),
+                fallbackDirectUrls = directUrls,
+            )
+        }
     }
 
     /** Device-only opt-in; cellular is allowed when explicitly enabled. */

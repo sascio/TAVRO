@@ -16,6 +16,10 @@ home), the trailers rail, and the fullscreen overlay.
   rest. The hero walks the ordered list and tries the next candidate
   when one fails to extract or play, so a private, age-gated or
   region-blocked pick does not leave the title without a trailer.
+  Explicit direct-media URLs from catalog metadata are fallback only:
+  they play when no YouTube trailer exists or every YouTube candidate
+  fails, never ahead of the extraction backend (a dead or hotlink-blocked
+  catalog CDN link must not shadow a playable YouTube trailer).
 - **Resolution:** `TrailerPlaybackResolver` resolves a candidate
   through `InAppYouTubeExtractor`, which reads YouTube stream URLs
   in-app using token-free InnerTube clients (visionos, android_vr,

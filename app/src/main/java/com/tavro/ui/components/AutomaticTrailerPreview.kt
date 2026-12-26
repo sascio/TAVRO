@@ -102,14 +102,31 @@ internal fun rememberTrailerPreviewAllowed(enabled: Boolean): Boolean {
     return TrailerPreviewPolicy.mayPreview(enabled, resumed, online, powerSaver, LocalReduceMotion.current)
 }
 
-/** Prefer explicit, supported catalog video URLs before other trailer candidates. */
+/**
+ * Hero selection, StreamBridge-style: the YouTube trailer resolved through
+ * the in-app extraction backend (InAppYouTubeExtractor via
+ * TrailerPlaybackResolver, token-free InnerTube clients with probe-based
+ * fallback) is the primary source. Explicit direct-media URLs from catalog
+ * metadata are only a fallback — tried when no YouTube trailer exists, or
+ * when every YouTube candidate fails to extract/play. Preferring direct
+ * URLs first left heroes blank whenever a catalog CDN link was dead,
+ * geo-blocked or hotlink-protected, even though a playable YouTube
+ * trailer was available.
+ */
 internal fun resolveArtworkTrailer(detail: MediaDetail): TrailerPreviewSource? {
     val candidates = detail.trailers.map { TrailerPreviewCandidate(it.url, it.type, it.title) } +
         listOf(TrailerPreviewCandidate(detail.trailerUrl, "Trailer"))
     val direct = TrailerPreviewPolicy.select(candidates.filter { TrailerPreviewPolicy.directMediaUrl(it.url) != null })
-    if (direct is TrailerPreviewSource.Direct) return direct
+        as? TrailerPreviewSource.Direct
     val youtubeIds = orderedHeroTrailerIds(detail.trailers, detail.trailerUrl)
-    return youtubeIds.firstOrNull()?.let { TrailerPreviewSource.YouTube(it, youtubeIds.drop(1)) }
+    if (youtubeIds.isNotEmpty()) {
+        return TrailerPreviewSource.YouTube(
+            videoId = youtubeIds.first(),
+            fallbackVideoIds = youtubeIds.drop(1),
+            fallbackDirectUrls = direct?.let { listOf(it.url) + it.fallbackUrls }.orEmpty(),
+        )
+    }
+    return direct
 }
 
 @Composable
