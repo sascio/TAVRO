@@ -168,14 +168,6 @@ fun AmbientBackdropPlayer(
     }
 }
 
-/**
- * Fast-start buffering for trailer surfaces. ExoPlayer's default load
- * control waits for ~2.5s of media before first playback; a hero trailer
- * should appear as soon as the first frames can render, so playback starts
- * after 0.5s buffered (1s after a rebuffer) while the buffer keeps filling
- * behind it.
- */
-@OptIn(UnstableApi::class)
 @OptIn(UnstableApi::class)
 @Composable
 private fun AmbientBackdropPlayerSurface(
