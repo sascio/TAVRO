@@ -2,6 +2,9 @@ package com.tavro.core.trailer
 
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -161,8 +164,10 @@ private val CLIENTS = listOf(
 
 class InAppYouTubeExtractor {
 
-    suspend fun extractPlaybackSource(youtubeUrl: String): TrailerPlaybackSource? =
-        extract(youtubeUrl, singleUrl = false)
+    suspend fun extractPlaybackSource(
+        youtubeUrl: String,
+        maxHeight: Int = MAX_VIDEO_HEIGHT,
+    ): TrailerPlaybackSource? = extract(youtubeUrl, singleUrl = false, maxHeight = maxHeight)
 
     /**
      * Returns one URL that carries both video and audio, for players that take a
@@ -176,12 +181,13 @@ class InAppYouTubeExtractor {
     private suspend fun extract(
         youtubeUrl: String,
         singleUrl: Boolean,
+        maxHeight: Int = MAX_VIDEO_HEIGHT,
     ): TrailerPlaybackSource? = withContext(Dispatchers.Default) {
         if (youtubeUrl.isBlank()) return@withContext null
 
         runCatching {
             withTimeout(EXTRACTOR_TIMEOUT_MS) {
-                extractPlaybackSourceInternal(youtubeUrl, singleUrl)
+                extractPlaybackSourceInternal(youtubeUrl, singleUrl, maxHeight)
             }
         }.onFailure {
             Log.w(TRAILER_EXTRACTOR_TAG, "Trailer extractor failed for $youtubeUrl: ${it.message}")
@@ -191,6 +197,7 @@ class InAppYouTubeExtractor {
     private suspend fun extractPlaybackSourceInternal(
         youtubeUrl: String,
         singleUrl: Boolean,
+        maxHeight: Int = MAX_VIDEO_HEIGHT,
     ): TrailerPlaybackSource? {
         val videoId = extractVideoId(youtubeUrl) ?: return null
 
@@ -210,12 +217,16 @@ class InAppYouTubeExtractor {
         val apiKey = watchConfig.apiKey
             ?: throw IllegalStateException("Unable to extract INNERTUBE_API_KEY")
 
-        val progressive = mutableListOf<StreamCandidate>()
-        val adaptiveVideo = mutableListOf<StreamCandidate>()
-        val adaptiveAudio = mutableListOf<StreamCandidate>()
-        val manifestUrls = mutableListOf<Triple<String, Int, String>>()
+        val progressive = java.util.Collections.synchronizedList(mutableListOf<StreamCandidate>())
+        val adaptiveVideo = java.util.Collections.synchronizedList(mutableListOf<StreamCandidate>())
+        val adaptiveAudio = java.util.Collections.synchronizedList(mutableListOf<StreamCandidate>())
+        val manifestUrls = java.util.Collections.synchronizedList(mutableListOf<Triple<String, Int, String>>())
 
-        for (client in CLIENTS) {
+        // All clients in parallel: sequential extraction made the hero wait
+        // for every client (up to 4 x request timeout) before first frame.
+        coroutineScope {
+            CLIENTS.map { client ->
+                async(Dispatchers.IO) {
             runCatching {
                 val playerResponse = fetchPlayerResponse(
                     apiKey = apiKey,
@@ -327,6 +338,8 @@ class InAppYouTubeExtractor {
             }.onFailure { error ->
                 Log.w(TRAILER_EXTRACTOR_TAG, "client=" + client.key + " failed: " + (error.message ?: "unknown"))
             }
+                }
+            }.awaitAll()
         }
 
         if (manifestUrls.isEmpty() && progressive.isEmpty() && adaptiveVideo.isEmpty() && adaptiveAudio.isEmpty()) {
@@ -344,9 +357,17 @@ class InAppYouTubeExtractor {
             Log.w(TRAILER_EXTRACTOR_TAG, "single-url: no playable HLS or progressive candidate")
             return null
         }
-        resolveAdaptive(adaptiveVideo, adaptiveAudio, rejectedClients)?.let { return it }
+        resolveAdaptive(adaptiveVideo, adaptiveAudio, rejectedClients, maxHeight)?.let { return it }
         resolveProgressive(progressive, rejectedClients)?.let { return it }
         resolveHls(manifestUrls, rejectedClients)?.let { return it }
+
+        // Last resort: probes use an HTTP Range header, but playback uses
+        // the chunked &range= parameter, which googlevideo honours even
+        // when the probe is rejected (403 / PO-token gating). Returning
+        // null here left heroes blank and manual play unavailable even
+        // though a playable stream existed, so hand the best unprobed
+        // candidate to the player instead of giving up.
+        unprobedFallback(adaptiveVideo, adaptiveAudio, progressive, maxHeight)?.let { return it }
 
         Log.w(TRAILER_EXTRACTOR_TAG, "All candidates rejected - googlevideo likely requires a GVS PO token for every client")
         return null
@@ -356,12 +377,13 @@ class InAppYouTubeExtractor {
         video: List<StreamCandidate>,
         audio: List<StreamCandidate>,
         rejectedClients: MutableSet<String>,
+        maxHeight: Int = MAX_VIDEO_HEIGHT,
     ): TrailerPlaybackSource? {
         var probes = 0
         for (clientKey in clientOrder(video.map { it.client })) {
             if (probes >= MAX_ADAPTIVE_PROBES) break
             if (clientKey !in TOKEN_FREE_CLIENTS) continue
-            val bestVideo = sortCandidates(video.filter { it.client == clientKey }).firstOrNull() ?: continue
+            val bestVideo = sortCandidates(video.filter { it.client == clientKey }, maxHeight).firstOrNull() ?: continue
 
             probes++
             val videoUrl = TrailerExtractionPlatform.resolvePlayableUrl(bestVideo.url)
@@ -452,6 +474,38 @@ class InAppYouTubeExtractor {
 
             Log.i(TRAILER_EXTRACTOR_TAG, "using HLS client=" + clientKey + " height=" + variant.height)
             return TrailerPlaybackSource(videoUrl = manifestUrl, audioUrl = null)
+        }
+        return null
+    }
+
+    internal fun unprobedFallback(
+        video: List<StreamCandidate>,
+        audio: List<StreamCandidate>,
+        progressive: List<StreamCandidate>,
+        maxHeight: Int = MAX_VIDEO_HEIGHT,
+    ): TrailerPlaybackSource? {
+        for (clientKey in clientOrder(video.map { it.client })) {
+            if (clientKey !in TOKEN_FREE_CLIENTS) continue
+            val bestVideo = sortCandidates(video.filter { it.client == clientKey }, maxHeight)
+                .firstOrNull() ?: continue
+            val bestAudio = sortCandidates(audio.filter { it.client == clientKey }).firstOrNull()
+                ?: continue
+            Log.i(TRAILER_EXTRACTOR_TAG,
+                "using unprobed adaptive client=" + clientKey + " video=" + bestVideo.itag +
+                    " height=" + bestVideo.height + " audio=" + bestAudio.itag)
+            return TrailerPlaybackSource(videoUrl = bestVideo.url, audioUrl = bestAudio.url)
+        }
+        val muxed = progressive
+            .sortedWith(
+                compareBy<StreamCandidate> { clientRank(it.client) }
+                    .thenBy { if (it.itag == TOKEN_FREE_PROGRESSIVE_ITAG) 0 else 1 }
+                    .thenByDescending { it.score },
+            )
+            .firstOrNull()
+        if (muxed != null) {
+            Log.i(TRAILER_EXTRACTOR_TAG,
+                "using unprobed progressive client=" + muxed.client + " itag=" + muxed.itag)
+            return TrailerPlaybackSource(videoUrl = muxed.url, audioUrl = null)
         }
         return null
     }
@@ -688,11 +742,11 @@ class InAppYouTubeExtractor {
         return bitrate * 1_000_000.0 + audioSampleRate
     }
 
-    internal fun sortCandidates(items: List<StreamCandidate>): List<StreamCandidate> {
+    internal fun sortCandidates(items: List<StreamCandidate>, maxHeight: Int = MAX_VIDEO_HEIGHT): List<StreamCandidate> {
         return items.sortedWith(
             compareBy<StreamCandidate> { if (it.isDefaultAudioTrack) 0 else 1 }
-                .thenBy { if (it.height > MAX_VIDEO_HEIGHT) 1 else 0 }
-                .thenBy { if (it.height > MAX_VIDEO_HEIGHT) it.height else 0 }
+                .thenBy { if (it.height > maxHeight) 1 else 0 }
+                .thenBy { if (it.height > maxHeight) it.height else 0 }
                 .thenByDescending { it.score }
                 .thenBy { if (it.hasN) 1 else 0 }
                 .thenBy { containerPreference(it.ext) }

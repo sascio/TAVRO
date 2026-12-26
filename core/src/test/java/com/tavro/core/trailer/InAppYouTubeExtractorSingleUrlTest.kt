@@ -43,3 +43,45 @@ class InAppYouTubeExtractorSingleUrlTest {
         assertNull(TrailerPlaybackResolver.resolveSingleUrlFromYouTubeUrl(""))
     }
 }
+
+class InAppYouTubeExtractorFallbackTest {
+
+    private val extractor = InAppYouTubeExtractor()
+
+    private fun candidate(client: String, itag: Int, height: Int) = StreamCandidate(
+        client = client,
+        priority = 0,
+        itag = itag,
+        url = "https://rr1---sn.example.googlevideo.com/videoplayback?itag=$itag",
+        score = height * 1_000_000_000.0,
+        hasN = false,
+        height = height,
+        fps = 30,
+        ext = "mp4",
+    )
+
+    @org.junit.Test
+    fun `unprobed fallback returns token-free adaptive pair capped at hero height`() {
+        val source = extractor.unprobedFallback(
+            video = listOf(candidate("visionos", 137, 1080), candidate("visionos", 136, 720)),
+            audio = listOf(candidate("visionos", 140, 0)),
+            progressive = emptyList(),
+            maxHeight = 720,
+        )
+        org.junit.Assert.assertNotNull(source)
+        org.junit.Assert.assertTrue(source!!.videoUrl.contains("itag=136"))
+        org.junit.Assert.assertTrue(source.audioUrl!!.contains("itag=140"))
+    }
+
+    @org.junit.Test
+    fun `unprobed fallback uses muxed progressive when no adaptive pair`() {
+        val source = extractor.unprobedFallback(
+            video = emptyList(),
+            audio = emptyList(),
+            progressive = listOf(candidate("android_vr", 18, 360)),
+        )
+        org.junit.Assert.assertNotNull(source)
+        org.junit.Assert.assertTrue(source!!.videoUrl.contains("itag=18"))
+        org.junit.Assert.assertNull(source.audioUrl)
+    }
+}

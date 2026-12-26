@@ -39,6 +39,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -121,7 +122,7 @@ fun AmbientBackdropPlayer(
             val resolving = async(Dispatchers.IO) {
                 // Hero surface is small: 720p starts visibly faster than
                 // 1080p on the same connection and still fills the artwork.
-                TrailerPlaybackResolver.resolveFromYouTubeUrl(trailerUrl)
+                TrailerPlaybackResolver.resolveFromYouTubeUrl(trailerUrl, maxHeight = 720)
             }
             if (candidateIndex == 0 && delaySeconds > 0) {
                 delay(delaySeconds.coerceIn(0, 10) * 1000L)
@@ -168,6 +169,18 @@ fun AmbientBackdropPlayer(
     }
 }
 
+/**
+ * Fast-start buffering for trailer surfaces: playback starts after 0.5s
+ * buffered (1s after a rebuffer) instead of ExoPlayer's ~2.5s default, so
+ * the hero trailer appears instantly while the buffer fills behind it.
+ */
+@OptIn(UnstableApi::class)
+internal fun fastStartLoadControl(): DefaultLoadControl =
+    DefaultLoadControl.Builder()
+        .setBufferDurationsMs(15_000, 50_000, 500, 1_000)
+        .setPrioritizeTimeOverSizeThresholds(true)
+        .build()
+
 @OptIn(UnstableApi::class)
 @Composable
 private fun AmbientBackdropPlayerSurface(
@@ -195,6 +208,7 @@ private fun AmbientBackdropPlayerSurface(
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(mediaSourceFactory)
+            .setLoadControl(fastStartLoadControl())
             .build()
             .apply {
                 val audioUrl = source.audioUrl

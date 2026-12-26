@@ -188,6 +188,7 @@ fun TrailerPlayerSurface(
             }
             ExoPlayer.Builder(context)
                 .setMediaSourceFactory(mediaSourceFactory)
+                .setLoadControl(com.tavro.ui.details.fastStartLoadControl())
                 .build()
                 .apply {
                     val audioUrl = source.audioUrl

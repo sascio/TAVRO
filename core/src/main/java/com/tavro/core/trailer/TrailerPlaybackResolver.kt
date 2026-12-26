@@ -3,9 +3,12 @@ package com.tavro.core.trailer
 object TrailerPlaybackResolver {
     private val extractor by lazy { InAppYouTubeExtractor() }
 
-    suspend fun resolveFromYouTubeUrl(youtubeUrl: String): TrailerPlaybackSource? {
+    suspend fun resolveFromYouTubeUrl(
+        youtubeUrl: String,
+        maxHeight: Int = 1080,
+    ): TrailerPlaybackSource? {
         if (youtubeUrl.isBlank()) return null
-        return extractor.extractPlaybackSource(youtubeUrl)
+        return extractor.extractPlaybackSource(youtubeUrl, maxHeight)
     }
 
     suspend fun resolveSingleUrlFromYouTubeUrl(youtubeUrl: String): String? {
