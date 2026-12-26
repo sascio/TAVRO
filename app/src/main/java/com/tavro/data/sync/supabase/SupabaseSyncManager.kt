@@ -1196,7 +1196,7 @@ class SupabaseSyncManager private constructor(
                     return@withLock Result.success(Unit)
                 }
 
-                // Sync Creator Gifts & Auto-claim any stashed gift code on Google Sign-In
+                // Sync gifts & Auto-claim any stashed gift code on Google Sign-In
                 syncCreatorGiftsWithServer(
                     userId = userId,
                     forceRefresh = forceFull || isInitialSignInRestore
@@ -1761,7 +1761,7 @@ class SupabaseSyncManager private constructor(
                 }
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Creator Gift sync skipped: ${e.message}")
+            Log.w(TAG, "Gift sync skipped: ${e.message}")
         }
     }
 

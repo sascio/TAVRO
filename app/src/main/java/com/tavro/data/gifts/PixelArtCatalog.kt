@@ -170,7 +170,7 @@ object PixelArtCatalog {
     }
 
     /**
-     * Returns the public low-res, watermarked single-frame preview URL for non-supporter
+     * Returns the public low-res, watermarked single-frame preview URL for non-member
      * showcase teasers on official builds (null in FOSS builds or unknown keys).
      */
     fun resolvePreviewTeaserUrl(key: String?): String? {
@@ -219,7 +219,7 @@ object PixelArtCatalog {
                         slot = CosmeticSlot.AVATAR_PRESET,
                         key = key,
                         label = spec.title,
-                        sourceTitle = "Creator Studio All-Access",
+                        sourceTitle = "TAVRO Studio All-Access",
                         grantCategory = GiftCategory.GOODWILL,
                     )
                 )
@@ -232,7 +232,7 @@ object PixelArtCatalog {
                         slot = CosmeticSlot.AVATAR_PRESET,
                         key = key,
                         label = bundledAvatarTitles[key] ?: humanizeBundledAvatarLabel(key),
-                        sourceTitle = "Creator Studio All-Access",
+                        sourceTitle = "TAVRO Studio All-Access",
                         grantCategory = GiftCategory.GOODWILL,
                     )
                 )
@@ -245,7 +245,7 @@ object PixelArtCatalog {
                         slot = CosmeticSlot.AVATAR_PRESET,
                         key = key,
                         label = humanizeBundledAvatarLabel(key),
-                        sourceTitle = "Creator Studio All-Access",
+                        sourceTitle = "TAVRO Studio All-Access",
                         grantCategory = GiftCategory.GOODWILL,
                     )
                 )
@@ -257,7 +257,7 @@ object PixelArtCatalog {
                 slot = CosmeticSlot.PIXEL_BANNER,
                 key = key,
                 label = animatedBannerSpecs[key]?.title ?: humanizeBundledAvatarLabel(key),
-                sourceTitle = "Creator Studio All-Access",
+                sourceTitle = "TAVRO Studio All-Access",
                 grantCategory = GiftCategory.GOODWILL,
             )
         }
@@ -269,7 +269,7 @@ object PixelArtCatalog {
     }
 
     /**
-     * Full client-known premium cosmetics catalog used when a verified Google VIP/Creator
+     * Full client-known premium cosmetics catalog used when a verified Google VIP
      * receipt grants `"creator_all_access"`, ensuring new cosmetics unlock automatically.
      * Cached lazily without allocating procedural bitmaps on the Main Thread.
      */
@@ -815,7 +815,7 @@ object PixelArtCatalog {
         return BundledPixelBanner(
             key = key,
             title = title,
-            subtitle = "Creator Pixel Backdrop",
+            subtitle = "Pixel Backdrop",
             accentColor = Color(accent),
             scrimTint = Color(0xFF090D18),
             bitmap = bmp.asImageBitmap(),

@@ -288,9 +288,9 @@ data class GiftGrantRecord(
     @SerialName("gift_category") val giftCategory: String = GiftCategory.GOODWILL.wireName,
     val source: String = "direct_drop",
     val status: String = GiftStatus.UNOPENED.wireName,
-    val title: String = "Creator Gift",
+    val title: String = "Gift",
     @SerialName("creator_note") val creatorNote: String? = null,
-    @SerialName("sender_label") val senderLabel: String = "From the Creator",
+    @SerialName("sender_label") val senderLabel: String = "From TAVRO",
     @SerialName("presentation") val presentation: GiftPresentation = GiftPresentation(),
     val entitlements: List<GiftEntitlement> = emptyList(),
     @SerialName("pending_slot_choices") val pendingSlotChoices: Map<String, Int>? = null,
@@ -355,35 +355,6 @@ data class CosmeticCatalogEntry(
     @SerialName("thumbnail_url") val thumbnailUrl: String? = null,
     @SerialName("exclusive_per_profile") val exclusivePerProfile: Boolean = true,
 )
-
-@Serializable
-data class BmacSupporterEntry(
-    val id: String = "",
-    @SerialName("display_name") val displayName: String = "TAVRO Supporter",
-    @SerialName("supporter_kind") val supporterKind: String = "donation",
-    @SerialName("tier_label") val tierLabel: String = "Supporter",
-    @SerialName("badge_key") val badgeKey: String? = null,
-    @SerialName("accent_hex") val accentHex: String? = null,
-    @SerialName("public_note") val publicNote: String? = null,
-    @SerialName("avatar_url") val avatarUrl: String? = null,
-    val provider: String = "bmac",
-    @SerialName("is_featured") val isFeatured: Boolean = false,
-    @SerialName("supported_at_ms") val supportedAtMs: Long = 0L,
-    @SerialName("expires_at_ms") val expiresAtMs: Long? = null,
-) {
-    val isMembership: Boolean get() = supporterKind.equals("membership", ignoreCase = true)
-}
-
-@Serializable
-data class BmacSupportersWallResponse(
-    @SerialName("server_now_ms") val serverNowMs: Long = 0L,
-    @SerialName("members_count") val membersCount: Int = 0,
-    @SerialName("donators_count") val donatorsCount: Int = 0,
-    val supporters: List<BmacSupporterEntry> = emptyList(),
-) {
-    val members: List<BmacSupporterEntry> get() = supporters.filter { it.isMembership }
-    val donators: List<BmacSupporterEntry> get() = supporters.filter { !it.isMembership }
-}
 
 @Serializable
 data class UnlockedCosmeticItem(

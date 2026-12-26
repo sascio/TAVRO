@@ -24,8 +24,8 @@ object GiftEntitlementResolver {
             val category = GiftCategory.fromWire(grant.giftCategory)
             val sourceTitle = metaRecord?.title ?: when (category) {
                 GiftCategory.COMMUNITY -> "Community Drop"
-                GiftCategory.SUPPORTER -> "Supporter Perk"
-                GiftCategory.GOODWILL -> "Creator Gift"
+                GiftCategory.SUPPORTER -> "Perk"
+                GiftCategory.GOODWILL -> "Gift"
             }
 
             for (ent in grant.entitlements) {

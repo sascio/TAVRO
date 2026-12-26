@@ -151,7 +151,7 @@
     <string name="onboarding_profile_minimal">Minimal</string>
     <string name="onboarding_profile_none">Aucune</string>
     <string name="onboarding_profile_selected_scene_desc">Scène sélectionnée</string>
-    <string name="onboarding_profile_supporter_ready">Cosmétiques supporter prêts</string>
+    <string name="onboarding_profile_supporter_ready">Cosmétiques prêts</string>
     <string name="onboarding_profile_role_label">Rôle du profil</string>
     <string name="onboarding_profile_select_role_desc">Choisir un rôle</string>
     <string name="onboarding_profile_kids_chip">Enfants</string>
@@ -282,10 +282,10 @@
     <string name="settings_cat_ecosystem_desc">Extensions, sources vidéo et synchronisation</string>
     <string name="settings_cat_advanced_title">Avancé</string>
     <string name="settings_cat_advanced_desc">Stockage, vidage du cache et sauvegarde</string>
-    <string name="settings_cat_about_desc">Version, licences, dépôt GitHub et crédits</string>
+    <string name="settings_cat_about_desc">Version, licences et dépôt GitHub</string>
     <string name="settings_page_playback_title">Lecture</string>
     <string name="settings_page_playback_subtitle">Qualité, saut auto, tampon et sous-titres</string>
-    <string name="settings_page_appearance_subtitle">Affiches, Top 10 et menus contextuels</string>
+    <string name="settings_page_appearance_subtitle">Langue, typographie, thème et effets visuels</string>
     <string name="settings_page_integrations_title">Intégrations</string>
     <string name="settings_page_integrations_subtitle">Trakt, Simkl, Real-Debrid, AllDebrid</string>
     <string name="settings_page_plugins_title">Extensions et sources</string>
@@ -294,8 +294,6 @@
     <string name="settings_page_tv_subtitle">Associer une TV, télécommande et synchro</string>
     <string name="settings_page_gifts_title">Coffre de cadeaux</string>
     <string name="settings_page_gifts_subtitle">Ouvrir des cadeaux, codes et cosmétiques</string>
-    <string name="settings_page_supporters_title">Mur des supporters</string>
-    <string name="settings_page_supporters_subtitle">Membres et soutiens de la communauté</string>
     <string name="settings_page_storage_subtitle">Caches, téléchargements et sauvegarde</string>
     <string name="settings_page_updates_title">Mises à jour</string>
     <string name="settings_page_updates_subtitle">Rechercher des mises à jour et nouveautés</string>
@@ -961,8 +959,8 @@
     <string name="settings_auto_trailer_previews_title">Lecture des bandes-annonces</string>
     <string name="settings_trailer_home_layout">Disposition de l’accueil</string>
     <string name="settings_trailer_detail_page">Page de détails</string>
-    <string name="settings_trailer_home_description">Lance automatiquement les bandes-annonces compatibles avec des liens vidéo directs dans le carrousel. Les bandes-annonces YouTube s’ouvrent manuellement. Lorsque cette option est activée, le carrousel avance uniquement par balayage.</string>
-    <string name="settings_trailer_detail_description">Lance automatiquement les bandes-annonces compatibles avec des liens vidéo directs dans le visuel de la fiche. Les bandes-annonces YouTube s’ouvrent manuellement.</string>
+    <string name="settings_trailer_home_description">Lance automatiquement les bandes-annonces dans le carrousel. Lorsque cette option est activée, le carrousel avance uniquement par balayage.</string>
+    <string name="settings_trailer_detail_description">Lance automatiquement la bande-annonce dans le visuel de la fiche.</string>
     <string name="settings_trailer_start_sound">Démarrer avec le son</string>
     <string name="settings_trailer_sound_description">Démarre avec le son ; utilisez le contrôle du lecteur pour le changer.</string>
     <string name="settings_trailer_start_delay">Délai de démarrage</string>
@@ -971,4 +969,19 @@
     <string name="settings_trailer_mobile_data">Utilise les données mobiles et le lecteur intégré.</string>
     <string name="trailer_manual_watch">Regarder la bande-annonce</string>
     <string name="trailer_manual_unavailable">Aucune application ne permet d’ouvrir cette bande-annonce.</string>
+    <string name="settings_layout_title">Disposition</string>
+    <string name="settings_page_layout_subtitle">Accueil, affiches, détails et épisodes</string>
+    <string name="settings_layout_home_group">Accueil</string>
+    <string name="settings_layout_home_subtitle">Régions du catalogue, titres de sections, classement et bandes-annonces à la une</string>
+    <string name="settings_layout_cards_title">Style des cartes d’affiches</string>
+    <string name="settings_layout_cards_subtitle">Taille des affiches et aperçus par appui prolongé</string>
+    <string name="settings_layout_details_subtitle">Disposition des détails, cartes d’épisodes et bandes-annonces à la une</string>
+    <string name="settings_appearance_language_fonts">Langue et typographie</string>
+    <string name="settings_appearance_visual_effects">Effets visuels et retour tactile</string>
+    <string name="settings_appearance_only_reset_pill">Réinitialiser l’apparence</string>
+    <string name="settings_appearance_only_reset_title">Réinitialiser l’apparence ?</string>
+    <string name="settings_appearance_only_reset_message">Rétablir les effets visuels et le retour tactile sans modifier la disposition ni la langue.</string>
+    <string name="settings_layout_reset_pill">Réinitialiser la disposition</string>
+    <string name="settings_layout_reset_title">Réinitialiser la disposition ?</string>
+    <string name="settings_layout_reset_message">Rétablir le catalogue, les affiches, les détails, les épisodes et les aperçus sans modifier l’apparence.</string>
 </resources>

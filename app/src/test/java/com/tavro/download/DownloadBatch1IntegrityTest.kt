@@ -72,25 +72,20 @@ class DownloadBatch1IntegrityTest {
     }
 
     @Test
-    fun testPermissiveDownloadSslPreservedForThirdPartyCdns() {
+    fun testDownloadRejectsUntrustedCertificatesAndHostnames() {
         val engine = DownloadEngine(context)
         val clientField = DownloadEngine::class.java.getDeclaredField("client").apply {
             isAccessible = true
         }
         val client = clientField.get(engine) as OkHttpClient
-
-        // Permissive HostnameVerifier must return true for any third-party CDN or scraper hostname
-        val hostnameVerifier = client.hostnameVerifier
-        assertTrue(
-            "Hostname verifier must accept arbitrary scraper/CDN hosts",
-            hostnameVerifier.verify("cdn.unverified-media-stream.cc", null)
-        )
-
-        // Trust manager must be permissive (PlayerPlaybackNetworking.trustAllManager)
-        val trustManager = client.x509TrustManager
-        assertNotNull(trustManager)
-        // TrustManager should accept without throwing SSLHandshakeException
-        trustManager?.checkServerTrusted(emptyArray<X509Certificate>(), "RSA")
+        val platformClient = OkHttpClient()
+        // Test the actual DownloadEngine-derived client, not a separate builder.
+        assertEquals(platformClient.hostnameVerifier, client.hostnameVerifier)
+        val trustManager = requireNotNull(client.x509TrustManager)
+        assertTrue("A trust store must contain trusted roots", trustManager.acceptedIssuers.isNotEmpty())
+        assertTrue("An empty certificate chain must be rejected", runCatching {
+            trustManager.checkServerTrusted(emptyArray<X509Certificate>(), "RSA")
+        }.isFailure)
     }
 
     @Test

@@ -240,13 +240,17 @@ class PreferencesKeyMappingTest {
 
 
     @Test
-    fun testDonationSearchEntryRemovedAndWallEntryIndexed() {
+    fun testDonationAndSupportersSearchEntriesRemoved() {
         val entries = com.tavro.ui.settings.search.getAllSettingsSearchEntries()
 
         // Free-everywhere policy: the donation/payment search entry is fully removed.
         assertNull(
             "support_tavro donation entry must be removed",
             entries.firstOrNull { it.id == "support_tavro" },
+        )
+        assertNull(
+            "supporters_wall entry must be removed",
+            entries.firstOrNull { it.id == "supporters_wall" },
         )
         val paymentKeywords = listOf("donate", "donation", "coffee", "bmac", "buy me a coffee")
         for (entry in entries) {
@@ -258,11 +262,6 @@ class PreferencesKeyMappingTest {
             }
         }
 
-        // Retained: neutral Supporters Wall entry (non-gating recognition).
-        val wallEntry = entries.firstOrNull { it.id == "supporters_wall" }
-        assertNotNull("supporters_wall search entry must be present", wallEntry)
-        assertEquals("Supporters Wall", wallEntry!!.title)
-        assertEquals(com.tavro.ui.settings.models.SettingsPage.Supporters, wallEntry.page)
     }
 
 

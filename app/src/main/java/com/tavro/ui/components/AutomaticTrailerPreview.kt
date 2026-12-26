@@ -4,8 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.net.Uri
-import android.widget.Toast
 import android.os.PowerManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,8 +14,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -58,6 +54,7 @@ import com.tavro.core.model.MediaType
 import com.tavro.core.repository.ProviderRepository
 import com.tavro.core.model.MediaDetail
 import com.tavro.core.trailer.TrailerPreviewSource
+import com.tavro.core.trailer.orderedHeroTrailerIds
 import com.tavro.core.trailer.TrailerPreviewCandidate
 import com.tavro.core.trailer.TrailerPreviewPolicy
 import com.tavro.ui.theme.LocalReduceMotion
@@ -105,12 +102,15 @@ internal fun rememberTrailerPreviewAllowed(enabled: Boolean): Boolean {
     return TrailerPreviewPolicy.mayPreview(enabled, resumed, online, powerSaver, LocalReduceMotion.current)
 }
 
-/** Use the same exact metadata service as Details; no title-only guesses or stream extraction. */
-internal fun resolveArtworkTrailer(detail: MediaDetail): TrailerPreviewSource? =
-    TrailerPreviewPolicy.selectArtworkOrManual(
-        detail.trailers.map { TrailerPreviewCandidate(it.url, it.type, it.title) } +
-            listOf(TrailerPreviewCandidate(detail.trailerUrl, "Trailer"))
-    )
+/** Prefer explicit, supported catalog video URLs before other trailer candidates. */
+internal fun resolveArtworkTrailer(detail: MediaDetail): TrailerPreviewSource? {
+    val candidates = detail.trailers.map { TrailerPreviewCandidate(it.url, it.type, it.title) } +
+        listOf(TrailerPreviewCandidate(detail.trailerUrl, "Trailer"))
+    val direct = TrailerPreviewPolicy.select(candidates.filter { TrailerPreviewPolicy.directMediaUrl(it.url) != null })
+    if (direct is TrailerPreviewSource.Direct) return direct
+    val youtubeIds = orderedHeroTrailerIds(detail.trailers, detail.trailerUrl)
+    return youtubeIds.firstOrNull()?.let { TrailerPreviewSource.YouTube(it, youtubeIds.drop(1)) }
+}
 
 @Composable
 internal fun rememberHomeTrailerSource(item: MediaItem?, enabled: Boolean): TrailerPreviewSource? {
@@ -145,8 +145,9 @@ internal fun rememberHomeTrailerSource(item: MediaItem?, enabled: Boolean): Trai
 }
 
 /**
- * Native trailer video fills the existing artwork behind static title/action
- * overlays. YouTube-only sources are manual and never mount in this surface.
+ * Direct-media trailer video fills the existing artwork behind static
+ * title/action overlays. YouTube sources autoplay through
+ * AmbientBackdropPlayer (extraction backend) instead.
  */
 @Composable
 internal fun AutomaticTrailerPreview(
@@ -223,7 +224,11 @@ private fun NativeArtworkPreview(
     onFirstFrame: () -> Unit,
 ) {
     val context = LocalContext.current
-    val player = remember(url) { ExoPlayer.Builder(context).build() }
+    val player = remember(url) {
+            ExoPlayer.Builder(context)
+                .setLoadControl(com.tavro.ui.details.fastStartLoadControl())
+                .build()
+        }
     var rendered by remember(url) { mutableStateOf(false) }
     var container by remember(url) { mutableStateOf<HeroTrailerTextureContainer?>(null) }
     val previewAlpha by animateFloatAsState(if (rendered) 1f else 0f, tween(250), label = "nativeArtworkReveal")
@@ -300,22 +305,3 @@ internal fun NativeTrailerMuteButton(muted: Boolean, onToggle: () -> Unit, modif
     }
 }
 
-/** Opens the provider's own app/site; never resolves or extracts its raw media. */
-internal fun openOfficialTrailer(context: Context, source: TrailerPreviewSource.YouTube) {
-    val videoId = TrailerPreviewPolicy.youtubeId(source.videoId) ?: return
-    val uri = Uri.parse("https://www.youtube.com/watch?v=$videoId")
-    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }.onFailure {
-        Toast.makeText(context, R.string.trailer_manual_unavailable, Toast.LENGTH_SHORT).show()
-    }
-}
-
-@Composable
-internal fun ManualTrailerButton(source: TrailerPreviewSource.YouTube, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    TextButton(
-        onClick = { openOfficialTrailer(context, source) },
-        modifier = modifier.background(Color.Black.copy(alpha = 0.65f), CircleShape)
-    ) {
-        Text(stringResource(R.string.trailer_manual_watch), color = Color.White)
-    }
-}

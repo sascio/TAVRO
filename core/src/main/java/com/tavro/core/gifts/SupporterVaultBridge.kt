@@ -27,7 +27,7 @@ interface SupporterVaultBridge {
     fun getCachedAssetFile(assetKey: String): File? = null
 
     /**
-     * Public low-res, watermarked single-frame teaser URL used strictly for non-supporter
+     * Public low-res, watermarked single-frame teaser URL used strictly for non-member
      * showcase previews on official builds. Returns null in FOSS builds.
      */
     fun resolvePreviewTeaserUrl(relativeAssetPath: String): String? = null
@@ -37,7 +37,7 @@ interface SupporterVaultBridge {
         assetKey: String,
         accessToken: String,
     ): Result<File> = Result.failure(
-        UnsupportedOperationException("Official build required for protected supporter assets.")
+        UnsupportedOperationException("Official build required for protected assets.")
     )
 
     /**
@@ -66,7 +66,7 @@ object FossSupporterVaultBridge : SupporterVaultBridge {
         assetKey: String,
         accessToken: String,
     ): Result<String> = Result.failure(
-        UnsupportedOperationException("Official build required for protected supporter assets.")
+        UnsupportedOperationException("Official build required for protected assets.")
     )
 
     override fun verifyClientIntegrityHint(): Boolean = true

@@ -67,6 +67,34 @@ enum class SettingsPage(
         category = SettingsCategory.General,
         icon = androidx.compose.material.icons.Icons.Outlined.Tune
     ),
+    Layout(
+        route = "settings/layout",
+        titleRes = R.string.settings_layout_title,
+        subtitleRes = R.string.settings_page_layout_subtitle,
+        category = SettingsCategory.General,
+        icon = Icons.Outlined.Widgets
+    ),
+    LayoutHome(
+        route = "settings/layout/home",
+        titleRes = R.string.settings_trailer_home_layout,
+        subtitleRes = R.string.settings_layout_home_subtitle,
+        category = SettingsCategory.General,
+        icon = Icons.Outlined.Widgets
+    ),
+    LayoutCards(
+        route = "settings/layout/cards",
+        titleRes = R.string.settings_layout_cards_title,
+        subtitleRes = R.string.settings_layout_cards_subtitle,
+        category = SettingsCategory.General,
+        icon = Icons.Outlined.Widgets
+    ),
+    LayoutDetails(
+        route = "settings/layout/details",
+        titleRes = R.string.settings_trailer_detail_page,
+        subtitleRes = R.string.settings_layout_details_subtitle,
+        category = SettingsCategory.General,
+        icon = Icons.Outlined.Widgets
+    ),
     Integrations(
         route = "settings/integrations",
         titleRes = R.string.settings_page_integrations_title,
@@ -94,13 +122,6 @@ enum class SettingsPage(
         subtitleRes = R.string.settings_page_gifts_subtitle,
         category = SettingsCategory.Ecosystem,
         icon = androidx.compose.material.icons.Icons.Outlined.CardGiftcard
-    ),
-    Supporters(
-        route = "settings/supporters",
-        titleRes = R.string.settings_page_supporters_title,
-        subtitleRes = R.string.settings_page_supporters_subtitle,
-        category = SettingsCategory.Ecosystem,
-        icon = androidx.compose.material.icons.Icons.Outlined.Coffee
     ),
     Storage(
         route = "settings/storage",

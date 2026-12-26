@@ -12,9 +12,8 @@ no `*.jks`/`*.keystore`/`*.p12`/`*.pem`; `.gitignore` now blocks them).**
 ## 1. Why releases were debug-signed (root cause)
 
 - `app/build.gradle.kts` release buildType contained
-  `signingConfig = signingConfigs.getByName("debug")` — **inherited verbatim
-  from upstream** (`TheARCreactorGUY/Euthopiar` `app/build.gradle.kts:27`
-  has the identical line; upstream shipped the same convenience default).
+  `signingConfig = signingConfigs.getByName("debug")` — a convenience
+  default carried over from the reference tree (`app/build.gradle.kts:27`).
 - `.github/workflows/release.yml` ran `assembleRelease` with **no keystore
   environment at all**, so the only available signer was that debug config —
   on the runner, a freshly generated, run-ephemeral debug keystore.

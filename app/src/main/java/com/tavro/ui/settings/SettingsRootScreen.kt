@@ -508,6 +508,24 @@ fun SettingsRootScreen(
                             onClick = { onNavigateToPage(SettingsPage.Appearance.route) }
                         )
                     }
+                    SettingsRowHairline()
+                }
+
+                item(key = "row_layout") {
+                    Box(
+                        modifier = Modifier.gpuStaggeredEntrance(
+                            key = "row_layout",
+                            index = 4,
+                            revealedKeys = revealedKeys
+                        )
+                    ) {
+                        SettingsHairlineRow(
+                            title = stringResource(SettingsPage.Layout.titleRes),
+                            subtitle = stringResource(SettingsPage.Layout.subtitleRes),
+                            icon = SettingsPage.Layout.icon,
+                            onClick = { onNavigateToPage(SettingsPage.Layout.route) }
+                        )
+                    }
                     Spacer(modifier = Modifier.height(Dimens.spacing24))
                 }
 
@@ -592,24 +610,6 @@ fun SettingsRootScreen(
                                 },
                                 icon = SettingsPage.Gifts.icon,
                                 onClick = { onNavigateToPage(SettingsPage.Gifts.route) }
-                            )
-                        }
-                        SettingsRowHairline()
-                    }
-
-                    item(key = "row_supporters") {
-                        Box(
-                            modifier = Modifier.gpuStaggeredEntrance(
-                                key = "row_supporters",
-                                index = 6,
-                                revealedKeys = revealedKeys
-                            )
-                        ) {
-                            SettingsHairlineRow(
-                                title = stringResource(SettingsPage.Supporters.titleRes),
-                                subtitle = stringResource(SettingsPage.Supporters.subtitleRes),
-                                icon = SettingsPage.Supporters.icon,
-                                onClick = { onNavigateToPage(SettingsPage.Supporters.route) }
                             )
                         }
                         SettingsRowHairline()

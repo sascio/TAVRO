@@ -438,12 +438,17 @@ class MainActivity : ComponentActivity() {
                 it.equals("TAVRO", ignoreCase = true) || it.equals("Euthopiar", ignoreCase = true)
             } == true &&
             uri.host.equals("auth", ignoreCase = true) &&
-            uri.path?.startsWith("/simkl") == true
+            uri.path in listOf("/simkl", "/simkl/")
         ) {
             intent.data = null
             when (val callback = com.tavro.core.sync.oauth.OAuthCallback.parse(uri.toString())) {
                 is com.tavro.core.sync.oauth.OAuthCallbackResult.Failure -> {
                     val simklPrefs = applicationContext.getSharedPreferences("simkl_auth_prefs", Context.MODE_PRIVATE)
+                    if (!com.tavro.core.sync.oauth.OAuthCallback.stateMatches(
+                            simklPrefs.getString("pending_state", null), callback.state)) {
+                        android.util.Log.w("MainActivity", "Unsolicited Simkl OAuth error ignored")
+                        return
+                    }
                     simklPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
                     publishOAuthFailure(
                         "simkl",
@@ -457,27 +462,21 @@ class MainActivity : ComponentActivity() {
                 is com.tavro.core.sync.oauth.OAuthCallbackResult.Success -> {
                     val code = callback.code
                     if (lastHandledOAuthCode != "simkl:$code") {
-                        lastHandledOAuthCode = "simkl:$code"
                         val simklPrefs = applicationContext.getSharedPreferences("simkl_auth_prefs", Context.MODE_PRIVATE)
                         val syncVerifier = simklPrefs.getString("pending_code_verifier", null)
                         val pendingState = simklPrefs.getString("pending_state", null)
                         val prefs = PreferencesRepository.getInstance(applicationContext)
-                        if (!com.tavro.core.sync.oauth.OAuthCallback.stateMatches(pendingState, callback.state)) {
-                            simklPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
-                            android.util.Log.w("MainActivity", "Simkl OAuth state mismatch — rejecting stale callback")
-                            publishOAuthFailure(
-                                "simkl",
-                                "Simkl authorization response didn't match this device — tap Connect to retry.",
-                            )
+                        if (!com.tavro.core.sync.oauth.OAuthCallback.stateMatches(pendingState, callback.state) || syncVerifier.isNullOrBlank()) {
+                            // A forged/stale link must not consume a newer pending request.
+                            android.util.Log.w("MainActivity", "Unsolicited Simkl OAuth callback ignored")
                         } else {
+                            lastHandledOAuthCode = "simkl:$code"
                             // One-shot: consume the pending request before the exchange so
                             // a replayed callback cannot re-use it.
                             simklPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
                             lifecycleScope.launch(Dispatchers.IO) {
                                 try {
-                                    val storedVerifier = prefs.simklCodeVerifier.firstOrNull()?.ifBlank { null }
-                                    val verifier = syncVerifier ?: storedVerifier ?: SimklClient.getInstance().pendingCodeVerifier
-                                    val result = SimklClient.getInstance().exchangeCodeForToken(code, codeVerifier = verifier)
+                                    val result = SimklClient.getInstance().exchangeCodeForToken(code, codeVerifier = syncVerifier)
                                     result.fold(
                                         onSuccess = { tokenResp ->
                                             if (tokenResp.accessToken.isNotBlank()) {
@@ -515,7 +514,7 @@ class MainActivity : ComponentActivity() {
                 it.equals("tavro", ignoreCase = true) || it.equals("euthopiar", ignoreCase = true)
             } == true &&
             uri.host.equals("auth", ignoreCase = true) &&
-            uri.path?.startsWith("/trakt") == true) ||
+            uri.path in listOf("/trakt", "/trakt/")) ||
             (uri.scheme?.equals("http", ignoreCase = true) == true &&
             uri.host?.equals("localhost", ignoreCase = true) == true)
 
@@ -524,6 +523,11 @@ class MainActivity : ComponentActivity() {
             when (val callback = com.tavro.core.sync.oauth.OAuthCallback.parse(uri.toString())) {
                 is com.tavro.core.sync.oauth.OAuthCallbackResult.Failure -> {
                     val traktPrefs = applicationContext.getSharedPreferences("trakt_auth_prefs", Context.MODE_PRIVATE)
+                    if (!com.tavro.core.sync.oauth.OAuthCallback.stateMatches(
+                            traktPrefs.getString("pending_state", null), callback.state)) {
+                        android.util.Log.w("MainActivity", "Unsolicited Trakt OAuth error ignored")
+                        return
+                    }
                     traktPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
                     publishOAuthFailure(
                         "trakt",
@@ -537,27 +541,21 @@ class MainActivity : ComponentActivity() {
                 is com.tavro.core.sync.oauth.OAuthCallbackResult.Success -> {
                     val code = callback.code
                     if (lastHandledOAuthCode != "trakt:$code") {
-                        lastHandledOAuthCode = "trakt:$code"
                         val traktPrefs = applicationContext.getSharedPreferences("trakt_auth_prefs", Context.MODE_PRIVATE)
                         val syncVerifier = traktPrefs.getString("pending_code_verifier", null)
                         val pendingState = traktPrefs.getString("pending_state", null)
                         val prefs = PreferencesRepository.getInstance(applicationContext)
-                        if (!com.tavro.core.sync.oauth.OAuthCallback.stateMatches(pendingState, callback.state)) {
-                            traktPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
-                            android.util.Log.w("MainActivity", "Trakt OAuth state mismatch — rejecting stale callback")
-                            publishOAuthFailure(
-                                "trakt",
-                                "Trakt authorization response didn't match this device — tap Connect to retry.",
-                            )
+                        if (!com.tavro.core.sync.oauth.OAuthCallback.stateMatches(pendingState, callback.state) || syncVerifier.isNullOrBlank()) {
+                            // A forged/stale link must not consume a newer pending request.
+                            android.util.Log.w("MainActivity", "Unsolicited Trakt OAuth callback ignored")
                         } else {
+                            lastHandledOAuthCode = "trakt:$code"
                             // One-shot: consume the pending request before the exchange so
                             // a replayed callback cannot re-use it.
                             traktPrefs.edit().remove("pending_code_verifier").remove("pending_state").apply()
                             lifecycleScope.launch(Dispatchers.IO) {
                                 try {
-                                    val storedVerifier = prefs.traktCodeVerifier.firstOrNull()?.ifBlank { null }
-                                    val verifier = syncVerifier ?: storedVerifier ?: com.tavro.core.sync.trakt.TraktClient.getInstance().pendingCodeVerifier
-                                    val result = com.tavro.core.sync.trakt.TraktClient.getInstance().exchangeCodeForToken(code, codeVerifier = verifier)
+                                    val result = com.tavro.core.sync.trakt.TraktClient.getInstance().exchangeCodeForToken(code, codeVerifier = syncVerifier)
                                     result.fold(
                                         onSuccess = { tokenResp ->
                                             if (tokenResp.accessToken.isNotBlank()) {

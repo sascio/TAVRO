@@ -76,7 +76,6 @@ fun AboutSettingsPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onNavigateToUpdates: (() -> Unit)? = null,
-    onNavigateToSupporters: (() -> Unit)? = null,
     onNavigateToHelpFeedback: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -190,26 +189,24 @@ fun AboutSettingsPage(
         // Section 1: Community & Source
         OpenSettingsSectionHeader(title = "Community & Source")
 
-        if (onNavigateToSupporters != null) {
-            OpenSettingsRow(
-                title = "Supporters Wall",
-                subtitle = "Recognized supporters of TAVRO",
-                onClick = onNavigateToSupporters,
-                trailingContent = {
-                    Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
-                        contentDescription = null,
-                        tint = SettingsTokens.TextWhite42,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            )
-        }
-
         OpenSettingsRow(
             title = "Application Updates",
             subtitle = "Check for newer releases and view changelog",
             onClick = { onNavigateToUpdates?.invoke() },
+            trailingContent = {
+                Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = null,
+                    tint = SettingsTokens.TextWhite42,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        )
+
+        OpenSettingsRow(
+            title = "Official Website",
+            subtitle = "sascio.github.io/TAVRO",
+            onClick = { openUrl("https://sascio.github.io/TAVRO/") },
             trailingContent = {
                 Icon(
                     imageVector = Icons.Outlined.ChevronRight,

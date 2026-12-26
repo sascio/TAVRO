@@ -1340,7 +1340,9 @@ class PreferencesRepository private constructor(
     val detailsTrailerPreview: Flow<com.tavro.core.trailer.TrailerPreviewSettings> = context.preferencesDataStore.data
         .catch { exception -> if (exception is IOException) emit(emptyPreferences()) else throw exception }
         .map { com.tavro.core.trailer.TrailerPreviewSettings(
-            enabled = it[PreferencesKeys.DETAILS_TRAILER_ENABLED] ?: false,
+            // Details hero trailer autoplay is on by default; the
+            // settings toggle wins once the user changes it.
+            enabled = it[PreferencesKeys.DETAILS_TRAILER_ENABLED] ?: true,
             startWithSound = it[PreferencesKeys.DETAILS_TRAILER_SOUND] ?: false,
             delaySeconds = it[PreferencesKeys.DETAILS_TRAILER_DELAY] ?: 0
         ).normalized() }.distinctUntilChanged()

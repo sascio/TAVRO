@@ -177,7 +177,7 @@
     <string name="onboarding_profile_minimal">بسيط</string>
     <string name="onboarding_profile_none">بلا</string>
     <string name="onboarding_profile_selected_scene_desc">المشهد المحدد</string>
-    <string name="onboarding_profile_supporter_ready">مظاهر الداعمين جاهزة</string>
+    <string name="onboarding_profile_supporter_ready">المظاهر جاهزة</string>
     <string name="onboarding_profile_role_label">دور الملف</string>
     <string name="onboarding_profile_select_role_desc">اختر الدور</string>
     <string name="onboarding_profile_kids_chip">أطفال</string>
@@ -322,10 +322,10 @@
     <string name="settings_cat_ecosystem_desc">المصادر الخارجية والإضافات والمزامنة</string>
     <string name="settings_cat_advanced_title">متقدم</string>
     <string name="settings_cat_advanced_desc">إدارة التخزين ومسح الذاكرة والنسخ الاحتياطي</string>
-    <string name="settings_cat_about_desc">الإصدار والتراخيص ومستودع GitHub والحقوق</string>
+    <string name="settings_cat_about_desc">الإصدار والتراخيص ومستودع GitHub</string>
     <string name="settings_page_playback_title">التشغيل</string>
     <string name="settings_page_playback_subtitle">الجودة، التخطي التلقائي، التخزين المؤقت والترجمة</string>
-    <string name="settings_page_appearance_subtitle">حجم البطاقات، نمط أفضل 10، والضغط المطول</string>
+    <string name="settings_page_appearance_subtitle">اللغة والطباعة والمظهر والمؤثرات المرئية</string>
     <string name="settings_page_integrations_title">التكاملات</string>
     <string name="settings_page_integrations_subtitle">Trakt وSimkl وReal-Debrid وAllDebrid</string>
     <string name="settings_page_plugins_title">الإضافات والمصادر</string>
@@ -334,8 +334,6 @@
     <string name="settings_page_tv_subtitle">ربط التلفاز والتحكم عن بُعد وإرسال الإعداد</string>
     <string name="settings_page_gifts_title">صندوق الهدايا</string>
     <string name="settings_page_gifts_subtitle">افتح الهدايا واسترد الرموز وجهّز مظاهر البكسل</string>
-    <string name="settings_page_supporters_title">لوحة الداعمين</string>
-    <string name="settings_page_supporters_subtitle">الأعضاء وداعمو المجتمع</string>
     <string name="settings_page_storage_subtitle">الذاكرة المؤقتة والتنزيلات والنسخ الاحتياطي</string>
     <string name="settings_page_updates_title">تحديثات التطبيق</string>
     <string name="settings_page_updates_subtitle">التحقق من التحديثات وسجل التغييرات</string>
@@ -1015,8 +1013,8 @@
     <string name="settings_auto_trailer_previews_title">تشغيل مقاطع الواجهة الدعائية</string>
     <string name="settings_trailer_home_layout">تخطيط الصفحة الرئيسية</string>
     <string name="settings_trailer_detail_page">صفحة التفاصيل</string>
-    <string name="settings_trailer_home_description">شغّل المقاطع الدعائية المتوافقة ذات روابط الفيديو المباشرة تلقائيًا في واجهة العرض. تُفتح مقاطع YouTube يدويًا. عند التفعيل، تتنقل الواجهة فقط بالسحب.</string>
-    <string name="settings_trailer_detail_description">شغّل المقاطع الدعائية المتوافقة ذات روابط الفيديو المباشرة تلقائيًا في واجهة التفاصيل. تُفتح مقاطع YouTube يدويًا.</string>
+    <string name="settings_trailer_home_description">شغّل المقاطع الدعائية تلقائيًا في واجهة العرض. عند التفعيل، تتنقل الواجهة فقط بالسحب.</string>
+    <string name="settings_trailer_detail_description">شغّل المقطع الدعائي تلقائيًا في واجهة التفاصيل.</string>
     <string name="settings_trailer_start_sound">البدء بالصوت</string>
     <string name="settings_trailer_sound_description">تشغيل المقاطع بصوت بدلًا من كتمه. استخدم زر الصوت في المشغل لتغييره.</string>
     <string name="settings_trailer_start_delay">تأخير بدء المقطع الدعائي</string>
@@ -1025,4 +1023,19 @@
     <string name="settings_trailer_mobile_data">يستخدم بيانات الهاتف المحمول والمشغل المضمّن.</string>
     <string name="trailer_manual_watch">شاهد الإعلان التشويقي</string>
     <string name="trailer_manual_unavailable">لا يوجد تطبيق متاح لفتح هذا الإعلان التشويقي.</string>
+    <string name="settings_layout_title">التخطيط</string>
+    <string name="settings_page_layout_subtitle">الرئيسية والملصقات والتفاصيل والحلقات</string>
+    <string name="settings_layout_home_group">الرئيسية</string>
+    <string name="settings_layout_home_subtitle">مناطق الكتالوج وعناوين الأقسام والترتيب والإعلانات التشويقية البارزة</string>
+    <string name="settings_layout_cards_title">نمط بطاقات الملصقات</string>
+    <string name="settings_layout_cards_subtitle">حجم الملصق ومعاينات الضغط المطول</string>
+    <string name="settings_layout_details_subtitle">تخطيط التفاصيل وبطاقات الحلقات والإعلانات التشويقية البارزة</string>
+    <string name="settings_appearance_language_fonts">اللغة والطباعة</string>
+    <string name="settings_appearance_visual_effects">المؤثرات المرئية والاستجابة اللمسية</string>
+    <string name="settings_appearance_only_reset_pill">إعادة ضبط المظهر</string>
+    <string name="settings_appearance_only_reset_title">إعادة ضبط المظهر؟</string>
+    <string name="settings_appearance_only_reset_message">استعد المؤثرات المرئية والاستجابة اللمسية الافتراضية دون تغيير التخطيط أو اللغة.</string>
+    <string name="settings_layout_reset_pill">إعادة ضبط التخطيط</string>
+    <string name="settings_layout_reset_title">إعادة ضبط التخطيط؟</string>
+    <string name="settings_layout_reset_message">استعد الإعدادات الافتراضية للكتالوج والملصقات والتفاصيل والحلقات والمعاينات دون تغيير المظهر.</string>
 </resources>

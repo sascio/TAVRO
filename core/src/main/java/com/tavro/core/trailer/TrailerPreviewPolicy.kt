@@ -15,11 +15,15 @@ data class TrailerPreviewSettings(
 /** A source explicitly supplied by catalog metadata. Never derive a raw video URL from an embed. */
 sealed interface TrailerPreviewSource {
     data class Direct(val url: String) : TrailerPreviewSource
-    data class YouTube(val videoId: String) : TrailerPreviewSource
+    data class YouTube(
+        val videoId: String,
+        /** Next candidates to try when [videoId] turns out unplayable. */
+        val fallbackVideoIds: List<String> = emptyList(),
+    ) : TrailerPreviewSource
 }
 data class TrailerPreviewCandidate(val url: String?, val type: String? = null, val title: String? = null)
 
-/** Eligibility and exact official video identification; no media URL extraction. */
+/** Eligibility and exact official video identification for hero trailer sources. */
 object TrailerPreviewPolicy {
     private val videoId = Regex("^[A-Za-z0-9_-]{11}$")
     private val youtubeHosts = setOf("youtube.com", "www.youtube.com", "m.youtube.com")
@@ -79,12 +83,6 @@ object TrailerPreviewPolicy {
     /** Device-only opt-in; cellular is allowed when explicitly enabled. */
     fun mayPreview(enabled: Boolean, resumed: Boolean, online: Boolean, powerSaver: Boolean, reduceMotion: Boolean): Boolean =
         enabled && resumed && online && !powerSaver && !reduceMotion
-
-    /** Native artwork never mounts a YouTube player. Keep a manually opened
-     * official video only when no compatible explicit native trailer is present. */
-    fun selectArtworkOrManual(candidates: List<TrailerPreviewCandidate>): TrailerPreviewSource? =
-        select(candidates.filter { directMediaUrl(it.url) != null })
-            ?: select(candidates.filter { youtubeId(it.url) != null })
 
     /** Prevent preview playback while the user is touching, scrolling, or transitioning. */
     fun atSettledArtworkTop(scrollOffsetPx: Float, scrolling: Boolean, touching: Boolean = false): Boolean =

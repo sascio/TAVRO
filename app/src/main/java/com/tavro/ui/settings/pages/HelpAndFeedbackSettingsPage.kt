@@ -312,7 +312,7 @@ private fun FeedbackComposerDialog(
     val titlePlaceholder = when (kind) {
         FeedbackKind.BUG -> "e.g. Player stalls when switching audio track"
         FeedbackKind.FEATURE -> "e.g. Sleep timer inside the video player"
-        FeedbackKind.TICKET -> "e.g. Missing supporter badge or sync issue"
+        FeedbackKind.TICKET -> "e.g. Missing badge or sync issue"
     }
     val bodyPlaceholder = when (kind) {
         FeedbackKind.BUG -> "Describe what happened and what you expected…"

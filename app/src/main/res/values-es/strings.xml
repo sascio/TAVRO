@@ -322,10 +322,10 @@
     <string name="settings_cat_ecosystem_desc">Fuentes externas, complementos y sincronización</string>
     <string name="settings_cat_advanced_title">Avanzado</string>
     <string name="settings_cat_advanced_desc">Almacenamiento, caché y respaldo</string>
-    <string name="settings_cat_about_desc">Versión, licencias, GitHub y créditos</string>
+    <string name="settings_cat_about_desc">Versión, licencias y GitHub</string>
     <string name="settings_page_playback_title">Reproducción</string>
     <string name="settings_page_playback_subtitle">Calidad, salto automático, búfer y subtítulos</string>
-    <string name="settings_page_appearance_subtitle">Pósteres, estilo Top 10, gestos</string>
+    <string name="settings_page_appearance_subtitle">Idioma, tipografía, tema y efectos visuales</string>
     <string name="settings_page_integrations_title">Integraciones</string>
     <string name="settings_page_integrations_subtitle">Trakt, Simkl, Real-Debrid, AllDebrid</string>
     <string name="settings_page_plugins_title">Plugins y fuentes</string>
@@ -334,8 +334,6 @@
     <string name="settings_page_tv_subtitle">Emparejar TV, control remoto y configuración</string>
     <string name="settings_page_gifts_title">Caja de regalos</string>
     <string name="settings_page_gifts_subtitle">Abre regalos, canjea códigos y equipa arte píxel</string>
-    <string name="settings_page_supporters_title">Muro de patrocinadores</string>
-    <string name="settings_page_supporters_subtitle">Miembros y colaboradores de la comunidad</string>
     <string name="settings_page_storage_subtitle">Caché, descargas y respaldo</string>
     <string name="settings_page_updates_title">Actualizaciones</string>
     <string name="settings_page_updates_subtitle">Buscar actualizaciones, cambios y canal</string>
@@ -1015,8 +1013,8 @@
     <string name="settings_auto_trailer_previews_title">Reproducción de tráilers destacados</string>
     <string name="settings_trailer_home_layout">Diseño de Inicio</string>
     <string name="settings_trailer_detail_page">Página de detalles</string>
-    <string name="settings_trailer_home_description">Reproduce automáticamente tráilers compatibles con enlaces directos de vídeo en el carrusel. Los tráilers de YouTube se abren manualmente. Cuando está activo, el carrusel solo avanza al deslizar.</string>
-    <string name="settings_trailer_detail_description">Reproduce automáticamente tráilers compatibles con enlaces directos de vídeo en la imagen de la página de detalles. Los tráilers de YouTube se abren manualmente.</string>
+    <string name="settings_trailer_home_description">Reproduce automáticamente los tráilers en el carrusel. Cuando está activo, el carrusel solo avanza al deslizar.</string>
+    <string name="settings_trailer_detail_description">Reproduce automáticamente el tráiler en la imagen de la página de detalles.</string>
     <string name="settings_trailer_start_sound">Empezar con sonido</string>
     <string name="settings_trailer_sound_description">Inicia con sonido; usa el control del altavoz para cambiarlo.</string>
     <string name="settings_trailer_start_delay">Retraso de inicio</string>
@@ -1025,4 +1023,19 @@
     <string name="settings_trailer_mobile_data">Utiliza datos móviles y carga el reproductor integrado.</string>
     <string name="trailer_manual_watch">Ver tráiler</string>
     <string name="trailer_manual_unavailable">No hay ninguna aplicación disponible para abrir este tráiler.</string>
+    <string name="settings_layout_title">Diseño</string>
+    <string name="settings_page_layout_subtitle">Inicio, tarjetas, detalles y episodios</string>
+    <string name="settings_layout_home_group">Inicio</string>
+    <string name="settings_layout_home_subtitle">Regiones del catálogo, encabezados, clasificación y tráilers destacados</string>
+    <string name="settings_layout_cards_title">Estilo de las tarjetas</string>
+    <string name="settings_layout_cards_subtitle">Tamaño del póster y vistas previas al mantener pulsado</string>
+    <string name="settings_layout_details_subtitle">Diseño de detalles, tarjetas de episodios y tráilers destacados</string>
+    <string name="settings_appearance_language_fonts">Idioma y tipografía</string>
+    <string name="settings_appearance_visual_effects">Efectos visuales y respuesta táctil</string>
+    <string name="settings_appearance_only_reset_pill">Restablecer apariencia</string>
+    <string name="settings_appearance_only_reset_title">¿Restablecer apariencia?</string>
+    <string name="settings_appearance_only_reset_message">Restaura los efectos visuales y la respuesta táctil sin cambiar el diseño ni el idioma.</string>
+    <string name="settings_layout_reset_pill">Restablecer diseño</string>
+    <string name="settings_layout_reset_title">¿Restablecer diseño?</string>
+    <string name="settings_layout_reset_message">Restaura el catálogo, los pósteres, los detalles, los episodios y las vistas previas sin cambiar la apariencia.</string>
 </resources>

@@ -234,5 +234,63 @@ class InfraVerifyWiringTests(unittest.TestCase):
         self.assertGreaterEqual(body.count("@Test"), 10)
 
 
+class WorkflowSecurityTests(unittest.TestCase):
+    def test_every_action_is_immutable_and_checkout_does_not_persist_token(self):
+        from pathlib import Path
+        for path in Path(".github/workflows").glob("*.yml"):
+            data = yaml.safe_load(path.read_text())
+            for job in data["jobs"].values():
+                for step in job.get("steps", []):
+                    action = step.get("uses", "")
+                    if not action or action.startswith("./"):
+                        continue
+                    with self.subTest(workflow=path.name, action=action):
+                        self.assertRegex(action, r"@[0-9a-f]{40}$")
+                        if action.startswith("actions/checkout@"):
+                            self.assertIs(step["with"]["persist-credentials"], False)
+
+    def test_signing_key_scoped_to_shell_and_removed_before_upload(self):
+        for filename, jobname in (("release.yml", "build-release"), ("release-assemble.yml", "assemble-release")):
+            with self.subTest(workflow=filename):
+                from pathlib import Path
+                raw = Path(".github/workflows", filename).read_text()
+                sts = steps(yaml.safe_load(raw), jobname)
+                assemble_i = next(i for i,s in enumerate(sts) if s.get("name") == "Assemble Release APK")
+                assemble = sts[assemble_i]
+                self.assertIn("umask 077", assemble["run"])
+                self.assertIn("trap 'rm -f -- \"$TAVRO_KEYSTORE_PATH\"' EXIT", assemble["run"])
+                self.assertIn("unset TAVRO_KEYSTORE_BASE64", assemble["run"])
+                self.assertNotIn("TAVRO_KEYSTORE_PATH=$KS", raw)
+                self.assertNotIn("$GITHUB_ENV", assemble["run"])
+                verifier_i = next(i for i,s in enumerate(sts) if "Verify release APK signature" in s.get("name", ""))
+                cleanup_i = next(i for i,s in enumerate(sts) if "Cleanup ephemeral keystore" in s.get("name", ""))
+                upload_i = next(i for i,s in enumerate(sts) if "actions/upload-artifact@" in s.get("uses", ""))
+                self.assertLess(assemble_i, verifier_i)
+                self.assertLess(verifier_i, cleanup_i)
+                self.assertLess(cleanup_i, upload_i)
+                self.assertEqual(sts[cleanup_i]["if"], "always()")
+                cache = next(s for s in sts if s.get("name") == "Setup Gradle Cache")
+                self.assertIs(cache["with"]["cache-read-only"], True)
+
+    def test_tag_publication_isolated_from_signing_and_no_publish_workflow(self):
+        from pathlib import Path
+        self.assertEqual(RELEASE["permissions"], {"contents": "read"})
+        pub = RELEASE["jobs"]["publish-tag"]
+        self.assertEqual(pub["needs"], "build-release")
+        self.assertEqual(pub["if"], "startsWith(github.ref, 'refs/tags/')")
+        self.assertEqual(pub["permissions"]["contents"], "write")
+        self.assertNotIn("TAVRO_KEYSTORE", str(pub))
+        self.assertNotIn("gh release", str(RELEASE["jobs"]["build-release"]))
+        no_pub = Path(".github/workflows/release-assemble.yml").read_text()
+        self.assertNotIn("gh release", no_pub)
+        self.assertNotIn("contents: write", no_pub)
+
+    def test_explicit_pr_write_token_is_not_passed_to_gradle(self):
+        for step in steps(CI, "build-and-test"):
+            if "./gradlew" in step.get("run", ""):
+                self.assertNotIn("GH_TOKEN", env_of(step))
+                self.assertNotIn("GITHUB_TOKEN", env_of(step))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

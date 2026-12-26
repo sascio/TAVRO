@@ -31,15 +31,22 @@ object OAuthCallback {
 
     /** Parses a full callback URI (scheme://host/path?query). */
     fun parse(uri: String): OAuthCallbackResult {
-        val query = uri.substringAfter('?', "")
-        if (query.isEmpty()) return OAuthCallbackResult.Invalid
-        val params = query.split('&')
-            .mapNotNull { pair ->
-                val idx = pair.indexOf('=')
-                if (idx <= 0) null
-                else decode(pair.substring(0, idx)) to decode(pair.substring(idx + 1))
-            }
-            .toMap()
+        val query = runCatching { java.net.URI(uri).rawQuery }.getOrNull()
+            ?: return OAuthCallbackResult.Invalid
+        if (query.isBlank()) return OAuthCallbackResult.Invalid
+        val params = mutableMapOf<String, String>()
+        for (pair in query.split('&')) {
+            val idx = pair.indexOf('=')
+            if (idx <= 0) continue
+            val name = decode(pair.substring(0, idx)) ?: return OAuthCallbackResult.Invalid
+            val value = decode(pair.substring(idx + 1)) ?: return OAuthCallbackResult.Invalid
+            // Reject ambiguous credentials/state instead of letting last-value wins.
+            if (name in setOf("code", "state", "error", "error_description") && name in params)
+                return OAuthCallbackResult.Invalid
+            params[name] = value
+        }
+        if (!params["code"].isNullOrBlank() && !params["error"].isNullOrBlank())
+            return OAuthCallbackResult.Invalid
 
         val error = params["error"]
         val code = params["code"]
@@ -60,14 +67,11 @@ object OAuthCallback {
     /**
      * State check used before exchanging a code.
      *
-     * - [expected] blank  -> nothing was persisted (e.g. process recreated the
-     *   pending request elsewhere); accept gracefully — PKCE still protects the
-     *   exchange itself.
-     * - otherwise         -> strict equality; a missing or different returned
-     *   state is a stale/mismatched tab and must be rejected.
+     * A browser callback is valid only while a matching request is pending.
+     * Explicit manual authorization remains a separate user-driven flow.
      */
     fun stateMatches(expected: String?, received: String?): Boolean =
-        if (expected.isNullOrBlank()) true else received == expected
+        !expected.isNullOrBlank() && expected == received
 
     /** True when the provider reports the authorization request as expired. */
     fun isExpiredError(error: String?, description: String? = null): Boolean {
@@ -98,9 +102,9 @@ object OAuthCallback {
                 "$service authorization failed ($error) — tap Connect to retry."
         }
 
-    private fun decode(value: String): String = try {
+    private fun decode(value: String): String? = try {
         java.net.URLDecoder.decode(value, "UTF-8")
     } catch (_: Exception) {
-        value
+        null
     }
 }

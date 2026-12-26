@@ -32,7 +32,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -68,7 +67,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.tavro.R
-import com.tavro.core.BuildConfig as CoreBuildConfig
 import com.tavro.core.gifts.CosmeticSanitizer
 import com.tavro.core.gifts.CosmeticSlot
 import com.tavro.core.gifts.EntitlementSnapshot
@@ -124,7 +122,6 @@ import kotlinx.coroutines.launch
 fun GiftBoxScreen(
     onBack: () -> Unit,
     onShowMessage: (String) -> Unit = {},
-    onOpenSupportersWall: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -140,7 +137,6 @@ fun GiftBoxScreen(
     val pendingCode by giftManager.pendingGiftCode.collectAsState()
     val isSyncing by giftManager.isSyncing.collectAsState()
     val clockTampered by giftManager.clockTamperDetected.collectAsState()
-    val supportersWall by giftManager.supportersWall.collectAsState()
     val activeProfile by profileManager.activeProfile.collectAsState()
     val profiles by ProfileRepository.profiles.collectAsState()
 
@@ -155,12 +151,6 @@ fun GiftBoxScreen(
     var choicePickerGrant by remember { mutableStateOf<GiftGrantRecord?>(null) }
     var quickEquipCosmetic by remember { mutableStateOf<UnlockedCosmeticItem?>(null) }
     var unwrappingGrantId by remember { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(Unit) {
-        if (CoreBuildConfig.IS_SIDELOAD_BUILD && supportersWall == null) {
-            giftManager.refreshSupportersWall(syncManager.giftClient)
-        }
-    }
 
     LaunchedEffect(pendingCode) {
         val saved = pendingCode
@@ -266,7 +256,7 @@ fun GiftBoxScreen(
             CosmeticSanitizer.sanitizeCosmeticKey(it.key) ?: it.key.trim().lowercase()
         }
     }
-    val isSupporterOrCollector = entitlements.hasAnyCosmetics || activeGrants.isNotEmpty()
+    val hasCosmeticsOrGrants = entitlements.hasAnyCosmetics || activeGrants.isNotEmpty()
 
     val currentSession = session
 
@@ -304,11 +294,11 @@ fun GiftBoxScreen(
     }
 
     SettingsScaffold(
-        title = "Creator Gift Box",
+        title = "Gift Box",
         onBack = onBack,
         modifier = modifier,
     ) { hazeState ->
-        // Creator Gift Box Live Preview (screenshot-parity hero card; free for everyone)
+        // Gift Box Live Preview (screenshot-parity hero card; free for everyone)
         if (sceneKeys.isNotEmpty()) {
             GiftBoxLivePreviewCard(
                 sceneKey = previewSceneKey ?: sceneKeys.first(),
@@ -378,7 +368,7 @@ fun GiftBoxScreen(
             Spacer(modifier = Modifier.height(Dimens.spacing20))
         }
 
-        if (isSupporterOrCollector) {
+        if (hasCosmeticsOrGrants) {
             // STATE A — Collection wardrobe (Live Preview hero card shown above)
             // A2. Interactive Unlocked Wardrobe
             if (unlockedBanners.isNotEmpty() || unlockedAvatars.isNotEmpty()) {
@@ -761,27 +751,12 @@ fun GiftBoxScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Built by one independent developer with no ads, trackers, or locked streaming features. Every pixel scene and collector avatar in this vault is free \u2014 no purchases, no tiers, no strings.",
+                    text = "No ads, trackers, or locked streaming features. Every pixel scene and collector avatar in this vault is free \u2014 no purchases, no tiers, no strings.",
                     style = AppGlassTypography.caption.copy(
                         fontSize = 12.sp,
                         lineHeight = 18.sp,
                         color = TavroColors.TextWhite72,
                     ),
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                HairlineDivider()
-                Spacer(modifier = Modifier.height(10.dp))
-                UtilityActionRow(
-                    title = "View the Supporters Wall",
-                    trailing = {
-                        Icon(
-                            imageVector = Icons.Outlined.ChevronRight,
-                            contentDescription = null,
-                            tint = TavroColors.TextWhite54,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                    onClick = { onOpenSupportersWall?.invoke() },
                 )
             }
 
@@ -934,7 +909,7 @@ fun GiftBoxScreen(
 
             }
         } else {
-            // STATE B — Non-Supporter Mode
+            // STATE B — Standard Mode
 
             // B1. Pending Code Callout
             if (currentSession == null && !pendingCode.isNullOrBlank()) {
@@ -1064,7 +1039,7 @@ fun GiftBoxScreen(
                                 text = if (clockTampered) {
                                     "Device clock out of sync — tap Refresh to verify"
                                 } else {
-                                    "Ready for gifts & automatic supporter delivery"
+                                    "Ready for gifts & automatic delivery"
                                 },
                                 style = AppGlassTypography.caption.copy(
                                     color = if (clockTampered) TavroColors.Warning else TavroColors.TextWhite54,
@@ -1313,42 +1288,6 @@ private fun RedeemCodeExpanderBlock(
     }
 }
 
-@Composable
-private fun UtilityActionRow(
-    title: String,
-    trailing: @Composable () -> Unit,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = Dimens.minTouchTarget)
-            .pressable(
-                scaleDown = TavroMotionTokens.PressScaleCompact,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(vertical = Dimens.spacing8),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = TextStyle(
-                fontFamily = AppFontFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 13.sp,
-                color = TavroColors.TextWhite88,
-            ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 10.dp),
-        )
-        trailing()
-    }
-}
 
 @Composable
 private fun GiftMonochromeInputBox(
