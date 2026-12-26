@@ -150,8 +150,35 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           TRAKT_CLIENT_ID: ${{ secrets.TRAKT_CLIENT_ID }}
           SIMKL_CLIENT_ID: ${{ secrets.SIMKL_CLIENT_ID }}
+          SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY || secrets.SUPABASE_ANON_KEY }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || secrets.GOOGLE_WEB_CLIENT_ID }}
+          GIFT_RECEIPT_PUBLIC_KEY: ${{ vars.GIFT_RECEIPT_PUBLIC_KEY || secrets.GIFT_RECEIPT_PUBLIC_KEY }}
         run: |
           set -euo pipefail
+          # Fail closed before signing if required public client config is missing.
+          python3 - <<'PYEOF'
+          import os, json, base64, sys, urllib.parse
+          names = ("SUPABASE_URL", "SUPABASE_ANON_KEY", "GOOGLE_WEB_CLIENT_ID")
+          missing = [name for name in names if not os.environ.get(name, "").strip()]
+          if missing:
+              sys.exit("Missing release client configuration: " + ", ".join(missing))
+          url = urllib.parse.urlsplit(os.environ["SUPABASE_URL"])
+          if url.scheme != "https" or not url.hostname or url.username or url.password:
+              sys.exit("Invalid HTTPS Supabase project URL")
+          key = os.environ["SUPABASE_ANON_KEY"]
+          if not key.startswith("sb_publishable_"):
+              try:
+                  payload = key.split(".")[1]
+                  claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+                  if claims.get("role") != "anon":
+                      raise ValueError()
+              except Exception:
+                  sys.exit("Supabase client key must be publishable or legacy anon, never privileged")
+          if not os.environ["GOOGLE_WEB_CLIENT_ID"].endswith(".apps.googleusercontent.com"):
+              sys.exit("Invalid Google Web Client ID")
+          print("Required public client configuration is present and structurally valid (values hidden).")
+          PYEOF
           umask 077
           # Only this process and its Gradle child see the signing path.
           # Decoding and building share a shell: cleanup runs even on failure.
