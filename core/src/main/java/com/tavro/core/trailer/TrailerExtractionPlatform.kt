@@ -1,13 +1,10 @@
 package com.tavro.core.trailer
 
 import android.net.Uri
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Dns
@@ -23,6 +20,16 @@ private const val PROBE_TIMEOUT_MS = 2_000L
 private const val PROBE_TIER_TIMEOUT_MS = 3_000L
 
 object TrailerExtractionPlatform {
+    // StreamBridge resolves through its IPv4-first DNS wrapper; same
+    // behaviour here over the system resolver.
+    private val ipv4FirstDns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> =
+            Dns.SYSTEM.lookup(hostname).sortedBy { if (it is Inet4Address) 0 else 1 }
+    }
+
+    /** Shared client (IPv4-first DNS) also used by the chunked trailer datasource. */
+    val httpClient: OkHttpClient by lazy { buildHttpClient() }
+
     val defaultHeaders: Map<String, String> = mapOf(
         "accept-language" to "en-US,en;q=0.9",
         "user-agent" to
@@ -30,14 +37,7 @@ object TrailerExtractionPlatform {
             "(KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
     )
 
-    private val ipv4FirstDns = object : Dns {
-        override fun lookup(hostname: String): List<InetAddress> {
-            return Dns.SYSTEM.lookup(hostname).sortedBy { it !is Inet4Address }
-        }
-    }
-
-    /** Shared client (IPv4-first DNS) also used by the chunked trailer datasource. */
-    val httpClient: OkHttpClient = OkHttpClient.Builder()
+    private fun buildHttpClient(): OkHttpClient = OkHttpClient.Builder()
         .dns(ipv4FirstDns)
         .callTimeout(TRAILER_REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .connectTimeout(TRAILER_REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
@@ -56,7 +56,7 @@ object TrailerExtractionPlatform {
         .followSslRedirects(true)
         .build()
 
-    internal suspend fun performRequest(
+    suspend fun performRequest(
         url: String,
         method: String,
         headers: Map<String, String>,
@@ -92,66 +92,6 @@ object TrailerExtractionPlatform {
             }
     }
 
-    /**
-     * GET that stops reading as soon as every [markers] string has been seen
-     * in the body (or [maxBytes] is reached). The YouTube watch page is
-     * megabytes of HTML, but the extractor only needs the Innertube API key
-     * and visitor data near the top; downloading the whole page before the
-     * player requests can even start was pure hero-trailer latency.
-     */
-    internal suspend fun performRequestUntilMarkers(
-        url: String,
-        headers: Map<String, String>,
-        timeoutMillis: Long,
-        markers: List<String>,
-        maxBytes: Int = 1_500_000,
-    ): TrailerRequestResponse = withContext(Dispatchers.IO) {
-        val request = Request.Builder()
-            .url(url)
-            .headers(buildHeaders(headers))
-            .get()
-            .build()
-        httpClient.newBuilder()
-            .callTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
-            .connectTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
-            .readTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
-            .build()
-            .newCall(request)
-            .execute().use { response ->
-                val body = response.body
-                if (body == null) {
-                    return@use TrailerRequestResponse(
-                        ok = response.isSuccessful,
-                        status = response.code,
-                        statusText = response.message,
-                        url = response.request.url.toString(),
-                        body = "",
-                    )
-                }
-                val source = body.source()
-                val buffer = okio.Buffer()
-                val text = StringBuilder()
-                var read = 0L
-                while (read < maxBytes) {
-                    val count = source.read(
-                        buffer,
-                        minOf(16_384L, (maxBytes - read).coerceAtLeast(1L)),
-                    )
-                    if (count == -1L) break
-                    read += count
-                    text.append(buffer.readUtf8())
-                    if (markers.all { it in text }) break
-                }
-                TrailerRequestResponse(
-                    ok = response.isSuccessful,
-                    status = response.code,
-                    statusText = response.message,
-                    url = response.request.url.toString(),
-                    body = text.toString(),
-                )
-            }
-    }
-
     suspend fun resolvePlayableUrl(url: String): String? = withContext(Dispatchers.IO) {
         if (!url.contains("googlevideo.com")) return@withContext url
 
@@ -160,31 +100,12 @@ object TrailerExtractionPlatform {
             return@withContext if (isUrlReachable(candidates[0])) candidates[0] else null
         }
 
-        // Race the host candidates: first reachable host wins. Waiting for
-        // every probe (awaitAll) made the slowest/dead host decide how long
-        // the hero trailer took to start, up to the full tier timeout.
         coroutineScope {
-            val results = Channel<String?>(Channel.UNLIMITED)
-            val jobs = candidates.map { candidate ->
-                launch {
-                    results.trySend(if (isUrlReachable(candidate)) candidate else null)
-                }
+            val probes = candidates.map { candidate ->
+                async { if (isUrlReachable(candidate)) candidate else null }
             }
-            try {
-                withTimeoutOrNull(PROBE_TIER_TIMEOUT_MS) {
-                    var remaining = candidates.size
-                    var winner: String? = null
-                    while (remaining > 0 && winner == null) {
-                        winner = results.receive()
-                        remaining--
-                    }
-                    winner
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } finally {
-                jobs.forEach { it.cancel() }
-                coroutineContext.cancelChildren()
+            withTimeoutOrNull(PROBE_TIER_TIMEOUT_MS) {
+                probes.awaitAll().firstOrNull { !it.isNullOrBlank() }
             }
         }
     }

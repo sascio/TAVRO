@@ -68,6 +68,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
 import com.tavro.core.trailer.TrailerPlaybackResolver
@@ -183,11 +184,10 @@ fun TrailerPlayerSurface(
             val mediaSourceFactory = if (directUrl != null) {
                 DefaultMediaSourceFactory(context)
             } else {
-                DefaultMediaSourceFactory(YoutubeChunkedDataSourceFactory())
+                DefaultMediaSourceFactory(DefaultDataSource.Factory(context, YoutubeChunkedDataSourceFactory()))
             }
             ExoPlayer.Builder(context)
                 .setMediaSourceFactory(mediaSourceFactory)
-                .setLoadControl(com.tavro.ui.details.fastStartLoadControl())
                 .build()
                 .apply {
                     val audioUrl = source.audioUrl

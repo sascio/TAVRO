@@ -39,8 +39,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
 import com.tavro.core.trailer.TrailerPlaybackResolver
@@ -121,7 +121,7 @@ fun AmbientBackdropPlayer(
             val resolving = async(Dispatchers.IO) {
                 // Hero surface is small: 720p starts visibly faster than
                 // 1080p on the same connection and still fills the artwork.
-                TrailerPlaybackResolver.resolveFromYouTubeUrl(trailerUrl, maxHeight = 720)
+                TrailerPlaybackResolver.resolveFromYouTubeUrl(trailerUrl)
             }
             if (candidateIndex == 0 && delaySeconds > 0) {
                 delay(delaySeconds.coerceIn(0, 10) * 1000L)
@@ -176,12 +176,6 @@ fun AmbientBackdropPlayer(
  * behind it.
  */
 @OptIn(UnstableApi::class)
-internal fun fastStartLoadControl(): DefaultLoadControl =
-    DefaultLoadControl.Builder()
-        .setBufferDurationsMs(15_000, 50_000, 500, 1_000)
-        .setPrioritizeTimeOverSizeThresholds(true)
-        .build()
-
 @OptIn(UnstableApi::class)
 @Composable
 private fun AmbientBackdropPlayerSurface(
@@ -205,11 +199,10 @@ private fun AmbientBackdropPlayerSurface(
     var hasRenderedFirstFrame by remember(source) { mutableStateOf(false) }
 
     val exoPlayer = remember(source) {
-        val dataSourceFactory = YoutubeChunkedDataSourceFactory()
+        val dataSourceFactory = DefaultDataSource.Factory(context, YoutubeChunkedDataSourceFactory())
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(mediaSourceFactory)
-            .setLoadControl(fastStartLoadControl())
             .build()
             .apply {
                 val audioUrl = source.audioUrl

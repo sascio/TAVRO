@@ -260,7 +260,6 @@ private fun NativeArtworkPreview(
     val context = LocalContext.current
     val player = remember(url) {
             ExoPlayer.Builder(context)
-                .setLoadControl(com.tavro.ui.details.fastStartLoadControl())
                 .build()
         }
     var rendered by remember(url) { mutableStateOf(false) }

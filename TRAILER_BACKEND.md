@@ -38,25 +38,16 @@ home), the trailers rail, and the fullscreen overlay.
   details and home heroes. Details hero autoplay defaults on (the
   settings toggle controls it); home hero is opt-in.
 
-## Instant start
+## Extraction behaviour
 
-The delay slider's 0 setting is Instant (and the default). Latency
-work in the backend timeline:
-
-- The four InnerTube clients run in parallel instead of one after
-  another.
-- The watch page fetch stops as soon as the InnerTube API key and
-  visitor data markers are seen (they sit near the start of the page),
-  and the pair is cached for 30 minutes, so later titles skip the
-  watch page entirely. A cached pair that stops working triggers one
-  fresh fetch.
-- Host probing races the candidate hosts; the first reachable host
-  wins instead of waiting for the slowest. Adaptive video and audio
-  probes run together.
-- Hero extraction caps at 720p (fullscreen stays 1080p) and trailer
-  surfaces use a fast-start load control (0.5s buffered to first play
-  instead of the player default).
-- Per-request timeout is 12s so a dead client cannot stall the start.
+The extraction layer mirrors the StreamBridge trailer system as-is:
+the watch page is fetched in full for the Innertube API key and
+visitor data, the four InnerTube clients run sequentially
+(visionos, android_vr, android, ios), candidates are probe-checked
+before reaching the player, and there is no extraction or
+watch-config cache. Per-request timeout is 20s, overall extraction
+timeout 30s, video height cap 1080p on every surface, and trailer
+players use the default load control.
 
 ## Notes
 
