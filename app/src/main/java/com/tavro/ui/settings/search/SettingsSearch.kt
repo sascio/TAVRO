@@ -148,7 +148,25 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         icon = Icons.Outlined.Tune
     ),
 
-    // Appearance
+    // Appearance & Layout
+    SettingsSearchEntry(
+        id = "layout_settings",
+        title = "Layout",
+        description = "Home layout, poster cards, detail and episode screens",
+        category = SettingsCategory.General,
+        page = SettingsPage.Layout,
+        keywords = listOf("layout", "home", "poster", "details", "cards"),
+        icon = Icons.Outlined.Widgets
+    ),
+    SettingsSearchEntry(
+        id = "episode_layout",
+        title = "Episode Layout",
+        description = "Horizontal or vertical episode cards",
+        category = SettingsCategory.General,
+        page = SettingsPage.LayoutDetails,
+        keywords = listOf("episode", "layout", "horizontal", "vertical"),
+        icon = Icons.Outlined.Widgets
+    ),
     SettingsSearchEntry(
         id = "app_language",
         title = "App Language",
@@ -163,7 +181,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         title = "Catalog Regions",
         description = "Blend up to 4 countries or languages into your Home feed",
         category = SettingsCategory.General,
-        page = SettingsPage.Appearance,
+        page = SettingsPage.LayoutHome,
         keywords = listOf("region", "country", "language", "catalog", "blend", "multi", "india", "korea", "japan", "content", "discovery"),
         icon = Icons.Outlined.Public
     ),
@@ -181,7 +199,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         title = "Section Header Style",
         description = "Switch catalog section ornamentation (Accent bar, Eyebrow, Rule line)",
         category = SettingsCategory.General,
-        page = SettingsPage.Appearance,
+        page = SettingsPage.LayoutHome,
         keywords = listOf("header", "section", "accent bar", "eyebrow", "rule line", "divider", "ornamentation"),
         icon = Icons.Outlined.Widgets
     ),
@@ -199,7 +217,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         title = "Card Scale Size",
         description = "Adjust home catalog poster card dimensions (Compact, Balanced, Large)",
         category = SettingsCategory.General,
-        page = SettingsPage.Appearance,
+        page = SettingsPage.LayoutCards,
         keywords = listOf("card", "scale", "poster", "size", "compact", "large"),
         icon = LucideIcons.AspectRatio
     ),
@@ -209,7 +227,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         title = "Top 10 Row Style",
         description = "Switch between poster-tinted bleed and frosted acrylic glass tab",
         category = SettingsCategory.General,
-        page = SettingsPage.Appearance,
+        page = SettingsPage.LayoutHome,
         keywords = listOf("top 10", "ranking", "trending", "tab", "tint"),
         icon = Icons.Outlined.FormatListNumbered
     ),
@@ -218,7 +236,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         title = "Home Hero Trailer Playback",
         description = "Autoplay compatible direct trailers in the Home hero, start with sound and trailer delay",
         category = SettingsCategory.General,
-        page = SettingsPage.Appearance,
+        page = SettingsPage.LayoutHome,
         keywords = listOf("trailer", "autoplay", "preview", "hero", "details", "home"),
         icon = LucideIcons.AspectRatio
     ),
@@ -227,7 +245,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         title = "Detail Page Hero Trailer Playback",
         description = "Autoplay compatible direct trailers in the details hero; configure sound and start delay",
         category = SettingsCategory.General,
-        page = SettingsPage.Appearance,
+        page = SettingsPage.LayoutDetails,
         keywords = listOf("trailer", "autoplay", "preview", "hero", "details", "delay", "sound"),
         icon = LucideIcons.AspectRatio
     ),
@@ -236,7 +254,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         title = "Media Details Layout",
         description = "Choose Classic, Monograph, Poster Ledger, Screening Room, or Key Art layout",
         category = SettingsCategory.General,
-        page = SettingsPage.Appearance,
+        page = SettingsPage.LayoutDetails,
         keywords = listOf("details", "layout", "classic", "monograph", "poster", "poster ledger", "screening", "screening room", "key art", "key-art", "hero"),
         icon = LucideIcons.AspectRatio
     ),
@@ -245,7 +263,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         title = "Long-Press Sheet Style",
         description = "Select preview style: Hero peek, Glass menu, Tinted resume, Trailer card, Pill actions, Reaction list",
         category = SettingsCategory.General,
-        page = SettingsPage.Appearance,
+        page = SettingsPage.LayoutCards,
         keywords = listOf("long press", "dropdown", "sheet", "hero peek", "trailer", "reaction"),
         icon = Icons.Outlined.TouchApp
     ),

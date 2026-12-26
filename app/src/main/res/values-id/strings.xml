@@ -285,7 +285,7 @@
     <string name="settings_cat_about_desc">Versi, lisensi dan repositori GitHub</string>
     <string name="settings_page_playback_title">Pemutaran</string>
     <string name="settings_page_playback_subtitle">Kualitas, lewati otomatis, buffer, dan teks</string>
-    <string name="settings_page_appearance_subtitle">Ukuran poster, tampilan 10 Teratas, tekan lama</string>
+    <string name="settings_page_appearance_subtitle">Bahasa, tipografi, tema dan efek visual</string>
     <string name="settings_page_integrations_title">Integrasi</string>
     <string name="settings_page_integrations_subtitle">Trakt, Simkl, Real-Debrid, AllDebrid</string>
     <string name="settings_page_plugins_title">Plugin &amp; Sumber</string>
@@ -969,4 +969,19 @@
     <string name="settings_trailer_mobile_data">Menggunakan data seluler dan pemutar tersemat.</string>
     <string name="trailer_manual_watch">Tonton trailer</string>
     <string name="trailer_manual_unavailable">Tidak ada aplikasi yang tersedia untuk membuka trailer ini.</string>
+    <string name="settings_layout_title">Tata letak</string>
+    <string name="settings_page_layout_subtitle">Beranda, kartu poster, detail dan episode</string>
+    <string name="settings_layout_home_group">Beranda</string>
+    <string name="settings_layout_home_subtitle">Wilayah katalog, judul bagian, peringkat dan trailer utama</string>
+    <string name="settings_layout_cards_title">Gaya kartu poster</string>
+    <string name="settings_layout_cards_subtitle">Ukuran poster dan pratinjau tekan lama</string>
+    <string name="settings_layout_details_subtitle">Tata letak detail, kartu episode dan trailer utama</string>
+    <string name="settings_appearance_language_fonts">Bahasa dan tipografi</string>
+    <string name="settings_appearance_visual_effects">Efek visual dan umpan balik</string>
+    <string name="settings_appearance_only_reset_pill">Atur ulang tampilan</string>
+    <string name="settings_appearance_only_reset_title">Atur ulang tampilan?</string>
+    <string name="settings_appearance_only_reset_message">Pulihkan efek visual dan umpan balik tanpa mengubah tata letak atau bahasa.</string>
+    <string name="settings_layout_reset_pill">Atur ulang tata letak</string>
+    <string name="settings_layout_reset_title">Atur ulang tata letak?</string>
+    <string name="settings_layout_reset_message">Pulihkan katalog, poster, detail, episode dan pratinjau trailer tanpa mengubah tampilan.</string>
 </resources>

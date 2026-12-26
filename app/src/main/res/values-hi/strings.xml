@@ -325,7 +325,7 @@
     <string name="settings_cat_about_desc">संस्करण, लाइसेंस और GitHub रिपॉज़िटरी</string>
     <string name="settings_page_playback_title">प्लेबैक</string>
     <string name="settings_page_playback_subtitle">क्वालिटी, ऑटो-स्किप, बफ़र और कैप्शन</string>
-    <string name="settings_page_appearance_subtitle">कार्ड आकार, टॉप 10 लुक, लॉन्ग-प्रेस शीट</string>
+    <string name="settings_page_appearance_subtitle">भाषा, टाइपोग्राफी, थीम और विजुअल इफेक्ट्स</string>
     <string name="settings_page_integrations_title">इंटीग्रेशन</string>
     <string name="settings_page_integrations_subtitle">Trakt, Simkl, Real-Debrid, AllDebrid</string>
     <string name="settings_page_plugins_title">प्लगइन और स्क्रैपर</string>
@@ -1023,4 +1023,19 @@
     <string name="settings_trailer_mobile_data">मोबाइल डेटा और एम्बेडेड प्लेयर का उपयोग होगा।</string>
     <string name="trailer_manual_watch">ट्रेलर देखें</string>
     <string name="trailer_manual_unavailable">इस ट्रेलर को खोलने के लिए कोई ऐप उपलब्ध नहीं है।</string>
+    <string name="settings_layout_title">लेआउट</string>
+    <string name="settings_page_layout_subtitle">होम, पोस्टर कार्ड, विवरण और एपिसोड स्क्रीन</string>
+    <string name="settings_layout_home_group">होम</string>
+    <string name="settings_layout_home_subtitle">कैटलॉग क्षेत्र, सेक्शन हेडर, रैंकिंग और हीरो ट्रेलर</string>
+    <string name="settings_layout_cards_title">पोस्टर कार्ड स्टाइल</string>
+    <string name="settings_layout_cards_subtitle">पोस्टर का आकार और लॉन्ग-प्रेस प्रीव्यू</string>
+    <string name="settings_layout_details_subtitle">विवरण लेआउट, एपिसोड कार्ड और हीरो ट्रेलर</string>
+    <string name="settings_appearance_language_fonts">भाषा और टाइपोग्राफी</string>
+    <string name="settings_appearance_visual_effects">विजुअल इफेक्ट्स और फीडबैक</string>
+    <string name="settings_appearance_only_reset_pill">अपियरेंस डिफ़ॉल्ट रीसेट करें</string>
+    <string name="settings_appearance_only_reset_title">अपियरेंस डिफ़ॉल्ट रीसेट करें?</string>
+    <string name="settings_appearance_only_reset_message">लेआउट या भाषा बदले बिना विजुअल इफेक्ट्स और फीडबैक को डिफ़ॉल्ट पर लौटाएं।</string>
+    <string name="settings_layout_reset_pill">लेआउट डिफ़ॉल्ट रीसेट करें</string>
+    <string name="settings_layout_reset_title">लेआउट डिफ़ॉल्ट रीसेट करें?</string>
+    <string name="settings_layout_reset_message">अपियरेंस बदले बिना कैटलॉग, पोस्टर, विवरण, एपिसोड और ट्रेलर प्रीव्यू को डिफ़ॉल्ट पर लौटाएं।</string>
 </resources>

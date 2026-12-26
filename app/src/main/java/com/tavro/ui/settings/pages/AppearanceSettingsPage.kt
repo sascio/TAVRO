@@ -60,6 +60,7 @@ import com.tavro.data.preferences.Top10Style
 import com.tavro.ui.components.TavroGlassDialog
 import com.tavro.ui.longpress.LongPressSheetStyle
 import com.tavro.ui.settings.components.*
+import com.tavro.ui.settings.models.SettingsPage
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.AppSmallFontFamily
@@ -77,47 +78,23 @@ import com.tavro.ui.theme.tabularNumbers
 import dev.chrisbanes.haze.HazeState
 
 /**
- * Redesigned "Appearance" Settings Screen (formerly "Appearance & Interface").
- *
- * Strict High-Fidelity Design Specifications:
- * - Editorial Top Bar with 40x40dp glass back button & crossfading collapsed title.
- * - Bold 32sp Medium headline ("Appearance").
- * - Upgraded "LIVE INTERFACE STAGE" preview card:
- *   - Architectural glass frame (20dp corners, 5% white glass fill, 18dp blur).
- *   - Live section title preview reacting to Accent bar / Eyebrow / Rule line (pure white accent bar, never yellow).
- *   - 3-Poster miniature row with live width/height resizing matching Flagship / Balanced / Compact.
- *   - Live Top 10 rank reactivity ("01", "02", "03" tabular numerals with white glow or glass corner badge).
- * - Section 1: HOME CATALOG & SCALING with 3 Monochrome Segmented Pill Rows (no red borders or fills).
- * - Section 2: CARDS & MICRO-INTERACTIONS with Frosted Glass Floating Popover for Long-Press style,
- *   and Custom Glass Toggles (48x28dp) for Reduce Motion and AMOLED True Black.
- * - Bottom "Reset interface defaults" glass pill wired to shared Glass Confirmation Dialog.
- * - 100% monochrome design language, 98% press scale on all interactive elements.
+ * Theme, typography, language, and app-wide visual effects.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppearanceSettingsPage(
     onBack: () -> Unit,
-    onOpenCatalogRegions: () -> Unit = {},
     onOpenTypography: () -> Unit = {},
     viewModel: AppearanceSettingsViewModel = viewModel(),
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
 
-    val contentRegionPresets by viewModel.contentRegionPresets.collectAsState()
-    val cardScale by viewModel.cardScaleMode.collectAsState()
-    val top10Style by viewModel.top10Style.collectAsState()
-    val sectionLabelStyle by viewModel.sectionLabelStyle.collectAsState()
-    val longPressStyle by viewModel.longPressStyle.collectAsState()
     val reduceMotion by viewModel.reduceMotion.collectAsState()
-    val homeTrailerPreview by viewModel.homeTrailerPreview.collectAsState()
-    val detailsTrailerPreview by viewModel.detailsTrailerPreview.collectAsState()
     val hapticFeedbackEnabled by viewModel.hapticFeedbackEnabled.collectAsState()
     val amoledMode by viewModel.amoledMode.collectAsState()
     val uiBlurEnabled by viewModel.uiBlurEnabled.collectAsState()
     val glassStyle by viewModel.glassStyle.collectAsState()
-    val mediaDetailsLayoutStyle by viewModel.mediaDetailsLayoutStyle.collectAsState()
-    val episodeLayoutStyle by viewModel.episodeLayoutStyle.collectAsState()
     val appLanguageTag by viewModel.appLanguageTag.collectAsState()
 
     var showResetDialog by remember { mutableStateOf(false) }
@@ -135,18 +112,7 @@ fun AppearanceSettingsPage(
         onBack = onBack,
         modifier = modifier
     ) { hazeState ->
-
-        // Upgraded Top Preview Card — "LIVE INTERFACE STAGE"
-        LiveInterfaceStageCard(
-            cardScale = cardScale,
-            top10Style = top10Style,
-            sectionLabelStyle = sectionLabelStyle,
-            hazeState = hazeState
-        )
-
-        // Section 1: Home Catalog & Scaling
-        OpenSettingsSectionHeader(title = stringResource(R.string.settings_appearance_section_catalog))
-
+        OpenSettingsSectionHeader(title = stringResource(R.string.settings_appearance_language_fonts))
         OpenSettingsRow(
             title = stringResource(R.string.settings_app_language_title),
             subtitle = stringResource(R.string.settings_app_language_subtitle),
@@ -158,49 +124,6 @@ fun AppearanceSettingsPage(
                 ) {
                     Text(
                         text = languageSummary,
-                        style = TextStyle(
-                            fontFamily = AppFontFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp,
-                            color = SettingsTokens.TextWhite72
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 148.dp)
-                    )
-                    Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
-                        contentDescription = null,
-                        tint = SettingsTokens.TextWhite42,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        )
-
-        val regionSummary = remember(contentRegionPresets) {
-            ContentRegionPreset.formatSelectionSummary(contentRegionPresets)
-        }
-        val multiRegionSubtitle = stringResource(R.string.settings_catalog_regions_multi_subtitle, contentRegionPresets.size)
-        val regionSubtitle = remember(contentRegionPresets, multiRegionSubtitle) {
-            if (contentRegionPresets.size <= 1) {
-                contentRegionPresets.firstOrNull()?.subtitle ?: ContentRegionPreset.GLOBAL.subtitle
-            } else {
-                multiRegionSubtitle
-            }
-        }
-
-        OpenSettingsRow(
-            title = stringResource(R.string.settings_catalog_regions_title),
-            subtitle = regionSubtitle,
-            onClick = onOpenCatalogRegions,
-            trailingContent = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = regionSummary,
                         style = TextStyle(
                             fontFamily = AppFontFamily,
                             fontWeight = FontWeight.Medium,
@@ -257,302 +180,7 @@ fun AppearanceSettingsPage(
             }
         )
 
-        // 1. Poster Card Scale Row
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    drawLine(
-                        color = SettingsTokens.HairlineDivider,
-                        start = Offset(0f, size.height),
-                        end = Offset(size.width, size.height),
-                        strokeWidth = SettingsTokens.HairlineWidth.toPx()
-                    )
-                }
-                .padding(vertical = 15.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
-                    Text(
-                        text = stringResource(R.string.settings_card_scale_title),
-                        style = TextStyle(
-                            fontFamily = AppFontFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 15.sp,
-                            lineHeight = 19.sp,
-                            color = SettingsTokens.TextWhite96
-                        )
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = cardScale.description,
-                        style = TextStyle(
-                            fontFamily = AppFontFamily,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                            color = SettingsTokens.TextWhite54
-                        )
-                    )
-                }
-
-                SettingsMetadataChip(
-                    text = "${cardScale.verticalFactor}x",
-                    hazeState = hazeState
-                )
-            }
-
-            MonochromeSegmentedPillRow(
-                options = CardScaleMode.entries,
-                selected = cardScale,
-                onSelected = { viewModel.setCardScaleMode(it) },
-                hazeState = hazeState,
-                labelProvider = { it.name.lowercase().replaceFirstChar { char -> char.uppercase() } }
-            )
-        }
-
-        // 2. Section Header Style Row
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    drawLine(
-                        color = SettingsTokens.HairlineDivider,
-                        start = Offset(0f, size.height),
-                        end = Offset(size.width, size.height),
-                        strokeWidth = SettingsTokens.HairlineWidth.toPx()
-                    )
-                }
-                .padding(vertical = 15.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.settings_section_header_style_title),
-                    style = TextStyle(
-                        fontFamily = AppFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 15.sp,
-                        lineHeight = 19.sp,
-                        color = SettingsTokens.TextWhite96
-                    )
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.settings_section_header_style_subtitle),
-                    style = TextStyle(
-                        fontFamily = AppFontFamily,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = SettingsTokens.TextWhite54
-                    )
-                )
-            }
-
-            MonochromeSegmentedPillRow(
-                options = SectionLabelStyle.entries,
-                selected = sectionLabelStyle,
-                onSelected = { viewModel.setSectionLabelStyle(it) },
-                hazeState = hazeState,
-                labelProvider = { it.label }
-            )
-        }
-
-        // 3. Top 10 Row Styling Row
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    drawLine(
-                        color = SettingsTokens.HairlineDivider,
-                        start = Offset(0f, size.height),
-                        end = Offset(size.width, size.height),
-                        strokeWidth = SettingsTokens.HairlineWidth.toPx()
-                    )
-                }
-                .padding(vertical = 15.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.settings_top10_style_title),
-                    style = TextStyle(
-                        fontFamily = AppFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 15.sp,
-                        lineHeight = 19.sp,
-                        color = SettingsTokens.TextWhite96
-                    )
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = top10Style.description,
-                    style = TextStyle(
-                        fontFamily = AppFontFamily,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = SettingsTokens.TextWhite54
-                    )
-                )
-            }
-
-            MonochromeSegmentedPillRow(
-                options = Top10Style.entries,
-                selected = top10Style,
-                onSelected = { viewModel.setTop10Style(it) },
-                hazeState = hazeState,
-                labelProvider = { it.label }
-            )
-        }
-
-        OpenSettingsSectionHeader(title = stringResource(R.string.settings_trailer_home_layout))
-        TrailerPlaybackSettingsGroup(
-            settings = homeTrailerPreview,
-            description = stringResource(R.string.settings_trailer_home_description),
-            onChanged = viewModel::setHomeTrailerPreview,
-            hazeState = hazeState
-        )
-
-        OpenSettingsSectionHeader(title = stringResource(R.string.settings_trailer_detail_page))
-        TrailerPlaybackSettingsGroup(
-            settings = detailsTrailerPreview,
-            description = stringResource(R.string.settings_trailer_detail_description),
-            onChanged = viewModel::setDetailsTrailerPreview,
-            hazeState = hazeState
-        )
-
-        // 4. Media Details Layout Preset Row
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    drawLine(
-                        color = SettingsTokens.HairlineDivider,
-                        start = Offset(0f, size.height),
-                        end = Offset(size.width, size.height),
-                        strokeWidth = SettingsTokens.HairlineWidth.toPx()
-                    )
-                }
-                .padding(vertical = 15.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.settings_details_layout_title),
-                    style = TextStyle(
-                        fontFamily = AppFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 15.sp,
-                        lineHeight = 19.sp,
-                        color = SettingsTokens.TextWhite96
-                    )
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = mediaDetailsLayoutStyle.description,
-                    style = TextStyle(
-                        fontFamily = AppSmallFontFamily,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        letterSpacing = 0.15.sp,
-                        color = SettingsTokens.TextWhite54
-                    )
-                )
-            }
-
-            val layoutAmoled = LocalAmoledMode.current
-            val layoutReduce = LocalReduceMotion.current
-
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Dimens.spacing12),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(MediaDetailsLayoutStyle.entries, key = { it.id }) { option ->
-                    DetailsPresetWireframeCard(
-                        style = option,
-                        selected = option == mediaDetailsLayoutStyle,
-                        isAmoled = layoutAmoled,
-                        reduceMotion = layoutReduce,
-                        onClick = {
-                            try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Throwable) {}
-                            viewModel.setMediaDetailsLayoutStyle(option)
-                        }
-                    )
-                }
-            }
-        }
-
-        // Episodes Layout: sleek 2-up schematic picker
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    drawLine(
-                        color = SettingsTokens.HairlineDivider,
-                        start = Offset(0f, size.height),
-                        end = Offset(size.width, size.height),
-                        strokeWidth = SettingsTokens.HairlineWidth.toPx()
-                    )
-                }
-                .padding(vertical = 15.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.details_episodes_layout_title),
-                    style = TextStyle(
-                        fontFamily = AppFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 15.sp,
-                        lineHeight = 19.sp,
-                        color = SettingsTokens.TextWhite96
-                    )
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = episodeLayoutStyle.description,
-                    style = TextStyle(
-                        fontFamily = AppSmallFontFamily,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        letterSpacing = 0.15.sp,
-                        color = SettingsTokens.TextWhite54
-                    )
-                )
-            }
-            val epAmoled = LocalAmoledMode.current
-            val epReduce = LocalReduceMotion.current
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = Dimens.spacing12),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                EpisodeLayoutStyle.entries.forEach { option ->
-                    EpisodeLayoutWireframeCard(
-                        style = option,
-                        selected = option == episodeLayoutStyle,
-                        isAmoled = epAmoled,
-                        reduceMotion = epReduce,
-                        onClick = {
-                            try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Throwable) {}
-                            viewModel.setEpisodeLayoutStyle(option)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-
-        // Section 2: Cards & Micro-Interactions
-        OpenSettingsSectionHeader(title = stringResource(R.string.settings_appearance_section_cards))
-
+        OpenSettingsSectionHeader(title = stringResource(R.string.settings_appearance_visual_effects))
         // Glass material selector: Classic Frosted vs Apple Liquid Glass
         Column(
             modifier = Modifier
@@ -604,53 +232,6 @@ fun AppearanceSettingsPage(
             )
         }
 
-        // Long-press preview style selector: Glass menu vs Trailer card (1-tap inline segmented pill)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    drawLine(
-                        color = SettingsTokens.HairlineDivider,
-                        start = Offset(0f, size.height),
-                        end = Offset(size.width, size.height),
-                        strokeWidth = SettingsTokens.HairlineWidth.toPx()
-                    )
-                }
-                .padding(vertical = 15.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.settings_long_press_preview_title),
-                    style = TextStyle(
-                        fontFamily = AppFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 15.sp,
-                        lineHeight = 19.sp,
-                        color = SettingsTokens.TextWhite96
-                    )
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = longPressStyle.description,
-                    style = TextStyle(
-                        fontFamily = AppFontFamily,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = SettingsTokens.TextWhite54
-                    )
-                )
-            }
-
-            MonochromeSegmentedPillRow(
-                options = LongPressSheetStyle.entries,
-                selected = longPressStyle,
-                onSelected = { viewModel.setLongPressStyle(it) },
-                hazeState = hazeState,
-                labelProvider = { it.displayName }
-            )
-        }
-
         OpenSettingsToggleRow(
             title = stringResource(R.string.settings_reduce_motion_title),
             subtitle = stringResource(R.string.settings_reduce_motion_appearance_subtitle),
@@ -685,7 +266,7 @@ fun AppearanceSettingsPage(
 
         // Bottom "Reset interface defaults" pill
         SettingsResetPill(
-            text = stringResource(R.string.settings_appearance_reset_pill),
+            text = stringResource(R.string.settings_appearance_only_reset_pill),
             onClick = { showResetDialog = true },
             hazeState = hazeState
         )
@@ -705,19 +286,500 @@ fun AppearanceSettingsPage(
         // Shared Glass Confirmation Dialog
         if (showResetDialog) {
             TavroGlassDialog(
-                title = stringResource(R.string.settings_appearance_reset_title),
-                message = stringResource(R.string.settings_appearance_reset_message),
+                title = stringResource(R.string.settings_appearance_only_reset_title),
+                message = stringResource(R.string.settings_appearance_only_reset_message),
                 confirmText = stringResource(R.string.settings_appearance_reset_confirm),
                 dismissText = stringResource(R.string.action_cancel),
                 onConfirm = {
                     try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {}
-                    viewModel.resetDefaults()
+                    viewModel.resetAppearanceDefaults()
                     showResetDialog = false
                 },
                 onDismiss = { showResetDialog = false }
             )
         }
     }
+}
+
+/**
+ * Layout hub and its dedicated child screens. The same preference repository and
+ * setters are reused, so moving controls cannot change stored user settings.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun LayoutSettingsPage(
+    onBack: () -> Unit,
+    page: SettingsPage = SettingsPage.Layout,
+    onOpenPage: (SettingsPage) -> Unit = {},
+    onOpenCatalogRegions: () -> Unit = {},
+    viewModel: AppearanceSettingsViewModel = viewModel(),
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val contentRegionPresets by viewModel.contentRegionPresets.collectAsState()
+    val cardScale by viewModel.cardScaleMode.collectAsState()
+    val top10Style by viewModel.top10Style.collectAsState()
+    val sectionLabelStyle by viewModel.sectionLabelStyle.collectAsState()
+    val longPressStyle by viewModel.longPressStyle.collectAsState()
+    val homeTrailerPreview by viewModel.homeTrailerPreview.collectAsState()
+    val detailsTrailerPreview by viewModel.detailsTrailerPreview.collectAsState()
+    val mediaDetailsLayoutStyle by viewModel.mediaDetailsLayoutStyle.collectAsState()
+    val episodeLayoutStyle by viewModel.episodeLayoutStyle.collectAsState()
+    var showResetDialog by remember { mutableStateOf(false) }
+
+    SettingsScaffold(title = stringResource(page.titleRes), onBack = onBack, modifier = modifier) { hazeState ->
+        when (page) {
+            SettingsPage.Layout -> {
+                OpenSettingsSectionHeader(title = stringResource(R.string.settings_layout_home_group))
+                LayoutNavigationRow(SettingsPage.LayoutHome, onOpenPage)
+                LayoutNavigationRow(SettingsPage.LayoutCards, onOpenPage)
+                OpenSettingsSectionHeader(title = stringResource(R.string.settings_trailer_detail_page))
+                LayoutNavigationRow(SettingsPage.LayoutDetails, onOpenPage)
+                SettingsResetPill(
+                    text = stringResource(R.string.settings_layout_reset_pill),
+                    onClick = { showResetDialog = true },
+                    hazeState = hazeState
+                )
+                if (showResetDialog) {
+                    TavroGlassDialog(
+                        title = stringResource(R.string.settings_layout_reset_title),
+                        message = stringResource(R.string.settings_layout_reset_message),
+                        confirmText = stringResource(R.string.settings_appearance_reset_confirm),
+                        dismissText = stringResource(R.string.action_cancel),
+                        onConfirm = {
+                            try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {}
+                            viewModel.resetLayoutDefaults()
+                            showResetDialog = false
+                        },
+                        onDismiss = { showResetDialog = false }
+                    )
+                }
+            }
+            SettingsPage.LayoutHome -> {
+                // Upgraded Top Preview Card — "LIVE INTERFACE STAGE"
+                LiveInterfaceStageCard(
+                    cardScale = cardScale,
+                    top10Style = top10Style,
+                    sectionLabelStyle = sectionLabelStyle,
+                    hazeState = hazeState
+                )
+
+                val regionSummary = remember(contentRegionPresets) {
+                    ContentRegionPreset.formatSelectionSummary(contentRegionPresets)
+                }
+                val multiRegionSubtitle = stringResource(R.string.settings_catalog_regions_multi_subtitle, contentRegionPresets.size)
+                val regionSubtitle = remember(contentRegionPresets, multiRegionSubtitle) {
+                    if (contentRegionPresets.size <= 1) {
+                        contentRegionPresets.firstOrNull()?.subtitle ?: ContentRegionPreset.GLOBAL.subtitle
+                    } else {
+                        multiRegionSubtitle
+                    }
+                }
+
+                OpenSettingsRow(
+                    title = stringResource(R.string.settings_catalog_regions_title),
+                    subtitle = regionSubtitle,
+                    onClick = onOpenCatalogRegions,
+                    trailingContent = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = regionSummary,
+                                style = TextStyle(
+                                    fontFamily = AppFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    color = SettingsTokens.TextWhite72
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 148.dp)
+                            )
+                            Icon(
+                                imageVector = Icons.Outlined.ChevronRight,
+                                contentDescription = null,
+                                tint = SettingsTokens.TextWhite42,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                )
+
+                // 2. Section Header Style Row
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            drawLine(
+                                color = SettingsTokens.HairlineDivider,
+                                start = Offset(0f, size.height),
+                                end = Offset(size.width, size.height),
+                                strokeWidth = SettingsTokens.HairlineWidth.toPx()
+                            )
+                        }
+                        .padding(vertical = 15.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = stringResource(R.string.settings_section_header_style_title),
+                            style = TextStyle(
+                                fontFamily = AppFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 15.sp,
+                                lineHeight = 19.sp,
+                                color = SettingsTokens.TextWhite96
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.settings_section_header_style_subtitle),
+                            style = TextStyle(
+                                fontFamily = AppFontFamily,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = SettingsTokens.TextWhite54
+                            )
+                        )
+                    }
+
+                    MonochromeSegmentedPillRow(
+                        options = SectionLabelStyle.entries,
+                        selected = sectionLabelStyle,
+                        onSelected = { viewModel.setSectionLabelStyle(it) },
+                        hazeState = hazeState,
+                        labelProvider = { it.label }
+                    )
+                }
+
+                // 3. Top 10 Row Styling Row
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            drawLine(
+                                color = SettingsTokens.HairlineDivider,
+                                start = Offset(0f, size.height),
+                                end = Offset(size.width, size.height),
+                                strokeWidth = SettingsTokens.HairlineWidth.toPx()
+                            )
+                        }
+                        .padding(vertical = 15.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = stringResource(R.string.settings_top10_style_title),
+                            style = TextStyle(
+                                fontFamily = AppFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 15.sp,
+                                lineHeight = 19.sp,
+                                color = SettingsTokens.TextWhite96
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = top10Style.description,
+                            style = TextStyle(
+                                fontFamily = AppFontFamily,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = SettingsTokens.TextWhite54
+                            )
+                        )
+                    }
+
+                    MonochromeSegmentedPillRow(
+                        options = Top10Style.entries,
+                        selected = top10Style,
+                        onSelected = { viewModel.setTop10Style(it) },
+                        hazeState = hazeState,
+                        labelProvider = { it.label }
+                    )
+                }
+
+                OpenSettingsSectionHeader(title = stringResource(R.string.settings_trailer_home_layout))
+                TrailerPlaybackSettingsGroup(
+                    settings = homeTrailerPreview,
+                    description = stringResource(R.string.settings_trailer_home_description),
+                    onChanged = viewModel::setHomeTrailerPreview,
+                    hazeState = hazeState
+                )
+
+            }
+            SettingsPage.LayoutCards -> {
+                // Upgraded Top Preview Card — "LIVE INTERFACE STAGE"
+                LiveInterfaceStageCard(
+                    cardScale = cardScale,
+                    top10Style = top10Style,
+                    sectionLabelStyle = sectionLabelStyle,
+                    hazeState = hazeState
+                )
+
+                // 1. Poster Card Scale Row
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            drawLine(
+                                color = SettingsTokens.HairlineDivider,
+                                start = Offset(0f, size.height),
+                                end = Offset(size.width, size.height),
+                                strokeWidth = SettingsTokens.HairlineWidth.toPx()
+                            )
+                        }
+                        .padding(vertical = 15.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+                            Text(
+                                text = stringResource(R.string.settings_card_scale_title),
+                                style = TextStyle(
+                                    fontFamily = AppFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 15.sp,
+                                    lineHeight = 19.sp,
+                                    color = SettingsTokens.TextWhite96
+                                )
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = cardScale.description,
+                                style = TextStyle(
+                                    fontFamily = AppFontFamily,
+                                    fontWeight = FontWeight.Normal,
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp,
+                                    color = SettingsTokens.TextWhite54
+                                )
+                            )
+                        }
+
+                        SettingsMetadataChip(
+                            text = "${cardScale.verticalFactor}x",
+                            hazeState = hazeState
+                        )
+                    }
+
+                    MonochromeSegmentedPillRow(
+                        options = CardScaleMode.entries,
+                        selected = cardScale,
+                        onSelected = { viewModel.setCardScaleMode(it) },
+                        hazeState = hazeState,
+                        labelProvider = { it.name.lowercase().replaceFirstChar { char -> char.uppercase() } }
+                    )
+                }
+
+                // Long-press preview style selector: Glass menu vs Trailer card (1-tap inline segmented pill)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            drawLine(
+                                color = SettingsTokens.HairlineDivider,
+                                start = Offset(0f, size.height),
+                                end = Offset(size.width, size.height),
+                                strokeWidth = SettingsTokens.HairlineWidth.toPx()
+                            )
+                        }
+                        .padding(vertical = 15.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = stringResource(R.string.settings_long_press_preview_title),
+                            style = TextStyle(
+                                fontFamily = AppFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 15.sp,
+                                lineHeight = 19.sp,
+                                color = SettingsTokens.TextWhite96
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = longPressStyle.description,
+                            style = TextStyle(
+                                fontFamily = AppFontFamily,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                color = SettingsTokens.TextWhite54
+                            )
+                        )
+                    }
+
+                    MonochromeSegmentedPillRow(
+                        options = LongPressSheetStyle.entries,
+                        selected = longPressStyle,
+                        onSelected = { viewModel.setLongPressStyle(it) },
+                        hazeState = hazeState,
+                        labelProvider = { it.displayName }
+                    )
+                }
+
+            }
+            SettingsPage.LayoutDetails -> {
+                OpenSettingsSectionHeader(title = stringResource(R.string.settings_trailer_detail_page))
+                TrailerPlaybackSettingsGroup(
+                    settings = detailsTrailerPreview,
+                    description = stringResource(R.string.settings_trailer_detail_description),
+                    onChanged = viewModel::setDetailsTrailerPreview,
+                    hazeState = hazeState
+                )
+
+                // 4. Media Details Layout Preset Row
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            drawLine(
+                                color = SettingsTokens.HairlineDivider,
+                                start = Offset(0f, size.height),
+                                end = Offset(size.width, size.height),
+                                strokeWidth = SettingsTokens.HairlineWidth.toPx()
+                            )
+                        }
+                        .padding(vertical = 15.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = stringResource(R.string.settings_details_layout_title),
+                            style = TextStyle(
+                                fontFamily = AppFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 15.sp,
+                                lineHeight = 19.sp,
+                                color = SettingsTokens.TextWhite96
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = mediaDetailsLayoutStyle.description,
+                            style = TextStyle(
+                                fontFamily = AppSmallFontFamily,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                letterSpacing = 0.15.sp,
+                                color = SettingsTokens.TextWhite54
+                            )
+                        )
+                    }
+
+                    val layoutAmoled = LocalAmoledMode.current
+                    val layoutReduce = LocalReduceMotion.current
+
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = Dimens.spacing12),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(MediaDetailsLayoutStyle.entries, key = { it.id }) { option ->
+                            DetailsPresetWireframeCard(
+                                style = option,
+                                selected = option == mediaDetailsLayoutStyle,
+                                isAmoled = layoutAmoled,
+                                reduceMotion = layoutReduce,
+                                onClick = {
+                                    try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Throwable) {}
+                                    viewModel.setMediaDetailsLayoutStyle(option)
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // Episodes Layout: sleek 2-up schematic picker
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            drawLine(
+                                color = SettingsTokens.HairlineDivider,
+                                start = Offset(0f, size.height),
+                                end = Offset(size.width, size.height),
+                                strokeWidth = SettingsTokens.HairlineWidth.toPx()
+                            )
+                        }
+                        .padding(vertical = 15.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = stringResource(R.string.details_episodes_layout_title),
+                            style = TextStyle(
+                                fontFamily = AppFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 15.sp,
+                                lineHeight = 19.sp,
+                                color = SettingsTokens.TextWhite96
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = episodeLayoutStyle.description,
+                            style = TextStyle(
+                                fontFamily = AppSmallFontFamily,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                letterSpacing = 0.15.sp,
+                                color = SettingsTokens.TextWhite54
+                            )
+                        )
+                    }
+                    val epAmoled = LocalAmoledMode.current
+                    val epReduce = LocalReduceMotion.current
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = Dimens.spacing12),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        EpisodeLayoutStyle.entries.forEach { option ->
+                            EpisodeLayoutWireframeCard(
+                                style = option,
+                                selected = option == episodeLayoutStyle,
+                                isAmoled = epAmoled,
+                                reduceMotion = epReduce,
+                                onClick = {
+                                    try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Throwable) {}
+                                    viewModel.setEpisodeLayoutStyle(option)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+
+            }
+            else -> Unit
+        }
+    }
+}
+
+@Composable
+private fun LayoutNavigationRow(page: SettingsPage, onOpenPage: (SettingsPage) -> Unit) {
+    OpenSettingsRow(
+        title = stringResource(page.titleRes),
+        subtitle = stringResource(page.subtitleRes),
+        onClick = { onOpenPage(page) },
+        trailingContent = {
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = SettingsTokens.TextWhite42,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    )
 }
 
 /**

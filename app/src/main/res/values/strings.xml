@@ -326,7 +326,7 @@
     <string name="settings_cat_about_desc">Version, licenses and GitHub repository</string>
     <string name="settings_page_playback_title">Playback</string>
     <string name="settings_page_playback_subtitle">Quality, auto-skip, buffer and captions</string>
-    <string name="settings_page_appearance_subtitle">Card scale, top 10 look, long-press sheets</string>
+    <string name="settings_page_appearance_subtitle">Language, typography, theme and visual effects</string>
     <string name="settings_page_integrations_title">Integrations</string>
     <string name="settings_page_integrations_subtitle">Trakt, Simkl, Real-Debrid, AllDebrid</string>
     <string name="settings_page_plugins_title">Plugins &amp; Scrapers</string>
@@ -1024,4 +1024,19 @@
     <string name="settings_trailer_mobile_data">Uses mobile data and loads the embedded player.</string>
     <string name="trailer_manual_watch">Watch trailer</string>
     <string name="trailer_manual_unavailable">No app is available to open this trailer.</string>
+    <string name="settings_layout_title">Layout</string>
+    <string name="settings_page_layout_subtitle">Home, poster cards, detail and episode screens</string>
+    <string name="settings_layout_home_group">Home</string>
+    <string name="settings_layout_home_subtitle">Catalog regions, section headers, ranking and hero trailers</string>
+    <string name="settings_layout_cards_title">Poster Card Style</string>
+    <string name="settings_layout_cards_subtitle">Poster size and long-press previews</string>
+    <string name="settings_layout_details_subtitle">Detail layout, episode cards and hero trailers</string>
+    <string name="settings_appearance_language_fonts">Language and Typography</string>
+    <string name="settings_appearance_visual_effects">Visual Effects and Feedback</string>
+    <string name="settings_appearance_only_reset_pill">Reset appearance defaults</string>
+    <string name="settings_appearance_only_reset_title">Reset appearance defaults?</string>
+    <string name="settings_appearance_only_reset_message">Restore visual effects and feedback defaults without changing layout or language.</string>
+    <string name="settings_layout_reset_pill">Reset layout defaults</string>
+    <string name="settings_layout_reset_title">Reset layout defaults?</string>
+    <string name="settings_layout_reset_message">Restore catalog, poster, detail, episode and trailer preview defaults without changing appearance.</string>
 </resources>

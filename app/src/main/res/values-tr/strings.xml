@@ -285,7 +285,7 @@
     <string name="settings_cat_about_desc">Sürüm, lisanslar ve GitHub deposu</string>
     <string name="settings_page_playback_title">Oynatma</string>
     <string name="settings_page_playback_subtitle">Kalite, otomatik atlama, arabellek ve altyazı</string>
-    <string name="settings_page_appearance_subtitle">Afiş boyutu, İlk 10 görünümü, açılır kartlar</string>
+    <string name="settings_page_appearance_subtitle">Dil, tipografi, tema ve görsel efektler</string>
     <string name="settings_page_integrations_title">Entegrasyonlar</string>
     <string name="settings_page_integrations_subtitle">Trakt, Simkl, Real-Debrid, AllDebrid</string>
     <string name="settings_page_plugins_title">Eklentiler ve Kaynaklar</string>
@@ -969,4 +969,19 @@
     <string name="settings_trailer_mobile_data">Mobil veri ve gömülü oynatıcı kullanır.</string>
     <string name="trailer_manual_watch">Fragmanı izle</string>
     <string name="trailer_manual_unavailable">Bu fragmanı açabilecek bir uygulama bulunamadı.</string>
+    <string name="settings_layout_title">Düzen</string>
+    <string name="settings_page_layout_subtitle">Ana ekran, poster kartları, ayrıntılar ve bölümler</string>
+    <string name="settings_layout_home_group">Ana ekran</string>
+    <string name="settings_layout_home_subtitle">Katalog bölgeleri, bölüm başlıkları, sıralamalar ve öne çıkan fragmanlar</string>
+    <string name="settings_layout_cards_title">Poster kartı stili</string>
+    <string name="settings_layout_cards_subtitle">Poster boyutu ve uzun basma önizlemeleri</string>
+    <string name="settings_layout_details_subtitle">Ayrıntı düzeni, bölüm kartları ve öne çıkan fragmanlar</string>
+    <string name="settings_appearance_language_fonts">Dil ve tipografi</string>
+    <string name="settings_appearance_visual_effects">Görsel efektler ve geri bildirim</string>
+    <string name="settings_appearance_only_reset_pill">Görünümü sıfırla</string>
+    <string name="settings_appearance_only_reset_title">Görünüm sıfırlansın mı?</string>
+    <string name="settings_appearance_only_reset_message">Düzeni veya dili değiştirmeden görsel efektleri ve geri bildirimi varsayılanlara döndürür.</string>
+    <string name="settings_layout_reset_pill">Düzeni sıfırla</string>
+    <string name="settings_layout_reset_title">Düzen sıfırlansın mı?</string>
+    <string name="settings_layout_reset_message">Görünümü değiştirmeden katalog, poster, ayrıntı, bölüm ve fragman önizleme varsayılanlarını geri yükler.</string>
 </resources>

@@ -325,7 +325,7 @@
     <string name="settings_cat_about_desc">Versão, licenças e GitHub</string>
     <string name="settings_page_playback_title">Reprodução</string>
     <string name="settings_page_playback_subtitle">Qualidade, pular abertura, buffer e legendas</string>
-    <string name="settings_page_appearance_subtitle">Escala, Top 10 e prévia ao segurar</string>
+    <string name="settings_page_appearance_subtitle">Idioma, tipografia, tema e efeitos visuais</string>
     <string name="settings_page_integrations_title">Integrações</string>
     <string name="settings_page_integrations_subtitle">Trakt, Simkl, Real-Debrid, AllDebrid</string>
     <string name="settings_page_plugins_title">Plugins e fontes</string>
@@ -1023,4 +1023,19 @@
     <string name="settings_trailer_mobile_data">Usa dados móveis e carrega o player incorporado.</string>
     <string name="trailer_manual_watch">Assistir ao trailer</string>
     <string name="trailer_manual_unavailable">Nenhum aplicativo disponível para abrir este trailer.</string>
+    <string name="settings_layout_title">Layout</string>
+    <string name="settings_page_layout_subtitle">Início, cartões, detalhes e episódios</string>
+    <string name="settings_layout_home_group">Início</string>
+    <string name="settings_layout_home_subtitle">Regiões do catálogo, cabeçalhos, classificação e trailers em destaque</string>
+    <string name="settings_layout_cards_title">Estilo dos cartões</string>
+    <string name="settings_layout_cards_subtitle">Tamanho dos pôsteres e prévias ao manter pressionado</string>
+    <string name="settings_layout_details_subtitle">Layout de detalhes, cartões de episódios e trailers em destaque</string>
+    <string name="settings_appearance_language_fonts">Idioma e tipografia</string>
+    <string name="settings_appearance_visual_effects">Efeitos visuais e resposta tátil</string>
+    <string name="settings_appearance_only_reset_pill">Redefinir aparência</string>
+    <string name="settings_appearance_only_reset_title">Redefinir aparência?</string>
+    <string name="settings_appearance_only_reset_message">Restaure os efeitos visuais e a resposta tátil sem alterar o layout ou o idioma.</string>
+    <string name="settings_layout_reset_pill">Redefinir layout</string>
+    <string name="settings_layout_reset_title">Redefinir layout?</string>
+    <string name="settings_layout_reset_message">Restaure catálogo, pôsteres, detalhes, episódios e prévias de trailers sem alterar a aparência.</string>
 </resources>

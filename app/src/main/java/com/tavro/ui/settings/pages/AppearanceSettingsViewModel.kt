@@ -214,21 +214,29 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         viewModelScope.launch { prefs.setEpisodeLayoutStyle(style) }
     }
 
-    fun resetDefaults() {
+    fun resetLayoutDefaults() {
         setContentRegionPresets(listOf(ContentRegionPreset.GLOBAL))
         setNavbarStyle(NavbarStyle.FLOATING)
         setCardScaleMode(CardScaleMode.FLAGSHIP)
         setSectionLabelStyle(SectionLabelStyle.AccentBar)
         setTop10Style(Top10Style.PosterTinted)
         setLongPressStyle(LongPressSheetStyle.GLASS_MENU)
-        setUiBlurEnabled(true)
-        setGlassStyle(GlassStyle.LIQUID)
         setMediaDetailsLayoutStyle(MediaDetailsLayoutStyle.MONOGRAPH)
         setEpisodeLayoutStyle(EpisodeLayoutStyle.HORIZONTAL)
-        setReduceMotion(false)
         setHomeTrailerPreview(com.tavro.core.trailer.TrailerPreviewSettings())
         setDetailsTrailerPreview(com.tavro.core.trailer.TrailerPreviewSettings())
+    }
+
+    fun resetAppearanceDefaults() {
+        setUiBlurEnabled(true)
+        setGlassStyle(GlassStyle.LIQUID)
+        setReduceMotion(false)
         setHapticFeedbackEnabled(true)
         setAmoledMode(true)
+    }
+
+    fun resetDefaults() {
+        resetLayoutDefaults()
+        resetAppearanceDefaults()
     }
 }

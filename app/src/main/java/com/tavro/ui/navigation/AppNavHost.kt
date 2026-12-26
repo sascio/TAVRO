@@ -1483,9 +1483,32 @@ fun AppNavHost(
             ) {
                 com.tavro.ui.settings.pages.AppearanceSettingsPage(
                     onBack = { navController.popBackStack() },
-                    onOpenCatalogRegions = { navController.navigateSafely("settings/appearance/catalog_regions") },
                     onOpenTypography = { navController.navigateSafely("settings/appearance/typography") }
                 )
+            }
+
+            // Register the Layout hub and each settings destination with the same
+            // top-level transition/back-stack behavior as Appearance.
+            listOf(
+                com.tavro.ui.settings.models.SettingsPage.Layout,
+                com.tavro.ui.settings.models.SettingsPage.LayoutHome,
+                com.tavro.ui.settings.models.SettingsPage.LayoutCards,
+                com.tavro.ui.settings.models.SettingsPage.LayoutDetails
+            ).forEach { layoutPage ->
+                composable(
+                    route = layoutPage.route,
+                    enterTransition = { TavroNavTransitions.lateralPushEnter(reduceMotion) },
+                    exitTransition = { TavroNavTransitions.lateralPushExit(reduceMotion) },
+                    popEnterTransition = { TavroNavTransitions.lateralPopEnter(reduceMotion) },
+                    popExitTransition = { TavroNavTransitions.lateralPopExit(reduceMotion) }
+                ) {
+                    com.tavro.ui.settings.pages.LayoutSettingsPage(
+                        onBack = { navController.popBackStack() },
+                        page = layoutPage,
+                        onOpenPage = { navController.navigateSafely(it.route) },
+                        onOpenCatalogRegions = { navController.navigateSafely("settings/appearance/catalog_regions") }
+                    )
+                }
             }
 
             composable(

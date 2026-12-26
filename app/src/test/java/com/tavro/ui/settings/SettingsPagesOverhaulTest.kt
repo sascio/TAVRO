@@ -45,6 +45,35 @@ class SettingsPagesOverhaulTest {
     }
 
     @Test
+    fun layoutRoutesAndSearchPointToDedicatedPages() {
+        val pages = listOf(SettingsPage.Layout, SettingsPage.LayoutHome, SettingsPage.LayoutCards, SettingsPage.LayoutDetails)
+        assertEquals(4, pages.map { it.route }.distinct().size)
+        pages.forEach { page ->
+            assertEquals(page, SettingsPage.fromRoute(page.route))
+            assertEquals(SettingsCategory.General, page.category)
+        }
+        val search = com.tavro.ui.settings.search.getAllSettingsSearchEntries().associateBy { it.id }
+        val expected = mapOf(
+            "layout_settings" to SettingsPage.Layout,
+            "catalog_region" to SettingsPage.LayoutHome,
+            "section_header_style" to SettingsPage.LayoutHome,
+            "top10_style" to SettingsPage.LayoutHome,
+            "home_trailer_previews" to SettingsPage.LayoutHome,
+            "card_scale" to SettingsPage.LayoutCards,
+            "long_press_style" to SettingsPage.LayoutCards,
+            "details_trailer_previews" to SettingsPage.LayoutDetails,
+            "media_details_layout" to SettingsPage.LayoutDetails,
+            "episode_layout" to SettingsPage.LayoutDetails,
+            "app_language" to SettingsPage.Appearance,
+            "typography_fonts" to SettingsPage.Appearance,
+            "amoled_black" to SettingsPage.Appearance,
+            "reduce_motion" to SettingsPage.Appearance,
+            "haptic_feedback" to SettingsPage.Appearance
+        )
+        expected.forEach { (id, page) -> assertEquals(page, search.getValue(id).page) }
+    }
+
+    @Test
     fun testSettingsPageCategories() {
         assertEquals(SettingsCategory.General, SettingsPage.Playback.category)
         assertEquals(SettingsCategory.General, SettingsPage.Appearance.category)

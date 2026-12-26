@@ -285,7 +285,7 @@
     <string name="settings_cat_about_desc">Version, licences et dépôt GitHub</string>
     <string name="settings_page_playback_title">Lecture</string>
     <string name="settings_page_playback_subtitle">Qualité, saut auto, tampon et sous-titres</string>
-    <string name="settings_page_appearance_subtitle">Affiches, Top 10 et menus contextuels</string>
+    <string name="settings_page_appearance_subtitle">Langue, typographie, thème et effets visuels</string>
     <string name="settings_page_integrations_title">Intégrations</string>
     <string name="settings_page_integrations_subtitle">Trakt, Simkl, Real-Debrid, AllDebrid</string>
     <string name="settings_page_plugins_title">Extensions et sources</string>
@@ -969,4 +969,19 @@
     <string name="settings_trailer_mobile_data">Utilise les données mobiles et le lecteur intégré.</string>
     <string name="trailer_manual_watch">Regarder la bande-annonce</string>
     <string name="trailer_manual_unavailable">Aucune application ne permet d’ouvrir cette bande-annonce.</string>
+    <string name="settings_layout_title">Disposition</string>
+    <string name="settings_page_layout_subtitle">Accueil, affiches, détails et épisodes</string>
+    <string name="settings_layout_home_group">Accueil</string>
+    <string name="settings_layout_home_subtitle">Régions du catalogue, titres de sections, classement et bandes-annonces à la une</string>
+    <string name="settings_layout_cards_title">Style des cartes d’affiches</string>
+    <string name="settings_layout_cards_subtitle">Taille des affiches et aperçus par appui prolongé</string>
+    <string name="settings_layout_details_subtitle">Disposition des détails, cartes d’épisodes et bandes-annonces à la une</string>
+    <string name="settings_appearance_language_fonts">Langue et typographie</string>
+    <string name="settings_appearance_visual_effects">Effets visuels et retour tactile</string>
+    <string name="settings_appearance_only_reset_pill">Réinitialiser l’apparence</string>
+    <string name="settings_appearance_only_reset_title">Réinitialiser l’apparence ?</string>
+    <string name="settings_appearance_only_reset_message">Rétablir les effets visuels et le retour tactile sans modifier la disposition ni la langue.</string>
+    <string name="settings_layout_reset_pill">Réinitialiser la disposition</string>
+    <string name="settings_layout_reset_title">Réinitialiser la disposition ?</string>
+    <string name="settings_layout_reset_message">Rétablir le catalogue, les affiches, les détails, les épisodes et les aperçus sans modifier l’apparence.</string>
 </resources>

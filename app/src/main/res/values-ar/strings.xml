@@ -325,7 +325,7 @@
     <string name="settings_cat_about_desc">الإصدار والتراخيص ومستودع GitHub</string>
     <string name="settings_page_playback_title">التشغيل</string>
     <string name="settings_page_playback_subtitle">الجودة، التخطي التلقائي، التخزين المؤقت والترجمة</string>
-    <string name="settings_page_appearance_subtitle">حجم البطاقات، نمط أفضل 10، والضغط المطول</string>
+    <string name="settings_page_appearance_subtitle">اللغة والطباعة والمظهر والمؤثرات المرئية</string>
     <string name="settings_page_integrations_title">التكاملات</string>
     <string name="settings_page_integrations_subtitle">Trakt وSimkl وReal-Debrid وAllDebrid</string>
     <string name="settings_page_plugins_title">الإضافات والمصادر</string>
@@ -1023,4 +1023,19 @@
     <string name="settings_trailer_mobile_data">يستخدم بيانات الهاتف المحمول والمشغل المضمّن.</string>
     <string name="trailer_manual_watch">شاهد الإعلان التشويقي</string>
     <string name="trailer_manual_unavailable">لا يوجد تطبيق متاح لفتح هذا الإعلان التشويقي.</string>
+    <string name="settings_layout_title">التخطيط</string>
+    <string name="settings_page_layout_subtitle">الرئيسية والملصقات والتفاصيل والحلقات</string>
+    <string name="settings_layout_home_group">الرئيسية</string>
+    <string name="settings_layout_home_subtitle">مناطق الكتالوج وعناوين الأقسام والترتيب والإعلانات التشويقية البارزة</string>
+    <string name="settings_layout_cards_title">نمط بطاقات الملصقات</string>
+    <string name="settings_layout_cards_subtitle">حجم الملصق ومعاينات الضغط المطول</string>
+    <string name="settings_layout_details_subtitle">تخطيط التفاصيل وبطاقات الحلقات والإعلانات التشويقية البارزة</string>
+    <string name="settings_appearance_language_fonts">اللغة والطباعة</string>
+    <string name="settings_appearance_visual_effects">المؤثرات المرئية والاستجابة اللمسية</string>
+    <string name="settings_appearance_only_reset_pill">إعادة ضبط المظهر</string>
+    <string name="settings_appearance_only_reset_title">إعادة ضبط المظهر؟</string>
+    <string name="settings_appearance_only_reset_message">استعد المؤثرات المرئية والاستجابة اللمسية الافتراضية دون تغيير التخطيط أو اللغة.</string>
+    <string name="settings_layout_reset_pill">إعادة ضبط التخطيط</string>
+    <string name="settings_layout_reset_title">إعادة ضبط التخطيط؟</string>
+    <string name="settings_layout_reset_message">استعد الإعدادات الافتراضية للكتالوج والملصقات والتفاصيل والحلقات والمعاينات دون تغيير المظهر.</string>
 </resources>
