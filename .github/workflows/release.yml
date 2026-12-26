@@ -61,6 +61,13 @@ jobs:
           # Restore existing dependency caches but never save signing-job state.
           cache-read-only: true
 
+      - name: Restore Robolectric SDK artifacts
+        id: robolectric-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-sdk-${{ runner.os }}-${{ hashFiles('app/build.gradle.kts', 'gradle/libs.versions.toml') }}
+
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew
 
@@ -92,8 +99,15 @@ jobs:
         run: |
           set +e
           set -o pipefail
-          ./gradlew testDebugUnitTest --no-daemon | tee gradle-test.log
+          ./gradlew testDebugUnitTest --no-daemon 2>&1 | tee gradle-test.log
           rc=$?
+          if [ "$rc" -ne 0 ] && grep -Eiq '429 (Too Many Requests|from server)|HTTP (status )?429|status code 429|response code: 429' gradle-test.log; then
+            cp gradle-test.log gradle-test-attempt-1.log
+            echo "::warning::Maven rate limited dependency resolution; waiting 120 seconds before one retry."
+            sleep 120
+            ./gradlew testDebugUnitTest --no-daemon 2>&1 | tee gradle-test.log
+            rc=$?
+          fi
           python3 - <<'PYEOF' > test-evidence.log 2>&1
           import glob, xml.etree.ElementTree as ET
           seen, out = set(), []
@@ -136,6 +150,14 @@ jobs:
             grep -E "^Unit test evidence:" test-evidence.log | while read -r line; do echo "::notice title=Unit tests::$line"; done
           fi
           exit $rc
+
+      - name: Save verified Robolectric SDK artifacts before signing
+        if: success() && steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          # Only public test SDK artifacts, never Gradle state or signing data.
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: ${{ steps.robolectric-cache.outputs.cache-primary-key }}
 
       - name: Assemble Release APK
         env:
