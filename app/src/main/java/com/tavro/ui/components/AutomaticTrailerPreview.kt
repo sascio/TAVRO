@@ -102,22 +102,14 @@ internal fun rememberTrailerPreviewAllowed(enabled: Boolean): Boolean {
     return TrailerPreviewPolicy.mayPreview(enabled, resumed, online, powerSaver, LocalReduceMotion.current)
 }
 
-/**
- * Hero selection: the selector picks the hero YouTube trailer
- * from the title's trailer list and the extraction backend
- * (InAppYouTubeExtractor via TrailerPlaybackResolver) resolves it for
- * in-app autoplay over the artwork. A direct-media trailer is only a
- * fallback when no YouTube trailer exists.
- */
+/** Prefer explicit, supported catalog video URLs before other trailer candidates. */
 internal fun resolveArtworkTrailer(detail: MediaDetail): TrailerPreviewSource? {
+    val candidates = detail.trailers.map { TrailerPreviewCandidate(it.url, it.type, it.title) } +
+        listOf(TrailerPreviewCandidate(detail.trailerUrl, "Trailer"))
+    val direct = TrailerPreviewPolicy.select(candidates.filter { TrailerPreviewPolicy.directMediaUrl(it.url) != null })
+    if (direct is TrailerPreviewSource.Direct) return direct
     val youtubeIds = orderedHeroTrailerIds(detail.trailers, detail.trailerUrl)
-    if (youtubeIds.isNotEmpty()) {
-        return TrailerPreviewSource.YouTube(youtubeIds.first(), youtubeIds.drop(1))
-    }
-    return TrailerPreviewPolicy.select(
-        detail.trailers.map { TrailerPreviewCandidate(it.url, it.type, it.title) } +
-            listOf(TrailerPreviewCandidate(detail.trailerUrl, "Trailer"))
-    )?.takeIf { it is TrailerPreviewSource.Direct }
+    return youtubeIds.firstOrNull()?.let { TrailerPreviewSource.YouTube(it, youtubeIds.drop(1)) }
 }
 
 @Composable
