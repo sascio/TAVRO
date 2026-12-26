@@ -165,6 +165,7 @@ internal fun AutomaticTrailerPreview(
     var size by remember { mutableStateOf(IntSize.Zero) }
     var visible by remember { mutableStateOf(false) }
     var finished by remember(source) { mutableStateOf(false) }
+    var activeSource by remember(source) { mutableStateOf(source) }
     val token = remember(source) { Any() }
     val owner by PreviewLease.owner.collectAsState()
     val canMount = TrailerPreviewPolicy.canMount(eligible, !finished, visible, size.width, size.height)
@@ -195,17 +196,33 @@ internal fun AutomaticTrailerPreview(
         }
     ) {
         if (mayMount && owner === token) {
-            key(source) {
-                val done = { finished = true; latestFinished() }
-                val failed = { finished = true; latestFailure() }
+            val attempt = activeSource
+            key(attempt.url) {
+                val done: () -> Unit = {
+                    if (!finished && activeSource == attempt) {
+                        finished = true
+                        latestFinished()
+                    }
+                }
+                val failed: () -> Unit = {
+                    if (!finished && activeSource == attempt) {
+                        val next = attempt.next()
+                        if (next != null) {
+                            activeSource = next
+                        } else {
+                            finished = true
+                            latestFailure()
+                        }
+                    }
+                }
                 NativeArtworkPreview(
-                    url = source.url,
+                    url = attempt.url,
                     muted = nativeMuted,
                     modifier = Modifier.fillMaxSize(),
                     onBusyChanged = latestBusy,
                     onFinished = done,
                     onFailure = failed,
-                    onFirstFrame = onFirstFrame
+                    onFirstFrame = { if (!finished && activeSource == attempt) onFirstFrame() }
                 )
             }
         }

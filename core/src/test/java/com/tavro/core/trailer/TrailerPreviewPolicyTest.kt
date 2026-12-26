@@ -67,6 +67,27 @@ class TrailerPreviewPolicyTest {
             official, TrailerPreviewCandidate(url, "Teaser"))))
         assertNull(TrailerPreviewPolicy.select(listOf(TrailerPreviewCandidate("https://example.org"))))
     }
+    @Test fun directFallbackRetainsRankedUniqueSupportedCandidates() {
+        val first = "https://fixtures.example.org/first.mp4"
+        val second = "https://fixtures.example.org/second.m3u8"
+        val third = "https://fixtures.example.org/third.webm"
+        val selected = TrailerPreviewPolicy.select(listOf(
+            TrailerPreviewCandidate(third, "Teaser"),
+            TrailerPreviewCandidate(first, "Official Trailer"),
+            TrailerPreviewCandidate(second, "Trailer"),
+            TrailerPreviewCandidate(second, "Trailer"),
+            TrailerPreviewCandidate("https://r1.googlevideo.com/video.mp4", "Official Trailer"),
+            TrailerPreviewCandidate("https://youtu.be/dQw4w9WgXcQ", "Trailer")
+        )) as TrailerPreviewSource.Direct
+        assertEquals(first, selected.url)
+        assertEquals(listOf(second, third), selected.fallbackUrls)
+        val afterFirst = requireNotNull(selected.next())
+        assertEquals(second, afterFirst.url)
+        val afterSecond = requireNotNull(afterFirst.next())
+        assertEquals(third, afterSecond.url)
+        assertNull(afterSecond.next())
+    }
+
     @Test fun previewRespectsArtworkGeometryAndUserInteractions() {
         val official = TrailerPreviewCandidate("dQw4w9WgXcQ", "Official Trailer")
         val mirror = TrailerPreviewCandidate("abcdefghijk", "Trailer", "Fan upload")

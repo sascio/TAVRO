@@ -14,7 +14,13 @@ data class TrailerPreviewSettings(
 
 /** A source explicitly supplied by catalog metadata. Never derive a raw video URL from an embed. */
 sealed interface TrailerPreviewSource {
-    data class Direct(val url: String) : TrailerPreviewSource
+    data class Direct(
+        val url: String,
+        /** Remaining explicit direct-media candidates, in priority order. */
+        val fallbackUrls: List<String> = emptyList()
+    ) : TrailerPreviewSource {
+        fun next(): Direct? = fallbackUrls.firstOrNull()?.let { Direct(it, fallbackUrls.drop(1)) }
+    }
     data class YouTube(
         val videoId: String,
         /** Next candidates to try when [videoId] turns out unplayable. */
@@ -63,8 +69,8 @@ object TrailerPreviewPolicy {
         return raw.takeIf { extension in setOf("mp4", "webm", "m3u8", "mpd") }
     }
 
-    fun select(candidates: List<TrailerPreviewCandidate>): TrailerPreviewSource? =
-        candidates.mapNotNull { candidate ->
+    fun select(candidates: List<TrailerPreviewCandidate>): TrailerPreviewSource? {
+        val ranked = candidates.mapNotNull { candidate ->
             val source = directMediaUrl(candidate.url)?.let { TrailerPreviewSource.Direct(it) }
                 ?: youtubeId(candidate.url)?.let { TrailerPreviewSource.YouTube(it) }
                 ?: return@mapNotNull null
@@ -78,7 +84,14 @@ object TrailerPreviewPolicy {
                 else -> 10
             } + if (source is TrailerPreviewSource.Direct) 15 else 0
             source to score
-        }.maxByOrNull { it.second }?.first
+        }.sortedByDescending { it.second }
+        val best = ranked.firstOrNull()?.first ?: return null
+        if (best !is TrailerPreviewSource.Direct) return best
+        val remaining = ranked.mapNotNull { (it.first as? TrailerPreviewSource.Direct)?.url }
+            .filterNot { it == best.url }
+            .distinct()
+        return best.copy(fallbackUrls = remaining)
+    }
 
     /** Device-only opt-in; cellular is allowed when explicitly enabled. */
     fun mayPreview(enabled: Boolean, resumed: Boolean, online: Boolean, powerSaver: Boolean, reduceMotion: Boolean): Boolean =

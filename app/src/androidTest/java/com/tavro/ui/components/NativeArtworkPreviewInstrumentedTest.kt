@@ -41,12 +41,59 @@ class NativeArtworkPreviewInstrumentedTest {
     @Test fun homeArtworkFillsOriginalPortraitBounds() = verifyNativeArtwork(475.dp, "native-home.png")
     @Test fun detailArtworkFillsOriginalPortraitBounds() = verifyNativeArtwork(312.dp, "native-details.png")
 
-    private fun verifyNativeArtwork(height: Dp, screenshotName: String) {
+    @Test fun missingDirectCandidateFallsBackToPlayableFixture() =
+        verifyNativeArtwork(312.dp, "native-fallback.png", firstCandidateMissing = true)
+
+    @Test fun exhaustedDirectCandidatesRestoreArtwork() {
+        val missingFirst = File(compose.activity.cacheDir, "absent-first-${System.nanoTime()}.mp4")
+        val missingSecond = File(compose.activity.cacheDir, "absent-second-${System.nanoTime()}.mp4")
+        val firstFrame = AtomicBoolean(false)
+        val failed = AtomicBoolean(false)
+        val busy = AtomicBoolean(false)
+        val artworkBounds = AtomicReference<Rect>()
+        compose.setContent {
+            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(320.dp, 312.dp).background(Color.Magenta)
+                    .onGloballyPositioned { artworkBounds.set(it.boundsInWindow()) }) {
+                    AutomaticTrailerPreview(
+                        source = TrailerPreviewSource.Direct(
+                            missingFirst.toURI().toString(),
+                            listOf(missingSecond.toURI().toString())
+                        ),
+                        eligible = true,
+                        modifier = Modifier.fillMaxSize(),
+                        onBusyChanged = { busy.set(it) },
+                        onFirstFrame = { firstFrame.set(true) },
+                        onFailure = { failed.set(true) }
+                    )
+                }
+            }
+        }
+        compose.waitUntil(timeoutMillis = 20000) { failed.get() && !busy.get() }
+        assertTrue("Neither missing local candidate may render a frame", !firstFrame.get())
+        compose.waitForIdle()
+        val bounds = requireNotNull(artworkBounds.get())
+        val screenOffset = IntArray(2)
+        compose.runOnIdle { compose.activity.window.decorView.getLocationOnScreen(screenOffset) }
+        val bitmap = requireNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+        val pixel = bitmap.getPixel(
+            (bounds.left + bounds.width / 2f).toInt() + screenOffset[0],
+            (bounds.top + bounds.height / 2f).toInt() + screenOffset[1]
+        )
+        assertEquals("Original poster must remain visible after all candidates fail", AndroidColor.MAGENTA, pixel)
+    }
+
+    private fun verifyNativeArtwork(height: Dp, screenshotName: String, firstCandidateMissing: Boolean = false) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val fixture = File(compose.activity.cacheDir, "native-preview-fixture.mp4")
         instrumentation.context.assets.open("native-preview-fixture.mp4").use { input ->
             fixture.outputStream().use { input.copyTo(it) }
         }
+        val fixtureSource = fixture.toURI().toString()
+        val source = if (firstCandidateMissing) {
+            val missing = File(compose.activity.cacheDir, "absent-${System.nanoTime()}.mp4")
+            TrailerPreviewSource.Direct(missing.toURI().toString(), listOf(fixtureSource))
+        } else TrailerPreviewSource.Direct(fixtureSource)
         val firstFrame = AtomicBoolean(false)
         val failed = AtomicBoolean(false)
         val artworkBounds = AtomicReference<Rect>()
@@ -56,7 +103,7 @@ class NativeArtworkPreviewInstrumentedTest {
                 Box(Modifier.size(320.dp, height).background(Color.Magenta)
                     .onGloballyPositioned { artworkBounds.set(it.boundsInWindow()) }) {
                     AutomaticTrailerPreview(
-                        source = TrailerPreviewSource.Direct(fixture.toURI().toString()),
+                        source = source,
                         eligible = true,
                         modifier = Modifier.fillMaxSize().onGloballyPositioned { playerBounds.set(it.boundsInWindow()) },
                         onFirstFrame = { firstFrame.set(true) },
