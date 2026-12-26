@@ -82,3 +82,19 @@ plugin-repo-staging/
 
 # Upstream reference clone (audit workspace, never tracked)
 .upstream-ref/
+
+# Local credentials are never source-controlled (including nested tools).
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.pkcs8
+*.p8
+*.csr
+*.der
+*.crt
+*.cer
+credentials.json
+service-account*.json

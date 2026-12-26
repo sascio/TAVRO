@@ -29,6 +29,19 @@ class PlayerPlaybackNetworkingTest {
     }
 
     @Test
+    fun testPlaybackAndProbeUsePlatformTlsValidation() {
+        val normal = okhttp3.OkHttpClient()
+        for (client in listOf(PlayerPlaybackNetworking.playbackHttpClient, PlayerPlaybackNetworking.probeHttpClient)) {
+            assertEquals(normal.hostnameVerifier, client.hostnameVerifier)
+            val trustManager = requireNotNull(client.x509TrustManager)
+            assertTrue(trustManager.acceptedIssuers.isNotEmpty())
+            assertTrue(runCatching {
+                trustManager.checkServerTrusted(emptyArray<java.security.cert.X509Certificate>(), "RSA")
+            }.isFailure)
+        }
+    }
+
+    @Test
     fun testLoopbackPlaybackHttpClientRequest() {
         thread {
             try {
@@ -199,6 +212,68 @@ class PlayerPlaybackNetworkingTest {
             client.newCall(request).execute().use { response ->
                 assertTrue(response.isSuccessful)
                 assertEquals("stripped_on_cross_domain", response.body?.string())
+            }
+        } finally {
+            secondarySocket?.close()
+        }
+    }
+
+    @Test
+    fun testSameHostDifferentPortRedirectStripsExplicitCredentials() {
+        var secondarySocket: ServerSocket? = null
+        try {
+            secondarySocket = ServerSocket(0)
+            val port2 = secondarySocket.localPort
+
+            // Server 1 (127.0.0.1:$port) redirects to Server 2 (127.0.0.1:$port2)
+            thread {
+                try {
+                    val client1 = serverSocket?.accept() ?: return@thread
+                    val reader1 = BufferedReader(InputStreamReader(client1.getInputStream()))
+                    while (reader1.readLine().isNotEmpty()) {}
+                    val out1 = client1.getOutputStream()
+                    val resp1 = "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:$port2/target\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    out1.write(resp1.toByteArray())
+                    out1.flush()
+                    client1.close()
+                } catch (_: Exception) {}
+            }
+
+            thread {
+                try {
+                    val client2 = secondarySocket.accept() ?: return@thread
+                    val reader2 = BufferedReader(InputStreamReader(client2.getInputStream()))
+                    var authHeader: String? = null
+                    var cookieHeader: String? = null
+                    var headerLine = reader2.readLine()
+                    while (!headerLine.isNullOrEmpty()) {
+                        if (headerLine.startsWith("Authorization:", ignoreCase = true)) {
+                            authHeader = headerLine.substringAfter(":").trim()
+                        }
+                        if (headerLine.startsWith("Cookie:", ignoreCase = true)) {
+                            cookieHeader = headerLine.substringAfter(":").trim()
+                        }
+                        headerLine = reader2.readLine()
+                    }
+                    val out2 = client2.getOutputStream()
+                    val body2 = if (authHeader == null && cookieHeader == null) "stripped_on_cross_origin" else "leaked"
+                    val resp2 = "HTTP/1.1 200 OK\r\nContent-Length: ${body2.length}\r\nConnection: close\r\n\r\n$body2"
+                    out2.write(resp2.toByteArray())
+                    out2.flush()
+                    client2.close()
+                } catch (_: Exception) {}
+            }
+
+            val client = PlayerPlaybackNetworking.playbackHttpClient
+            val request = Request.Builder()
+                .url("http://127.0.0.1:$port/initial")
+                .header("Authorization", "Bearer synthetic-token")
+                .header("Cookie", "test=synthetic-cookie")
+                .build()
+
+            client.newCall(request).execute().use { response ->
+                assertTrue(response.isSuccessful)
+                assertEquals("stripped_on_cross_origin", response.body?.string())
             }
         } finally {
             secondarySocket?.close()

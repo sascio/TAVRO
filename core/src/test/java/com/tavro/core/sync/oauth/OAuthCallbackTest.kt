@@ -78,12 +78,25 @@ class OAuthCallbackTest {
     }
 
     @Test
-    fun `state check is graceful when nothing was persisted`() {
-        // No persisted expectation (e.g. process restored mid-flow): accept,
-        // PKCE still protects the exchange itself.
-        assertTrue(OAuthCallback.stateMatches(null, "st-1"))
-        assertTrue(OAuthCallback.stateMatches("", "st-1"))
-        assertTrue(OAuthCallback.stateMatches(null, null))
+    fun `callback without an active browser request is rejected`() {
+        assertFalse(OAuthCallback.stateMatches(null, "st-1"))
+        assertFalse(OAuthCallback.stateMatches("", "st-1"))
+        assertFalse(OAuthCallback.stateMatches(null, null))
+    }
+
+    @Test
+    fun `duplicate and contradictory callback credentials fail closed`() {
+        for (query in listOf("code=a&code=b&state=s", "code=a&state=s&state=t",
+            "code=a&error=access_denied&state=s", "code=a&%73tate=s&state=t", "code=%zz&state=s")) {
+            assertEquals(OAuthCallbackResult.Invalid, OAuthCallback.parse("Tavro://auth/trakt?$query"))
+        }
+    }
+
+    @Test
+    fun `fragment never becomes part of authorization state`() {
+        val result = OAuthCallback.parse("Tavro://auth/trakt?code=a&state=s#state=wrong")
+        assertEquals(OAuthCallbackResult.Success("a", "s"), result)
+        assertEquals(OAuthCallbackResult.Invalid, OAuthCallback.parse("Tavro://auth/trakt#?code=a&state=s"))
     }
 
     @Test
