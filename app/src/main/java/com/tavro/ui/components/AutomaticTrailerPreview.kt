@@ -130,7 +130,12 @@ internal fun resolveArtworkTrailer(detail: MediaDetail): TrailerPreviewSource? {
 }
 
 @Composable
-internal fun rememberHomeTrailerSource(item: MediaItem?, enabled: Boolean): TrailerPreviewSource? {
+internal fun rememberHomeTrailerSource(
+    item: MediaItem?,
+    enabled: Boolean,
+    nextItem: MediaItem? = null,
+    instant: Boolean = false,
+): TrailerPreviewSource? {
     val cache = remember { linkedMapOf<String, TrailerPreviewSource?>() }
     val identity = item?.let { "${it.provider}:${it.type}:${it.id}" }
     var trailer by remember(identity) { mutableStateOf(identity?.let { cache[it] }) }
@@ -157,6 +162,42 @@ internal fun rememberHomeTrailerSource(item: MediaItem?, enabled: Boolean): Trai
         }
         trailer = found
         Log.d("TavroHeroTrailer", if (found != null) "Home metadata trailer ready" else "Home metadata has no supported trailer")
+    }
+    // Instant mode: warm the next carousel slide (metadata + extraction)
+    // while the current hero plays, so swiping/auto-advancing to it starts
+    // the trailer with no extraction wait.
+    val nextIdentity = nextItem?.let { "${it.provider}:${it.type}:${it.id}" }
+    LaunchedEffect(nextIdentity, enabled, instant) {
+        if (!enabled || !instant || nextItem == null || nextIdentity == null ||
+            nextItem.type == MediaType.LIVE_TV || nextItem.id.isBlank() ||
+            nextIdentity == identity
+        ) return@LaunchedEffect
+        val found = if (cache.containsKey(nextIdentity)) {
+            cache[nextIdentity]
+        } else {
+            val metadata = try {
+                withTimeoutOrNull(9000) {
+                    ProviderRepository.Default.getDetails(nextItem, providerName = nextItem.provider)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            coroutineContext.ensureActive()
+            val resolved = metadata?.let(::resolveArtworkTrailer)
+            if (metadata != null) {
+                if (cache.size >= 24) cache.remove(cache.keys.first())
+                cache[nextIdentity] = resolved
+            }
+            resolved
+        }
+        if (found is TrailerPreviewSource.YouTube) {
+            com.tavro.core.trailer.TrailerPlaybackResolver.prefetch(
+                "https://www.youtube.com/watch?v=${found.videoId}",
+                maxHeight = 720,
+            )
+        }
     }
     return trailer
 }
@@ -186,7 +227,7 @@ internal fun AutomaticTrailerPreview(
     val token = remember(source) { Any() }
     val owner by PreviewLease.owner.collectAsState()
     val canMount = TrailerPreviewPolicy.canMount(eligible, !finished, visible, size.width, size.height)
-    var delayReady by remember(source, delaySeconds) { mutableStateOf(false) }
+    var delayReady by remember(source, delaySeconds) { mutableStateOf(delaySeconds == 0) }
     LaunchedEffect(canMount, source, delaySeconds) {
         delayReady = false
         if (canMount) {
@@ -235,6 +276,7 @@ internal fun AutomaticTrailerPreview(
                 NativeArtworkPreview(
                     url = attempt.url,
                     muted = nativeMuted,
+                    instant = delaySeconds == 0,
                     modifier = Modifier.fillMaxSize(),
                     onBusyChanged = latestBusy,
                     onFinished = done,
@@ -251,6 +293,7 @@ internal fun AutomaticTrailerPreview(
 private fun NativeArtworkPreview(
     url: String,
     muted: Boolean,
+    instant: Boolean = false,
     modifier: Modifier,
     onBusyChanged: (Boolean) -> Unit,
     onFinished: () -> Unit,
@@ -260,12 +303,12 @@ private fun NativeArtworkPreview(
     val context = LocalContext.current
     val player = remember(url) {
             ExoPlayer.Builder(context)
-                .setLoadControl(com.tavro.ui.details.fastStartLoadControl())
+                .setLoadControl(com.tavro.ui.details.fastStartLoadControl(instant))
                 .build()
         }
     var rendered by remember(url) { mutableStateOf(false) }
     var container by remember(url) { mutableStateOf<HeroTrailerTextureContainer?>(null) }
-    val previewAlpha by animateFloatAsState(if (rendered) 1f else 0f, tween(250), label = "nativeArtworkReveal")
+    val previewAlpha by animateFloatAsState(if (rendered) 1f else 0f, tween(if (instant) 100 else 250), label = "nativeArtworkReveal")
     val busy by rememberUpdatedState(onBusyChanged)
     val finish by rememberUpdatedState(onFinished)
     val fail by rememberUpdatedState(onFailure)

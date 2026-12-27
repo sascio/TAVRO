@@ -1,14 +1,44 @@
 package com.tavro.core.trailer
 
+import java.util.concurrent.ConcurrentHashMap
+
 object TrailerPlaybackResolver {
     private val extractor by lazy { InAppYouTubeExtractor() }
+
+    // Resolved googlevideo URLs stay valid for hours; caching them for a
+    // short window makes revisiting a hero (carousel wrap-around, home ->
+    // details) start without any extraction round-trips, and lets the
+    // home carousel prefetch the next slide's trailer.
+    private const val CACHE_TTL_MS = 30 * 60_000L
+
+    private data class CachedSource(val source: TrailerPlaybackSource, val resolvedAtMs: Long)
+
+    private val cache = ConcurrentHashMap<String, CachedSource>()
+
+    private fun cacheKey(youtubeUrl: String, maxHeight: Int) = "$youtubeUrl|$maxHeight"
 
     suspend fun resolveFromYouTubeUrl(
         youtubeUrl: String,
         maxHeight: Int = 1080,
     ): TrailerPlaybackSource? {
         if (youtubeUrl.isBlank()) return null
-        return extractor.extractPlaybackSource(youtubeUrl, maxHeight)
+        val key = cacheKey(youtubeUrl, maxHeight)
+        cache[key]?.let { cached ->
+            if (System.currentTimeMillis() - cached.resolvedAtMs < CACHE_TTL_MS) {
+                return cached.source
+            }
+            cache.remove(key, cached)
+        }
+        val resolved = extractor.extractPlaybackSource(youtubeUrl, maxHeight)
+        if (resolved != null) {
+            cache[key] = CachedSource(resolved, System.currentTimeMillis())
+        }
+        return resolved
+    }
+
+    /** Warm the cache so the trailer can mount with no extraction wait. */
+    suspend fun prefetch(youtubeUrl: String, maxHeight: Int = 720) {
+        runCatching { resolveFromYouTubeUrl(youtubeUrl, maxHeight) }
     }
 
     suspend fun resolveSingleUrlFromYouTubeUrl(youtubeUrl: String): String? {
@@ -16,9 +46,9 @@ object TrailerPlaybackResolver {
         return extractor.extractSingleUrl(youtubeUrl)
     }
 
-    // The StreamBridge trailer system keeps no extraction cache; these stay
-    // as no-ops so existing call sites keep compiling.
-    fun clearCache() = Unit
+    fun clearCache() = cache.clear()
 
-    fun invalidateCache(youtubeUrl: String) = Unit
+    fun invalidateCache(youtubeUrl: String) {
+        cache.keys.removeAll { it.startsWith("$youtubeUrl|") }
+    }
 }

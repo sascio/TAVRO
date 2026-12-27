@@ -2,9 +2,10 @@ package com.tavro.core.trailer
 
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -17,6 +18,7 @@ internal const val TRAILER_EXTRACTOR_TAG = "InAppYouTubeExtractor"
 internal const val TRAILER_REQUEST_TIMEOUT_MS = 20_000L
 
 private const val EXTRACTOR_TIMEOUT_MS = 30_000L
+private const val WATCH_CONFIG_TTL_MS = 30 * 60_000L
 
 private val TOKEN_FREE_CLIENTS = listOf("visionos", "android_vr")
 
@@ -162,7 +164,51 @@ private val CLIENTS = listOf(
     ),
 )
 
+private data class ClientFormats(
+    val client: String,
+    val progressive: List<StreamCandidate> = emptyList(),
+    val adaptiveVideo: List<StreamCandidate> = emptyList(),
+    val adaptiveAudio: List<StreamCandidate> = emptyList(),
+    val manifestUrls: List<Triple<String, Int, String>> = emptyList(),
+) {
+    val hasAdaptivePair: Boolean get() = adaptiveVideo.isNotEmpty() && adaptiveAudio.isNotEmpty()
+    val isEmpty: Boolean
+        get() = progressive.isEmpty() && adaptiveVideo.isEmpty() &&
+            adaptiveAudio.isEmpty() && manifestUrls.isEmpty()
+}
+
 class InAppYouTubeExtractor {
+
+    // The watch page only supplies the InnerTube API key + visitor data,
+    // which stay valid across videos. Caching them removes one full
+    // (large) HTML fetch from every trailer start after the first.
+    @Volatile private var cachedWatchConfig: WatchConfig? = null
+    @Volatile private var cachedWatchConfigAtMs: Long = 0L
+
+    private suspend fun watchConfig(videoId: String, forceRefresh: Boolean = false): WatchConfig {
+        val cached = cachedWatchConfig
+        if (!forceRefresh && cached?.apiKey != null &&
+            System.currentTimeMillis() - cachedWatchConfigAtMs < WATCH_CONFIG_TTL_MS
+        ) {
+            return cached
+        }
+        val response = TrailerExtractionPlatform.performRequest(
+            url = "https://www.youtube.com/watch?v=$videoId&hl=en",
+            method = "GET",
+            headers = TrailerExtractionPlatform.defaultHeaders,
+            body = null,
+            timeoutMillis = TRAILER_REQUEST_TIMEOUT_MS,
+        )
+        if (!response.ok) {
+            throw IllegalStateException("Failed to fetch watch page (${response.status})")
+        }
+        val config = getWatchConfig(response.body)
+        if (config.apiKey != null) {
+            cachedWatchConfig = config
+            cachedWatchConfigAtMs = System.currentTimeMillis()
+        }
+        return config
+    }
 
     suspend fun extractPlaybackSource(
         youtubeUrl: String,
@@ -201,146 +247,30 @@ class InAppYouTubeExtractor {
     ): TrailerPlaybackSource? {
         val videoId = extractVideoId(youtubeUrl) ?: return null
 
-        val watchUrl = "https://www.youtube.com/watch?v=$videoId&hl=en"
-        val watchResponse = TrailerExtractionPlatform.performRequest(
-            url = watchUrl,
-            method = "GET",
-            headers = TrailerExtractionPlatform.defaultHeaders,
-            body = null,
-            timeoutMillis = TRAILER_REQUEST_TIMEOUT_MS,
-        )
-        if (!watchResponse.ok) {
-            throw IllegalStateException("Failed to fetch watch page (${watchResponse.status})")
-        }
-
-        val watchConfig = getWatchConfig(watchResponse.body)
-        val apiKey = watchConfig.apiKey
+        var usedCachedConfig = cachedWatchConfig?.apiKey != null &&
+            System.currentTimeMillis() - cachedWatchConfigAtMs < WATCH_CONFIG_TTL_MS
+        var watchConfig = watchConfig(videoId)
+        var apiKey = watchConfig.apiKey
             ?: throw IllegalStateException("Unable to extract INNERTUBE_API_KEY")
 
-        val progressive = java.util.Collections.synchronizedList(mutableListOf<StreamCandidate>())
-        val adaptiveVideo = java.util.Collections.synchronizedList(mutableListOf<StreamCandidate>())
-        val adaptiveAudio = java.util.Collections.synchronizedList(mutableListOf<StreamCandidate>())
-        val manifestUrls = java.util.Collections.synchronizedList(mutableListOf<Triple<String, Int, String>>())
-
-        // All clients in parallel: sequential extraction made the hero wait
-        // for every client (up to 4 x request timeout) before first frame.
-        coroutineScope {
-            CLIENTS.map { client ->
-                async(Dispatchers.IO) {
-            runCatching {
-                val playerResponse = fetchPlayerResponse(
-                    apiKey = apiKey,
-                    videoId = videoId,
-                    client = client,
-                    visitorData = watchConfig.visitorData,
-                )
-
-                val playability = playerResponse.objectValue("playabilityStatus")
-                val playabilityStatus = playability?.stringValue("status") ?: "unknown"
-                val playabilityReason = playability?.stringValue("reason").orEmpty()
-                Log.i(TRAILER_EXTRACTOR_TAG,
-                    "client=" + client.key + " playability=" + playabilityStatus +
-                        (if (playabilityReason.isBlank()) "" else " reason=" + playabilityReason)
-                )
-
-                val streamingData = playerResponse.objectValue("streamingData")
-                if (streamingData == null) {
-                    Log.w(TRAILER_EXTRACTOR_TAG, "client=" + client.key + " returned no streamingData")
-                    return@runCatching
-                }
-                val hlsManifestUrl = streamingData.stringValue("hlsManifestUrl")
-                if (!hlsManifestUrl.isNullOrBlank()) {
-                    manifestUrls += Triple(client.key, client.priority, hlsManifestUrl)
-                }
-
-                for (format in streamingData.listObjectValue("formats")) {
-                    val url = format.stringValue("url") ?: continue
-                    val mimeType = format.stringValue("mimeType").orEmpty()
-                    if (!mimeType.contains("video/") && mimeType.isNotBlank()) continue
-
-                    val height = (
-                        format.numberValue("height")
-                            ?: parseQualityLabel(format.stringValue("qualityLabel"))?.toDouble()
-                            ?: 0.0
-                        ).toInt()
-                    val fps = (format.numberValue("fps") ?: 0.0).toInt()
-                    val bitrate = format.numberValue("bitrate")
-                        ?: format.numberValue("averageBitrate")
-                        ?: 0.0
-
-                    progressive += StreamCandidate(
-                        client = client.key,
-                        priority = client.priority,
-                        itag = (format.numberValue("itag") ?: 0.0).toInt(),
-                        url = url,
-                        score = videoScore(height, fps, bitrate),
-                        hasN = hasNParam(url),
-                        height = height,
-                        fps = fps,
-                        ext = if (mimeType.contains("webm")) "webm" else "mp4",
-                    )
-                }
-
-                for (format in streamingData.listObjectValue("adaptiveFormats")) {
-                    val url = format.stringValue("url") ?: continue
-                    val mimeType = format.stringValue("mimeType").orEmpty()
-                    val hasVideo = mimeType.contains("video/")
-                    val hasAudio = mimeType.contains("audio/") || mimeType.startsWith("audio/")
-
-                    if (hasVideo) {
-                        val height = (
-                            format.numberValue("height")
-                                ?: parseQualityLabel(format.stringValue("qualityLabel"))?.toDouble()
-                                ?: 0.0
-                            ).toInt()
-                        val fps = (format.numberValue("fps") ?: 0.0).toInt()
-                        val bitrate = format.numberValue("bitrate")
-                            ?: format.numberValue("averageBitrate")
-                            ?: 0.0
-
-                        adaptiveVideo += StreamCandidate(
-                            client = client.key,
-                            priority = client.priority,
-                            itag = (format.numberValue("itag") ?: 0.0).toInt(),
-                            url = url,
-                            score = videoScore(height, fps, bitrate),
-                            hasN = hasNParam(url),
-                            height = height,
-                            fps = fps,
-                            ext = if (mimeType.contains("webm")) "webm" else "mp4",
-                        )
-                    } else if (hasAudio) {
-                        val bitrate = format.numberValue("bitrate")
-                            ?: format.numberValue("averageBitrate")
-                            ?: 0.0
-                        val audioSampleRate = format.numberValue("audioSampleRate") ?: 0.0
-                        // Multi-language uploads (common for major-studio trailers)
-                        // expose each dub as a separate adaptiveFormats entry with an
-                        // audioTrack.audioIsDefault flag. Formats with no audioTrack
-                        // are the only audio for that video, so treat them as default.
-                        val isDefaultAudioTrack = format.objectValue("audioTrack")
-                            ?.booleanValue("audioIsDefault") ?: true
-
-                        adaptiveAudio += StreamCandidate(
-                            client = client.key,
-                            priority = client.priority,
-                            itag = (format.numberValue("itag") ?: 0.0).toInt(),
-                            url = url,
-                            score = audioScore(bitrate, audioSampleRate),
-                            hasN = hasNParam(url),
-                            height = 0,
-                            fps = 0,
-                            ext = if (mimeType.contains("webm")) "webm" else "m4a",
-                            isDefaultAudioTrack = isDefaultAudioTrack,
-                        )
-                    }
-                }
-            }.onFailure { error ->
-                Log.w(TRAILER_EXTRACTOR_TAG, "client=" + client.key + " failed: " + (error.message ?: "unknown"))
-            }
-                }
-            }.awaitAll()
+        var (collected, early) = fetchClientFormats(videoId, apiKey, watchConfig.visitorData, singleUrl, maxHeight)
+        if (collected.all { it.isEmpty } && usedCachedConfig) {
+            // Stale cached key/visitor pair: refresh once and retry.
+            Log.i(TRAILER_EXTRACTOR_TAG, "cached watch config yielded no formats, refreshing")
+            watchConfig = watchConfig(videoId, forceRefresh = true)
+            apiKey = watchConfig.apiKey
+                ?: throw IllegalStateException("Unable to extract INNERTUBE_API_KEY")
+            usedCachedConfig = false
+            val retry = fetchClientFormats(videoId, apiKey, watchConfig.visitorData, singleUrl, maxHeight)
+            collected = retry.first
+            early = retry.second
         }
+        if (early != null) return early
+
+        val progressive = collected.flatMap { it.progressive }
+        val adaptiveVideo = collected.flatMap { it.adaptiveVideo }
+        val adaptiveAudio = collected.flatMap { it.adaptiveAudio }
+        val manifestUrls = collected.flatMap { it.manifestUrls }
 
         if (manifestUrls.isEmpty() && progressive.isEmpty() && adaptiveVideo.isEmpty() && adaptiveAudio.isEmpty()) {
             Log.w(TRAILER_EXTRACTOR_TAG, "No playable formats returned by any client")
@@ -373,6 +303,137 @@ class InAppYouTubeExtractor {
         return null
     }
 
+
+    /**
+     * All clients race in parallel and the first token-free client that
+     * returns a usable adaptive video+audio pair wins immediately: the
+     * hero no longer waits for the slowest of the four InnerTube calls.
+     * If that early pair fails its probes, the remaining clients are
+     * awaited and the normal tiered fallback runs over everything.
+     * Single-url mode keeps waiting for every client (HLS preference).
+     */
+    private suspend fun fetchClientFormats(
+        videoId: String,
+        apiKey: String,
+        visitorData: String?,
+        singleUrl: Boolean,
+        maxHeight: Int,
+    ): Pair<List<ClientFormats>, TrailerPlaybackSource?> = coroutineScope {
+        val pending = CLIENTS.map { client ->
+            async(Dispatchers.IO) { fetchOneClient(videoId, apiKey, visitorData, client) }
+        }.toMutableList()
+        val collected = mutableListOf<ClientFormats>()
+        try {
+            while (pending.isNotEmpty()) {
+                val winner: Pair<Deferred<ClientFormats>, ClientFormats> = select {
+                    pending.forEach { deferred -> deferred.onAwait { deferred to it } }
+                }
+                pending.remove(winner.first)
+                collected += winner.second
+                val earlyPair = !singleUrl && collected.any {
+                    it.client in TOKEN_FREE_CLIENTS && it.hasAdaptivePair
+                }
+                if (earlyPair && pending.isNotEmpty()) {
+                    val rejected = mutableSetOf<String>()
+                    val early = resolveAdaptive(
+                        collected.flatMap { it.adaptiveVideo },
+                        collected.flatMap { it.adaptiveAudio },
+                        rejected,
+                        maxHeight,
+                    )
+                    if (early != null) {
+                        pending.forEach { it.cancel() }
+                        return@coroutineScope collected to early
+                    }
+                    // Early pair unplayable: fall through and await the rest.
+                }
+            }
+        } finally {
+            pending.forEach { it.cancel() }
+        }
+        collected to null
+    }
+
+    private suspend fun fetchOneClient(
+        videoId: String,
+        apiKey: String,
+        visitorData: String?,
+        client: YouTubeClient,
+    ): ClientFormats = runCatching {
+        val playerResponse = fetchPlayerResponse(apiKey, videoId, client, visitorData)
+        val playability = playerResponse.objectValue("playabilityStatus")
+        val playabilityStatus = playability?.stringValue("status") ?: "unknown"
+        val playabilityReason = playability?.stringValue("reason").orEmpty()
+        Log.i(TRAILER_EXTRACTOR_TAG,
+            "client=" + client.key + " playability=" + playabilityStatus +
+                (if (playabilityReason.isBlank()) "" else " reason=" + playabilityReason))
+        val streamingData = playerResponse.objectValue("streamingData")
+        if (streamingData == null) {
+            Log.w(TRAILER_EXTRACTOR_TAG, "client=" + client.key + " returned no streamingData")
+            return@runCatching ClientFormats(client.key)
+        }
+        val manifests = streamingData.stringValue("hlsManifestUrl")
+            ?.takeIf { it.isNotBlank() }
+            ?.let { listOf(Triple(client.key, client.priority, it)) }
+            .orEmpty()
+        val progressive = mutableListOf<StreamCandidate>()
+        val adaptiveVideo = mutableListOf<StreamCandidate>()
+        val adaptiveAudio = mutableListOf<StreamCandidate>()
+        for (format in streamingData.listObjectValue("formats")) {
+            val url = format.stringValue("url") ?: continue
+            val mimeType = format.stringValue("mimeType").orEmpty()
+            if (!mimeType.contains("video/") && mimeType.isNotBlank()) continue
+            val height = (format.numberValue("height")
+                ?: parseQualityLabel(format.stringValue("qualityLabel"))?.toDouble()
+                ?: 0.0).toInt()
+            val fps = (format.numberValue("fps") ?: 0.0).toInt()
+            val bitrate = format.numberValue("bitrate") ?: format.numberValue("averageBitrate") ?: 0.0
+            progressive += StreamCandidate(
+                client = client.key, priority = client.priority,
+                itag = (format.numberValue("itag") ?: 0.0).toInt(), url = url,
+                score = videoScore(height, fps, bitrate), hasN = hasNParam(url),
+                height = height, fps = fps,
+                ext = if (mimeType.contains("webm")) "webm" else "mp4",
+            )
+        }
+        for (format in streamingData.listObjectValue("adaptiveFormats")) {
+            val url = format.stringValue("url") ?: continue
+            val mimeType = format.stringValue("mimeType").orEmpty()
+            val hasVideo = mimeType.contains("video/")
+            val hasAudio = mimeType.contains("audio/") || mimeType.startsWith("audio/")
+            if (hasVideo) {
+                val height = (format.numberValue("height")
+                    ?: parseQualityLabel(format.stringValue("qualityLabel"))?.toDouble()
+                    ?: 0.0).toInt()
+                val fps = (format.numberValue("fps") ?: 0.0).toInt()
+                val bitrate = format.numberValue("bitrate") ?: format.numberValue("averageBitrate") ?: 0.0
+                adaptiveVideo += StreamCandidate(
+                    client = client.key, priority = client.priority,
+                    itag = (format.numberValue("itag") ?: 0.0).toInt(), url = url,
+                    score = videoScore(height, fps, bitrate), hasN = hasNParam(url),
+                    height = height, fps = fps,
+                    ext = if (mimeType.contains("webm")) "webm" else "mp4",
+                )
+            } else if (hasAudio) {
+                val bitrate = format.numberValue("bitrate") ?: format.numberValue("averageBitrate") ?: 0.0
+                val audioSampleRate = format.numberValue("audioSampleRate") ?: 0.0
+                val isDefaultAudioTrack = format.objectValue("audioTrack")
+                    ?.booleanValue("audioIsDefault") ?: true
+                adaptiveAudio += StreamCandidate(
+                    client = client.key, priority = client.priority,
+                    itag = (format.numberValue("itag") ?: 0.0).toInt(), url = url,
+                    score = audioScore(bitrate, audioSampleRate), hasN = hasNParam(url),
+                    height = 0, fps = 0,
+                    ext = if (mimeType.contains("webm")) "webm" else "m4a",
+                    isDefaultAudioTrack = isDefaultAudioTrack,
+                )
+            }
+        }
+        ClientFormats(client.key, progressive, adaptiveVideo, adaptiveAudio, manifests)
+    }.onFailure { error ->
+        Log.w(TRAILER_EXTRACTOR_TAG, "client=" + client.key + " failed: " + (error.message ?: "unknown"))
+    }.getOrElse { ClientFormats(client.key) }
+
     private suspend fun resolveAdaptive(
         video: List<StreamCandidate>,
         audio: List<StreamCandidate>,
@@ -383,10 +444,26 @@ class InAppYouTubeExtractor {
         for (clientKey in clientOrder(video.map { it.client })) {
             if (probes >= MAX_ADAPTIVE_PROBES) break
             if (clientKey !in TOKEN_FREE_CLIENTS) continue
+            if (clientKey in rejectedClients) continue
             val bestVideo = sortCandidates(video.filter { it.client == clientKey }, maxHeight).firstOrNull() ?: continue
+            val bestAudio = sortCandidates(audio.filter { it.client == clientKey }).firstOrNull()
+            if (bestAudio == null) {
+                Log.w(TRAILER_EXTRACTOR_TAG, "adaptive client=" + clientKey + " has no audio track")
+                continue
+            }
 
             probes++
-            val videoUrl = TrailerExtractionPlatform.resolvePlayableUrl(bestVideo.url)
+            // Video and audio probes run together: one round-trip of
+            // latency instead of two sequential ones before first frame.
+            val (videoUrl, audioUrl) = coroutineScope {
+                val videoProbe = async(Dispatchers.IO) {
+                    TrailerExtractionPlatform.resolvePlayableUrl(bestVideo.url)
+                }
+                val audioProbe = async(Dispatchers.IO) {
+                    TrailerExtractionPlatform.resolvePlayableUrl(bestAudio.url)
+                }
+                videoProbe.await() to audioProbe.await()
+            }
             if (videoUrl == null) {
                 rejectedClients += clientKey
                 Log.i(TRAILER_EXTRACTOR_TAG,
@@ -395,14 +472,6 @@ class InAppYouTubeExtractor {
                 )
                 continue
             }
-
-            val bestAudio = sortCandidates(audio.filter { it.client == clientKey }).firstOrNull()
-            if (bestAudio == null) {
-                Log.w(TRAILER_EXTRACTOR_TAG, "adaptive video ok but client=" + clientKey + " has no audio track")
-                continue
-            }
-
-            val audioUrl = TrailerExtractionPlatform.resolvePlayableUrl(bestAudio.url)
             if (audioUrl == null) {
                 rejectedClients += clientKey
                 Log.i(TRAILER_EXTRACTOR_TAG, "adaptive audio rejected client=" + clientKey + " itag=" + bestAudio.itag)

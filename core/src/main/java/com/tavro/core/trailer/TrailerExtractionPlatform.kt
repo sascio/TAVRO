@@ -3,8 +3,8 @@ package com.tavro.core.trailer
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Dns
@@ -101,11 +101,25 @@ object TrailerExtractionPlatform {
         }
 
         coroutineScope {
+            // First reachable host wins; waiting for every probe added the
+            // slowest host's latency to trailer start.
             val probes = candidates.map { candidate ->
                 async { if (isUrlReachable(candidate)) candidate else null }
-            }
-            withTimeoutOrNull(PROBE_TIER_TIMEOUT_MS) {
-                probes.awaitAll().firstOrNull { !it.isNullOrBlank() }
+            }.toMutableList()
+            try {
+                withTimeoutOrNull(PROBE_TIER_TIMEOUT_MS) {
+                    var winner: String? = null
+                    while (winner == null && probes.isNotEmpty()) {
+                        val done = select {
+                            probes.forEach { probe -> probe.onAwait { probe to it } }
+                        }
+                        probes.remove(done.first)
+                        winner = done.second
+                    }
+                    winner
+                }
+            } finally {
+                probes.forEach { it.cancel() }
             }
         }
     }

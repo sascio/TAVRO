@@ -152,6 +152,7 @@ fun AmbientBackdropPlayer(
             trailerUrl = current.first,
             canPlay = canPlay,
             isMuted = isMuted,
+            instant = delaySeconds == 0,
             onPlaybackActive = onPlaybackActive,
             onPlaybackError = {
                 resolved = null
@@ -175,9 +176,11 @@ fun AmbientBackdropPlayer(
  * the hero trailer appears instantly while the buffer fills behind it.
  */
 @OptIn(UnstableApi::class)
-internal fun fastStartLoadControl(): DefaultLoadControl =
+internal fun fastStartLoadControl(instant: Boolean = false): DefaultLoadControl =
     DefaultLoadControl.Builder()
-        .setBufferDurationsMs(15_000, 50_000, 500, 1_000)
+        // Instant (delay = 0 in settings) starts on 250ms buffered so the
+        // first frame lands as early as the network allows.
+        .setBufferDurationsMs(15_000, 50_000, if (instant) 250 else 500, if (instant) 750 else 1_000)
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
@@ -188,6 +191,7 @@ private fun AmbientBackdropPlayerSurface(
     trailerUrl: String,
     canPlay: Boolean,
     isMuted: Boolean,
+    instant: Boolean = false,
     onPlaybackActive: (Boolean) -> Unit,
     onPlaybackError: () -> Unit,
     onPlaybackFinished: () -> Unit = {},
@@ -208,7 +212,7 @@ private fun AmbientBackdropPlayerSurface(
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(mediaSourceFactory)
-            .setLoadControl(fastStartLoadControl())
+            .setLoadControl(fastStartLoadControl(instant))
             .build()
             .apply {
                 val audioUrl = source.audioUrl
@@ -240,7 +244,7 @@ private fun AmbientBackdropPlayerSurface(
         targetValue = if (isPlayerVisible) 1f else 0f,
         animationSpec = when {
             reduceMotion -> snap()
-            isPlayerVisible -> tween(durationMillis = 300)
+            isPlayerVisible -> tween(durationMillis = if (instant) 120 else 300)
             else -> tween(durationMillis = 150, easing = Motion.EaseOutQuint)
         },
         label = "ambientPlayerAlpha",

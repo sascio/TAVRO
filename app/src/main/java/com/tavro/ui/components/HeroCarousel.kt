@@ -335,7 +335,18 @@ fun HeroCarousel(
         TrailerPreviewPolicy.atSettledArtworkTop(scrollOffsetPx(), isFeedScrolling() || pagerState.isScrollInProgress, isUserTouching) &&
         abs(pagerState.currentPageOffsetFraction) < 0.02f &&
         !windowDimensions.isCompactHeight && !windowDimensions.isTV
-    val trailerSource = rememberHomeTrailerSource(currentSlideItem, previewFocused && !previewFinished)
+    val nextSlideItem = if (items.size > 1) items.getOrNull((currentActualIndex + 1) % items.size) else null
+    // Metadata (and, in instant mode, next-slide extraction) starts as soon
+    // as previews are allowed, not only once the pager settles: waiting for
+    // the settled/focused state stacked metadata + extraction latency
+    // after the hero was already on screen. Playback itself stays gated
+    // by previewFocused via canPlay.
+    val trailerSource = rememberHomeTrailerSource(
+        item = currentSlideItem,
+        enabled = previewEnvironmentAllowed && !previewFinished,
+        nextItem = nextSlideItem,
+        instant = previewSettings.delaySeconds == 0,
+    )
     // When every YouTube candidate fails, fall back to explicit direct-media
     // candidates instead of leaving the hero on static artwork.
     var directFallback by remember(trailerSource) {

@@ -31,23 +31,32 @@ home), the trailers rail, and the fullscreen overlay.
   in chunks over OkHttp; its client has no call timeout, since long
   chunk calls must not be killed mid-stream.
 - **Hero surface:** `AmbientBackdropPlayer` autoplays the trailer over
-  the artwork — muted start, 300ms fade once frames render, letterbox
-  detection/zoom, extraction in parallel with the configured start
-  delay (0 = Instant), and playback ends back to the artwork instead
-  of looping. `HeroTrailerAudioState` drives the mute toggle on the
+  the artwork — muted start, short fade once frames render (120ms in
+  Instant mode), letterbox detection/zoom, extraction in parallel with
+  the configured start delay (0 = Instant), and playback ends back to
+  the artwork instead of looping. In Instant mode the home carousel
+  also prefetches the next slide's metadata and extraction, and the
+  player starts on 250ms buffered instead of 500ms. `HeroTrailerAudioState` drives the mute toggle on the
   details and home heroes. Details hero autoplay defaults on (the
   settings toggle controls it); home hero is opt-in.
 
 ## Extraction behaviour
 
-The extraction layer mirrors the StreamBridge trailer system as-is:
-the watch page is fetched in full for the Innertube API key and
-visitor data, the four InnerTube clients run sequentially
-(visionos, android_vr, android, ios), candidates are probe-checked
-before reaching the player, and there is no extraction or
-watch-config cache. Per-request timeout is 20s, overall extraction
-timeout 30s, video height cap 1080p on every surface, and trailer
-players use the default load control.
+The extraction layer mirrors the StreamBridge trailer system, with
+latency work on top: the watch-page Innertube API key + visitor data
+are cached for 30 minutes (refreshed once if a cached pair yields no
+formats), the four InnerTube clients race in parallel and the first
+token-free client (visionos, android_vr) returning a usable adaptive
+video+audio pair wins without waiting for the slowest client (the
+rest are awaited only if that pair fails its probes), video and audio
+probes run concurrently, host-candidate probes return on the first
+reachable host, and resolved sources are cached for 30 minutes in
+`TrailerPlaybackResolver` (invalidated on player error). If every
+probe rejects, the best unprobed candidate still goes to the player,
+since playback uses the chunked `&range=` parameter that googlevideo
+honours even when the Range-header probe is rejected. Per-request
+timeout is 20s, overall extraction timeout 30s, hero height cap 720p
+(1080p elsewhere), and trailer players use a fast-start load control.
 
 ## Notes
 

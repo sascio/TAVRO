@@ -85,3 +85,17 @@ class InAppYouTubeExtractorFallbackTest {
         org.junit.Assert.assertNull(source.audioUrl)
     }
 }
+
+class TrailerPlaybackResolverCacheTest {
+
+    @org.junit.Test
+    fun `blank prefetch and invalidate are safe no-ops`() = kotlinx.coroutines.runBlocking {
+        TrailerPlaybackResolver.prefetch("")
+        TrailerPlaybackResolver.prefetch("   ")
+        TrailerPlaybackResolver.invalidateCache("https://www.youtube.com/watch?v=abcdefghijk")
+        TrailerPlaybackResolver.clearCache()
+        org.junit.Assert.assertNull(
+            TrailerPlaybackResolver.resolveFromYouTubeUrl("", maxHeight = 720)
+        )
+    }
+}
