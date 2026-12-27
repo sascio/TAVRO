@@ -1671,6 +1671,169 @@ object TmdbBridge {
         }
     }
 
+    // ---------------------------------------------------------------
+    // Search-screen category browse (no query): Movies / Series /
+    // Anime titles for the selected type + genre + year filters.
+    // The discovery pane previously only ever showed the first home
+    // row (movies), so every category looked like Movies.
+    // ---------------------------------------------------------------
+
+    /** TMDB genre id for a search-screen genre label, per endpoint. */
+    internal fun searchBrowseGenreId(genre: String?, isTv: Boolean): Int? =
+        when (genre?.trim()?.lowercase()) {
+            null, "", "all genres", "all" -> null
+            "action" -> if (isTv) 10759 else 28
+            "adventure" -> if (isTv) 10759 else 12
+            "animation" -> 16
+            "comedy" -> 35
+            "crime" -> 80
+            "documentaries", "documentary" -> 99
+            "drama" -> 18
+            "fantasy" -> if (isTv) 10765 else 14
+            "horror" -> if (isTv) null else 27
+            "mystery" -> 9648
+            "romance" -> if (isTv) null else 10749
+            "sci-fi", "science fiction" -> if (isTv) 10765 else 878
+            "thriller" -> if (isTv) null else 53
+            else -> null
+        }
+
+    private val TMDB_GENRE_NAMES = mapOf(
+        28 to "Action", 12 to "Adventure", 16 to "Animation", 35 to "Comedy",
+        80 to "Crime", 99 to "Documentaries", 18 to "Drama", 10751 to "Family",
+        14 to "Fantasy", 36 to "History", 27 to "Horror", 10402 to "Music",
+        9648 to "Mystery", 10749 to "Romance", 878 to "Sci-Fi",
+        10770 to "TV Movie", 53 to "Thriller", 10752 to "War", 37 to "Western",
+        10759 to "Action", 10762 to "Kids", 10763 to "News", 10764 to "Reality",
+        10765 to "Sci-Fi", 10766 to "Soap", 10767 to "Talk", 10768 to "War & Politics"
+    )
+
+    /**
+     * Discover path (relative to [BASE_URL]) for one search-browse
+     * category. Anime is Japanese animation on the TV endpoint, the
+     * same definition the anime catalog/top-ten already use.
+     */
+    internal fun searchBrowseDiscoverPath(
+        type: MediaType,
+        genre: String? = null,
+        year: String? = null,
+        language: String = "en-US"
+    ): String {
+        val isTv = type == MediaType.TV_SERIES || type == MediaType.ANIME
+        val endpoint = if (isTv) "tv" else "movie"
+        val params = mutableListOf("sort_by=popularity.desc", "language=$language")
+        val genreIds = mutableListOf<Int>()
+        if (type == MediaType.ANIME) genreIds += 16
+        searchBrowseGenreId(genre, isTv)?.let { if (it !in genreIds) genreIds += it }
+        if (genreIds.isNotEmpty()) params += "with_genres=${genreIds.joinToString(",")}"
+        if (type == MediaType.ANIME) params += "with_original_language=ja"
+        val dateField = if (isTv) "first_air_date" else "primary_release_date"
+        when (val y = year?.trim()) {
+            null, "", "Any year", "All" -> Unit
+            "2010s" -> { params += "$dateField.gte=2010-01-01"; params += "$dateField.lte=2019-12-31" }
+            "2000s" -> { params += "$dateField.gte=2000-01-01"; params += "$dateField.lte=2009-12-31" }
+            "1990s" -> { params += "$dateField.gte=1990-01-01"; params += "$dateField.lte=1999-12-31" }
+            "Classic" -> params += "$dateField.lte=1989-12-31"
+            else -> y.toIntOrNull()?.let { params += "$dateField.gte=$it-01-01"; params += "$dateField.lte=$it-12-31" }
+        }
+        // Never browse unreleased titles.
+        params += "$dateField.lte=${java.time.LocalDate.now()}"
+        return "/discover/$endpoint?${params.joinToString("&")}"
+    }
+
+    /**
+     * Popular titles for one search category, honouring genre/year.
+     * Returns items already typed as [type] (anime included) with
+     * genre names filled from TMDB genre ids so client-side filter
+     * checks agree with the server-side discover query.
+     */
+    suspend fun fetchSearchBrowseItems(
+        type: MediaType,
+        genre: String? = null,
+        year: String? = null,
+        limit: Int = 20,
+        language: String = "en-US",
+        client: OkHttpClient = DohDns.metadataClient,
+        apiKey: String = DEFAULT_API_KEY,
+        dispatcher: CoroutineDispatcher = Dispatchers.IO
+    ): List<MediaItem> = withContext(dispatcher) {
+        if (type == MediaType.LIVE_TV || limit <= 0) return@withContext emptyList()
+        // No genre/year refinement: the trending/static top-ten is the
+        // same "popular in this category" list and works without a key.
+        if (genre.isNullOrBlank() && year.isNullOrBlank()) {
+            val trending = fetchTrendingTopTenForRegions(
+                type = type, language = language, client = client,
+                apiKey = apiKey, dispatcher = dispatcher, maxItems = limit
+            )
+            if (trending.isNotEmpty()) return@withContext trending
+        }
+        val url = appendApiKey(
+            "$BASE_URL${searchBrowseDiscoverPath(type, genre, year, language)}",
+            apiKey
+        )
+        if (isQuotaLimited() && isVaultUrl(url)) return@withContext emptyList()
+        try {
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", DEFAULT_USER_AGENT)
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body?.string() ?: ""
+                if (!response.isSuccessful) {
+                    inspectResponseForQuotaLimit(url, response.code, body)
+                    return@withContext emptyList()
+                }
+                if (body.isBlank()) return@withContext emptyList()
+                val results = json.parseToJsonElement(body).jsonObject["results"]?.jsonArray
+                    ?: return@withContext emptyList()
+                val isTv = type == MediaType.TV_SERIES || type == MediaType.ANIME
+                val items = mutableListOf<MediaItem>()
+                for (elem in results) {
+                    if (items.size >= limit) break
+                    val obj = elem.jsonObject
+                    val id = obj["id"]?.jsonPrimitive?.contentOrNull ?: continue
+                    val posterPath = obj["poster_path"]?.jsonPrimitive?.contentOrNull
+                    if (posterPath.isNullOrBlank()) continue
+                    val title = obj["title"]?.jsonPrimitive?.contentOrNull
+                        ?: obj["name"]?.jsonPrimitive?.contentOrNull
+                        ?: continue
+                    val originalTitle = obj["original_title"]?.jsonPrimitive?.contentOrNull
+                        ?: obj["original_name"]?.jsonPrimitive?.contentOrNull
+                    val releaseDate = obj["release_date"]?.jsonPrimitive?.contentOrNull
+                        ?: obj["first_air_date"]?.jsonPrimitive?.contentOrNull
+                    val genreNames = obj["genre_ids"]?.jsonArray
+                        ?.mapNotNull { it.jsonPrimitive.intOrNull }
+                        ?.mapNotNull { TMDB_GENRE_NAMES[it] }
+                        .orEmpty()
+                    items.add(
+                        MediaItem(
+                            id = id,
+                            title = title,
+                            url = "",
+                            posterUrl = "https://image.tmdb.org/t/p/w780$posterPath",
+                            backdropUrl = obj["backdrop_path"]?.jsonPrimitive?.contentOrNull
+                                ?.let { "https://image.tmdb.org/t/p/w1280$it" },
+                            type = type,
+                            year = releaseDate?.take(4)?.toIntOrNull(),
+                            rating = obj["vote_average"]?.jsonPrimitive?.doubleOrNull
+                                ?.let { String.format(Locale.US, "%.1f", it) },
+                            quality = "1080p",
+                            provider = "tmdb",
+                            genres = genreNames,
+                            releaseDate = releaseDate,
+                            releaseStatus = resolveReleaseStatus(id, isTv, releaseDate, null),
+                            altTitles = listOfNotNull(originalTitle?.takeIf { it != title })
+                        )
+                    )
+                }
+                items
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     data class OnboardingShowcase(
         val trendingMovies: List<MediaItem> = emptyList(),
         val trendingTv: List<MediaItem> = emptyList(),

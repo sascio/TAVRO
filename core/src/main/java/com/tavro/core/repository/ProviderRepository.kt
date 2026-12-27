@@ -263,6 +263,121 @@ open class ProviderRepository(
     }
 
     /**
+     * Titles for the search screen's Trending list when a category
+     * (and optionally genre/year) filter is selected without a query.
+     *
+     * Movies/Series/Anime come from TMDB discover/trending typed as
+     * that category; Live TV has no TMDB source, so it comes from
+     * enabled addon catalogs whose items parse as live channels.
+     * A null [type] with genre/year merges movie + series discover.
+     * Returns empty when no source has titles for the combination —
+     * never another category's titles.
+     */
+    open suspend fun getSearchBrowseItems(
+        type: MediaType?,
+        genre: String? = null,
+        year: String? = null,
+        limit: Int = 20
+    ): List<MediaItem> = withContext(Dispatchers.IO) {
+        when (type) {
+            MediaType.LIVE_TV -> fetchAddonBrowseItems(
+                matchesType = { defType, title ->
+                    defType in setOf("tv", "channel", "channels", "live", "live_tv", "livetv") ||
+                        title.contains("live", ignoreCase = true)
+                },
+                limit = limit
+            ).filter { it.type == MediaType.LIVE_TV }
+            null -> coroutineScope {
+                val movies = async {
+                    TmdbBridge.fetchSearchBrowseItems(
+                        MediaType.MOVIE, genre, year, limit, client = metadataClientFactory()
+                    )
+                }
+                val series = async {
+                    TmdbBridge.fetchSearchBrowseItems(
+                        MediaType.TV_SERIES, genre, year, limit, client = metadataClientFactory()
+                    )
+                }
+                // Interleave so neither category buries the other.
+                val merged = ArrayList<MediaItem>(limit)
+                val movieItems = movies.await()
+                val seriesItems = series.await()
+                for (i in 0 until maxOf(movieItems.size, seriesItems.size)) {
+                    if (i < movieItems.size && merged.size < limit) merged += movieItems[i]
+                    if (i < seriesItems.size && merged.size < limit) merged += seriesItems[i]
+                }
+                merged
+            }
+            else -> {
+                val tmdbItems = try {
+                    TmdbBridge.fetchSearchBrowseItems(
+                        type, genre, year, limit, client = metadataClientFactory()
+                    )
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    emptyList()
+                }
+                if (tmdbItems.isNotEmpty()) {
+                    tmdbItems
+                } else {
+                    // TMDB unavailable (e.g. blank key): fall back to
+                    // enabled addon catalogs of this category only.
+                    val addonTypes = when (type) {
+                        MediaType.MOVIE -> setOf("movie", "movies")
+                        MediaType.TV_SERIES -> setOf("series", "tv")
+                        MediaType.ANIME -> setOf("anime")
+                        MediaType.LIVE_TV -> emptySet()
+                    }
+                    fetchAddonBrowseItems(
+                        matchesType = { defType, title ->
+                            defType in addonTypes ||
+                                (type == MediaType.ANIME && title.contains("anime", ignoreCase = true))
+                        },
+                        limit = limit
+                    ).filter { it.type == type }
+                }
+            }
+        }
+    }
+
+    /** First items from enabled addon catalogs matching [matchesType]. */
+    private suspend fun fetchAddonBrowseItems(
+        matchesType: (defType: String, title: String) -> Boolean,
+        limit: Int
+    ): List<MediaItem> = withContext(Dispatchers.IO) {
+        val addonRepo = com.tavro.core.addons.AddonRepository.getInstanceOrNull()
+            ?: return@withContext emptyList()
+        val readyAddons = addonRepo.uiState.value.addons.filter { it.enabled && it.manifest != null }
+        if (readyAddons.isEmpty()) return@withContext emptyList()
+        val defs = com.tavro.core.addons.buildHomeCatalogDefinitions(readyAddons)
+            .filter { def -> matchesType(def.type.lowercase(), def.defaultTitle) }
+            .take(4)
+        if (defs.isEmpty()) return@withContext emptyList()
+        coroutineScope {
+            defs.map { def ->
+                async(Dispatchers.IO) {
+                    try {
+                        withTimeoutOrNull(4_500L) {
+                            val resp = com.tavro.core.js.network.httpRequestRaw(
+                                "GET", def.buildCatalogUrl(), emptyMap(), "", followRedirects = true
+                            )
+                            if (resp.status in 200..299 && resp.body.isNotBlank()) {
+                                com.tavro.core.addons.HomeCatalogParser.parseCatalog(
+                                    payload = resp.body, addonName = def.addonName, maxItems = limit
+                                )
+                            } else emptyList()
+                        } ?: emptyList()
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            }.awaitAll().flatten()
+                .distinctBy { it.type to it.id }
+                .take(limit)
+        }
+    }
+
+    /**
      * Progressively loads batches of extra catalog rails for smooth infinite-scrolling.
      * Supports both progressive TMDB genres and Stremio catalog pagination.
      */

@@ -127,20 +127,94 @@ class SearchViewModel(
 
     private var searchJob: Job? = null
 
+    // Trending-list titles for the selected category/genre/year when
+    // no query is submitted. Without this the discovery pane only
+    // ever showed the default trending row (movies), whatever
+    // category was chosen.
+    private val _browseItems = MutableStateFlow<List<MediaItem>>(emptyList())
+    val browseItems: StateFlow<List<MediaItem>> = _browseItems.asStateFlow()
+    val isBrowseLoading = MutableStateFlow(false)
+    private var browseJob: Job? = null
+    private val browseCache = mutableMapOf<String, List<MediaItem>>()
+
+    /** True when any dropdown filter is narrowing the Trending list. */
+    val hasActiveBrowseFilter: Boolean
+        get() = selectedTypeFilter.value != null ||
+            !selectedGenreFilter.value.isNullOrBlank() ||
+            !selectedYearFilter.value.isNullOrBlank()
+
     init {
         loadTrending()
     }
 
     fun setTypeFilter(type: MediaType?) {
         selectedTypeFilter.value = type
+        onFiltersChanged()
     }
 
     fun setGenreFilter(genre: String?) {
         selectedGenreFilter.value = if (genre == "All genres" || genre == "All") null else genre
+        onFiltersChanged()
     }
 
     fun setYearFilter(year: String?) {
         selectedYearFilter.value = if (year == "Any year" || year == "All") null else year
+        onFiltersChanged()
+    }
+
+    private fun onFiltersChanged() {
+        // Instant local matches must honour the new filter too.
+        if (currentQuery.value.isNotBlank() && !isResultsActive.value) {
+            refreshLocalMatches(currentQuery.value.trim())
+        }
+        refreshBrowseItems()
+    }
+
+    /**
+     * Loads Trending titles for the current filter combination.
+     * No filter = the default trending list (unchanged). Any filter
+     * = that category's own titles from the repository, then the
+     * shared client-side filter as a guard so another category's
+     * titles can never leak in.
+     */
+    fun refreshBrowseItems() {
+        if (!hasActiveBrowseFilter) {
+            browseJob?.cancel()
+            isBrowseLoading.value = false
+            _browseItems.value = emptyList()
+            return
+        }
+        val type = selectedTypeFilter.value
+        val genre = selectedGenreFilter.value
+        val year = selectedYearFilter.value
+        val key = "${type?.name}|$genre|$year"
+        browseCache[key]?.let {
+            _browseItems.value = it
+            isBrowseLoading.value = false
+            return
+        }
+        browseJob?.cancel()
+        isBrowseLoading.value = true
+        browseJob = viewModelScope.launch {
+            try {
+                val fetched = repository.getSearchBrowseItems(type, genre, year, limit = 20)
+                // A newer filter selection supersedes this load.
+                if ("${selectedTypeFilter.value?.name}|${selectedGenreFilter.value}|${selectedYearFilter.value}" != key) {
+                    return@launch
+                }
+                val filtered = applySearchFilters(fetched, type, genre, year)
+                browseCache[key] = filtered
+                _browseItems.value = filtered
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                android.util.Log.w("SearchViewModel", "Browse load failed for $key", e)
+                _browseItems.value = emptyList()
+            } finally {
+                if ("${selectedTypeFilter.value?.name}|${selectedGenreFilter.value}|${selectedYearFilter.value}" == key) {
+                    isBrowseLoading.value = false
+                }
+            }
+        }
     }
 
     fun setSort(sort: SearchSortOption) {
@@ -154,6 +228,7 @@ class SearchViewModel(
         selectedProviderFilter.value = null
         selectedQualityFilter.value = null
         // Note: Preserves selectedSort so user preference remains intact
+        onFiltersChanged()
     }
 
     fun setProviderFilter(provider: String?) {
@@ -277,15 +352,28 @@ class SearchViewModel(
         }
 
         if (clean.length >= 2 && !isResultsActive.value) {
-            val catalogHits = com.tavro.core.util.TmdbBridge.searchLocalCachedCatalogs(clean, limit = 24)
-            val trendingHits = _cachedTrendingItems.value.filter {
-                matchesSearchTokens(it.title, clean, it.altTitles)
-            }
-            val deduped = (catalogHits + trendingHits).distinctBy { it.type to it.id }
-            _localMatches.value = rankSearchResultsBestMatch(deduped, clean).take(8)
+            refreshLocalMatches(clean)
         } else {
             _localMatches.value = emptyList()
         }
+    }
+
+    private fun refreshLocalMatches(clean: String) {
+        val catalogHits = com.tavro.core.util.TmdbBridge.searchLocalCachedCatalogs(clean, limit = 24)
+        val trendingHits = _cachedTrendingItems.value.filter {
+            matchesSearchTokens(it.title, clean, it.altTitles)
+        }
+        val browseHits = _browseItems.value.filter {
+            matchesSearchTokens(it.title, clean, it.altTitles)
+        }
+        val deduped = (catalogHits + browseHits + trendingHits).distinctBy { it.type to it.id }
+        val filtered = applySearchFilters(
+            deduped,
+            selectedTypeFilter.value,
+            selectedGenreFilter.value,
+            selectedYearFilter.value
+        )
+        _localMatches.value = rankSearchResultsBestMatch(filtered, clean).take(8)
     }
 
     private fun launchGlobalSearch(query: String, debounceMs: Long): Job = viewModelScope.launch {
@@ -386,6 +474,7 @@ class SearchViewModel(
         if (currentQuery.value.isBlank()) {
             loadTrending()
         }
+        refreshBrowseItems()
     }
 
     fun clearQueryAndBack() {

@@ -446,4 +446,81 @@ class SearchViewModelTest {
         assertEquals("fastquery", state.query)
         assertEquals(listOf("fast-item"), state.items.map { it.id })
     }
+
+    // ---------------------------------------------------------------
+    // Category filter on the Trending discovery list: choosing
+    // Series/Anime/Live TV must load that category's titles instead
+    // of leaving the default movies-only trending list on screen.
+    // ---------------------------------------------------------------
+
+    private class BrowseRepository : ProviderRepository(PluginRegistry()) {
+        val browseCalls = mutableListOf<Triple<MediaType?, String?, String?>>()
+
+        override suspend fun getCachedTrendingItems(limit: Int): List<MediaItem> = listOf(
+            MediaItem(id = "m1", title = "Trending Movie", url = "", posterUrl = null, type = MediaType.MOVIE, year = 2026)
+        )
+
+        override suspend fun getSearchBrowseItems(
+            type: MediaType?,
+            genre: String?,
+            year: String?,
+            limit: Int
+        ): List<MediaItem> {
+            browseCalls += Triple(type, genre, year)
+            // Deliberately include a movie in every response: the
+            // ViewModel guard must never let it leak into another
+            // category's Trending list.
+            val own = when (type) {
+                MediaType.TV_SERIES -> MediaItem(id = "s1", title = "Trending Series", url = "", posterUrl = null, type = MediaType.TV_SERIES, year = 2025, genres = listOf("Action & Adventure"))
+                MediaType.ANIME -> MediaItem(id = "a1", title = "Trending Anime", url = "", posterUrl = null, type = MediaType.ANIME, year = 2026, genres = listOf("Animation"))
+                MediaType.LIVE_TV -> MediaItem(id = "l1", title = "Live Channel", url = "", posterUrl = null, type = MediaType.LIVE_TV)
+                else -> MediaItem(id = "m2", title = "Browse Movie", url = "", posterUrl = null, type = MediaType.MOVIE, year = 2026)
+            }
+            return listOf(
+                MediaItem(id = "leak", title = "Leaked Movie", url = "", posterUrl = null, type = MediaType.MOVIE, year = 2026),
+                own
+            )
+        }
+    }
+
+    @Test
+    fun categoryFilterLoadsThatCategorysTrendingTitles() = runBlocking {
+        val repo = BrowseRepository()
+        val vm = SearchViewModel(app, repo)
+
+        suspend fun pumpUntilBrowse(expectedId: String) {
+            val deadline = System.currentTimeMillis() + 3_000L
+            while (vm.browseItems.value.map { it.id } != listOf(expectedId) &&
+                System.currentTimeMillis() < deadline
+            ) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                kotlinx.coroutines.delay(10L)
+            }
+            assertEquals(listOf(expectedId), vm.browseItems.value.map { it.id })
+        }
+
+        vm.setTypeFilter(MediaType.TV_SERIES)
+        pumpUntilBrowse("s1")
+
+        vm.setTypeFilter(MediaType.ANIME)
+        pumpUntilBrowse("a1")
+
+        vm.setTypeFilter(MediaType.LIVE_TV)
+        pumpUntilBrowse("l1")
+
+        // Genre + year combine with the category.
+        vm.setTypeFilter(MediaType.TV_SERIES)
+        vm.setGenreFilter("Action")
+        vm.setYearFilter("2025")
+        pumpUntilBrowse("s1")
+        assertTrue(
+            repo.browseCalls.contains(Triple(MediaType.TV_SERIES, "Action", "2025"))
+        )
+
+        // Clearing filters returns to the default trending list.
+        vm.clearFilters()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue(vm.browseItems.value.isEmpty())
+        assertFalse(vm.hasActiveBrowseFilter)
+    }
 }

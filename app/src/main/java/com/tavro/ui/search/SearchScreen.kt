@@ -144,6 +144,8 @@ fun SearchScreen(
     val selectedYear by viewModel.selectedYearFilter.collectAsState()
     val selectedSort by viewModel.selectedSort.collectAsState()
     val cachedTrending by viewModel.cachedTrendingItems.collectAsState()
+    val browseItems by viewModel.browseItems.collectAsState()
+    val isBrowseLoading by viewModel.isBrowseLoading.collectAsState()
     val localMatches by viewModel.localMatches.collectAsState()
     val submittedQuery by viewModel.submittedQuery.collectAsState()
     val isRefining by viewModel.isRefining.collectAsState()
@@ -455,6 +457,12 @@ fun SearchScreen(
                                 contentAnimValue = contentAnim.value,
                                 uiState = uiState,
                                 cachedTrending = cachedTrending,
+                                browseItems = browseItems,
+                                isBrowseLoading = isBrowseLoading,
+                                selectedType = selectedType,
+                                selectedGenre = selectedGenre,
+                                selectedYear = selectedYear,
+                                onClearFilters = { viewModel.clearFilters() },
                                 revealedKeys = revealedKeys,
                                 onSubmitSearch = { target ->
                                     keyboardController?.hide()
@@ -915,6 +923,12 @@ private fun SearchDiscoveryPane(
     contentAnimValue: Float,
     uiState: SearchUiState,
     cachedTrending: List<MediaItem>,
+    browseItems: List<MediaItem>,
+    isBrowseLoading: Boolean,
+    selectedType: MediaType?,
+    selectedGenre: String?,
+    selectedYear: String?,
+    onClearFilters: () -> Unit,
     revealedKeys: MutableSet<Any>,
     onSubmitSearch: (String) -> Unit,
     onMediaClick: (MediaItem) -> Unit,
@@ -1039,6 +1053,8 @@ private fun SearchDiscoveryPane(
             }
         }
 
+        val hasBrowseFilter = selectedType != null ||
+            !selectedGenre.isNullOrBlank() || !selectedYear.isNullOrBlank()
         item(key = "trending_header") {
             Column(
                 modifier = Modifier
@@ -1057,14 +1073,71 @@ private fun SearchDiscoveryPane(
             }
         }
 
-        val trendingList = (uiState as? SearchUiState.Trending)?.items ?: cachedTrending
-        if (trendingList.isEmpty() && (uiState as? SearchUiState.Trending)?.isLoading == true) {
+        // With a category/genre/year filter the Trending list shows
+        // that category's own titles (browseItems), never the default
+        // movies-only trending row.
+        val trendingList = if (hasBrowseFilter) {
+            browseItems
+        } else {
+            (uiState as? SearchUiState.Trending)?.items ?: cachedTrending
+        }
+        val isTrendingLoading = if (hasBrowseFilter) {
+            isBrowseLoading
+        } else {
+            (uiState as? SearchUiState.Trending)?.isLoading == true
+        }
+        if (trendingList.isEmpty() && isTrendingLoading) {
             items(5) {
                 ResultSkeletonRow(isFirst = false)
             }
+        } else if (trendingList.isEmpty() && hasBrowseFilter) {
+            item(key = "browse_empty") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = Dimens.spacing24),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = stringResource(R.string.search_no_matching_results),
+                        style = AppTypography.titleSmall.copy(
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 17.sp,
+                            color = TextPrimary
+                        )
+                    )
+                    Spacer(modifier = Modifier.height(Dimens.spacing8))
+                    Text(
+                        text = stringResource(R.string.search_relax_filters_hint),
+                        style = AppTypography.bodyMedium.copy(
+                            fontSize = 13.sp,
+                            color = SearchTokens.TextMuted
+                        )
+                    )
+                    Spacer(modifier = Modifier.height(Dimens.spacing16))
+                    val clearFiltersLabel = stringResource(R.string.search_clear_filters)
+                    Box(
+                        modifier = Modifier
+                            .heightIn(min = Dimens.minTouchTarget)
+                            .tvFocusable(shape = ShapeM)
+                            .pressable(
+                                role = Role.Button,
+                                onClickLabel = clearFiltersLabel,
+                                onClick = onClearFilters
+                            )
+                            .padding(horizontal = Dimens.spacing16, vertical = Dimens.spacing12),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = clearFiltersLabel,
+                            style = AppTypography.labelLarge.copy(fontSize = 13.sp, color = TextPrimary)
+                        )
+                    }
+                }
+            }
         } else {
             itemsIndexed(
-                items = trendingList.take(10),
+                items = trendingList.take(20),
                 key = { _, item -> "trending_${item.id}_${item.provider ?: "p"}" }
             ) { index, item ->
                 val rowKey = "trending_${item.id}_${item.provider ?: "p"}"
@@ -1134,36 +1207,7 @@ private fun SearchResultsPane(
 
     val rawResults = (uiState as? SearchUiState.Results)?.items ?: emptyList()
     val filteredResults = remember(rawResults, selectedType, selectedGenre, selectedYear, selectedSort, activeQuery, correctedQuery) {
-        var list = rawResults
-        if (selectedType != null) {
-            list = list.filter { it.type == selectedType }
-        }
-        if (!selectedYear.isNullOrBlank() && selectedYear != "Any year") {
-            list = list.filter { item ->
-                val y = item.year ?: return@filter false
-                when (selectedYear) {
-                    "2026" -> y == 2026
-                    "2025" -> y == 2025
-                    "2024" -> y == 2024
-                    "2023" -> y == 2023
-                    "2022" -> y == 2022
-                    "2021" -> y == 2021
-                    "2020" -> y == 2020
-                    "2010s" -> y in 2010..2019
-                    "2000s" -> y in 2000..2009
-                    "1990s" -> y in 1990..1999
-                    "Classic" -> y < 1990
-                    else -> selectedYear.toIntOrNull()?.let { y == it } ?: true
-                }
-            }
-        }
-        if (!selectedGenre.isNullOrBlank() && selectedGenre != "All genres") {
-            list = list.filter { item ->
-                item.genres.any { it.equals(selectedGenre, ignoreCase = true) } ||
-                item.title.contains(selectedGenre, ignoreCase = true) ||
-                (selectedGenre.equals("Anime", ignoreCase = true) && item.type == MediaType.ANIME)
-            }
-        }
+        val list = applySearchFilters(rawResults, selectedType, selectedGenre, selectedYear)
         when (selectedSort) {
             SearchSortOption.BEST_MATCH -> rankSearchResultsBestMatch(list, activeQuery, correctedQuery)
             SearchSortOption.RATING -> list.sortedByDescending { it.rating?.toFloatOrNull() ?: 0f }
