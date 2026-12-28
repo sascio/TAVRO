@@ -297,6 +297,20 @@ private fun NativeArtworkPreview(
     val context = LocalContext.current
     val player = remember(url) {
             ExoPlayer.Builder(context)
+                .setMediaSourceFactory(
+                    androidx.media3.exoplayer.source.DefaultMediaSourceFactory(
+                        androidx.media3.datasource.DefaultDataSource.Factory(
+                            context,
+                            TrailerSegmentGuardDataSourceFactory(
+                                androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(
+                                    okhttp3.OkHttpClient.Builder()
+                                        .addNetworkInterceptor(trailerSegmentGuardInterceptor)
+                                        .build()
+                                )
+                            )
+                        )
+                    )
+                )
                 .setLoadControl(com.tavro.ui.details.fastStartLoadControl(instant))
                 .build()
         }

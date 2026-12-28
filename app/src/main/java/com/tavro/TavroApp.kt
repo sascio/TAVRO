@@ -87,6 +87,7 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
         com.tavro.core.addons.AddonRepository.getInstance(this)
         com.tavro.core.p2p.P2pStreamingEngine.initialize(this)
         com.tavro.core.browser.HeadlessWebResolver.getInstance(this)
+        com.tavro.core.security.LocalNetworkAccessSettings.initialize(this)
 
         val appScope = CoroutineScope(Dispatchers.IO)
 

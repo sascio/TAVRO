@@ -181,10 +181,28 @@ fun TrailerPlayerSurface(
     val exoPlayer = remember(source, directUrl) {
         if (source == null) null
         else {
+            // Segment guard: manifest/redirect hops cannot reach LAN
+            // or cleartext hosts (owner opt-in lifts it).
             val mediaSourceFactory = if (directUrl != null) {
-                DefaultMediaSourceFactory(context)
+                DefaultMediaSourceFactory(
+                    DefaultDataSource.Factory(
+                        context,
+                        TrailerSegmentGuardDataSourceFactory(
+                            androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(
+                                okhttp3.OkHttpClient.Builder()
+                                    .addNetworkInterceptor(trailerSegmentGuardInterceptor)
+                                    .build()
+                            )
+                        )
+                    )
+                )
             } else {
-                DefaultMediaSourceFactory(DefaultDataSource.Factory(context, YoutubeChunkedDataSourceFactory()))
+                DefaultMediaSourceFactory(
+                    DefaultDataSource.Factory(
+                        context,
+                        TrailerSegmentGuardDataSourceFactory(YoutubeChunkedDataSourceFactory())
+                    )
+                )
             }
             ExoPlayer.Builder(context)
                 .setMediaSourceFactory(mediaSourceFactory)

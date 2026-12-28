@@ -1,6 +1,8 @@
 package com.tavro.core.js.network
 
 import com.tavro.core.network.DohDns
+import com.tavro.core.security.LocalNetworkAccessSettings
+import com.tavro.core.security.PrivateHostPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -39,13 +41,20 @@ private val noRedirectClient: okhttp3.OkHttpClient by lazy {
 /**
  * Raw HTTP for the plugin surface and plugin supply chain.
  *
+ * SSRF/LAN block (MEDIUM-2): unless the owner opted in to local-network
+ * access ([allowPrivateHosts]), the initial URL and every redirect hop
+ * must not point at a private/local host ([PrivateHostPolicy]) — a
+ * public URL redirecting into the LAN is blocked at that hop.
+ *
  * When [httpsOnly] is set (plugin manifest/script downloads and
  * host-key-carrying TMDB requests) the initial URL and every redirect
- * must be HTTPS — a redirect can never downgrade to cleartext — and a
- * redirect to a different host strips the `api_key` query parameter and
- * credential headers so host secrets cannot be carried off-host.
- * Redirects are then followed manually (bounded) instead of by OkHttp,
- * whose followSslRedirects would allow the downgrade.
+ * must also be HTTPS — a redirect can never downgrade to cleartext —
+ * and a redirect to a different host strips the `api_key` query
+ * parameter and credential headers so host secrets cannot be carried
+ * off-host.
+ *
+ * Either guard means redirects are followed manually (bounded) instead
+ * of by OkHttp, whose own following would skip the per-hop checks.
  */
 suspend fun httpRequestRaw(
     method: String,
@@ -55,12 +64,23 @@ suspend fun httpRequestRaw(
     followRedirects: Boolean,
     maxResponseBodyBytes: Int = 10 * 1024 * 1024,
     bodyBytes: ByteArray? = null,
-    httpsOnly: Boolean = false
+    httpsOnly: Boolean = false,
+    allowPrivateHosts: Boolean = LocalNetworkAccessSettings.isAllowed()
 ): RawHttpResponse {
-    if (!httpsOnly) {
+    if (PrivateHostPolicy.isBlockedUrl(url, allowPrivateHosts)) {
+        return RawHttpResponse(
+            status = 0,
+            statusText = "Blocked local/private network URL",
+            url = url,
+            body = "",
+            bodyBytes = ByteArray(0),
+            headers = emptyMap()
+        )
+    }
+    if (!httpsOnly && allowPrivateHosts) {
         return httpRequestRawOnce(method, url, headers, body, followRedirects, maxResponseBodyBytes, bodyBytes)
     }
-    if (url.toHttpUrlOrNull()?.scheme != "https") {
+    if (httpsOnly && url.toHttpUrlOrNull()?.scheme != "https") {
         return RawHttpResponse(
             status = 0,
             statusText = "Blocked non-HTTPS URL",
@@ -90,12 +110,18 @@ suspend fun httpRequestRaw(
         if (++redirects > MAX_HTTPS_REDIRECTS) {
             return response.copy(status = 0, statusText = "Too many redirects")
         }
+        val blockReason = PrivateHostPolicy.redirectBlockReason(
+            currentUrl, location, httpsOnly, allowPrivateHosts
+        )
+        if (blockReason != null) {
+            return response.copy(status = 0, statusText = blockReason)
+        }
         val next = currentUrl.toHttpUrlOrNull()?.resolve(location)
-        if (next == null || next.scheme != "https") {
-            return response.copy(status = 0, statusText = "Blocked redirect to non-HTTPS URL")
+        if (next == null) {
+            return response.copy(status = 0, statusText = "Blocked unparseable redirect")
         }
         val currentHost = currentUrl.toHttpUrlOrNull()?.host
-        val crossHost = currentHost != null && !next.host.equals(currentHost, ignoreCase = true)
+        val crossHost = httpsOnly && currentHost != null && !next.host.equals(currentHost, ignoreCase = true)
         currentUrl = if (crossHost) {
             next.newBuilder().removeAllQueryParameters("api_key").build().toString()
         } else {
@@ -122,7 +148,7 @@ suspend fun httpRequestRaw(
 }
 
 private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
-private const val MAX_HTTPS_REDIRECTS = 10
+private const val MAX_HTTPS_REDIRECTS = 10 // manual-loop bound for both guards
 
 private suspend fun httpRequestRawOnce(
     method: String,

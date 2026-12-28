@@ -111,8 +111,22 @@ class HostFunctions(
                 com.tavro.core.browser.BrowserResolveRequest(url = firstArg)
             }
 
+            // SSRF/LAN block: the browser entry URL obeys the same
+            // private-host policy as plugin fetch unless the owner
+            // opted in to local-network access. Subresources inside a
+            // public page cannot be filtered at WebView level here, so
+            // sniffed URLs/media are filtered on the way out below.
+            val allowLocal = com.tavro.core.security.LocalNetworkAccessSettings.isAllowed()
+            if (com.tavro.core.security.PrivateHostPolicy.isBlockedUrl(request.url, allowLocal)) {
+                return@asyncFunction "{\"error\":\"Blocked local/private network URL\",\"finalUrl\":\"\",\"html\":\"\",\"cookies\":{},\"cookieString\":\"\",\"userAgent\":\"\",\"sniffedUrls\":[],\"sniffedMedia\":[],\"sniffedSubtitles\":[]}"
+            }
+
             try {
                 val res = resolver.resolve(request)
+                if (com.tavro.core.security.PrivateHostPolicy.isBlockedUrl(res.finalUrl, allowLocal)) {
+                    return@asyncFunction "{\"error\":\"Blocked redirect to local/private network URL\",\"finalUrl\":\"\",\"html\":\"\",\"cookies\":{},\"cookieString\":\"\",\"userAgent\":\"\",\"sniffedUrls\":[],\"sniffedMedia\":[],\"sniffedSubtitles\":[]}"
+                }
+                val policy = com.tavro.core.security.PrivateHostPolicy
                 val outJson = org.json.JSONObject().apply {
                     put("finalUrl", res.finalUrl)
                     put("html", res.html)
@@ -122,10 +136,10 @@ class HostFunctions(
                     put("cookies", cookiesObj)
                     put("userAgent", res.userAgent)
                     val sniffedArr = org.json.JSONArray()
-                    res.sniffedUrls.forEach { sniffedArr.put(it) }
+                    res.sniffedUrls.filterNot { policy.isBlockedUrl(it, allowLocal) }.forEach { sniffedArr.put(it) }
                     put("sniffedUrls", sniffedArr)
                     val mediaArr = org.json.JSONArray()
-                    res.sniffedMedia.forEach { m ->
+                    res.sniffedMedia.filterNot { policy.isBlockedUrl(it.url, allowLocal) }.forEach { m ->
                         val mObj = org.json.JSONObject().apply {
                             put("url", m.url)
                             val hObj = org.json.JSONObject()
@@ -138,7 +152,7 @@ class HostFunctions(
                     }
                     put("sniffedMedia", mediaArr)
                     val subArr = org.json.JSONArray()
-                    res.sniffedSubtitles.forEach { s ->
+                    res.sniffedSubtitles.filterNot { policy.isBlockedUrl(it.url, allowLocal) }.forEach { s ->
                         val sObj = org.json.JSONObject().apply {
                             put("url", s.url)
                             put("lang", s.lang)
