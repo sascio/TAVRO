@@ -1,6 +1,19 @@
 LICENSE / PROVENANCE NOTICE
 ===========================
 
+OWNERSHIP — 100% OWNED BY THE PROJECT OWNER. ALL RIGHTS RESERVED.
+
+TAVRO — the app, its name, branding, source code, design, and releases — is
+100% owned by the project owner. Strictly no one may copy, reproduce,
+distribute, redistribute, modify, create derivative works from, rebrand, or
+use TAVRO, in whole or in part, for any purpose, without the project
+owner's prior written permission. Viewing, downloading, or forking this
+repository grants no licence or permission of any kind.
+
+Third-party libraries and services remain the property of their respective
+owners and are used under their own licenses, as noted below and in
+NOTICE.md; this notice does not claim ownership of them.
+
 This repository (TAVRO) contains software derived from the Euthopiar project:
 
     Upstream:  https://github.com/TheARCreactorGUY/Euthopiar

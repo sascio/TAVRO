@@ -301,7 +301,7 @@ fun AboutSettingsPage(
                 icon = Icons.Outlined.Description,
                 title = "Open-Source Licenses",
                 subtitle = "Third-Party Libraries & Notices",
-                intro = "Built with open-source software under Apache 2.0 and MIT licenses:",
+                intro = "TAVRO is 100% owned by the project owner — all rights reserved. Copying, distribution or modification without prior written permission is strictly prohibited. Third-party libraries below remain under their own licenses (Apache 2.0 and MIT):",
                 items = listOf(
                     "Jetpack Compose & Material 3" to "Google LLC — Apache License 2.0",
                     "Media3 ExoPlayer v1.5" to "Google LLC — Apache License 2.0",
