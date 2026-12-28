@@ -40,6 +40,24 @@ name: TAVRO iOS
 # group: GitHub keeps only one pending run per group and cancels the
 # rest, which would cancel other PRs' checks instead of queueing them.
 #
+# Player native frameworks (dormant until the player branch lands):
+# if scripts/prepare-ios-dependencies.sh exists on the branch, both
+# macOS jobs restore a pinned cache for it and run it before building.
+# Contract for that script (player team owns it): the exact version pin
+# AND its checksum live in the script (floating versions are refused by
+# design — the cache key is the script hash, so a pin/checksum change
+# is a new cache, never a stale restore; there are deliberately no
+# restore-keys), it installs into ${TAVRO_IOS_DEPS_DIR:-.cache/ios-dependencies},
+# it verifies the checksum after every restore/download (cache is never
+# trusted blindly), and it leaves .tavro-deps-marker in that directory
+# only on success. The IPA job then verifies embedding on the built
+# IPA: device slice only (no simulator platform, no x86_64), @rpath
+# install names + runpath, framework minimum-OS not above the app's,
+# no duplicate framework copies, licence notices present when player
+# dependencies are, an ad-hoc re-sign smoke test when dynamic
+# frameworks are embedded, and IPA/framework sizes in the summary.
+# Branches without the script skip all of this untouched.
+#
 # PREPARED COPY — the connected GitHub App has no workflows permission.
 # A browser session copies this file to .github/workflows/ios.yml on each
 # branch listed in the apply list, deletes the old workflow files named
@@ -84,6 +102,7 @@ jobs:
       run_glass: ${{ steps.detect.outputs.run_glass }}
       run_ipa: ${{ steps.detect.outputs.run_ipa }}
       shared_jvm: ${{ steps.detect.outputs.shared_jvm }}
+      has_player_deps: ${{ steps.detect.outputs.has_player_deps }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -100,7 +119,7 @@ jobs:
           PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          has_core=false; has_shared=false; has_glass=false; has_ipa=false; shared_jvm=false
+          has_core=false; has_shared=false; has_glass=false; has_ipa=false; shared_jvm=false; has_player_deps=false
           # :core is the KMP module on the core-conversion line (CTO
           # decision); on main it is still Android-only, hence the
           # iosArm64 grep instead of a plain directory check.
@@ -110,10 +129,13 @@ jobs:
           [ -d shared ] && has_shared=true
           [ -d glass-spike ] && has_glass=true
           if [ -d iosApp ] && [ -f scripts/build-ios-ipa.sh ]; then has_ipa=true; fi
+          # Player native frameworks: pinned prepare script is the signal
+          # (see header contract). Absent on every current branch.
+          [ -f scripts/prepare-ios-dependencies.sh ] && has_player_deps=true
           if [ "${has_shared}" = true ] && grep -Eq '^[[:space:]]*jvm[[:space:]]*\{' shared/build.gradle.kts; then
             shared_jvm=true
           fi
-          echo "Present: core=${has_core} shared=${has_shared} (jvm=${shared_jvm}) glass=${has_glass} ipa=${has_ipa}"
+          echo "Present: core=${has_core} shared=${has_shared} (jvm=${shared_jvm}) glass=${has_glass} ipa=${has_ipa} player_deps=${has_player_deps}"
 
           force=false
           if [ "${EVENT_NAME}" = "workflow_dispatch" ] || [ "${EVENT_NAME}" = "schedule" ] || [ "${GITHUB_REF_TYPE}" = "tag" ]; then
@@ -137,7 +159,7 @@ jobs:
           fi
 
           matches() { printf '%s\n' "${changed}" | grep -Eq "$1"; }
-          common='^(gradle/|gradle\.properties$|settings\.gradle\.kts$|build\.gradle\.kts$|\.github/workflows/ios\.yml$)'
+          common='^(gradle/|gradle\.properties$|settings\.gradle\.kts$|build\.gradle\.kts$|\.github/workflows/ios\.yml$|scripts/prepare-ios-dependencies\.sh$)'
           run_core=false; run_shared=false; run_glass=false; run_ipa=false
           if [ "${has_core}" = true ] && { [ "${force}" = true ] || matches '^core/' || matches "${common}"; }; then run_core=true; fi
           if [ "${has_shared}" = true ] && { [ "${force}" = true ] || matches '^shared/' || matches "${common}"; }; then run_shared=true; fi
@@ -150,6 +172,7 @@ jobs:
             echo "run_glass=${run_glass}"
             echo "run_ipa=${run_ipa}"
             echo "shared_jvm=${shared_jvm}"
+            echo "has_player_deps=${has_player_deps}"
           } >> "${GITHUB_OUTPUT}"
 
   jvm-tests:
@@ -188,10 +211,9 @@ jobs:
       - name: Run JVM-side tests
         run: |
           set -o pipefail
+          # :core iOS tasks belong to the macOS job below, never here:
+          # this ubuntu job cannot compile Apple targets.
           tasks=()
-          if [ "${RUN_CORE}" = true ]; then
-            tasks+=(":core:compileKotlinIosArm64" ":core:iosSimulatorArm64Test")
-          fi
           if [ "${RUN_SHARED}" = true ]; then
             tasks+=(":shared:testDebugUnitTest")
             if [ "${SHARED_JVM}" = true ]; then tasks+=(":shared:jvmTest"); fi
@@ -228,6 +250,7 @@ jobs:
       RUN_SHARED: ${{ needs.changes.outputs.run_shared }}
       RUN_GLASS: ${{ needs.changes.outputs.run_glass }}
       RUN_IPA: ${{ needs.changes.outputs.run_ipa }}
+      HAS_PLAYER_DEPS: ${{ needs.changes.outputs.has_player_deps }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -258,12 +281,41 @@ jobs:
 
       - name: Restore Kotlin/Native toolchain cache
         id: konan_cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-kotlin-${{ steps.toolchain.outputs.kotlin_version }}
           restore-keys: |
             konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-
+
+      # Player native frameworks, pinned cache (header contract). Exact
+      # key only, NO restore-keys: the key hashes the prepare script,
+      # which carries the version pin + checksum, so any pin change is
+      # a cold cache instead of a stale framework silently linking.
+      # This job runs first (serial policy) and writes the cache; the
+      # IPA job then restores the same exact key instead of downloading
+      # the frameworks a second time in the same run.
+      - name: Cache player native frameworks (pinned)
+        id: player_deps_cache
+        if: needs.changes.outputs.has_player_deps == 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/ios-dependencies
+          key: player-deps-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('scripts/prepare-ios-dependencies.sh') }}
+
+      - name: Prepare player native frameworks (checksum verified)
+        if: needs.changes.outputs.has_player_deps == 'true'
+        env:
+          TAVRO_IOS_DEPS_DIR: .cache/ios-dependencies
+        run: |
+          set -euo pipefail
+          started=$(date +%s)
+          bash scripts/prepare-ios-dependencies.sh
+          if [ ! -f .cache/ios-dependencies/.tavro-deps-marker ]; then
+            echo "::error::prepare-ios-dependencies.sh finished without .tavro-deps-marker; refusing to build against unverified frameworks."
+            exit 1
+          fi
+          echo "Player frameworks ready in $(( $(date +%s) - started ))s; cache size: $(du -sh .cache/ios-dependencies | awk '{print $1}')" >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew
@@ -275,6 +327,9 @@ jobs:
         run: |
           set -o pipefail
           tasks=()
+          if [ "${RUN_CORE}" = true ]; then
+            tasks+=(":core:compileKotlinIosArm64" ":core:iosSimulatorArm64Test")
+          fi
           if [ "${RUN_SHARED}" = true ]; then
             if [ "${RUN_IPA}" != true ]; then tasks+=(":shared:compileKotlinIosArm64"); fi
             tasks+=(":shared:iosSimulatorArm64Test")
@@ -302,17 +357,24 @@ jobs:
         env:
           KONAN_CACHE_HIT: ${{ steps.konan_cache.outputs.cache-hit }}
           KONAN_CACHE_MATCHED: ${{ steps.konan_cache.outputs.cache-matched-key }}
+          PLAYER_CACHE_HIT: ${{ steps.player_deps_cache.outputs.cache-hit }}
         run: |
           set -euo pipefail
           if [ "${KONAN_CACHE_HIT:-}" = "true" ]; then state="exact hit";
           elif [ -n "${KONAN_CACHE_MATCHED:-}" ]; then state="prefix restore (${KONAN_CACHE_MATCHED})";
           else state="miss (cold)"; fi
+          if [ "${HAS_PLAYER_DEPS}" = true ]; then
+            if [ "${PLAYER_CACHE_HIT:-}" = "true" ]; then player_state="exact hit (pinned)";
+            else player_state="miss (cold download, exact key only)"; fi
+          else player_state="not present on this branch"; fi
           {
             echo "## iOS compile cache"
             echo
             echo "- Kotlin/Native cache: ${state}"
             echo "- ~/.konan size: $(du -sh "${HOME}/.konan" 2>/dev/null | awk '{print $1}' || echo absent)"
             echo "- Gradle caches size: $(du -sh "${HOME}/.gradle/caches" 2>/dev/null | awk '{print $1}' || echo absent)"
+            echo "- Player frameworks cache: ${player_state}"
+            echo "- Player frameworks size: $(du -sh .cache/ios-dependencies 2>/dev/null | awk '{print $1}' || echo absent)"
           } >> "${GITHUB_STEP_SUMMARY}"
 
   ipa:
@@ -333,6 +395,12 @@ jobs:
     timeout-minutes: 90
     env:
       IOS_CONFIGURATION: ${{ github.event_name == 'workflow_dispatch' && inputs.configuration || 'Release' }}
+      HAS_PLAYER_DEPS: ${{ needs.changes.outputs.has_player_deps }}
+      # Optional repo variable: skeleton-baseline IPA size in bytes.
+      # Unset = report absolute sizes only; set it from the first
+      # measured skeleton IPA so every run reports the delta. No
+      # guessed baseline is baked into this file.
+      IPA_BASELINE_BYTES: ${{ vars.TAVRO_IPA_BASELINE_BYTES }}
     outputs:
       ipa_artifact_id: ${{ steps.ipa-artifact.outputs.artifact-id }}
     steps:
@@ -372,7 +440,7 @@ jobs:
 
       - name: Cache Kotlin/Native toolchain
         id: konan_cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-kotlin-${{ steps.toolchain.outputs.kotlin_version }}
@@ -381,12 +449,40 @@ jobs:
 
       - name: Cache DerivedData
         id: derived_cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: build/ios-derived-${{ steps.toolchain.outputs.configuration_slug }}
-          key: deriveddata-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.configuration_slug }}-${{ hashFiles('iosApp/**', 'shared/build.gradle.kts') }}
+          # Player pin script is in the key: a framework pin change must
+          # never link against DerivedData built for the old frameworks.
+          key: deriveddata-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.configuration_slug }}-${{ hashFiles('iosApp/**', 'shared/build.gradle.kts', 'core/build.gradle.kts', 'scripts/prepare-ios-dependencies.sh') }}
           restore-keys: |
             deriveddata-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.configuration_slug }}-
+
+      # Same pinned player-framework cache as the compile job (exact
+      # key, no restore-keys — see header). Normally an exact hit here
+      # because the compile job ran first in this run; on an IPA-only
+      # change this job is the one that downloads and writes it.
+      - name: Cache player native frameworks (pinned)
+        id: player_deps_cache
+        if: needs.changes.outputs.has_player_deps == 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .cache/ios-dependencies
+          key: player-deps-${{ runner.os }}-${{ runner.arch }}-xcode-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('scripts/prepare-ios-dependencies.sh') }}
+
+      - name: Prepare player native frameworks (checksum verified)
+        if: needs.changes.outputs.has_player_deps == 'true'
+        env:
+          TAVRO_IOS_DEPS_DIR: .cache/ios-dependencies
+        run: |
+          set -euo pipefail
+          started=$(date +%s)
+          bash scripts/prepare-ios-dependencies.sh
+          if [ ! -f .cache/ios-dependencies/.tavro-deps-marker ]; then
+            echo "::error::prepare-ios-dependencies.sh finished without .tavro-deps-marker; refusing to build against unverified frameworks."
+            exit 1
+          fi
+          echo "Player frameworks ready in $(( $(date +%s) - started ))s; cache size: $(du -sh .cache/ios-dependencies | awk '{print $1}')" >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Report runner and cache baseline
         env:
@@ -394,6 +490,7 @@ jobs:
           KONAN_CACHE_MATCHED: ${{ steps.konan_cache.outputs.cache-matched-key }}
           DERIVED_CACHE_HIT: ${{ steps.derived_cache.outputs.cache-hit }}
           DERIVED_CACHE_MATCHED: ${{ steps.derived_cache.outputs.cache-matched-key }}
+          PLAYER_CACHE_HIT: ${{ steps.player_deps_cache.outputs.cache-hit }}
           SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
@@ -409,6 +506,12 @@ jobs:
             echo "- Configuration: ${IOS_CONFIGURATION}"
             echo "- Kotlin/Native cache: $(cache_state "${KONAN_CACHE_HIT:-}" "${KONAN_CACHE_MATCHED:-}")"
             echo "- DerivedData cache: $(cache_state "${DERIVED_CACHE_HIT:-}" "${DERIVED_CACHE_MATCHED:-}")"
+            if [ "${HAS_PLAYER_DEPS}" = true ]; then
+              if [ "${PLAYER_CACHE_HIT:-}" = "true" ]; then echo "- Player frameworks cache: exact hit (pinned)"; else echo "- Player frameworks cache: miss (cold download, exact key only)"; fi
+              echo "- Player frameworks size: $(du -sh .cache/ios-dependencies 2>/dev/null | awk '{print $1}' || echo absent)"
+            else
+              echo "- Player frameworks cache: not present on this branch"
+            fi
             echo "- ~/.konan size: $(du -sh "${HOME}/.konan" 2>/dev/null | awk '{print $1}' || echo absent)"
             echo "- Gradle caches size: $(du -sh "${HOME}/.gradle/caches" 2>/dev/null | awk '{print $1}' || echo absent)"
             echo "- Free disk: $(df -h . | awk 'NR==2 {print $4}')"
@@ -445,9 +548,173 @@ jobs:
           echo "IPA build step: $(( $(date +%s) - build_started ))s (exit ${rc})" >> "${GITHUB_STEP_SUMMARY}"
           exit "${rc}"
 
+      # Embedding verification + size report on the built IPA itself
+      # (not the build log): exactly one IPA/app, device slice only
+      # (arm64, iOS platform — a simulator slice or x86_64 fails),
+      # @rpath install names and runpath for embedded dynamic
+      # frameworks, framework minimum-OS not above the app's, no
+      # duplicate framework copies, licence notices in the bundle when
+      # player dependencies are present, and an ad-hoc re-sign smoke
+      # test when dynamic frameworks are embedded (proves the structure
+      # is re-signable for sideloading; installing on a real device is
+      # still the owner's confirmation, never claimed here). Sizes go
+      # to the summary every run: IPA, app, each framework, and the
+      # delta against TAVRO_IPA_BASELINE_BYTES when that repo variable
+      # is set from a measured skeleton IPA.
+      - name: Verify IPA embedding and report sizes
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          ipas=(build/ios-ipa/*.ipa)
+          if [ "${#ipas[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one IPA in build/ios-ipa, found ${#ipas[@]}"
+            exit 1
+          fi
+          ipa="${ipas[0]}"
+          ipa_bytes="$(stat -f%z "${ipa}" 2>/dev/null || stat -c%s "${ipa}")"
+          work="$(mktemp -d)"
+          trap 'rm -rf "${work}"' EXIT
+          unzip -q "${ipa}" -d "${work}/unzipped"
+          apps=("${work}/unzipped/Payload/"*.app)
+          if [ "${#apps[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one .app in Payload, found ${#apps[@]}"
+            exit 1
+          fi
+          {
+            echo "## IPA size and embedding"
+            echo
+            echo "- IPA: $(basename "${ipa}") — ${ipa_bytes} bytes"
+            if [ -n "${IPA_BASELINE_BYTES:-}" ]; then
+              echo "- Delta vs skeleton baseline (${IPA_BASELINE_BYTES} bytes): $(( ipa_bytes - IPA_BASELINE_BYTES )) bytes"
+            else
+              echo "- Delta vs skeleton baseline: baseline variable TAVRO_IPA_BASELINE_BYTES not set yet (set it from this measured size)"
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
+          python3 - "${apps[0]}" "${HAS_PLAYER_DEPS}" <<'PY'
+          import os, plistlib, subprocess, sys
+          app, has_player = sys.argv[1], sys.argv[2] == "true"
+          errors, notes = [], []
+          def run(*args):
+              return subprocess.run(args, capture_output=True, text=True).stdout
+          def size_of(path):
+              total = 0
+              for root, _dirs, files in os.walk(path):
+                  for name in files:
+                      try: total += os.path.getsize(os.path.join(root, name))
+                      except OSError: pass
+              return total
+          def ver(text):
+              return tuple(int(p) for p in text.split(".") if p.isdigit())
+          with open(os.path.join(app, "Info.plist"), "rb") as fh:
+              info = plistlib.load(fh)
+          exe_name = info.get("CFBundleExecutable", "")
+          app_min = info.get("MinimumOSVersion", "")
+          if not exe_name or not os.path.isfile(os.path.join(app, exe_name)):
+              errors.append("app executable missing from bundle")
+          if not app_min:
+              errors.append("MinimumOSVersion missing from Info.plist")
+          all_frameworks = []
+          for root, dirs, _files in os.walk(app):
+              for d in dirs:
+                  if d.endswith(".framework"):
+                      all_frameworks.append(os.path.join(root, d))
+          names = [os.path.basename(p) for p in all_frameworks]
+          for name in sorted(set(names)):
+              if names.count(name) > 1:
+                  errors.append(f"duplicate framework copy: {name} x{names.count(name)}")
+          embedded = sorted(p for p in all_frameworks
+                              if os.path.dirname(p).endswith("/Frameworks"))
+          def check_binary(path, label, is_framework):
+              if not os.path.isfile(path):
+                  errors.append(f"{label}: binary missing")
+                  return
+              archs = run("lipo", "-archs", path).split()
+              if "arm64" not in archs:
+                  errors.append(f"{label}: no arm64 slice (archs: {' '.join(archs) or 'none'})")
+              for bad in ("x86_64", "i386"):
+                  if bad in archs:
+                      errors.append(f"{label}: simulator arch {bad} embedded")
+              load = run("otool", "-l", path)
+              platform = minos = None
+              lines = load.splitlines()
+              for i, line in enumerate(lines):
+                  s = line.strip()
+                  if s.startswith("platform "):
+                      platform = s.split()[1]
+                  if s.startswith("minos "):
+                      minos = s.split()[1]
+                  if s.startswith("version ") and minos is None and i > 0 and "LC_VERSION_MIN" in lines[i-1]:
+                      minos = s.split()[1]
+              if platform == "7":
+                  errors.append(f"{label}: iOS Simulator platform slice embedded in IPA")
+              elif platform is not None and platform != "2":
+                  errors.append(f"{label}: unexpected platform {platform} (expected 2 = iOS)")
+              if minos and app_min and ver(minos) > ver(app_min):
+                  errors.append(f"{label}: minimum OS {minos} above app minimum {app_min}")
+              if is_framework:
+                  install = run("otool", "-D", path).splitlines()
+                  install = install[1].strip() if len(install) > 1 else ""
+                  if not install.startswith("@rpath/"):
+                      errors.append(f"{label}: install name is not @rpath-based: {install or 'none'}")
+          if exe_name:
+              check_binary(os.path.join(app, exe_name), "app", False)
+              rpaths, lines = [], run("otool", "-l", os.path.join(app, exe_name)).splitlines()
+              for i, line in enumerate(lines):
+                  if "LC_RPATH" in line:
+                      for nxt in lines[i:i+4]:
+                          s = nxt.strip()
+                          if s.startswith("path "):
+                              rpaths.append(s.split()[1])
+              if embedded and "@executable_path/Frameworks" not in rpaths:
+                  errors.append("app runpath lacks @executable_path/Frameworks")
+              for line in run("otool", "-L", os.path.join(app, exe_name)).splitlines()[1:]:
+                  ref = line.strip().split(" (")[0]
+                  if ".framework/" in ref and not ref.startswith(("@rpath/", "@executable_path/", "/System/", "/usr/lib/")):
+                      errors.append(f"app links framework by non-rpath path: {ref}")
+          framework_rows = []
+          for fw in embedded:
+              name = os.path.basename(fw)[:-len(".framework")]
+              check_binary(os.path.join(fw, name), name, True)
+              framework_rows.append((name, size_of(fw)))
+          notices = []
+          for root, _dirs, files in os.walk(app):
+              for name in files:
+                  low = name.lower()
+                  if "license" in low or "licence" in low or "notice" in low:
+                      notices.append(os.path.relpath(os.path.join(root, name), app))
+          if has_player and not notices:
+              errors.append("player dependencies present but no licence/notice file in the app bundle")
+          summary = os.environ.get("GITHUB_STEP_SUMMARY", "")
+          if summary:
+              with open(summary, "a") as fh:
+                  fh.write(f"- App bundle (uncompressed): {size_of(app)} bytes\n")
+                  fh.write(f"- App minimum OS: {app_min or 'unknown'}\n")
+                  fh.write(f"- Embedded frameworks: {len(embedded)}"
+                           f" ({sum(s for _n, s in framework_rows)} bytes total)\n")
+                  for name, size in framework_rows:
+                      fh.write(f"  - {name}.framework: {size} bytes\n")
+                  fh.write(f"- Licence/notice files in bundle: {len(notices)}\n")
+          for note in notes:
+              print(note)
+          if errors:
+              for err in errors:
+                  print(f"::error::IPA embedding: {err}")
+              sys.exit(1)
+          print(f"IPA embedding verified: {len(embedded)} embedded framework(s), device slice, rpath/min-OS/duplicate checks passed.")
+          PY
+          frameworks_dir="${apps[0]}/Frameworks"
+          if [ -d "${frameworks_dir}" ] && [ -n "$(find "${frameworks_dir}" -maxdepth 1 -name '*.framework' -print -quit)" ]; then
+            cp -R "${apps[0]}" "${work}/resign.app"
+            codesign --force --deep --sign - "${work}/resign.app"
+            codesign --verify --deep --strict "${work}/resign.app"
+            echo "- Ad-hoc re-sign smoke test: passed (structure re-signable; device install still owner-confirmed)" >> "${GITHUB_STEP_SUMMARY}"
+          else
+            echo "- Ad-hoc re-sign smoke test: skipped (no dynamic frameworks embedded yet)" >> "${GITHUB_STEP_SUMMARY}"
+          fi
+
       - name: Upload unsigned IPA
         id: ipa-artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: TAVRO-iOS-unsigned-IPA
           path: build/ios-ipa/*.ipa
