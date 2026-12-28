@@ -126,17 +126,19 @@ class PluginRepositoryService(
      */
     suspend fun downloadAndInstallPlugin(manifest: PluginManifest): Boolean = withContext(Dispatchers.IO) {
         try {
-            var dlUrl = manifest.downloadUrl
-            if (!dlUrl.isNullOrBlank() && !dlUrl.startsWith("http") && manifest.siteUrl.isNotBlank()) {
-                val baseUrl = manifest.siteUrl.substringBeforeLast("/") + "/"
-                dlUrl = baseUrl + dlUrl
-            } else if (dlUrl.isNullOrBlank() && manifest.siteUrl.isNotBlank()) {
-                val baseUrl = manifest.siteUrl.substringBeforeLast("/") + "/"
-                dlUrl = baseUrl + manifest.id + ".js"
-            }
+            // HTTPS-only script download: relative filenames resolve
+            // against the HTTPS manifest URL, cleartext is rejected, and
+            // redirects cannot downgrade the scheme.
+            val dlUrl = com.tavro.core.js.PluginSecurityPolicy.resolvePluginScriptUrl(
+                manifest.siteUrl,
+                manifest.downloadUrl?.takeIf { it.isNotBlank() } ?: (manifest.id + ".js"),
+            )
             if (!dlUrl.isNullOrBlank()) {
                 val noCacheHeaders = mapOf("Cache-Control" to "no-cache, no-store, must-revalidate", "Pragma" to "no-cache")
-                val res = com.tavro.core.js.network.httpRequestRaw("GET", dlUrl, noCacheHeaders, "", followRedirects = true)
+                val res = com.tavro.core.js.network.httpRequestRaw(
+                    "GET", dlUrl, noCacheHeaders, "",
+                    followRedirects = true, httpsOnly = true,
+                )
                 if (res.status in 200..299 && res.body.isNotBlank() && com.tavro.core.js.isValidJsPluginCode(res.body)) {
                     storage.installScraper(
                         id = manifest.id,

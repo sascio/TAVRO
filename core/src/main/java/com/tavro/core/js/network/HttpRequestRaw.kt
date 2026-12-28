@@ -7,6 +7,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -35,6 +36,17 @@ private val noRedirectClient: okhttp3.OkHttpClient by lazy {
         .build()
 }
 
+/**
+ * Raw HTTP for the plugin surface and plugin supply chain.
+ *
+ * When [httpsOnly] is set (plugin manifest/script downloads and
+ * host-key-carrying TMDB requests) the initial URL and every redirect
+ * must be HTTPS — a redirect can never downgrade to cleartext — and a
+ * redirect to a different host strips the `api_key` query parameter and
+ * credential headers so host secrets cannot be carried off-host.
+ * Redirects are then followed manually (bounded) instead of by OkHttp,
+ * whose followSslRedirects would allow the downgrade.
+ */
 suspend fun httpRequestRaw(
     method: String,
     url: String,
@@ -42,7 +54,84 @@ suspend fun httpRequestRaw(
     body: String,
     followRedirects: Boolean,
     maxResponseBodyBytes: Int = 10 * 1024 * 1024,
-    bodyBytes: ByteArray? = null
+    bodyBytes: ByteArray? = null,
+    httpsOnly: Boolean = false
+): RawHttpResponse {
+    if (!httpsOnly) {
+        return httpRequestRawOnce(method, url, headers, body, followRedirects, maxResponseBodyBytes, bodyBytes)
+    }
+    if (url.toHttpUrlOrNull()?.scheme != "https") {
+        return RawHttpResponse(
+            status = 0,
+            statusText = "Blocked non-HTTPS URL",
+            url = url,
+            body = "",
+            bodyBytes = ByteArray(0),
+            headers = emptyMap()
+        )
+    }
+    var currentMethod = method.uppercase()
+    var currentUrl = url
+    var currentHeaders = headers
+    var currentBody = body
+    var currentBodyBytes = bodyBytes
+    var redirects = 0
+    while (true) {
+        val response = httpRequestRawOnce(
+            currentMethod, currentUrl, currentHeaders, currentBody,
+            followRedirects = false,
+            maxResponseBodyBytes = maxResponseBodyBytes,
+            bodyBytes = currentBodyBytes,
+        )
+        val location = response.headers["location"]
+        if (!followRedirects || response.status !in REDIRECT_STATUSES || location.isNullOrBlank()) {
+            return response
+        }
+        if (++redirects > MAX_HTTPS_REDIRECTS) {
+            return response.copy(status = 0, statusText = "Too many redirects")
+        }
+        val next = currentUrl.toHttpUrlOrNull()?.resolve(location)
+        if (next == null || next.scheme != "https") {
+            return response.copy(status = 0, statusText = "Blocked redirect to non-HTTPS URL")
+        }
+        val currentHost = currentUrl.toHttpUrlOrNull()?.host
+        val crossHost = currentHost != null && !next.host.equals(currentHost, ignoreCase = true)
+        currentUrl = if (crossHost) {
+            next.newBuilder().removeAllQueryParameters("api_key").build().toString()
+        } else {
+            next.toString()
+        }
+        if (crossHost) {
+            currentHeaders = currentHeaders.filterKeys { key ->
+                !key.equals("Authorization", ignoreCase = true) &&
+                    !key.equals("Cookie", ignoreCase = true)
+            }
+        }
+        if (response.status == 303 ||
+            ((response.status == 301 || response.status == 302) && currentMethod == "POST")
+        ) {
+            currentMethod = "GET"
+            currentBody = ""
+            currentBodyBytes = null
+            currentHeaders = currentHeaders.filterKeys { key ->
+                !key.equals("Content-Type", ignoreCase = true) &&
+                    !key.equals("Content-Length", ignoreCase = true)
+            }
+        }
+    }
+}
+
+private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
+private const val MAX_HTTPS_REDIRECTS = 10
+
+private suspend fun httpRequestRawOnce(
+    method: String,
+    url: String,
+    headers: Map<String, String>,
+    body: String,
+    followRedirects: Boolean,
+    maxResponseBodyBytes: Int,
+    bodyBytes: ByteArray?
 ): RawHttpResponse = withContext(Dispatchers.IO) {
     val normalizedMethod = method.uppercase()
     val builder = Request.Builder().url(url)
