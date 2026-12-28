@@ -42,9 +42,11 @@ class SearchFailureStateTest {
 
     private class ScriptedSearchRepository(
         private val script: (String) -> Flow<GlobalSearchSnapshot>,
+        private val deepScript: (String) -> Flow<GlobalSearchSnapshot> = script,
     ) : ProviderRepository(PluginRegistry()) {
         override suspend fun getHomeCatalog(): List<CatalogRow> = emptyList()
         override fun searchGlobalProgressive(query: String): Flow<GlobalSearchSnapshot> = script(query)
+        override fun searchGlobalDeep(query: String): Flow<GlobalSearchSnapshot> = deepScript(query)
     }
 
     // Same pumping pattern as SearchViewModelTest (Robolectric idleFor() deadlocked CI).
@@ -112,6 +114,53 @@ class SearchFailureStateTest {
         assertTrue("healthy empty answer must stay Empty, got $state", state is SearchUiState.Empty)
         state as SearchUiState.Empty
         assertEquals("Leo", state.query)
+    }
+
+    @Test
+    fun deepSearchFailureSurfacesRetryableErrorNotNoResults() = runBlocking {
+        val vm = SearchViewModel(
+            app,
+            ScriptedSearchRepository(
+                script = {
+                    flow {
+                        emit(
+                            GlobalSearchSnapshot(
+                                items = emptyList(),
+                                isRefining = false,
+                                tmdbFailed = false,
+                                usedDeepCatalog = false,
+                            )
+                        )
+                    }
+                },
+                deepScript = {
+                    flow {
+                        emit(
+                            GlobalSearchSnapshot(
+                                items = emptyList(),
+                                isRefining = false,
+                                tmdbFailed = true,
+                                usedDeepCatalog = true,
+                            )
+                        )
+                    }
+                },
+            ),
+        )
+
+        searchAndPump(vm, "Leo")
+        assertTrue(vm.uiState.value is SearchUiState.Empty)
+
+        vm.expandSearchDeeper()
+        pumpFor(400L)
+
+        val state = vm.uiState.value
+        assertTrue(
+            "failed deep search must render Error (retryable), got $state",
+            state is SearchUiState.Error,
+        )
+        state as SearchUiState.Error
+        assertEquals(UserError.SourceUnavailable, state.error)
     }
 
     @Test
