@@ -12,7 +12,10 @@ import TavroShared
 struct ContentView: View {
     var body: some View {
         ZStack {
-            Color.black
+            // Same velvet-black as the launch screen (LaunchBackground,
+            // Android @color/velvet_black #0A0C0F) so the handoff from
+            // launch screen to first frame does not flash.
+            Color(red: 10 / 255, green: 12 / 255, blue: 15 / 255)
                 .ignoresSafeArea()
 
             VStack(spacing: 12) {

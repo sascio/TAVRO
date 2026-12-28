@@ -20,6 +20,12 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- Only standard HTTPS/TLS encryption is used; no proprietary crypto.
+	     Declaring this up front avoids the export-compliance prompt on
+	     every future TestFlight/App Store upload. Revisit if a custom
+	     crypto or VPN feature ever lands. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -37,6 +43,11 @@
 	<true/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<!-- Arbitrary loads: media/plugin sources are user- and
+	     plugin-supplied and many stream over plain HTTP (same reason the
+	     Android app allows cleartext). Tightening this to per-domain
+	     exceptions is impossible for arbitrary sources; keep the
+	     exception explicit here rather than hiding it. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
@@ -44,11 +55,32 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>TAVRO uses your local network to reach media servers and devices on the same Wi-Fi.</string>
+	<!-- Custom profile photos: the Android app lets the user pick an
+	     image for their avatar (GetContent in onboarding/profile), so the
+	     iOS profile screen needs photo-library access with the same
+	     purpose. Read-only picking; no add-to-library key because TAVRO
+	     never saves images into Photos. -->
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>TAVRO uses your photo library so you can choose a custom profile photo.</string>
+	<!-- Background audio for playback continuing when the app is
+	     backgrounded or the screen locks (Android: foreground media
+	     playback service + PiP). No fetch/processing modes: downloads
+	     are parked for the iOS MVP, add them with that feature. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
 		<false/>
 	</dict>
+	<!-- Launch screen: solid velvet-black (LaunchBackground =
+	     Android @color/velvet_black #0A0C0F, the Android splash
+	     background) so launch -> first frame has no colour flash. A
+	     centred logo image joins this dict (UIImageName) once a
+	     transparent logo asset can be committed; colour-only matches
+	     the current Android splash, which is also blank velvet. -->
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

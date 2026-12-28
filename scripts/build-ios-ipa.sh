@@ -58,44 +58,36 @@ derived_data="${IOS_DERIVED_DATA_PATH:-${repository_root}/build/ios-derived-${co
 output_directory="${IOS_IPA_OUTPUT_DIR:-${repository_root}/build/ios-ipa}"
 mkdir -p "${output_directory}"
 
-# Placeholder app icon. The repo carries no binary icon yet (real artwork
-# lands with the first public IPA), and the asset catalog references
-# app-icon-1024.png, so generate an opaque 1024px placeholder when the
-# file is absent. Dropping a real icon at that path disables this.
+# App icon. The asset catalog references app-icon-1024.png, but no 1024px
+# master artwork is committed yet (the highest-resolution source in the
+# repo is the 512px Android Play Store icon, and binary files cannot be
+# pushed through the current GitHub connector route). So when the file is
+# absent, derive the 1024px icon from the real Android artwork instead of
+# shipping a placeholder: scripts/generate-ios-app-icon.py reconstructs
+# the flat mark crisply (needs Pillow), with a plain macOS `sips` upscale
+# as fallback so CI never blocks on Pillow. A committed
+# app-icon-1024.png (real master artwork) always wins and disables this.
 icon_path="${repository_root}/iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/app-icon-1024.png"
+android_icon="${repository_root}/app/src/main/ic_launcher-playstore.png"
 if [[ ! -f "${icon_path}" ]]; then
-    echo "Generating placeholder app icon: ${icon_path}"
-    swift - "${icon_path}" <<'SWIFT'
-import AppKit
-import Foundation
-
-let outputPath = CommandLine.arguments[1]
-let size = NSSize(width: 1024, height: 1024)
-let image = NSImage(size: size)
-image.lockFocus()
-NSColor(red: 0.04, green: 0.04, blue: 0.07, alpha: 1).setFill()
-NSRect(origin: .zero, size: size).fill()
-let letter = "T" as NSString
-let attributes: [NSAttributedString.Key: Any] = [
-    .font: NSFont.boldSystemFont(ofSize: 620),
-    .foregroundColor: NSColor.white,
-]
-let letterSize = letter.size(withAttributes: attributes)
-letter.draw(
-    at: NSPoint(x: (1024 - letterSize.width) / 2, y: (1024 - letterSize.height) / 2 + 40),
-    withAttributes: attributes
-)
-NSColor(red: 0.95, green: 0.45, blue: 0.85, alpha: 1).setFill()
-NSRect(x: 332, y: 180, width: 360, height: 32).fill()
-image.unlockFocus()
-guard let tiff = image.tiffRepresentation,
-      let bitmap = NSBitmapImageRep(data: tiff),
-      let png = bitmap.representation(using: .png, properties: [:]) else {
-    FileHandle.standardError.write("placeholder icon generation failed\n".data(using: .utf8)!)
-    exit(1)
-}
-try png.write(to: URL(fileURLWithPath: outputPath))
-SWIFT
+    if [[ ! -f "${android_icon}" ]]; then
+        echo "No iOS app icon and no Android source icon at ${android_icon}" >&2
+        exit 1
+    fi
+    echo "Generating 1024px app icon from Android artwork: ${icon_path}"
+    if ! python3 "${repository_root}/scripts/generate-ios-app-icon.py" \
+            "${android_icon}" "${icon_path}"; then
+        echo "Pillow generator unavailable; falling back to sips upscale" >&2
+        sips -z 1024 1024 "${android_icon}" --out "${icon_path}" >/dev/null
+    fi
+fi
+# Fail loudly on a wrong-size icon instead of letting actool silently
+# ship a blurry or rejected asset.
+icon_width="$(sips -g pixelWidth "${icon_path}" | awk '/pixelWidth/ {print $2}')"
+icon_height="$(sips -g pixelHeight "${icon_path}" | awk '/pixelHeight/ {print $2}')"
+if [[ "${icon_width}" != "1024" || "${icon_height}" != "1024" ]]; then
+    echo "App icon must be 1024x1024, got ${icon_width}x${icon_height}" >&2
+    exit 1
 fi
 
 echo "Building TAVRO ${version} (${configuration}, unsigned)"
