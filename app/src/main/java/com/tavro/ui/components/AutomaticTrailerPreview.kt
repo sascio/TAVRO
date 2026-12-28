@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -57,6 +58,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import dev.chrisbanes.haze.HazeState
 
@@ -133,10 +135,28 @@ internal fun rememberHomeTrailerSource(
     val cache = remember { linkedMapOf<String, TrailerPreviewSource?>() }
     val identity = item?.let { "${it.provider}:${it.type}:${it.id}" }
     var trailer by remember(identity) { mutableStateOf(identity?.let { cache[it] }) }
-    LaunchedEffect(identity, enabled) {
+    val prefetchScope = rememberCoroutineScope()
+    // Current-slide prefetch (Instant only, like the next-slide warm-up
+    // below): the moment metadata names the trailer, start extraction
+    // instead of waiting for the hero player to mount after the trailer
+    // state lands and the pager settles. TrailerPlaybackResolver dedupes
+    // in-flight extractions, so the player's own resolve joins this one
+    // rather than extracting the same trailer twice.
+    fun prefetchCurrent(found: TrailerPreviewSource?) {
+        if (instant && found is TrailerPreviewSource.YouTube) {
+            prefetchScope.launch {
+                com.tavro.core.trailer.TrailerPlaybackResolver.prefetch(
+                    "https://www.youtube.com/watch?v=${found.videoId}",
+                    maxHeight = 720,
+                )
+            }
+        }
+    }
+    LaunchedEffect(identity, enabled, instant) {
         if (!enabled || item == null || identity == null || item.type == MediaType.LIVE_TV || item.id.isBlank()) return@LaunchedEffect
         if (cache.containsKey(identity)) {
             trailer = cache[identity]
+            prefetchCurrent(cache[identity])
             return@LaunchedEffect
         }
         val metadata = try {
@@ -154,6 +174,7 @@ internal fun rememberHomeTrailerSource(
             if (cache.size >= 24) cache.remove(cache.keys.first())
             cache[identity] = found
         }
+        prefetchCurrent(found)
         trailer = found
         Log.d("TavroHeroTrailer", if (found != null) "Home metadata trailer ready" else "Home metadata has no supported trailer")
     }

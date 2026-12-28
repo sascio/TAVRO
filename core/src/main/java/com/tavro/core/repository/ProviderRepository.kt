@@ -28,8 +28,28 @@ private const val GLOBAL_TMDB_SEARCH_TIMEOUT_MS = 4_800L
 private const val GLOBAL_PLUGIN_SEARCH_TIMEOUT_MS = 3_500L
 private const val GLOBAL_ADDON_SEARCH_TIMEOUT_MS = 4_000L
 private const val GLOBAL_SECONDARY_SEARCH_CAP_MS = 4_500L
-private const val SEARCH_CACHE_TTL_MS = 24L * 60L * 60L * 1000L
+internal const val SEARCH_CACHE_TTL_MS = 24L * 60L * 60L * 1000L
+
+/**
+ * Genuine "no matches" answers get only a short cache life: long enough to
+ * absorb repeat typing of the same nonsense query, short enough that Retry
+ * (or a provider recovering) is never stuck behind a day-old empty result.
+ */
+internal const val SEARCH_EMPTY_CACHE_TTL_MS = 5L * 60L * 1000L
 private const val MAX_SEARCH_CACHE_ENTRIES = 160
+
+/**
+ * How long a search result may stay cached, or null when it must not be
+ * cached at all. A failed TMDB leg is never cached — not even as a partial
+ * result filled by plugins/addons — because caching it would turn a
+ * retryable error into a day-long "No results" (the empty-cache bug) and
+ * would also block the complete result once TMDB recovers.
+ */
+internal fun searchCacheTtlMs(itemCount: Int, tmdbFailed: Boolean): Long? = when {
+    tmdbFailed -> null
+    itemCount == 0 -> SEARCH_EMPTY_CACHE_TTL_MS
+    else -> SEARCH_CACHE_TTL_MS
+}
 private val NORMALIZE_TITLE_PUNCT_REGEX = Regex("""[:'\u2019\-.,!?/]+""")
 private val MULTI_SPACE_REGEX = Regex("""\s+""")
 
@@ -132,8 +152,17 @@ open class ProviderRepository(
         val timestampMs: Long,
         val items: List<MediaItem>,
         val usedDeepCatalog: Boolean,
-        val correctedQuery: String? = null
-    )
+        val correctedQuery: String? = null,
+        /**
+         * Stored with the entry so a cached snapshot can never silently
+         * downgrade a retryable failure into "No results". Failed entries
+         * are refused by [putSearchCache] (see [searchCacheTtlMs]); this
+         * flag is the belt-and-braces record if that policy ever changes.
+         */
+        val tmdbFailed: Boolean = false
+    ) {
+        fun cacheTtlMs(): Long? = searchCacheTtlMs(items.size, tmdbFailed)
+    }
 
     private val searchGate = Semaphore(permits = 6)
     private val searchCacheLock = Any()
@@ -513,7 +542,10 @@ open class ProviderRepository(
                 val (finalItems, correction) = enrichTypoSearch(clean, deduplicateSearchResults(tmdbLeg.items + primaryMerged), enabledAddons)
                 putSearchCache(
                     deepKey,
-                    CachedSearchEntry(System.currentTimeMillis(), finalItems, usedDeepCatalog = true, correctedQuery = correction)
+                    CachedSearchEntry(
+                        System.currentTimeMillis(), finalItems, usedDeepCatalog = true,
+                        correctedQuery = correction, tmdbFailed = tmdbLeg.failed
+                    )
                 )
                 finalItems
             }
@@ -533,7 +565,12 @@ open class ProviderRepository(
 
         val (stdKey, deepKey) = searchCacheKeys(clean)
         (getFreshSearchCache(deepKey) ?: getFreshSearchCache(stdKey))?.let { cached ->
-            send(GlobalSearchSnapshot(cached.items, isRefining = false, usedDeepCatalog = cached.usedDeepCatalog, correctedQuery = cached.correctedQuery))
+            send(
+                GlobalSearchSnapshot(
+                    cached.items, isRefining = false, usedDeepCatalog = cached.usedDeepCatalog,
+                    tmdbFailed = cached.tmdbFailed, correctedQuery = cached.correctedQuery
+                )
+            )
             return@channelFlow
         }
 
@@ -563,6 +600,7 @@ open class ProviderRepository(
                         items = shared.items,
                         isRefining = false,
                         usedDeepCatalog = shared.usedDeepCatalog,
+                        tmdbFailed = shared.tmdbFailed,
                         correctedQuery = shared.correctedQuery
                     )
                 )
@@ -585,6 +623,7 @@ open class ProviderRepository(
                         items = shared.items,
                         isRefining = false,
                         usedDeepCatalog = shared.usedDeepCatalog,
+                        tmdbFailed = shared.tmdbFailed,
                         correctedQuery = shared.correctedQuery
                     )
                 )
@@ -647,7 +686,8 @@ open class ProviderRepository(
                     timestampMs = System.currentTimeMillis(),
                     items = finalItems,
                     usedDeepCatalog = needsCloudflareFailover,
-                    correctedQuery = correction
+                    correctedQuery = correction,
+                    tmdbFailed = tmdbLeg.failed
                 )
                 putSearchCache(if (needsCloudflareFailover) deepKey else stdKey, entryResult)
                 send(
@@ -681,7 +721,12 @@ open class ProviderRepository(
         }
         val (stdKey, deepKey) = searchCacheKeys(clean)
         getFreshSearchCache(deepKey)?.let { cached ->
-            send(GlobalSearchSnapshot(cached.items, isRefining = false, usedDeepCatalog = true))
+            send(
+                GlobalSearchSnapshot(
+                    cached.items, isRefining = false, usedDeepCatalog = true,
+                    tmdbFailed = cached.tmdbFailed, correctedQuery = cached.correctedQuery
+                )
+            )
             return@channelFlow
         }
 
@@ -691,16 +736,28 @@ open class ProviderRepository(
             send(GlobalSearchSnapshot(existingBase, isRefining = true, usedDeepCatalog = false))
         }
 
-        val tmdbItems = if (!TmdbBridge.isQuotaLimited()) {
-            launchTmdbGlobalSearch(clean).await().items
-        } else emptyList()
+        // Quota-limited is a retryable failure, not a genuine empty answer:
+        // flag it so it is neither cached nor shown as bare "No results".
+        val tmdbLeg = if (!TmdbBridge.isQuotaLimited()) {
+            launchTmdbGlobalSearch(clean).await()
+        } else {
+            TmdbBridge.TmdbSearchResult(emptyList(), failed = true)
+        }
 
-        val finalItems = deduplicateSearchResults(tmdbItems + existingBase)
+        val finalItems = deduplicateSearchResults(tmdbLeg.items + existingBase)
         putSearchCache(
             deepKey,
-            CachedSearchEntry(System.currentTimeMillis(), finalItems, usedDeepCatalog = true)
+            CachedSearchEntry(
+                System.currentTimeMillis(), finalItems, usedDeepCatalog = true,
+                tmdbFailed = tmdbLeg.failed
+            )
         )
-        send(GlobalSearchSnapshot(finalItems, isRefining = false, usedDeepCatalog = true))
+        send(
+            GlobalSearchSnapshot(
+                finalItems, isRefining = false, usedDeepCatalog = true,
+                tmdbFailed = tmdbLeg.failed
+            )
+        )
     }
 
     /**
@@ -748,7 +805,8 @@ open class ProviderRepository(
 
     private fun getFreshSearchCache(key: String): CachedSearchEntry? {
         val entry = searchCache[key] ?: return null
-        if (System.currentTimeMillis() - entry.timestampMs > SEARCH_CACHE_TTL_MS) {
+        val ttlMs = entry.cacheTtlMs()
+        if (ttlMs == null || System.currentTimeMillis() - entry.timestampMs > ttlMs) {
             searchCache.remove(key, entry)
             return null
         }
@@ -756,6 +814,11 @@ open class ProviderRepository(
     }
 
     private fun putSearchCache(key: String, entry: CachedSearchEntry) {
+        // Failed results are never cached (see searchCacheTtlMs): the next
+        // identical search — including the user's Retry — must re-run the
+        // legs instead of replaying a stale empty/partial answer. Any older
+        // good entry under this key is left untouched.
+        if (entry.cacheTtlMs() == null) return
         synchronized(searchCacheLock) {
             val now = System.currentTimeMillis()
             if (searchCache.size >= MAX_SEARCH_CACHE_ENTRIES) {
@@ -764,7 +827,8 @@ open class ProviderRepository(
                 var oldestTs = Long.MAX_VALUE
                 while (iter.hasNext()) {
                     val curr = iter.next()
-                    if (now - curr.value.timestampMs > SEARCH_CACHE_TTL_MS) {
+                    val currTtlMs = curr.value.cacheTtlMs()
+                    if (currTtlMs == null || now - curr.value.timestampMs > currTtlMs) {
                         iter.remove()
                     } else if (curr.value.timestampMs < oldestTs) {
                         oldestTs = curr.value.timestampMs

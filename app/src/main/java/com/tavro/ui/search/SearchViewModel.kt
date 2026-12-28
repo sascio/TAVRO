@@ -453,6 +453,16 @@ class SearchViewModel(
                             _submittedQuery.value.ifBlank { activeQuery },
                             snapshot.items
                         )
+                    } else if (snapshot.tmdbFailed && !snapshot.isRefining &&
+                        _uiState.value !is SearchUiState.Results
+                    ) {
+                        // Deep leg failed with nothing to show: retryable
+                        // error, never a bare "No results" (same contract
+                        // as the progressive search above).
+                        _uiState.value = SearchUiState.Error(
+                            error = com.tavro.ui.util.UserError.SourceUnavailable,
+                            message = "",
+                        )
                     } else if (!snapshot.isRefining && _uiState.value !is SearchUiState.Results) {
                         _uiState.value = SearchUiState.Empty(_submittedQuery.value.ifBlank { activeQuery })
                     }
