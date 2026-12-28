@@ -14,4 +14,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "TAVRO"
-include(":core", ":app")
+include(":core", ":app", ":shared")
