@@ -106,16 +106,8 @@ data class AudioTrackDescriptor(
     val codec: String? = null // "aac", "ac3", etc.
 )
 
-@Immutable
-@Serializable
-data class MediaTrailer(
-    val id: String,
-    val url: String,
-    val title: String,
-    val type: String? = null,
-    val thumbnailUrl: String? = null,
-    val youtubeKey: String? = null
-)
+// MediaTrailer lives in commonMain (model/MediaTrailer.kt) since dedup
+// S0-4; same package, so references below are unchanged.
 
 @Immutable
 @Serializable

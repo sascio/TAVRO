@@ -1,8 +1,5 @@
 package com.tavro.core.trailer
 
-import java.net.URI
-import java.util.Locale
-
 /** Independent device-local settings per trailer preview surface. */
 data class TrailerPreviewSettings(
     val enabled: Boolean = false,
@@ -34,6 +31,36 @@ sealed interface TrailerPreviewSource {
 }
 data class TrailerPreviewCandidate(val url: String?, val type: String? = null, val title: String? = null)
 
+/**
+ * The pieces of an HTTPS URL the trailer policy checks. [host] is already
+ * lowercased by the platform parser; [path] and [rawQuery] keep whatever
+ * form that parser produced (Android: `java.net.URI` decoded path + raw
+ * query, exactly as before this file moved to commonMain).
+ */
+internal data class TrailerHttpsUrl(val host: String, val path: String, val rawQuery: String?)
+
+/**
+ * Platform URL-parse seam (dedup S0-2). Returns null unless [raw] is an
+ * HTTPS URL with no user-info, port absent or 443, and a real host.
+ *
+ * Android actual is `java.net.URI` exactly as the shipped code always
+ * behaved — Android behaviour does not change in this slice. iOS has no
+ * `java.net.URI`, so its actual is the hardened hand-rolled parser from
+ * PR #32 (`kmp/url-host-validation`), which is stricter where the URI
+ * original was weak (trailing-dot blocklist bypass, numeric IP forms,
+ * local-only suffixes). The two therefore differ on purpose; the iOS-only
+ * cases are pinned in iosTest, the shared behaviour in commonTest.
+ */
+internal expect fun parseTrailerHttpsUrl(raw: String): TrailerHttpsUrl?
+
+/**
+ * Whether [host] (already lowercased) names a local-only destination that
+ * direct media must never come from. Part of the same seam: Android keeps
+ * its original checks verbatim, iOS keeps the PR #32 suffix list (its
+ * parser already rejects numeric/single-label/trailing-dot hosts).
+ */
+internal expect fun isLocalOnlyTrailerHost(host: String): Boolean
+
 /** Eligibility and exact official video identification for hero trailer sources. */
 object TrailerPreviewPolicy {
     private val videoId = Regex("^[A-Za-z0-9_-]{11}$")
@@ -42,10 +69,9 @@ object TrailerPreviewPolicy {
     fun youtubeId(value: String?): String? {
         val raw = value?.trim().orEmpty()
         if (videoId.matches(raw)) return raw
-        val uri = runCatching { URI(raw) }.getOrNull() ?: return null
-        if (!uri.scheme.equals("https", true) || uri.userInfo != null || uri.port !in listOf(-1, 443)) return null
-        val host = uri.host?.lowercase(Locale.US) ?: return null
-        val path = uri.path.orEmpty()
+        val uri = parseTrailerHttpsUrl(raw) ?: return null
+        val host = uri.host
+        val path = uri.path
         val key = when {
             host == "youtu.be" -> path.removePrefix("/").substringBefore("/")
             host in youtubeHosts && path == "/watch" -> {
@@ -63,14 +89,12 @@ object TrailerPreviewPolicy {
     /** Only supported, explicit HTTPS video/manifest URLs. Never accept platform CDN extraction. */
     fun directMediaUrl(value: String?): String? {
         val raw = value?.trim()?.takeIf { it.isNotBlank() } ?: return null
-        val uri = runCatching { URI(raw) }.getOrNull() ?: return null
-        if (!uri.scheme.equals("https", true) || uri.userInfo != null || uri.port !in listOf(-1, 443)) return null
-        val host = uri.host?.lowercase(Locale.US) ?: return null
+        val uri = parseTrailerHttpsUrl(raw) ?: return null
+        val host = uri.host
         val blocked = listOf("youtube.com", "youtu.be", "youtube-nocookie.com", "googlevideo.com", "ytimg.com")
         if (blocked.any { host == it || host.endsWith(".$it") }) return null
-        if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-            host.all { it.isDigit() || it == '.' } || host.contains(':')) return null
-        val extension = uri.path.orEmpty().substringAfterLast('.').lowercase(Locale.US)
+        if (isLocalOnlyTrailerHost(host)) return null
+        val extension = uri.path.substringAfterLast('.').lowercase()
         return raw.takeIf { extension in setOf("mp4", "webm", "m3u8", "mpd") }
     }
 
@@ -79,7 +103,7 @@ object TrailerPreviewPolicy {
             val source = directMediaUrl(candidate.url)?.let { TrailerPreviewSource.Direct(it) }
                 ?: youtubeId(candidate.url)?.let { TrailerPreviewSource.YouTube(it) }
                 ?: return@mapNotNull null
-            val label = "${candidate.type.orEmpty()} ${candidate.title.orEmpty()}".lowercase(Locale.US)
+            val label = "${candidate.type.orEmpty()} ${candidate.title.orEmpty()}".lowercase()
             val score = when {
                 listOf("fan-made", "fan made", "fan trailer", "unofficial", "mirror", "concept trailer").any { it in label } -> -20
                 Regex("\\bofficial\\b").containsMatchIn(label) && "trailer" in label -> 40

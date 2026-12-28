@@ -1,18 +1,24 @@
+// Moved to commonTest with dedup S0-2: same cases, JUnit -> kotlin.test.
+// These pin the behaviour both platforms share; the iOS-only hardened
+// host cases live in iosTest (Android keeps java.net.URI verbatim).
 package com.tavro.core.trailer
 
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class TrailerPreviewPolicyTest {
     @Test fun exactOfficialVideoIdsOnly() {
         val id = "dQw4w9WgXcQ"
         listOf(id, "https://www.youtube.com/watch?v=$id", "https://youtu.be/$id",
             "https://m.youtube.com/shorts/$id", "https://www.youtube-nocookie.com/embed/$id")
-            .forEach { assertEquals(it, id, TrailerPreviewPolicy.youtubeId(it)) }
+            .forEach { assertEquals(id, TrailerPreviewPolicy.youtubeId(it), it) }
         listOf(null, "", "https://example.com/watch?v=$id", "https://youtube.com.evil.test/watch?v=$id",
             "http://youtube.com/watch?v=$id", "https://youtube.com:8080/watch?v=$id",
             "https://a@youtube.com/watch?v=$id", "https://youtube.com/watch?v=$id&v=abcdefghijk",
-            "https://youtube.com/watch?v=short").forEach { assertNull(it, TrailerPreviewPolicy.youtubeId(it)) }
+            "https://youtube.com/watch?v=short").forEach { assertNull(TrailerPreviewPolicy.youtubeId(it), it) }
     }
 
     @Test fun requiresOptInForegroundOnlineAndMotionAllowed() {
@@ -55,7 +61,7 @@ class TrailerPreviewPolicyTest {
             "https://r1.googlevideo.com/video.mp4", "https://youtube.com/video.mp4",
             "http://media.example.org/trailer.mp4", "https://localhost/preview.mp4",
             "https://127.0.0.1/preview.mp4", "https://user@media.example.org/preview.mp4")
-            .forEach { assertNull(it, TrailerPreviewPolicy.directMediaUrl(it)) }
+            .forEach { assertNull(TrailerPreviewPolicy.directMediaUrl(it), it) }
     }
 
     @Test fun officialYouTubeTrailerPreferredDirectRetainedAsFallback() {

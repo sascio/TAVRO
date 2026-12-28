@@ -1,10 +1,11 @@
 // Adapted to TAVRO's arena-branch MediaTrailer model; see TRAILER_PORT.md.
+// Moved to commonTest verbatim with dedup S0-4 (JUnit -> kotlin.test only).
 package com.tavro.core.trailer
 
 import com.tavro.core.model.MediaTrailer
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class HeroTrailerSelectorTest {
 
