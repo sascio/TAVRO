@@ -5,6 +5,8 @@ import com.tavro.core.model.MediaType
 import com.tavro.core.model.ContentType
 import com.tavro.core.model.MatchHints
 import com.tavro.core.model.MediaCard
+import com.tavro.core.platform.uriPathOrNull
+import com.tavro.core.platform.urlDecodeUtf8
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min

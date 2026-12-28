@@ -26,9 +26,11 @@ class StreamUrlSanitizerTest {
     }
 
     @Test
-    fun authorityOnlyUrlEscapesSpaces() {
+    fun authorityOnlyUrlIsTrimmedOnly() {
+        // Trailing space is trimmed before the authority check, so an
+        // authority-only URL comes back untouched.
         assertEquals(
-            "https://cdn.example%20",
+            "https://cdn.example",
             StreamUrlSanitizer.sanitizeHttpStreamUrl("https://cdn.example "),
         )
     }
