@@ -43,6 +43,17 @@ kotlin {
     }
 }
 
+// Spike diagnostic: commonTest also runs as Android unit tests on a desktop
+// JVM, which cannot load quickjs-kt's Android native library (upstream
+// documents needing the -jvm artifact for that). Exclude only that one test
+// from the JVM unit-test task so this job still proves Android/JVM
+// compilation; the test itself runs in the iOS simulator job.
+tasks.withType<Test>().configureEach {
+    filter {
+        excludeTestsMatching("com.tavro.core.js.QuickJsSpikeTest")
+    }
+}
+
 android {
     namespace = "com.tavro.shared"
     compileSdk = 36
