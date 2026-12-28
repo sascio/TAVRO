@@ -1,6 +1,6 @@
 package com.tavro.core.subtitle.external
 
-import com.tavro.core.BuildConfig
+import com.tavro.core.config.TavroConfig
 
 import com.tavro.core.model.SubtitleTrack
 import com.tavro.core.network.DohDns
@@ -37,8 +37,8 @@ class SubDlClient(
     // Wave 1: transport via the TavroHttp seam, still over the same
     // DohDns-configured OkHttpClient on Android (connect 30s / read 45s
     // via TavroHttpProfiles.metadata), so behaviour is unchanged. The
-    // class stays in androidMain until BuildConfig gets a common
-    // TavroConfig expect/actual (Wave 4 prerequisite).
+    // class stays in androidMain for now; its BuildConfig read moved
+    // behind the common TavroConfig expect/actual in Wave 2.
     private val http: TavroHttp = createAndroidTavroHttp(
         TavroHttpProfiles.metadata,
         DohDns.createOkHttpClient(),
@@ -96,7 +96,7 @@ class SubDlClient(
     }
 
     companion object {
-        val DEFAULT_API_KEY: String = BuildConfig.SUBDL_API_KEY
+        val DEFAULT_API_KEY: String = TavroConfig.subDlApiKey
 
         @Volatile
         private var instance: SubDlClient? = null
