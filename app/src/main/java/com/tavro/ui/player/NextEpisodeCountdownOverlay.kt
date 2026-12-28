@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
@@ -113,7 +112,7 @@ fun NextEpisodeCountdownOverlay(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Close,
+                                imageVector = TavroIconSet.Outlined.Close,
                                 contentDescription = "Cancel",
                                 tint = TavroColors.TextWhite72,
                                 modifier = Modifier.size(Dimens.iconS)

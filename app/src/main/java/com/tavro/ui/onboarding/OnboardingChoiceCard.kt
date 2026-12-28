@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +29,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
@@ -123,7 +122,7 @@ fun OnboardingChoiceCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Check,
+                    imageVector = TavroIconSet.Outlined.Check,
                     contentDescription = null,
                     tint = TavroColors.TextDark,
                     modifier = Modifier.size(Dimens.iconXS),

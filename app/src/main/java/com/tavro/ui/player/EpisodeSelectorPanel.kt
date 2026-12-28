@@ -56,10 +56,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -106,6 +102,7 @@ import com.tavro.data.local.PlaybackHistoryEntity
 import com.tavro.data.preferences.GlassStyle
 import com.tavro.ui.components.AppAsyncImage
 import com.tavro.ui.components.tvFocusable
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
@@ -190,7 +187,7 @@ fun EpisodeSelectorPill(
                 )
                 Spacer(modifier = Modifier.width(Dimens.spacing4))
                 Icon(
-                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    imageVector = TavroIconSet.Outlined.KeyboardArrowDown,
                     contentDescription = if (isOpen) "Close Episode Selector" else "Open Episode Selector",
                     tint = Color.White,
                     modifier = Modifier
@@ -809,7 +806,7 @@ private fun EpisodeSelectorHeaderBar(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Close,
+                        imageVector = TavroIconSet.Outlined.Close,
                         contentDescription = "Close",
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
@@ -1309,7 +1306,7 @@ private fun CinemaEpisodeFilmstripCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Check,
+                        imageVector = TavroIconSet.Outlined.Check,
                         contentDescription = "Watched",
                         tint = PlayerTokens.LabelDark,
                         modifier = Modifier.size(13.dp)
@@ -1540,7 +1537,7 @@ private fun PortraitCinemaEpisodeRow(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Check,
+                        imageVector = TavroIconSet.Outlined.Check,
                         contentDescription = "Watched",
                         tint = PlayerTokens.LabelDark,
                         modifier = Modifier.size(12.dp)

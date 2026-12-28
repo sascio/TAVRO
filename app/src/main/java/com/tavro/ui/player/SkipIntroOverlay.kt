@@ -20,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
 import com.tavro.ui.theme.HairlineWidth
@@ -227,7 +226,7 @@ fun SkipIntroOverlay(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Close,
+                                imageVector = TavroIconSet.Outlined.Close,
                                 contentDescription = "Dismiss",
                                 tint = TavroColors.TextWhite82,
                                 modifier = Modifier.size(Dimens.iconXS)

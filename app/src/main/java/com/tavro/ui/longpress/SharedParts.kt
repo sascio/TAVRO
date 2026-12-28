@@ -27,9 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Check
 import com.tavro.ui.icons.LucideIcons
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -53,6 +50,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.compositionLocalOf
+import com.tavro.ui.icons.TavroIconSet
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
@@ -515,7 +513,7 @@ fun WatchlistIcon(
         modifier = modifier
     ) { active ->
         Icon(
-            imageVector = if (active) Icons.Outlined.Check else Icons.Outlined.Add,
+            imageVector = if (active) TavroIconSet.Outlined.Check else TavroIconSet.Outlined.Add,
             contentDescription = if (active) "Remove from watchlist" else "Add to watchlist",
             tint = tint,
             modifier = Modifier.size(20.dp)

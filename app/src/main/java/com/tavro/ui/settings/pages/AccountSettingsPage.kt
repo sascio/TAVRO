@@ -6,8 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -33,6 +31,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.tavro.R
 import com.tavro.data.sync.supabase.SupabaseSyncManager
 import com.tavro.ui.components.LocalSnackbarController
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.profile.SettingsHairlineRow
 import com.tavro.core.sync.supabase.SupabaseSession
 import com.tavro.ui.onboarding.PostAuthDestination
@@ -113,7 +112,7 @@ internal fun AccountSettingsContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.settings_account_back), tint = Color.White)
+                    Icon(TavroIconSet.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.settings_account_back), tint = Color.White)
                 }
                 Spacer(Modifier.width(10.dp))
                 Text(stringResource(R.string.settings_page_account_title), style = AppTypography.titleLarge.copy(fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, color = Color.White), modifier = Modifier.semantics { heading() })

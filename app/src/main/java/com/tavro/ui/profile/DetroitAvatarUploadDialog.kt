@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.tavro.data.profile.CustomAvatarRepository
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.ApplyWindowBlurEffect
 import com.tavro.ui.theme.Dimens
@@ -193,7 +192,7 @@ fun DetroitAvatarUploadDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Close,
+                                    imageVector = TavroIconSet.Outlined.Close,
                                     contentDescription = "Close",
                                     tint = TavroColors.TextWhite72,
                                     modifier = Modifier.size(Dimens.iconM),

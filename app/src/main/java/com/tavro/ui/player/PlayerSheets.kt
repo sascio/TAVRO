@@ -34,9 +34,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -67,6 +64,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.tavro.data.preferences.GlassStyle
 import com.tavro.ui.components.tvFocusable
 import com.tavro.ui.details.downloads.DownloadTokens
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.ApplyWindowBlurEffect
@@ -332,7 +330,7 @@ fun SourceSortDropdown(
                         overflow = TextOverflow.Ellipsis
                     )
                     Icon(
-                        imageVector = Icons.Outlined.KeyboardArrowDown,
+                        imageVector = TavroIconSet.Outlined.KeyboardArrowDown,
                         contentDescription = null,
                         tint = TavroColors.TextWhite72,
                         modifier = Modifier
@@ -397,7 +395,7 @@ fun SourceSortDropdown(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Outlined.Check,
+                                            imageVector = TavroIconSet.Outlined.Check,
                                             contentDescription = "Selected",
                                             tint = PlayerTokens.LabelDark,
                                             modifier = Modifier.size(Dimens.iconXS)
@@ -512,7 +510,7 @@ fun StreamHeroCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Check,
+                        imageVector = TavroIconSet.Outlined.Check,
                         contentDescription = "Selected",
                         tint = PlayerTokens.LabelDark,
                         modifier = Modifier.size(PlayerTokens.IconCheck)
@@ -784,7 +782,7 @@ fun SourceItemRow(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Check,
+                            imageVector = TavroIconSet.Outlined.Check,
                             contentDescription = "Selected",
                             tint = PlayerTokens.LabelDark,
                             modifier = Modifier.size(PlayerTokens.IconCheck)

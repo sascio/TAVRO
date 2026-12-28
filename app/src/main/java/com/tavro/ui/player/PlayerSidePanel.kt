@@ -38,10 +38,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -70,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tavro.R
 import com.tavro.ui.components.tvFocusable
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.player.subtitles.AnimatedCaptionCue
 import com.tavro.ui.player.subtitles.CaptionAnimationStyle
 import com.tavro.ui.player.subtitles.CaptionBackgroundStyle
@@ -335,7 +332,7 @@ fun PlayerSidePanel(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Close,
+                                    imageVector = TavroIconSet.Outlined.Close,
                                     contentDescription = "Close",
                                     tint = Color.White,
                                     modifier = Modifier.size(Dimens.iconM)
@@ -872,7 +869,7 @@ private fun SubtitlesOnlyTabContent(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Refresh,
+                                imageVector = TavroIconSet.Outlined.Refresh,
                                 contentDescription = "Replay",
                                 tint = TavroColors.TextWhite82,
                                 modifier = Modifier.size(14.dp)
@@ -2062,7 +2059,7 @@ private fun DrawerSelectionRow(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Check,
+                            imageVector = TavroIconSet.Outlined.Check,
                             contentDescription = "Selected",
                             tint = PlayerTokens.LabelDark,
                             modifier = Modifier.size(PlayerTokens.IconCheck)

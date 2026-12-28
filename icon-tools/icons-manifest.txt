@@ -1,0 +1,15 @@
+# Icons generated into TAVRO's own icon set (TavroIconSet), one per line:
+#   <style>/<Name>            e.g. outlined/Check, filled/Star
+#   automirrored/<style>/<Name>   RTL-mirrored variants (autoMirror = true)
+# Regenerate with: python3 icon-tools/generate_tavro_icons.py
+# Spike slice: the most-imported outlined icons plus one auto-mirrored icon.
+automirrored/outlined/ArrowBack
+outlined/Add
+outlined/Check
+outlined/ChevronRight
+outlined/Close
+outlined/Download
+outlined/Info
+outlined/KeyboardArrowDown
+outlined/Refresh
+outlined/Search

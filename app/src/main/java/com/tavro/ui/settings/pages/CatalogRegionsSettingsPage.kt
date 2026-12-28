@@ -24,10 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tavro.core.model.ContentRegionPreset
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.settings.components.OpenSettingsSectionHeader
 import com.tavro.ui.settings.components.SettingsScaffold
 import com.tavro.ui.settings.components.SettingsTokens
@@ -236,7 +233,7 @@ fun CatalogRegionsSettingsPage(
                     )
                     if (canRemove) {
                         Icon(
-                            imageVector = Icons.Outlined.Close,
+                            imageVector = TavroIconSet.Outlined.Close,
                             contentDescription = "Remove ${preset.cleanName}",
                             tint = Color.White.copy(alpha = 0.72f),
                             modifier = Modifier.size(13.dp)
@@ -290,7 +287,7 @@ fun CatalogRegionsSettingsPage(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Outlined.Search,
+                imageVector = TavroIconSet.Outlined.Search,
                 contentDescription = null,
                 tint = SettingsTokens.TextWhite54,
                 modifier = Modifier.size(18.dp)
@@ -339,7 +336,7 @@ fun CatalogRegionsSettingsPage(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Close,
+                        imageVector = TavroIconSet.Outlined.Close,
                         contentDescription = "Clear search",
                         tint = SettingsTokens.TextWhite72,
                         modifier = Modifier.size(16.dp)
@@ -521,7 +518,7 @@ private fun CatalogRegionRow(
         ) {
             if (isSelected) {
                 Icon(
-                    imageVector = Icons.Outlined.Check,
+                    imageVector = TavroIconSet.Outlined.Check,
                     contentDescription = "Selected",
                     tint = TavroColors.TextDark,
                     modifier = Modifier.size(12.dp)

@@ -21,11 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -47,6 +42,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.tavro.core.model.MediaType
 import com.tavro.data.recommender.SeedMediaItem
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
@@ -116,7 +112,7 @@ fun SeedPickerSheet(
                     onClickLabel = "Done"
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Close,
+                        imageVector = TavroIconSet.Outlined.Close,
                         contentDescription = "Done",
                         tint = TavroColors.TextWhite88,
                         modifier = Modifier.size(18.dp)
@@ -135,7 +131,7 @@ fun SeedPickerSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Search,
+                    imageVector = TavroIconSet.Outlined.Search,
                     contentDescription = null,
                     tint = TavroColors.TextWhite54,
                     modifier = Modifier.size(18.dp)
@@ -172,7 +168,7 @@ fun SeedPickerSheet(
                         onClickLabel = "Clear"
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Close,
+                            imageVector = TavroIconSet.Outlined.Close,
                             contentDescription = "Clear",
                             tint = TavroColors.TextWhite72,
                             modifier = Modifier.size(14.dp)
@@ -237,7 +233,7 @@ fun SeedPickerSheet(
                                 modifier = Modifier.widthIn(max = 124.dp)
                             )
                             Icon(
-                                imageVector = Icons.Outlined.Close,
+                                imageVector = TavroIconSet.Outlined.Close,
                                 contentDescription = "Remove ${seed.title}",
                                 tint = TavroColors.TextWhite72,
                                 modifier = Modifier.size(13.dp)
@@ -392,7 +388,7 @@ private fun ReferenceTitleRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (isSelected) Icons.Outlined.Check else Icons.Outlined.Add,
+                imageVector = if (isSelected) TavroIconSet.Outlined.Check else TavroIconSet.Outlined.Add,
                 contentDescription = null,
                 tint = if (isSelected) Color(0xFF0A0B0E) else TavroColors.TextWhite88,
                 modifier = Modifier.size(16.dp)
