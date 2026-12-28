@@ -25,13 +25,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -78,6 +71,7 @@ import com.tavro.ui.components.StaleResultsNotice
 import com.tavro.ui.components.tvFocusable
 import com.tavro.data.recommender.PendingRecommenderLaunch
 import com.tavro.data.recommender.RecommenderLaunchIntent
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.longpress.LocalLongPressHazeState
 import com.tavro.ui.navigation.LocalTabReselection
 import com.tavro.ui.navigation.NavTab
@@ -794,7 +788,7 @@ private fun SearchBarAndHeadlineHeader(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                imageVector = TavroIconSet.AutoMirrored.Outlined.ArrowBack,
                                 contentDescription = backIconDesc,
                                 tint = TextPrimary,
                                 modifier = Modifier.size(Dimens.iconM)
@@ -838,7 +832,7 @@ private fun SearchBarAndHeadlineHeader(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Search,
+                        imageVector = TavroIconSet.Outlined.Search,
                         contentDescription = null,
                         tint = if (isSearchFocused || query.isNotBlank()) TextPrimary else SearchTokens.TextMuted,
                         modifier = Modifier.size(Dimens.iconM)
@@ -896,7 +890,7 @@ private fun SearchBarAndHeadlineHeader(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Close,
+                                    imageVector = TavroIconSet.Outlined.Close,
                                     contentDescription = clearSearchDesc,
                                     tint = SearchTokens.TextMuted,
                                     modifier = Modifier.size(Dimens.iconS)
@@ -1506,7 +1500,7 @@ private fun SearchResultsHeadlineBar(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Search,
+                    imageVector = TavroIconSet.Outlined.Search,
                     contentDescription = null,
                     tint = SearchTokens.TextMuted,
                     modifier = Modifier.size(13.dp)
@@ -1663,7 +1657,7 @@ private fun SearchSortDropdownControl(
                 Spacer(modifier = Modifier.width(Dimens.spacing4))
 
                 Icon(
-                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    imageVector = TavroIconSet.Outlined.KeyboardArrowDown,
                     contentDescription = null,
                     tint = SearchTokens.TextMuted,
                     modifier = Modifier
@@ -1742,7 +1736,7 @@ private fun SearchSortDropdownControl(
                                 if (isPicked) {
                                     Spacer(modifier = Modifier.width(Dimens.spacing8))
                                     Icon(
-                                        imageVector = Icons.Outlined.Check,
+                                        imageVector = TavroIconSet.Outlined.Check,
                                         contentDescription = stringResource(R.string.onboarding_selected_desc),
                                         tint = TextPrimary,
                                         modifier = Modifier.size(Dimens.iconS)
@@ -1951,7 +1945,7 @@ private fun SearchSubmitActionRow(
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
     ) {
         Icon(
-            imageVector = Icons.Outlined.Search,
+            imageVector = TavroIconSet.Outlined.Search,
             contentDescription = null,
             tint = TextPrimary,
             modifier = Modifier.size(Dimens.iconS)
@@ -1999,7 +1993,7 @@ private fun AskAiRecommenderGlassButton(
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
     ) {
         Icon(
-            imageVector = Icons.Outlined.AutoAwesome,
+            imageVector = TavroIconSet.Outlined.AutoAwesome,
             contentDescription = null,
             tint = TextPrimary,
             modifier = Modifier.size(16.dp)

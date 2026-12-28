@@ -38,11 +38,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -93,6 +88,7 @@ import com.tavro.core.sync.simkl.SimklClient
 import com.tavro.core.sync.trakt.TraktClient
 import com.tavro.data.preferences.GlassStyle
 import com.tavro.data.preferences.PreferencesRepository
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.AppTypography
@@ -505,7 +501,7 @@ private fun OAuthTrackerConnectDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Close,
+                                imageVector = TavroIconSet.Outlined.Close,
                                 contentDescription = "Close ${spec.trackerName} sign-in",
                                 tint = TavroColors.TextWhite82,
                                 modifier = Modifier.size(Dimens.iconS)
@@ -537,7 +533,7 @@ private fun OAuthTrackerConnectDialog(
                         horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.OpenInNew,
+                            imageVector = TavroIconSet.Outlined.OpenInNew,
                             contentDescription = null,
                             tint = TavroColors.TextDark,
                             modifier = Modifier.size(Dimens.iconS)
@@ -641,7 +637,7 @@ private fun OAuthTrackerConnectDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Close,
+                                imageVector = TavroIconSet.Outlined.Close,
                                 contentDescription = "Clear field",
                                 tint = TavroColors.TextWhite54,
                                 modifier = Modifier.size(Dimens.iconS)
@@ -685,7 +681,7 @@ private fun OAuthTrackerConnectDialog(
                             horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.ContentPaste,
+                                imageVector = TavroIconSet.Outlined.ContentPaste,
                                 contentDescription = "Paste code",
                                 tint = TavroColors.TextWhite82,
                                 modifier = Modifier.size(Dimens.iconS)
@@ -730,7 +726,7 @@ private fun OAuthTrackerConnectDialog(
                         horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.ErrorOutline,
+                            imageVector = TavroIconSet.Outlined.ErrorOutline,
                             contentDescription = null,
                             tint = TavroColors.DestructiveText,
                             modifier = Modifier.size(Dimens.iconS)

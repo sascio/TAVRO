@@ -25,9 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -48,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.tavro.R
 import com.tavro.data.preferences.AppLanguage
 import com.tavro.ui.components.TavroGlassDialog
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
@@ -78,7 +76,7 @@ fun AppLanguagePickerDialog(
         message = stringResource(R.string.language_picker_subtitle),
         confirmText = stringResource(R.string.action_done),
         dismissText = null,
-        icon = Icons.Outlined.Language,
+        icon = TavroIconSet.Outlined.Language,
         hazeState = hazeState,
         onConfirm = onDismiss,
         onDismiss = onDismiss,
@@ -174,7 +172,7 @@ fun AppLanguagePickerDialog(
                                 },
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Check,
+                                    imageVector = TavroIconSet.Outlined.Check,
                                     contentDescription = selectedDesc,
                                     tint = TavroColors.TextDark,
                                     modifier = Modifier.size(Dimens.iconXS),

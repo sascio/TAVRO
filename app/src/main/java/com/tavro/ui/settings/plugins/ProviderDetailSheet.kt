@@ -12,13 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.tavro.core.model.PluginManifest
 import com.tavro.data.preferences.GlassStyle
 import com.tavro.ui.components.LocalActiveHazeState
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.settings.PluginManagerViewModel
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.AppGlassTypography
@@ -139,7 +133,7 @@ fun ProviderDetailSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Extension,
+                            imageVector = TavroIconSet.Outlined.Extension,
                             contentDescription = null,
                             tint = Color.White.copy(alpha = 0.90f),
                             modifier = Modifier.size(Dimens.iconL)
@@ -270,7 +264,7 @@ fun ProviderDetailSheet(
                             horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Speed,
+                                imageVector = TavroIconSet.Outlined.Speed,
                                 contentDescription = null,
                                 tint = TavroColors.TextWhite72,
                                 modifier = Modifier.size(Dimens.iconM)
@@ -283,7 +277,7 @@ fun ProviderDetailSheet(
                                 ) {
                                     if (health.isWorking) {
                                         Icon(
-                                            imageVector = Icons.Outlined.CheckCircle,
+                                            imageVector = TavroIconSet.Outlined.CheckCircle,
                                             contentDescription = null,
                                             tint = Color.White.copy(alpha = 0.85f),
                                             modifier = Modifier.size(Dimens.iconS)
@@ -299,7 +293,7 @@ fun ProviderDetailSheet(
                                         )
                                     } else {
                                         Icon(
-                                            imageVector = Icons.Outlined.ErrorOutline,
+                                            imageVector = TavroIconSet.Outlined.ErrorOutline,
                                             contentDescription = null,
                                             tint = Color.White.copy(alpha = 0.60f),
                                             modifier = Modifier.size(Dimens.iconS)
@@ -403,7 +397,7 @@ fun ProviderDetailSheet(
                             horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
+                                imageVector = TavroIconSet.Outlined.DeleteOutline,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(Dimens.iconM)
@@ -447,7 +441,7 @@ fun ProviderDetailSheet(
                                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Download,
+                                    imageVector = TavroIconSet.Outlined.Download,
                                     contentDescription = null,
                                     tint = PluginsGlassTokens.TextDark,
                                     modifier = Modifier.size(Dimens.iconM)
@@ -487,7 +481,7 @@ fun ProviderDetailSheet(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Extension,
+                        imageVector = TavroIconSet.Outlined.Extension,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(Dimens.iconM)

@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,6 +19,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.library.LibraryColors
 import com.tavro.ui.theme.TavroColors
 
@@ -55,7 +54,7 @@ fun PlaylistMosaic(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.VideoLibrary,
+                    imageVector = TavroIconSet.Outlined.VideoLibrary,
                     contentDescription = null,
                     tint = LibraryColors.TextMutedDecorative,
                     modifier = Modifier.fillMaxSize(0.35f)

@@ -12,8 +12,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -30,6 +28,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.tavro.data.preferences.GlassStyle
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
 import com.tavro.ui.theme.TavroGlassTokens
@@ -180,7 +179,7 @@ fun NoStreamingEngineDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Extension,
+                    imageVector = TavroIconSet.Outlined.Extension,
                     contentDescription = null,
                     tint = TavroColors.TextWhite88,
                     modifier = Modifier.size(Dimens.iconXL)

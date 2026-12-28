@@ -16,10 +16,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.tavro.R
 import com.tavro.data.repository.Playlist
 import com.tavro.ui.components.TavroGlassDialog
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.library.LibraryColors
 import com.tavro.ui.library.LibraryTypography
 import com.tavro.ui.library.components.LibraryGlassIconTile
@@ -82,7 +79,7 @@ fun PlaylistsTab(
             message = stringResource(R.string.library_delete_playlist_message, sanitizeTitle(target.title)),
             confirmText = stringResource(R.string.library_action_delete),
             dismissText = stringResource(R.string.action_cancel),
-            icon = Icons.Outlined.DeleteOutline,
+            icon = TavroIconSet.Outlined.DeleteOutline,
             isDestructive = true,
             hazeState = hazeState,
             onConfirm = {
@@ -129,7 +126,7 @@ fun PlaylistsTab(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     LibraryGlassIconTile(
-                        icon = Icons.Outlined.VideoLibrary,
+                        icon = TavroIconSet.Outlined.VideoLibrary,
                         contentDescription = null,
                         size = Dimens.spacing48,
                         radius = 16.dp,
@@ -153,7 +150,7 @@ fun PlaylistsTab(
                     Spacer(modifier = Modifier.height(Dimens.spacing20))
                     LibraryGlassPill(
                         text = stringResource(R.string.library_create_playlist),
-                        icon = Icons.Outlined.Add,
+                        icon = TavroIconSet.Outlined.Add,
                         isPrimary = true,
                         onClick = onCreatePlaylistClick,
                         hazeState = hazeState
@@ -305,7 +302,7 @@ private fun NewPlaylistTile(
             contentAlignment = Alignment.Center
         ) {
             LibraryGlassIconTile(
-                icon = Icons.Outlined.Add,
+                icon = TavroIconSet.Outlined.Add,
                 contentDescription = null,
                 size = Dimens.spacing40,
                 radius = 12.dp,

@@ -28,10 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -62,6 +58,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.ApplyWindowBlurEffect
@@ -561,7 +558,7 @@ fun PluginsGlassInputField(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Close,
+                        imageVector = TavroIconSet.Outlined.Close,
                         contentDescription = "Clear",
                         tint = PluginsGlassTokens.TextSecondary,
                         modifier = Modifier.size(Dimens.iconS)
@@ -856,7 +853,7 @@ fun PluginsInstallStatusDialog(
 
                         is StatusDialogState.Success -> {
                             Icon(
-                                imageVector = Icons.Outlined.CheckCircle,
+                                imageVector = TavroIconSet.Outlined.CheckCircle,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(Dimens.iconXL)
@@ -893,7 +890,7 @@ fun PluginsInstallStatusDialog(
 
                         is StatusDialogState.Error -> {
                             Icon(
-                                imageVector = Icons.Outlined.ErrorOutline,
+                                imageVector = TavroIconSet.Outlined.ErrorOutline,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(Dimens.iconXL)
@@ -1006,7 +1003,7 @@ fun PluginsGlassToast(
     message: String?,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    icon: ImageVector = Icons.Outlined.CheckCircle
+    icon: ImageVector = TavroIconSet.Outlined.CheckCircle
 ) {
     val reduceMotion = LocalReduceMotion.current
     val isAmoled = LocalAmoledMode.current

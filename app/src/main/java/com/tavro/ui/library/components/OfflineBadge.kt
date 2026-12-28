@@ -8,9 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -27,6 +24,7 @@ import com.tavro.data.preferences.GlassStyle
 import com.tavro.download.DownloadItem
 import com.tavro.download.DownloadState
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.library.LibraryDimens
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
@@ -124,7 +122,7 @@ fun OfflinePosterBadge(
             }
             DownloadState.COMPLETED -> {
                 Icon(
-                    imageVector = Icons.Outlined.Check,
+                    imageVector = TavroIconSet.Outlined.Check,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(Dimens.iconS)
@@ -132,7 +130,7 @@ fun OfflinePosterBadge(
             }
             DownloadState.FAILED -> {
                 Icon(
-                    imageVector = Icons.Outlined.ErrorOutline,
+                    imageVector = TavroIconSet.Outlined.ErrorOutline,
                     contentDescription = null,
                     tint = TavroColors.DestructiveText,
                     modifier = Modifier.size(Dimens.iconS)

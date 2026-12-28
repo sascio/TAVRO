@@ -35,11 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -87,6 +82,7 @@ import com.tavro.data.profile.UserProfile
 import com.tavro.ui.components.IsolateSeparateWindowOverlayLocals
 import com.tavro.ui.components.RegisterInWindowGlassOverlay
 import com.tavro.ui.components.rememberWindowSafeGlassOverlayHost
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.profile.GiftedAvatarThumbnail
 import com.tavro.ui.profile.ProfileAvatarImage
 import com.tavro.ui.theme.AppFontFamily
@@ -656,7 +652,7 @@ fun PostUnboxEquipDialog(
                                                     contentAlignment = Alignment.Center,
                                                 ) {
                                                     Icon(
-                                                        imageVector = Icons.Outlined.Check,
+                                                        imageVector = TavroIconSet.Outlined.Check,
                                                         contentDescription = "Equipped",
                                                         tint = TavroColors.TextDark,
                                                         modifier = Modifier.size(10.dp),
@@ -731,7 +727,7 @@ fun PostUnboxEquipDialog(
                                                     contentAlignment = Alignment.Center,
                                                 ) {
                                                     Icon(
-                                                        imageVector = Icons.Outlined.Check,
+                                                        imageVector = TavroIconSet.Outlined.Check,
                                                         contentDescription = "Equipped",
                                                         tint = TavroColors.TextDark,
                                                         modifier = Modifier.size(10.dp),
@@ -1094,7 +1090,7 @@ private fun CosmeticHeroStage(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Close,
+                    imageVector = TavroIconSet.Outlined.Close,
                     contentDescription = "Close",
                     tint = Color.White,
                     modifier = Modifier.size(16.dp),
@@ -1243,7 +1239,7 @@ private fun NonCosmeticCelebrationHeader(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Outlined.Close,
+                imageVector = TavroIconSet.Outlined.Close,
                 contentDescription = "Close",
                 tint = TavroColors.TextWhite72,
                 modifier = Modifier.size(18.dp),
@@ -1370,9 +1366,9 @@ private fun HouseholdProfileEquipPicker(
                 }
                 Icon(
                     imageVector = when {
-                        alreadyOnThis -> Icons.Outlined.Check
-                        currentOwner != null -> Icons.Outlined.SwapHoriz
-                        else -> Icons.Outlined.AutoAwesome
+                        alreadyOnThis -> TavroIconSet.Outlined.Check
+                        currentOwner != null -> TavroIconSet.Outlined.SwapHoriz
+                        else -> TavroIconSet.Outlined.AutoAwesome
                     },
                     contentDescription = null,
                     tint = if (alreadyOnThis) accentColor else TavroColors.TextWhite54,

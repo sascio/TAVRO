@@ -257,7 +257,9 @@ private fun ImageVector.Builder.tavroPath(
 
 
 IMPORT_RE = re.compile(r"^import androidx\.compose\.material\.icons\.([\w.*]+)$", re.M)
-USE_RE = re.compile(r"Icons\.((?:AutoMirrored\.)?\w+)\.(\w+)")
+# Word boundary matters: without it, TAVRO's own `TavroIcons.Home.outlined`
+# matches as an `Icons.Home.outlined` use and blocks conversion of the file.
+USE_RE = re.compile(r"\bIcons\.((?:AutoMirrored\.)?\w+)\.(\w+)")
 
 
 def manifest_qualifiers(entries: list[str]) -> dict[tuple[str, str], str]:
@@ -280,11 +282,25 @@ def scan(entries: list[str]) -> int:
         if imports:
             files += 1
         for imp in imports:
-            if imp == "Icons":
+            if imp == "Icons" or "*" in imp:
                 continue
             entry = imp.replace(".", "/")
             if entry not in generated:
                 remaining[imp] = remaining.get(imp, 0) + 1
+        # Wildcard imports hide which icons a file uses; count the actual
+        # `Icons.*` uses in those files so the remaining set is complete.
+        if any("*" in imp for imp in imports):
+            segment = {v: k for k, v in SEGMENT_NAMES.items()}
+            seen = set()
+            for qualifier, prop in USE_RE.findall(text):
+                parts = qualifier.split(".")
+                if parts[0] not in segment:
+                    continue
+                entry = "/".join(segment[p] for p in parts) + "/" + prop
+                if entry not in generated and entry not in seen:
+                    seen.add(entry)
+                    dotted = entry.replace("/", ".")
+                    remaining[dotted] = remaining.get(dotted, 0) + 1
     print(f"files importing material icons: {files}")
     print(f"generated icons in manifest: {len(generated)}")
     print(f"distinct import paths not yet generated: {len(remaining)}")

@@ -27,11 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -70,6 +65,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.tavro.ui.components.AnchoredInWindowGlassPopup
 import com.tavro.ui.components.HeaderGlassActionButton
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.library.LibraryColors
 import com.tavro.ui.library.LibraryDimens
 import com.tavro.ui.theme.AppFontFamily
@@ -365,7 +361,7 @@ fun LibraryGlassDropdown(
                 )
 
                 Icon(
-                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    imageVector = TavroIconSet.Outlined.KeyboardArrowDown,
                     contentDescription = null,
                     tint = TavroColors.TextWhite72,
                     modifier = Modifier
@@ -472,7 +468,7 @@ fun LibraryGlassDropdown(
                                 if (isChosen) {
                                     Spacer(modifier = Modifier.width(Dimens.spacing8))
                                     Icon(
-                                        imageVector = Icons.Outlined.Check,
+                                        imageVector = TavroIconSet.Outlined.Check,
                                         contentDescription = "Selected",
                                         tint = Color.White,
                                         modifier = Modifier.size(Dimens.iconS)
@@ -611,7 +607,7 @@ fun LibraryGlassBackButton(
         reduceMotion = reduceMotion
     ) { pressProgress ->
         Icon(
-            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+            imageVector = TavroIconSet.AutoMirrored.Outlined.ArrowBack,
             contentDescription = "Back",
             tint = Color.White,
             modifier = Modifier
@@ -646,7 +642,7 @@ fun LibraryGlassOverflowButton(
         reduceMotion = reduceMotion
     ) { pressProgress ->
         Icon(
-            imageVector = Icons.Outlined.MoreVert,
+            imageVector = TavroIconSet.Outlined.MoreVert,
             contentDescription = "More options",
             tint = Color.White,
             modifier = Modifier

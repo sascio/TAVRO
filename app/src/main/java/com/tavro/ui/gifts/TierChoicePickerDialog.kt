@@ -23,10 +23,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -69,6 +65,7 @@ import com.tavro.data.sync.supabase.SupabaseSyncManager
 import com.tavro.ui.components.IsolateSeparateWindowOverlayLocals
 import com.tavro.ui.components.RegisterInWindowGlassOverlay
 import com.tavro.ui.components.rememberWindowSafeGlassOverlayHost
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.profile.GiftedAvatarThumbnail
 import com.tavro.ui.profile.HairlineDivider
 import com.tavro.ui.theme.AppFontFamily
@@ -317,7 +314,7 @@ fun TierChoicePickerDialog(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Close,
+                            imageVector = TavroIconSet.Outlined.Close,
                             contentDescription = "Close",
                             tint = TavroColors.TextWhite54,
                             modifier = Modifier.size(18.dp),
@@ -534,7 +531,7 @@ private fun TierChoiceAvatarGrid(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Check,
+                                imageVector = TavroIconSet.Outlined.Check,
                                 contentDescription = "Selected",
                                 tint = TavroColors.TextDark,
                                 modifier = Modifier.size(11.dp),
@@ -626,7 +623,7 @@ private fun TierChoiceBannerGrid(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Check,
+                                        imageVector = TavroIconSet.Outlined.Check,
                                         contentDescription = "Selected",
                                         tint = TavroColors.TextDark,
                                         modifier = Modifier.size(12.dp),
@@ -760,7 +757,7 @@ private fun TierChoiceConfirmButton(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(
-                imageVector = Icons.Outlined.AutoAwesome,
+                imageVector = TavroIconSet.Outlined.AutoAwesome,
                 contentDescription = null,
                 tint = if (isReadyToConfirm) TavroColors.TextDark else TavroColors.TextWhite54,
                 modifier = Modifier.size(16.dp),

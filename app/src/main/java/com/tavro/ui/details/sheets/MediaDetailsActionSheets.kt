@@ -40,17 +40,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ChevronRight
 import com.tavro.ui.icons.LucideIcons
-import androidx.compose.material.icons.outlined.PlaylistAdd
-import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.pressable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -486,7 +479,7 @@ private fun WatchlistCategoryContent(
             val icon = when (key) {
                 "TO_BE_WATCHED" -> LucideIcons.Bookmark
                 "WATCHING" -> LucideIcons.Play
-                else -> Icons.Outlined.CheckCircle
+                else -> TavroIconSet.Outlined.CheckCircle
             }
             val isSelected = selectedCategoryKey == key
 
@@ -507,10 +500,10 @@ private fun WatchlistCategoryContent(
 
         // "Add to playlist" row
         SheetActionRow(
-            icon = Icons.Outlined.PlaylistAdd,
+            icon = TavroIconSet.Outlined.PlaylistAdd,
             title = "Add to playlist",
             hint = null,
-            trailingIcon = Icons.Outlined.ChevronRight,
+            trailingIcon = TavroIconSet.Outlined.ChevronRight,
             onClick = onNavigateToPlaylist
         )
 
@@ -581,7 +574,7 @@ private fun AddToPlaylistContent(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            imageVector = TavroIconSet.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = "Back to categories",
                             tint = TextPrimary,
                             modifier = Modifier.size(18.dp)
@@ -624,10 +617,10 @@ private fun AddToPlaylistContent(
 
         // "New playlist" row
         SheetActionRow(
-            icon = Icons.Outlined.Add,
+            icon = TavroIconSet.Outlined.Add,
             title = "New playlist",
             hint = null,
-            trailingIcon = Icons.Outlined.ChevronRight,
+            trailingIcon = TavroIconSet.Outlined.ChevronRight,
             onClick = onNewPlaylistClick
         )
 
@@ -642,7 +635,7 @@ private fun AddToPlaylistContent(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.PlaylistAdd,
+                    imageVector = TavroIconSet.Outlined.PlaylistAdd,
                     contentDescription = null,
                     tint = TextWhite54,
                     modifier = Modifier.size(28.dp)
@@ -757,7 +750,7 @@ private fun NewPlaylistNamingContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        imageVector = TavroIconSet.AutoMirrored.Outlined.ArrowBack,
                         contentDescription = "Back",
                         tint = TextPrimary,
                         modifier = Modifier.size(18.dp)
@@ -1056,7 +1049,7 @@ private fun SheetPlaylistRow(
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Outlined.VideoLibrary,
+                    imageVector = TavroIconSet.Outlined.VideoLibrary,
                     contentDescription = null,
                     tint = TextWhite72,
                     modifier = Modifier.size(18.dp)
@@ -1134,7 +1127,7 @@ fun RoundSelectionIndicator(
     ) {
         if (isSelected) {
             Icon(
-                imageVector = Icons.Outlined.Check,
+                imageVector = TavroIconSet.Outlined.Check,
                 contentDescription = "Selected",
                 tint = TavroColors.TextDark,
                 modifier = Modifier

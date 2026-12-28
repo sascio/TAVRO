@@ -2,6 +2,7 @@ package com.tavro.ui.onboarding
 
 import android.app.Activity
 import android.content.Context
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.util.findActivity
 import android.graphics.Bitmap
 import android.net.Uri
@@ -59,12 +60,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -1201,7 +1196,7 @@ internal fun OnboardingPage2Profile(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Outlined.SwapHoriz,
+                                            imageVector = TavroIconSet.Outlined.SwapHoriz,
                                             contentDescription = stringResource(R.string.onboarding_profile_worn_by, wornByOther.name),
                                             tint = GoldAccent,
                                             modifier = Modifier.size(11.dp)
@@ -1404,7 +1399,7 @@ internal fun OnboardingPage2Profile(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Outlined.Check,
+                                            imageVector = TavroIconSet.Outlined.Check,
                                             contentDescription = stringResource(R.string.onboarding_profile_selected_scene_desc),
                                             tint = Color.Black,
                                             modifier = Modifier.size(13.dp)
@@ -1583,7 +1578,7 @@ internal fun OnboardingPage2Profile(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Close,
+                                    imageVector = TavroIconSet.Outlined.Close,
                                     contentDescription = clearDesc,
                                     tint = TavroColors.TextWhite72,
                                     modifier = Modifier.size(Dimens.iconS),
@@ -1665,7 +1660,7 @@ internal fun OnboardingPage2Profile(
                     Spacer(modifier = Modifier.width(Dimens.spacing8))
 
                     Icon(
-                        imageVector = Icons.Outlined.KeyboardArrowDown,
+                        imageVector = TavroIconSet.Outlined.KeyboardArrowDown,
                         contentDescription = stringResource(R.string.onboarding_profile_select_role_desc),
                         tint = TavroColors.TextWhite72,
                         modifier = Modifier
@@ -1758,7 +1753,7 @@ internal fun OnboardingPage2Profile(
                                                 contentAlignment = Alignment.Center,
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Outlined.Check,
+                                                    imageVector = TavroIconSet.Outlined.Check,
                                                     contentDescription = stringResource(R.string.onboarding_selected_desc),
                                                     tint = TavroColors.TextDark,
                                                     modifier = Modifier.size(Dimens.iconXS),
@@ -2600,7 +2595,7 @@ private fun OnboardingRegionPresetRow(
                 },
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Check,
+                    imageVector = TavroIconSet.Outlined.Check,
                     contentDescription = selectedDesc,
                     tint = TavroColors.TextDark,
                     modifier = Modifier.size(Dimens.iconXS),
@@ -3270,7 +3265,7 @@ private fun OnboardingSetupSummaryRow(
                     maxLines = 1,
                 )
                 Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
+                    imageVector = TavroIconSet.Outlined.ChevronRight,
                     contentDescription = null,
                     tint = TavroColors.TextWhite45,
                     modifier = Modifier.size(14.dp),

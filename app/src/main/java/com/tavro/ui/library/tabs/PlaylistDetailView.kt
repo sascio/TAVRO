@@ -29,10 +29,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -69,6 +65,7 @@ import com.tavro.data.repository.PlaylistItem
 import com.tavro.ui.components.TavroGlassDialog
 import com.tavro.ui.components.TavroStickyHeaderBar
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.library.LibraryColors
 import com.tavro.ui.library.LibraryTypography
 import com.tavro.ui.library.components.LibraryGlassBackButton
@@ -136,7 +133,7 @@ fun PlaylistDetailView(
             message = "Are you sure you want to delete \"${sanitizeTitle(playlist.title)}\"? This action cannot be undone.",
             confirmText = "Delete",
             dismissText = "Cancel",
-            icon = Icons.Outlined.DeleteOutline,
+            icon = TavroIconSet.Outlined.DeleteOutline,
             isDestructive = true,
             hazeState = hazeState,
             onConfirm = {
@@ -156,7 +153,7 @@ fun PlaylistDetailView(
             message = "Remove \"${sanitizeTitle(targetItem.title)}\" from this playlist?",
             confirmText = "Remove",
             dismissText = "Cancel",
-            icon = Icons.Outlined.DeleteOutline,
+            icon = TavroIconSet.Outlined.DeleteOutline,
             isDestructive = true,
             hazeState = hazeState,
             onConfirm = {
@@ -340,7 +337,7 @@ fun PlaylistDetailView(
 
                                 LibraryGlassPill(
                                     text = "Download all",
-                                    icon = Icons.Outlined.Download,
+                                    icon = TavroIconSet.Outlined.Download,
                                     isPrimary = false,
                                     onClick = onDownloadAll,
                                     hazeState = null
@@ -364,7 +361,7 @@ fun PlaylistDetailView(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         LibraryGlassIconTile(
-                            icon = Icons.Outlined.VideoLibrary,
+                            icon = TavroIconSet.Outlined.VideoLibrary,
                             contentDescription = null,
                             size = Dimens.spacing48,
                             radius = 16.dp,
@@ -505,7 +502,7 @@ fun PlaylistDetailView(
                                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    imageVector = TavroIconSet.Outlined.DeleteOutline,
                                     contentDescription = null,
                                     tint = TavroColors.DestructiveText,
                                     modifier = Modifier.size(Dimens.iconM)
