@@ -235,7 +235,7 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
             } catch (_: Exception) {}
         }
         com.tavro.core.trailer.TrailerPerfLog.log(
-            "app_on_create", com.tavro.core.trailer.TrailerPerfLog.nowMs() - startupStartedMs,
+            com.tavro.core.trailer.TrailerPerfContract.Event.APP_ON_CREATE, com.tavro.core.trailer.TrailerPerfLog.nowMs() - startupStartedMs,
             "scope=synchronous",
         )
     }

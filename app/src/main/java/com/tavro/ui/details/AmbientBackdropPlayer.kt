@@ -44,6 +44,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
+import com.tavro.core.trailer.TrailerPerfContract
 import com.tavro.core.trailer.TrailerPerfLog
 import com.tavro.core.trailer.TrailerPlaybackResolver
 import com.tavro.core.trailer.TrailerPlaybackSource
@@ -132,7 +133,7 @@ fun AmbientBackdropPlayer(
             resolving.await()
         }
         TrailerPerfLog.log(
-            "hero_resolve_wait", TrailerPerfLog.nowMs() - heroStartedMs,
+            TrailerPerfContract.Event.HERO_RESOLVE_WAIT, TrailerPerfLog.nowMs() - heroStartedMs,
             "candidate=${candidateIndex + 1}/${candidates.size} delaySeconds=$delaySeconds " +
                 "outcome=${if (source != null) "ok" else "null"}",
         )
@@ -216,6 +217,7 @@ private fun AmbientBackdropPlayerSurface(
     val surfaceStartedMs = remember(source) { TrailerPerfLog.nowMs() }
 
     val exoPlayer = remember(source) {
+        val loadStartedMs = TrailerPerfLog.nowMs()
         val dataSourceFactory = DefaultDataSource.Factory(context, YoutubeChunkedDataSourceFactory())
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         ExoPlayer.Builder(context)
@@ -235,6 +237,13 @@ private fun AmbientBackdropPlayerSurface(
                 volume = if (isMuted) 0f else 1f
                 playWhenReady = canPlay
                 prepare()
+            }
+            .also {
+                TrailerPerfLog.log(
+                    TrailerPerfContract.Event.PLAYER_LOAD,
+                    TrailerPerfLog.nowMs() - loadStartedMs,
+                    "instant=$instant",
+                )
             }
     }
 
@@ -263,14 +272,18 @@ private fun AmbientBackdropPlayerSurface(
             playerContainer?.detachPlayer(exoPlayer)
         }
 
+        var firstFrameAtMs = 0L
+        var readyLogged = false
+        var rebufferLogged = false
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 playerContainer?.setVideoSize(videoSize)
             }
 
             override fun onRenderedFirstFrame() {
+                firstFrameAtMs = TrailerPerfLog.nowMs()
                 TrailerPerfLog.log(
-                    "hero_first_frame", TrailerPerfLog.nowMs() - surfaceStartedMs,
+                    TrailerPerfContract.Event.HERO_FIRST_FRAME, firstFrameAtMs - surfaceStartedMs,
                     "instant=$instant",
                 )
                 hasRenderedFirstFrame = true
@@ -286,6 +299,26 @@ private fun AmbientBackdropPlayerSurface(
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY && !readyLogged) {
+                    readyLogged = true
+                    TrailerPerfLog.log(
+                        TrailerPerfContract.Event.PLAYER_READY,
+                        TrailerPerfLog.nowMs() - surfaceStartedMs,
+                        "instant=$instant",
+                    )
+                }
+                // First rebuffer after the first frame only: the initial
+                // buffering state is part of start latency, not a stall.
+                if (playbackState == Player.STATE_BUFFERING &&
+                    firstFrameAtMs > 0L && !rebufferLogged
+                ) {
+                    rebufferLogged = true
+                    TrailerPerfLog.log(
+                        TrailerPerfContract.Event.FIRST_REBUFFER,
+                        TrailerPerfLog.nowMs() - firstFrameAtMs,
+                        "instant=$instant",
+                    )
+                }
                 if (playbackState == Player.STATE_ENDED) {
                     // The hero trailer does not loop: playback
                     // ends and the artwork comes back.

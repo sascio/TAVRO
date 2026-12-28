@@ -49,6 +49,7 @@ import com.tavro.core.model.MediaDetail
 import com.tavro.core.trailer.TrailerPreviewSource
 import com.tavro.core.trailer.orderedHeroTrailerIds
 import com.tavro.core.trailer.TrailerPreviewCandidate
+import com.tavro.core.trailer.TrailerPerfContract
 import com.tavro.core.trailer.TrailerPerfLog
 import com.tavro.core.trailer.TrailerPreviewPolicy
 import com.tavro.ui.theme.LocalReduceMotion
@@ -58,6 +59,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import dev.chrisbanes.haze.HazeState
 
@@ -134,11 +136,22 @@ internal fun rememberHomeTrailerSource(
     val cache = remember { linkedMapOf<String, TrailerPreviewSource?>() }
     val identity = item?.let { "${it.provider}:${it.type}:${it.id}" }
     var trailer by remember(identity) { mutableStateOf(identity?.let { cache[it] }) }
-    LaunchedEffect(identity, enabled) {
+    LaunchedEffect(identity, enabled, instant) {
         if (!enabled || item == null || identity == null || item.type == MediaType.LIVE_TV || item.id.isBlank()) return@LaunchedEffect
         if (cache.containsKey(identity)) {
             trailer = cache[identity]
             return@LaunchedEffect
+        }
+        // Overlap slice: extraction cannot start until metadata names
+        // the trailer, but its watch-config preparation does not depend
+        // on the trailer. In Instant mode warm it concurrently with the
+        // metadata fetch instead of serially after it. Best-effort and
+        // cache-gated inside the extractor; a swipe away cancels this
+        // wait, not the warm fetch itself.
+        if (instant) {
+            launch {
+                com.tavro.core.trailer.TrailerPlaybackResolver.warmExtraction()
+            }
         }
         val metadataStartedMs = TrailerPerfLog.nowMs()
         val metadata = try {
@@ -152,7 +165,7 @@ internal fun rememberHomeTrailerSource(
         }
         coroutineContext.ensureActive()
         TrailerPerfLog.log(
-            "home_metadata", TrailerPerfLog.nowMs() - metadataStartedMs,
+            TrailerPerfContract.Event.HOME_METADATA, TrailerPerfLog.nowMs() - metadataStartedMs,
             "outcome=${if (metadata != null) "ok" else "null_or_timeout"}",
         )
         val found = metadata?.let(::resolveArtworkTrailer)
