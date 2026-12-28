@@ -15,12 +15,20 @@
 # Usage:
 #   scripts/build-ios-ipa.sh [version]
 #
-#   version   Expected marketing version. Defaults to MARKETING_VERSION in
-#             iosApp/Configuration/Version.xcconfig. The build fails if the
-#             built Info.plist does not match, so a stale xcconfig cannot
-#             silently ship under the wrong version.
+#   version   Marketing version to stamp into the build. Defaults to
+#             MARKETING_VERSION in iosApp/Configuration/Version.xcconfig.
+#             A release build passes the v* tag version here (the same tag
+#             the Android versionName/versionCode derive from), and the
+#             build fails if the built Info.plist does not match.
 #
 # Environment:
+#   IOS_BUILD_NUMBER        CURRENT_PROJECT_VERSION override. Defaults to
+#                           the Android versionCode derivation
+#                           (major*1000000 + minor*1000 + patch) when the
+#                           version is semantic; otherwise the xcconfig
+#                           value stands. Must strictly increase per
+#                           published IPA or sideload tools will not
+#                           recognise an update.
 #   IOS_CONFIGURATION       Debug | Release (default Release)
 #   IOS_DERIVED_DATA_PATH   DerivedData directory
 #                           (default build/ios-derived-<configuration>)
@@ -41,6 +49,26 @@ if [[ -z "${version}" ]]; then
 fi
 if [[ ! "${version}" =~ ^[0-9A-Za-z][0-9A-Za-z._-]*$ ]]; then
     echo "Invalid IPA version: '${version}'" >&2
+    exit 1
+fi
+
+# Build number: explicit override wins; otherwise derive it from a semantic
+# version with the exact formula app/build.gradle.kts uses for the Android
+# versionCode, so one v* tag yields one build number on both platforms.
+# A non-semantic version (local experiment) leaves the xcconfig value alone.
+build_number="${IOS_BUILD_NUMBER:-}"
+if [[ -z "${build_number}" && "${version}" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)([-+].*)?$ ]]; then
+    major="${BASH_REMATCH[1]}"
+    minor="${BASH_REMATCH[2]}"
+    patch="${BASH_REMATCH[3]}"
+    if (( minor >= 1000 || patch >= 1000 )); then
+        echo "Version '${version}': minor and patch must stay below 1000 for build-number derivation." >&2
+        exit 1
+    fi
+    build_number=$(( major * 1000000 + minor * 1000 + patch ))
+fi
+if [[ -n "${build_number}" && ! "${build_number}" =~ ^[0-9]+$ ]]; then
+    echo "Invalid IOS_BUILD_NUMBER: '${build_number}'" >&2
     exit 1
 fi
 
@@ -98,8 +126,18 @@ try png.write(to: URL(fileURLWithPath: outputPath))
 SWIFT
 fi
 
-echo "Building TAVRO ${version} (${configuration}, unsigned)"
+echo "Building TAVRO ${version} build ${build_number:-xcconfig} (${configuration}, unsigned)"
 xcodebuild -version
+
+# Stamp the release version into the build instead of relying on someone
+# remembering to bump Version.xcconfig before tagging. The xcconfig stays
+# the fallback for untagged local builds.
+version_overrides=(
+    "MARKETING_VERSION=${version}"
+)
+if [[ -n "${build_number}" ]]; then
+    version_overrides+=("CURRENT_PROJECT_VERSION=${build_number}")
+fi
 
 build_started=${SECONDS}
 xcodebuild \
@@ -110,6 +148,7 @@ xcodebuild \
     -destination 'generic/platform=iOS' \
     -derivedDataPath "${derived_data}" \
     -showBuildTimingSummary \
+    "${version_overrides[@]}" \
     CODE_SIGNING_ALLOWED=NO \
     CODE_SIGNING_REQUIRED=NO \
     CODE_SIGN_IDENTITY= \
@@ -132,6 +171,13 @@ executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${app_path
 if [[ "${built_version}" != "${version}" ]]; then
     echo "Built version ${built_version} does not match expected ${version}" >&2
     exit 1
+fi
+if [[ -n "${build_number}" ]]; then
+    built_build_number="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "${app_path}/Info.plist")"
+    if [[ "${built_build_number}" != "${build_number}" ]]; then
+        echo "Built build number ${built_build_number} does not match expected ${build_number}" >&2
+        exit 1
+    fi
 fi
 case "${built_bundle_id}" in
     com.tavro.app|com.tavro.app.*) ;;
