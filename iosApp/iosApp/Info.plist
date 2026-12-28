@@ -62,10 +62,14 @@
 	     never saves images into Photos. -->
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>TAVRO uses your photo library so you can choose a custom profile photo.</string>
-	<!-- Background audio for playback continuing when the app is
+	<!-- Background audio for MAIN playback continuing when the app is
 	     backgrounded or the screen locks (Android: foreground media
-	     playback service + PiP). No fetch/processing modes: downloads
-	     are parked for the iOS MVP, add them with that feature. -->
+	     playback service). Hero trailers never play in the background:
+	     the shell pauses them on scene background. PiP is parked for the
+	     iOS MVP (capability declared false in the shell; the engine's own
+	     render layer cannot feed AVPictureInPictureController), so there
+	     is no PiP wiring here. No fetch/processing modes: downloads are
+	     parked for the iOS MVP, add them with that feature. -->
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

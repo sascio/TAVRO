@@ -137,6 +137,20 @@ if [[ ! -f "${app_path}/${executable}" ]]; then
     exit 1
 fi
 
+# Shell declarations that must survive into the built bundle: the draft
+# privacy manifest (prepared ahead of any App Store submission) and the
+# background-audio mode (main-player playback only; hero pauses in the
+# background and PiP is parked for the MVP, so no other mode may sneak in).
+if [[ ! -f "${app_path}/PrivacyInfo.xcprivacy" ]]; then
+    echo "PrivacyInfo.xcprivacy missing from built app" >&2
+    exit 1
+fi
+background_modes="$(/usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes' "${app_path}/Info.plist" 2>/dev/null || true)"
+if [[ "${background_modes}" != *"audio"* ]]; then
+    echo "UIBackgroundModes must declare audio for main playback, got: ${background_modes}" >&2
+    exit 1
+fi
+
 # A nested framework sharing the app bundle id is rejected at install time
 # (ITMS-90685 class of failure); catch it here instead of on a device.
 if [[ -d "${app_path}/Frameworks" ]]; then

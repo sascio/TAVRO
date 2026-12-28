@@ -57,7 +57,7 @@ needs is declared, nothing speculative:
 |---|---|
 | `NSLocalNetworkUsageDescription` | Media servers/devices on the same Wi-Fi (`ACCESS_WIFI_STATE` / multicast) |
 | `NSPhotoLibraryUsageDescription` | Custom profile photo picking (`GetContent` in onboarding/profile). Read-only; no add-to-library key, TAVRO never saves into Photos |
-| `UIBackgroundModes: audio` | Playback continuing backgrounded/locked (foreground media-playback service + PiP). No fetch/processing: downloads are parked for the iOS MVP |
+| `UIBackgroundModes: audio` | **Main-player** playback continuing backgrounded/locked (foreground media-playback service). Hero trailers never play in the background; PiP is parked for the MVP (below). No fetch/processing: downloads are parked for the iOS MVP |
 | `NSAppTransportSecurity` arbitrary loads | User/plugin-supplied media sources stream over plain HTTP (Android `usesCleartextTraffic=true`); per-domain exceptions are impossible for arbitrary sources |
 | `ITSAppUsesNonExemptEncryption: false` | Standard HTTPS only; avoids the export-compliance prompt on every future upload |
 | `tavro://` URL scheme | Reserved from day one for auth/deep links; routing lands with the real UI |
@@ -67,10 +67,45 @@ Bluetooth (no such Android feature), notifications (runtime permission,
 no plist key), file sharing/document browser (with the downloads
 feature, if ever), Live Activities (parked). Still open: if local-network
 discovery uses Bonjour, `NSBonjourServices` needs the exact service types
-from the discovery implementation — do not invent them here. A
-`PrivacyInfo.xcprivacy` manifest is also still owed before any App Store
-submission (required-reason APIs depend on the storage layer's final
-shape); sideloading does not need it.
+from the discovery implementation — do not invent them here.
+
+## Privacy manifest (draft)
+
+`iosApp/PrivacyInfo.xcprivacy` is bundled as a draft: no tracking, no
+collected data types (the shell collects nothing; the finished app's
+source/account traffic needs a submission-time audit), and the two
+required-reason categories the shell + shared layer are expected to touch
+— UserDefaults `CA92.1` (own-app preferences) and file timestamp `C617.1`
+(cache files in the app container). System-boot-time, disk-space and
+active-keyboard categories are deliberately not declared until code uses
+them. Sideloading does not need the manifest; before any App Store
+submission it must be re-audited, including a manifest for every embedded
+framework/SDK. The IPA build script verifies the file lands in the bundle.
+
+## Player surface host (skeleton, engine is the player team's)
+
+`iosApp/PlayerHost/` is the shell half of playback; the engine itself is
+built separately and implements the `PlayerSurfaceEngine` protocol:
+
+- `PlayerSurfaceHost.swift` — host view + SwiftUI wrapper. Every attach
+  carries a generation token (stale callbacks are ignored), detach is
+  synchronous and idempotent (rendering stops before the view can
+  dealloc), detach is not player release, and rendering is gated on
+  window visibility + scene activity (no GPU work in the background).
+- `PlaybackSessionCoordinator.swift` — the single owner of the audio
+  session and scene-phase policy. Muted hero never activates the session
+  (other apps' audio untouched, no now-playing); unmuted hero ducks other
+  audio; main player owns now-playing/background audio. Scene background
+  stops rendering and pauses hero; main audio continues. Interruption and
+  output-device-loss are forwarded to playback glue as callbacks.
+- Capabilities in one place (`PlayerShellCapabilities`): PiP `false` for
+  the MVP (the engine's own render layer cannot feed
+  `AVPictureInPictureController`; UI must hide the affordance, not show a
+  dead button), background audio main-only, hero background audio never.
+
+Open owner decision recorded in the coordinator: whether an unmuted hero
+should respect the silent switch (current skeleton uses `.playback`,
+which ignores it).
 
 ## Building an unsigned IPA
 
@@ -83,7 +118,8 @@ IOS_CONFIGURATION=Debug bash scripts/build-ios-ipa.sh
 
 Output lands in `build/ios-ipa/TAVRO-<version>-iOS-unsigned.ipa`. The
 script verifies the built version, bundle identifier, nested-framework
-bundle ids, the 1024px icon, and that the app is genuinely unsigned
+bundle ids, the 1024px icon, the bundled privacy manifest, the
+background-audio declaration, and that the app is genuinely unsigned
 before packaging.
 
 ## CI
@@ -124,7 +160,8 @@ AltStore/SideStore instead of adding the source.
 
 ## Deliberately not here yet
 
-Compose Multiplatform UI, player bridge, widget/Live Activity targets,
-signed builds, entitlements/capabilities, committed icon/launch-logo
-artwork (build-time derivation above covers the icon), and the privacy
-manifest. Each lands with the phase that needs it.
+Compose Multiplatform UI, the player engine itself (only its host/lifecycle
+skeleton is here), widget/Live Activity targets, signed builds,
+entitlements/capabilities, and committed icon/launch-logo artwork
+(build-time derivation above covers the icon). Each lands with the phase
+that needs it.
