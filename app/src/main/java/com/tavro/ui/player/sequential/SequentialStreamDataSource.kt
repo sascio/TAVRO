@@ -94,12 +94,18 @@ class SequentialStreamDataSource(
                         this.useRangeRequest = true
                         rangeOpened = true
                     } else {
+                        session.acceptsRanges = false
                         response.close()
                     }
                 } else {
+                    if (response.code == 200 || response.code == 416 || response.code == 405 || response.code == 501) {
+                        session.acceptsRanges = false
+                    }
                     response.close()
                 }
-            } catch (_: Exception) {}
+            } catch (_: Exception) {
+                session.acceptsRanges = false
+            }
 
             if (!rangeOpened) {
                 // Server doesn't support Range requests; fallback to sequential session await

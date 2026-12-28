@@ -40,16 +40,18 @@ fun ContentRow(
         androidx.compose.foundation.lazy.LazyListState()
     }
 
+    val localizedHeader = com.tavro.ui.home.rememberLocalizedCatalogHeader(row)
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(bottom = bottomPadding)
     ) {
         SectionHeader(
-            title = row.title,
+            title = localizedHeader.title,
             style = sectionLabelStyle,
-            subtitle = row.subtitle,
-            eyebrow = row.eyebrow,
+            subtitle = localizedHeader.subtitle,
+            eyebrow = localizedHeader.eyebrow,
             onSeeAll = onSeeAllClick
         )
 

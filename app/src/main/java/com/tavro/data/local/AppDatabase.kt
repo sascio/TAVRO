@@ -43,7 +43,6 @@ abstract class AppDatabase : RoomDatabase() {
                 )
                 .addMigrations(MIGRATION_7_8)
                 .fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5, 6)
-                .fallbackToDestructiveMigration()
                 .build()
                 .also { instance = it }
             }

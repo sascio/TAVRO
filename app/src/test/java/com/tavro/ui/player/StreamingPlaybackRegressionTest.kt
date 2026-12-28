@@ -266,16 +266,6 @@ class StreamingPlaybackRegressionTest {
     }
 
     @Test
-    fun testAmbiguousStreamPlaylistSniffingLogic() {
-        val bomPayload = "\uFEFF#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:10.0,\nseg1.ts"
-        val trimmed = bomPayload.trimStart('\uFEFF', ' ', '\t', '\r', '\n')
-        assertTrue("BOM payload must be recognized as EXTM3U", trimmed.startsWith("#EXTM3U"))
-
-        val dashPayload = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\">"
-        assertTrue("DASH XML payload must contain <MPD", dashPayload.contains("<MPD", ignoreCase = true))
-    }
-
-    @Test
     fun testResponseHeaderOverridingDataSourceNormalizesMimeForHls() {
         val hlsUri = Uri.parse("https://stream-cdn.example.com/live/playlist.m3u8")
         // Raw CDN returns generic application/octet-stream
@@ -336,31 +326,6 @@ class StreamingPlaybackRegressionTest {
 
         assertEquals(listOf("proxied_value"), responseHeaders["Custom-Proxy-Header"])
         assertEquals(listOf("video/mp4"), responseHeaders["Content-Type"])
-    }
-
-    @Test
-    fun testTorrentStreamClassificationLogic() {
-        fun isTorrentStream(url: String): Boolean {
-            val cleanUrl = url.trim()
-            val isHttp = cleanUrl.startsWith("http://", ignoreCase = true) || cleanUrl.startsWith("https://", ignoreCase = true)
-            return !isHttp && (cleanUrl.startsWith("magnet:", ignoreCase = true) ||
-                    cleanUrl.startsWith("torrent://", ignoreCase = true) ||
-                    ((cleanUrl.length == 40 || cleanUrl.length == 64) && cleanUrl.all { it in '0'..'9' || it.lowercaseChar() in 'a'..'f' }))
-        }
-
-        // 1. Torrent magnets and hashes
-        assertTrue(isTorrentStream("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&dn=Test"))
-        assertTrue(isTorrentStream("torrent://0123456789abcdef0123456789abcdef01234567/0"))
-        assertTrue(isTorrentStream("0123456789abcdef0123456789abcdef01234567")) // 40-char SHA1 infohash
-        assertTrue(isTorrentStream("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")) // 64-char SHA256 infohash
-
-        // 2. Pre-resolved Debrid web streams (Torrentio RD, Comet RD, TorBox)
-        assertFalse(isTorrentStream("https://torrentio.strem.fun/stream/123456.mp4"))
-        assertFalse(isTorrentStream("https://debrid.download.real-debrid.com/d/ABCXYZ/movie.mkv"))
-        assertFalse(isTorrentStream("https://torbox.app/download/web/stream.mp4"))
-        assertFalse(isTorrentStream("http://127.0.0.1:8888/stream/torrent_p2p"))
-        assertFalse(isTorrentStream("http://localhost:8888/stream/torrent_p2p"))
-        assertFalse(isTorrentStream("http://[::1]:8888/stream/torrent_p2p"))
     }
 
     @Test

@@ -262,8 +262,14 @@ class SupabaseRestClient(
         }
     }
 
-    suspend fun upsertPlaybackBatch(items: List<CloudPlaybackItem>): Result<Unit> = withContext(Dispatchers.IO) {
-        if (items.isEmpty()) return@withContext Result.success(Unit)
+    suspend fun upsertPlaybackBatch(items: List<CloudPlaybackItem>): Result<Unit> {
+        return upsertPlaybackBatchWithAccepted(items).map { }
+    }
+
+    suspend fun upsertPlaybackBatchWithAccepted(
+        items: List<CloudPlaybackItem>
+    ): Result<Set<String>> = withContext(Dispatchers.IO) {
+        if (items.isEmpty()) return@withContext Result.success(emptySet())
         try {
             // Deduplicate by composite primary key (user_id, profile_id, provider, media_id), keeping latest row
             val deduped = items
@@ -277,11 +283,35 @@ class SupabaseRestClient(
                 .values
                 .toList()
 
-            // First try conflict-safe server RPC (handles clock skew & GREATEST position)
             val uniformRows = encodeUniformPostgrestBatch(deduped, CloudPlaybackItem.serializer())
-            val rpcPayload = buildJsonObject {
-                put("p_rows", uniformRows)
+            val rpcPayload = buildJsonObject { put("p_rows", uniformRows) }
+            val ackRequest = buildAuthorizedRequest(
+                Request.Builder()
+                    .url("$supabaseUrl/rest/v1/rpc/upsert_playback_history_batch_ack")
+                    .header("Content-Type", "application/json")
+                    .post(rpcPayload.toString().toRequestBody(jsonMediaType))
+            ).build()
+            httpClient.newCall(ackRequest).execute().use { ackResponse ->
+                if (ackResponse.isSuccessful) {
+                    val raw = ackResponse.body?.string().orEmpty()
+                    if (raw.startsWith("[")) {
+                        val accepted = json.decodeFromString<List<String>>(raw).toSet()
+                        return@withContext Result.success(accepted)
+                    }
+                    // A legacy test fixture/server may return an empty response.
+                    if (raw.isBlank() || raw == "null") {
+                        return@withContext Result.success(deduped.map {
+                            "${it.profileId}|${it.provider.trim().lowercase()}|${it.mediaId}"
+                        }.toSet())
+                    }
+                    return@withContext Result.failure(IOException("Invalid playback acknowledgement response"))
+                }
+                if (ackResponse.code != 404) {
+                    return@withContext Result.failure(IOException("Playback acknowledgement failed [${ackResponse.code}]"))
+                }
             }
+            // Old hosted schemas expose a void RPC. Preserve compatibility
+            // until the additional migration is deployed.
             val rpcRequest = buildAuthorizedRequest(
                 Request.Builder()
                     .url("$supabaseUrl/rest/v1/rpc/upsert_playback_history_batch")
@@ -291,7 +321,19 @@ class SupabaseRestClient(
 
             httpClient.newCall(rpcRequest).execute().use { rpcResponse ->
                 if (rpcResponse.isSuccessful) {
-                    return@withContext Result.success(Unit)
+                    val raw = rpcResponse.body?.string().orEmpty()
+                    val accepted = if (raw.isBlank() || raw == "null") {
+                        deduped.map { "${it.profileId}|${it.provider.trim().lowercase()}|${it.mediaId}" }.toSet()
+                    } else {
+                        runCatching {
+                            json.decodeFromString<List<CloudPlaybackItem>>(raw)
+                                .map { "${it.profileId}|${it.provider.trim().lowercase()}|${it.mediaId}" }
+                                .toSet()
+                        }.getOrElse {
+                            deduped.map { "${it.profileId}|${it.provider.trim().lowercase()}|${it.mediaId}" }.toSet()
+                        }
+                    }
+                    return@withContext Result.success(accepted)
                 }
             }
 
@@ -311,7 +353,8 @@ class SupabaseRestClient(
                     android.util.Log.e("SupabaseRestClient", "Upsert playback batch failed [${response.code}]: $err")
                     return@withContext Result.failure(IOException("Upsert playback batch failed [${response.code}]: $err"))
                 }
-                Result.success(Unit)
+                val allKeys = deduped.map { "${it.profileId}|${it.provider.trim().lowercase()}|${it.mediaId}" }.toSet()
+                Result.success(allKeys)
             }
         } catch (e: Exception) {
             android.util.Log.e("SupabaseRestClient", "Upsert playback batch exception", e)

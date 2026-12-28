@@ -1333,22 +1333,37 @@ class MediaSyncManager private constructor(
                 val seasonNum = episode.season.coerceAtLeast(1)
                 val epNum = episode.number.coerceAtLeast(1)
 
-                val matchingRows = allLocalHistory.filter {
-                    (it.mediaId == mediaId || it.mediaId == hydrated.imdbId || it.mediaId == hydrated.tmdbId?.toString()) &&
-                        it.seasonNumber == seasonNum && it.episodeNumber == epNum
+                val showRows = allLocalHistory.filter {
+                    it.mediaId == mediaId || it.mediaId == hydrated.imdbId || it.mediaId == hydrated.tmdbId?.toString()
                 }
+                val matchingRows = showRows.filter {
+                    it.seasonNumber == seasonNum && it.episodeNumber == epNum
+                }
+                val hasNewerOrLaterEpisodeLocally = TrackerReconciliationPolicy.hasNewerOrLaterEpisodeLocally(
+                    localRowsForShow = showRows,
+                    remoteSeason = seasonNum,
+                    remoteEpisode = epNum,
+                    remoteEventTsMs = pausedEpoch
+                )
 
                 when (
-                    TrackerReconciliationPolicy.decidePlaybackPull(
-                        localRowsForMedia = matchingRows,
-                        remoteEventTsMs = pausedEpoch,
-                        remoteIsCompleted = false,
-                        isSyntheticPlaceholder = false
-                    )
+                    if (hasNewerOrLaterEpisodeLocally) {
+                        TrackerReconciliationPolicy.PlaybackPullAction.SKIP_LOCAL_NEWER_OR_COMPLETED
+                    } else {
+                        TrackerReconciliationPolicy.decidePlaybackPull(
+                            localRowsForMedia = matchingRows,
+                            remoteEventTsMs = pausedEpoch,
+                            remoteIsCompleted = false,
+                            isSyntheticPlaceholder = false
+                        )
+                    }
                 ) {
                     TrackerReconciliationPolicy.PlaybackPullAction.SKIP_LOCAL_DELETED_OR_DISMISSED -> {
                         if (item.id > 0L && isTraktSessionStillValid(traktGen)) {
-                            traktClient.removePlayback(activeToken, item.id)
+                            val (nextTok, _) = withTraktTokenRetry(activeToken) { t ->
+                                traktClient.removePlayback(t, item.id)
+                            }
+                            activeToken = nextTok
                         }
                     }
                     TrackerReconciliationPolicy.PlaybackPullAction.SKIP_LOCAL_NEWER_OR_COMPLETED -> {
@@ -1373,15 +1388,14 @@ class MediaSyncManager private constructor(
                         hydrated.imdbId?.let { remoteMatchedKeys.add("${it}_s${seasonNum}_e${epNum}") }
 
                         val preferred = matchingRows.firstOrNull { !it.isDeleted } ?: matchingRows.firstOrNull()
-                        val effectivePaused = pausedEpoch ?: System.currentTimeMillis()
-                        val now = System.currentTimeMillis()
+                        val effectivePaused = pausedEpoch ?: preferred?.lastWatchedTimestamp ?: System.currentTimeMillis()
                         val durationMs = preferred?.durationMs?.takeIf { it > 60_000L }
                             ?: hydrated.durationMs?.takeIf { it > 60_000L }
                             ?: 2_700_000L
                         val positionMs = ((progressPercent / 100f) * durationMs).toLong().coerceAtLeast(5_000L)
                         val provider = preferred?.provider ?: "tmdb"
                         val entityId = preferred?.id ?: PlaybackHistoryEntity.buildId(provider, mediaId, seasonNum, epNum, profileId)
-                        val ts = maxOf(now, maxOf(preferred?.clientUpdatedAtMs ?: 0L, effectivePaused) + 1L)
+                        val ts = maxOf(preferred?.clientUpdatedAtMs ?: 0L, effectivePaused)
 
                         playbackHistoryDao.upsert(
                             PlaybackHistoryEntity(
@@ -1435,7 +1449,10 @@ class MediaSyncManager private constructor(
                 ) {
                     TrackerReconciliationPolicy.PlaybackPullAction.SKIP_LOCAL_DELETED_OR_DISMISSED -> {
                         if (item.id > 0L && isTraktSessionStillValid(traktGen)) {
-                            traktClient.removePlayback(activeToken, item.id)
+                            val (nextTok, _) = withTraktTokenRetry(activeToken) { t ->
+                                traktClient.removePlayback(t, item.id)
+                            }
+                            activeToken = nextTok
                         }
                     }
                     TrackerReconciliationPolicy.PlaybackPullAction.SKIP_LOCAL_NEWER_OR_COMPLETED -> {
@@ -1460,15 +1477,14 @@ class MediaSyncManager private constructor(
                         hydrated.imdbId?.let { remoteMatchedKeys.add(it) }
 
                         val preferred = matchingRows.firstOrNull { !it.isDeleted } ?: matchingRows.firstOrNull()
-                        val effectivePaused = pausedEpoch ?: System.currentTimeMillis()
-                        val now = System.currentTimeMillis()
+                        val effectivePaused = pausedEpoch ?: preferred?.lastWatchedTimestamp ?: System.currentTimeMillis()
                         val durationMs = preferred?.durationMs?.takeIf { it > 60_000L }
                             ?: hydrated.durationMs?.takeIf { it > 60_000L }
                             ?: 6_000_000L
                         val positionMs = ((progressPercent / 100f) * durationMs).toLong().coerceAtLeast(5_000L)
                         val provider = preferred?.provider ?: "tmdb"
                         val entityId = preferred?.id ?: PlaybackHistoryEntity.buildId(provider, mediaId, null, null, profileId)
-                        val ts = maxOf(now, maxOf(preferred?.clientUpdatedAtMs ?: 0L, effectivePaused) + 1L)
+                        val ts = maxOf(preferred?.clientUpdatedAtMs ?: 0L, effectivePaused)
 
                         playbackHistoryDao.upsert(
                             PlaybackHistoryEntity(
@@ -1500,8 +1516,12 @@ class MediaSyncManager private constructor(
             }
         }
 
+        val recentThresholdMs = System.currentTimeMillis() - (7L * 24 * 60 * 60 * 1000L)
         val localContinueWatching = allLocalHistory
-            .filter { !it.isDeleted && !it.isCompleted && it.currentPositionMs > 1000L && !it.isDismissedFromContinueWatching }
+            .filter {
+                !it.isDeleted && !it.isCompleted && it.currentPositionMs > 1000L &&
+                    !it.isDismissedFromContinueWatching && it.lastWatchedTimestamp >= recentThresholdMs
+            }
             .groupBy { it.mediaId }
             .mapNotNull { (_, list) -> list.maxByOrNull { it.lastWatchedTimestamp } }
 
@@ -1699,8 +1719,12 @@ class MediaSyncManager private constructor(
             }
         }
 
+        val recentThresholdMs = System.currentTimeMillis() - (7L * 24 * 60 * 60 * 1000L)
         val localContinueWatching = allLocalHistory
-            .filter { !it.isDeleted && !it.isCompleted && it.currentPositionMs > 1000L && !it.isDismissedFromContinueWatching }
+            .filter {
+                !it.isDeleted && !it.isCompleted && it.currentPositionMs > 1000L &&
+                    !it.isDismissedFromContinueWatching && it.lastWatchedTimestamp >= recentThresholdMs
+            }
             .groupBy { it.mediaId }
             .mapNotNull { (_, list) -> list.maxByOrNull { it.lastWatchedTimestamp } }
 
@@ -1847,14 +1871,16 @@ class MediaSyncManager private constructor(
                     val resolvedBackdrop = existingHist?.backdropUrl?.takeIf { it.isNotBlank() }
                         ?: hydrated.backdropUrl ?: resolvedPoster
                     if (existingHist != null || !resolvedPoster.isNullOrBlank()) {
-                        val effectiveWatched = watchedEpoch ?: System.currentTimeMillis()
+                        val effectiveWatched = watchedEpoch ?: existingHist?.lastWatchedTimestamp ?: System.currentTimeMillis()
                         val durationMs = existingHist?.durationMs?.takeIf { it > 60_000L }
                             ?: hydrated.durationMs?.takeIf { it > 60_000L }
                             ?: if (isMovie) 6_000_000L else 2_700_000L
                         val provider = existingHist?.provider ?: "tmdb"
                         val entityId = existingHist?.id ?: PlaybackHistoryEntity.buildId(provider, mediaId, seasonNum, epNum, profileId)
-                        val now = System.currentTimeMillis()
-                        val ts = maxOf(now, maxOf(existingHist?.clientUpdatedAtMs ?: 0L, effectiveWatched) + 1L)
+                        val ts = TrackerReconciliationPolicy.preserveClientTimestamp(
+                            existingHist?.clientUpdatedAtMs ?: 0L,
+                            effectiveWatched
+                        )
 
                         playbackHistoryDao.upsert(
                             PlaybackHistoryEntity(
@@ -2042,11 +2068,13 @@ class MediaSyncManager private constructor(
                     val resolvedBackdrop = existingHist?.backdropUrl?.takeIf { it.isNotBlank() }
                         ?: hydrated.backdropUrl ?: resolvedPoster
                     if (existingHist != null || !resolvedPoster.isNullOrBlank()) {
-                        val effectiveWatched = watchedEpoch ?: System.currentTimeMillis()
+                        val effectiveWatched = watchedEpoch ?: existingHist?.lastWatchedTimestamp ?: System.currentTimeMillis()
                         val durationMs = existingHist?.durationMs?.takeIf { it > 60_000L } ?: hydrated.durationMs ?: 6_000_000L
                         val entityId = existingHist?.id ?: PlaybackHistoryEntity.buildId("tmdb", hydrated.mediaId, null, null, profileId)
-                        val now = System.currentTimeMillis()
-                        val ts = maxOf(now, maxOf(existingHist?.clientUpdatedAtMs ?: 0L, effectiveWatched) + 1L)
+                        val ts = TrackerReconciliationPolicy.preserveClientTimestamp(
+                            existingHist?.clientUpdatedAtMs ?: 0L,
+                            effectiveWatched
+                        )
 
                         playbackHistoryDao.upsert(
                             PlaybackHistoryEntity(
@@ -2139,11 +2167,13 @@ class MediaSyncManager private constructor(
                     val resolvedBackdrop = existingHist?.backdropUrl?.takeIf { it.isNotBlank() }
                         ?: hydrated.backdropUrl ?: resolvedPoster
                     if (existingHist != null || !resolvedPoster.isNullOrBlank()) {
-                        val effectiveWatched = watchedEpoch ?: System.currentTimeMillis()
+                        val effectiveWatched = watchedEpoch ?: existingHist?.lastWatchedTimestamp ?: System.currentTimeMillis()
                         val durationMs = existingHist?.durationMs?.takeIf { it > 60_000L } ?: hydrated.durationMs ?: 2_700_000L
                         val entityId = existingHist?.id ?: PlaybackHistoryEntity.buildId("tmdb", hydrated.mediaId, 1, 1, profileId)
-                        val now = System.currentTimeMillis()
-                        val ts = maxOf(now, maxOf(existingHist?.clientUpdatedAtMs ?: 0L, effectiveWatched) + 1L)
+                        val ts = TrackerReconciliationPolicy.preserveClientTimestamp(
+                            existingHist?.clientUpdatedAtMs ?: 0L,
+                            effectiveWatched
+                        )
 
                         playbackHistoryDao.upsert(
                             PlaybackHistoryEntity(

@@ -32,6 +32,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -96,9 +97,13 @@ fun SeasonSheet(
     val density = LocalDensity.current
 
     val sheetProgress = remember { Animatable(0f) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val dragOffsetY = remember { Animatable(0f) }
     var isDismissing by remember { mutableStateOf(false) }
     var locallySelectedSeason by remember { mutableIntStateOf(selectedSeason) }
+    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    val maxSheetHeight = (configuration.screenHeightDp * 0.70f).dp
+    val fallbackSlideDistancePx = with(density) { maxSheetHeight.toPx() }
+    val headerOffsetPx = with(density) { Dimens.spacing8.toPx() }
 
     LaunchedEffect(Unit) {
         if (reduceMotion) {
@@ -111,32 +116,52 @@ fun SeasonSheet(
         }
     }
 
-    val dismissWithAnim: () -> Unit = {
-        if (!isDismissing) {
-            isDismissing = true
-            coroutineScope.launch {
-                if (reduceMotion) {
-                    onDismiss()
-                } else {
-                    sheetProgress.animateTo(
-                        targetValue = 0f,
-                        animationSpec = tween(durationMillis = Motion.DurationSheetExit, easing = Motion.DrawerCurve)
-                    )
-                    onDismiss()
+    fun dismissWithAnim(initialVelocityPxPerSec: Float = 0f, afterDismiss: (() -> Unit)? = null) {
+        if (isDismissing) return
+        isDismissing = true
+        coroutineScope.launch {
+            if (reduceMotion) {
+                dragOffsetY.snapTo(0f)
+                sheetProgress.snapTo(0f)
+            } else {
+                val slideDistance = (if (sheetHeightPx > 0f) sheetHeightPx else fallbackSlideDistancePx)
+                    .coerceAtLeast(1f)
+                // Fold dragOffsetY into sheetProgress so total translation never double-adds
+                val currentTranslationY = (1f - sheetProgress.value) * slideDistance + dragOffsetY.value
+                val normalizedRemaining = (1f - (currentTranslationY / slideDistance)).coerceIn(0f, 1f)
+                val normalizedVelocity = -initialVelocityPxPerSec / slideDistance
+                dragOffsetY.snapTo(0f)
+                sheetProgress.snapTo(normalizedRemaining)
+                if (normalizedRemaining > 0.001f) {
+                    if (initialVelocityPxPerSec > 0f) {
+                        sheetProgress.animateTo(
+                            targetValue = 0f,
+                            initialVelocity = normalizedVelocity,
+                            animationSpec = spring(
+                                dampingRatio = 1f,
+                                stiffness = Spring.StiffnessMedium
+                            )
+                        )
+                    } else {
+                        sheetProgress.animateTo(
+                            targetValue = 0f,
+                            animationSpec = tween(durationMillis = Motion.DurationSheetExit, easing = Motion.DrawerCurve)
+                        )
+                    }
                 }
             }
+            afterDismiss?.invoke()
+            onDismiss()
         }
     }
 
     BackHandler { dismissWithAnim() }
 
-    val animValue = sheetProgress.value
-    val maxSheetHeight = (configuration.screenHeightDp * 0.70f).dp
     val listState = rememberLazyListState()
-    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
 
-    // Center selected season when sheet opens
+    // Center selected season when sheet opens (never jump while exiting)
     LaunchedEffect(availableSeasons, selectedSeason) {
+        if (isDismissing) return@LaunchedEffect
         val selectedIdx = availableSeasons.indexOf(selectedSeason)
         if (selectedIdx >= 0) {
             val targetIdx = (selectedIdx - 2).coerceAtLeast(0)
@@ -146,9 +171,6 @@ fun SeasonSheet(
 
     val sheetShape = ShapeSheet
     val sheetFill = TavroGlassTokens.cardFill(isAmoled)
-    val scrimAlpha = if (reduceMotion) TavroGlassTokens.ScrimAlpha else (TavroGlassTokens.ScrimAlpha * (animValue / (250f / 340f))).coerceIn(0f, TavroGlassTokens.ScrimAlpha)
-    val headerAlpha = if (reduceMotion) 1f else animValue
-    val headerOffsetY = if (reduceMotion) 0f else (1f - animValue) * with(density) { Dimens.spacing8.toPx() }
 
     Box(
         modifier = modifier
@@ -156,14 +178,22 @@ fun SeasonSheet(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = dismissWithAnim
+                onClick = { dismissWithAnim() }
             )
     ) {
         // Scrim
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
+                .drawBehind {
+                    val scrimAlpha = if (reduceMotion) {
+                        TavroGlassTokens.ScrimAlpha
+                    } else {
+                        (TavroGlassTokens.ScrimAlpha * (sheetProgress.value / (250f / 340f)))
+                            .coerceIn(0f, TavroGlassTokens.ScrimAlpha)
+                    }
+                    drawRect(Color.Black.copy(alpha = scrimAlpha))
+                }
         )
 
         // Sheet Container: GPU graphicsLayer slide up from bottom
@@ -178,8 +208,8 @@ fun SeasonSheet(
                     sheetHeightPx = coordinates.size.height.toFloat()
                 }
                 .graphicsLayer {
-                    val slideDistance = if (sheetHeightPx > 0f) sheetHeightPx else maxSheetHeight.toPx()
-                    translationY = (1f - animValue) * slideDistance + dragOffsetY
+                    val slideDistance = if (sheetHeightPx > 0f) sheetHeightPx else fallbackSlideDistancePx
+                    translationY = (1f - sheetProgress.value) * slideDistance + dragOffsetY.value
                 }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -188,27 +218,37 @@ fun SeasonSheet(
                 )
                 .draggable(
                     state = rememberDraggableState { delta ->
-                        val next = dragOffsetY + if (dragOffsetY + delta < 0f) delta * 0.18f else delta
-                        dragOffsetY = next.coerceAtLeast(-24f)
+                        if (isDismissing) return@rememberDraggableState
+                        coroutineScope.launch {
+                            val current = dragOffsetY.value
+                            val next = (current + if (current + delta < 0f) delta * 0.18f else delta)
+                                .coerceAtLeast(-24f)
+                            dragOffsetY.snapTo(next)
+                        }
                     },
                     orientation = Orientation.Vertical,
+                    onDragStarted = {
+                        if (!isDismissing) {
+                            coroutineScope.launch { dragOffsetY.stop() }
+                        }
+                    },
                     onDragStopped = { velocity ->
+                        if (isDismissing) return@draggable
+                        val currentDrag = dragOffsetY.value
                         // Project momentum: fast downward flick (velocity > 900f px/s) or drag > 120f dismisses
-                        val projected = dragOffsetY + (velocity * 0.15f)
-                        if (dragOffsetY > 120f || (dragOffsetY > 24f && velocity > 900f) || projected > 220f) {
-                            dismissWithAnim()
+                        val projected = currentDrag + (velocity * 0.15f)
+                        if (currentDrag > 120f || (currentDrag > 24f && velocity > 900f) || projected > 220f) {
+                            dismissWithAnim(initialVelocityPxPerSec = velocity)
                         } else {
                             coroutineScope.launch {
-                                Animatable(dragOffsetY).animateTo(
+                                dragOffsetY.animateTo(
                                     targetValue = 0f,
                                     initialVelocity = velocity,
                                     animationSpec = spring(
                                         dampingRatio = Spring.DampingRatioLowBouncy,
                                         stiffness = Spring.StiffnessMedium
                                     )
-                                ) {
-                                    dragOffsetY = value
-                                }
+                                )
                             }
                         }
                     }
@@ -240,8 +280,9 @@ fun SeasonSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer {
-                            alpha = headerAlpha
-                            translationY = headerOffsetY
+                            val p = sheetProgress.value
+                            alpha = if (reduceMotion) 1f else p.coerceIn(0f, 1f)
+                            translationY = if (reduceMotion) 0f else (1f - p) * headerOffsetPx
                         }
                         .padding(horizontal = Dimens.spacing24)
                         .padding(bottom = Dimens.spacing12)
@@ -293,13 +334,14 @@ fun SeasonSheet(
                                 episodeCount = epCount,
                                 isSelected = isSelected,
                                 staggerIndex = index,
-                                animProgress = animValue,
+                                animProgressProvider = { sheetProgress.value },
                                 reduceMotion = reduceMotion,
                                 onSelect = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    locallySelectedSeason = seasonNum
-                                    onSelectSeason(seasonNum)
-                                    dismissWithAnim()
+                                    if (!isDismissing) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        locallySelectedSeason = seasonNum
+                                        dismissWithAnim(afterDismiss = { onSelectSeason(seasonNum) })
+                                    }
                                 }
                             )
 
@@ -341,7 +383,7 @@ private fun SeasonRow(
     episodeCount: Int,
     isSelected: Boolean,
     staggerIndex: Int,
-    animProgress: Float,
+    animProgressProvider: () -> Float,
     reduceMotion: Boolean,
     onSelect: () -> Unit
 ) {
@@ -362,9 +404,6 @@ private fun SeasonRow(
 
     // Staggered enter: first 6 rows fade & rise 10dp with 40ms stagger
     val staggerDelay = (staggerIndex.coerceAtMost(6) * 0.06f)
-    val rowProgress = ((animProgress - staggerDelay) / (1f - staggerDelay)).coerceIn(0f, 1f)
-    val rowAlpha = if (reduceMotion) 1f else rowProgress
-    val rowOffsetY = if (reduceMotion) 0f else (1f - rowProgress) * 10f
 
     Box(
         modifier = Modifier
@@ -373,8 +412,9 @@ private fun SeasonRow(
             .graphicsLayer {
                 scaleX = scaleAnim
                 scaleY = scaleAnim
-                alpha = rowAlpha
-                translationY = rowOffsetY
+                val rowProgress = ((animProgressProvider() - staggerDelay) / (1f - staggerDelay)).coerceIn(0f, 1f)
+                alpha = if (reduceMotion) 1f else rowProgress
+                translationY = if (reduceMotion) 0f else (1f - rowProgress) * 10f
             }
             .clickable(
                 interactionSource = interactionSource,

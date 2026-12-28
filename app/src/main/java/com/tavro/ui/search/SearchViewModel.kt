@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.tavro.core.model.MediaItem
 import com.tavro.core.model.MediaType
 import com.tavro.core.repository.ProviderRepository
+import com.tavro.core.util.StaleDataTracker
 import com.tavro.data.preferences.PreferencesRepository
 import com.tavro.data.profile.ProfileManager
 import com.tavro.ui.util.UserError
@@ -23,11 +24,14 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-enum class SearchSortOption(val displayName: String) {
-    BEST_MATCH("Best match"),
-    RATING("Rating"),
-    NEWEST("Newest"),
-    A_TO_Z("A to Z")
+enum class SearchSortOption(
+    val displayName: String,
+    @androidx.annotation.StringRes val labelRes: Int
+) {
+    BEST_MATCH("Best match", com.tavro.R.string.search_sort_best_match),
+    RATING("Rating", com.tavro.R.string.search_sort_rating),
+    NEWEST("Newest", com.tavro.R.string.search_sort_newest),
+    A_TO_Z("A to Z", com.tavro.R.string.search_sort_a_to_z)
 }
 
 sealed interface SearchUiState {
@@ -90,6 +94,12 @@ class SearchViewModel(
     // Background refinement indicator for live debounce without flashing skeletons
     val isRefining = MutableStateFlow(false)
 
+    // True when primary addon search finished and Cloudflare deep search hasn't run yet
+    val canExpandSearch = MutableStateFlow(false)
+
+    // Non-null when typo/spacing auto-correction resolved results for a canonical title
+    val correctedQuery = MutableStateFlow<String?>(null)
+
     // Three core filter dropdowns + Sort
     val selectedTypeFilter = MutableStateFlow<MediaType?>(null)
     val selectedGenreFilter = MutableStateFlow<String?>(null)
@@ -104,7 +114,34 @@ class SearchViewModel(
     private val _cachedTrendingItems = MutableStateFlow<List<MediaItem>>(emptyList())
     val cachedTrendingItems: StateFlow<List<MediaItem>> = _cachedTrendingItems.asStateFlow()
 
+    private val _localMatches = MutableStateFlow<List<MediaItem>>(emptyList())
+    val localMatches: StateFlow<List<MediaItem>> = _localMatches.asStateFlow()
+
+    private val _submittedQuery = MutableStateFlow("")
+    val submittedQuery: StateFlow<String> = _submittedQuery.asStateFlow()
+
+    // True when the last search served stale (disk) data after a network
+    // failure — surfaced as a "cached results" notice with a retry action.
+    private val _staleResults = MutableStateFlow(false)
+    val staleResults: StateFlow<Boolean> = _staleResults.asStateFlow()
+
     private var searchJob: Job? = null
+
+    // Trending-list titles for the selected category/genre/year when
+    // no query is submitted. Without this the discovery pane only
+    // ever showed the default trending row (movies), whatever
+    // category was chosen.
+    private val _browseItems = MutableStateFlow<List<MediaItem>>(emptyList())
+    val browseItems: StateFlow<List<MediaItem>> = _browseItems.asStateFlow()
+    val isBrowseLoading = MutableStateFlow(false)
+    private var browseJob: Job? = null
+    private val browseCache = mutableMapOf<String, List<MediaItem>>()
+
+    /** True when any dropdown filter is narrowing the Trending list. */
+    val hasActiveBrowseFilter: Boolean
+        get() = selectedTypeFilter.value != null ||
+            !selectedGenreFilter.value.isNullOrBlank() ||
+            !selectedYearFilter.value.isNullOrBlank()
 
     init {
         loadTrending()
@@ -112,14 +149,72 @@ class SearchViewModel(
 
     fun setTypeFilter(type: MediaType?) {
         selectedTypeFilter.value = type
+        onFiltersChanged()
     }
 
     fun setGenreFilter(genre: String?) {
         selectedGenreFilter.value = if (genre == "All genres" || genre == "All") null else genre
+        onFiltersChanged()
     }
 
     fun setYearFilter(year: String?) {
         selectedYearFilter.value = if (year == "Any year" || year == "All") null else year
+        onFiltersChanged()
+    }
+
+    private fun onFiltersChanged() {
+        // Instant local matches must honour the new filter too.
+        if (currentQuery.value.isNotBlank() && !isResultsActive.value) {
+            refreshLocalMatches(currentQuery.value.trim())
+        }
+        refreshBrowseItems()
+    }
+
+    /**
+     * Loads Trending titles for the current filter combination.
+     * No filter = the default trending list (unchanged). Any filter
+     * = that category's own titles from the repository, then the
+     * shared client-side filter as a guard so another category's
+     * titles can never leak in.
+     */
+    fun refreshBrowseItems() {
+        if (!hasActiveBrowseFilter) {
+            browseJob?.cancel()
+            isBrowseLoading.value = false
+            _browseItems.value = emptyList()
+            return
+        }
+        val type = selectedTypeFilter.value
+        val genre = selectedGenreFilter.value
+        val year = selectedYearFilter.value
+        val key = "${type?.name}|$genre|$year"
+        browseCache[key]?.let {
+            _browseItems.value = it
+            isBrowseLoading.value = false
+            return
+        }
+        browseJob?.cancel()
+        isBrowseLoading.value = true
+        browseJob = viewModelScope.launch {
+            try {
+                val fetched = repository.getSearchBrowseItems(type, genre, year, limit = 20)
+                // A newer filter selection supersedes this load.
+                if ("${selectedTypeFilter.value?.name}|${selectedGenreFilter.value}|${selectedYearFilter.value}" != key) {
+                    return@launch
+                }
+                val filtered = applySearchFilters(fetched, type, genre, year)
+                browseCache[key] = filtered
+                _browseItems.value = filtered
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                android.util.Log.w("SearchViewModel", "Browse load failed for $key", e)
+                _browseItems.value = emptyList()
+            } finally {
+                if ("${selectedTypeFilter.value?.name}|${selectedGenreFilter.value}|${selectedYearFilter.value}" == key) {
+                    isBrowseLoading.value = false
+                }
+            }
+        }
     }
 
     fun setSort(sort: SearchSortOption) {
@@ -133,6 +228,7 @@ class SearchViewModel(
         selectedProviderFilter.value = null
         selectedQualityFilter.value = null
         // Note: Preserves selectedSort so user preference remains intact
+        onFiltersChanged()
     }
 
     fun setProviderFilter(provider: String?) {
@@ -197,8 +293,7 @@ class SearchViewModel(
                 isLoading = true
             )
             try {
-                val catalog = repository.getHomeCatalog()
-                val trendingItems = catalog.firstOrNull()?.items ?: emptyList()
+                val trendingItems = repository.getCachedTrendingItems(limit = 20)
                 _cachedTrendingItems.value = trendingItems
                 if (currentQuery.value.isBlank() || !isResultsActive.value) {
                     _uiState.value = SearchUiState.Trending(items = trendingItems, isLoading = false)
@@ -227,8 +322,12 @@ class SearchViewModel(
             clearQueryAndBack()
             return
         }
+        _localMatches.value = emptyList()
+        _submittedQuery.value = trimmed
         currentQuery.value = trimmed
         isResultsActive.value = true
+        canExpandSearch.value = false
+        correctedQuery.value = null
         searchJob?.cancel()
         commitSearch(trimmed)
         searchJob = launchGlobalSearch(query = trimmed, debounceMs = 0L)
@@ -241,6 +340,9 @@ class SearchViewModel(
         val clean = newQuery.trim()
         if (clean.isBlank()) {
             isRefining.value = false
+            canExpandSearch.value = false
+            correctedQuery.value = null
+            _localMatches.value = emptyList()
             if (isResultsActive.value) {
                 _uiState.value = SearchUiState.Results("", emptyList())
             } else {
@@ -249,14 +351,43 @@ class SearchViewModel(
             return
         }
 
-        // Live discovery: if query length >= 3, automatically activate Results screen with debounce
-        if (clean.length >= 3) {
-            isResultsActive.value = true
-            searchJob = launchGlobalSearch(query = clean, debounceMs = 600L)
+        if (clean.length >= 2 && !isResultsActive.value) {
+            refreshLocalMatches(clean)
+        } else {
+            _localMatches.value = emptyList()
         }
     }
 
+    private fun refreshLocalMatches(clean: String) {
+        val catalogHits = com.tavro.core.util.TmdbBridge.searchLocalCachedCatalogs(clean, limit = 24)
+        val trendingHits = _cachedTrendingItems.value.filter {
+            matchesSearchTokens(it.title, clean, it.altTitles)
+        }
+        val browseHits = _browseItems.value.filter {
+            matchesSearchTokens(it.title, clean, it.altTitles)
+        }
+        val deduped = (catalogHits + browseHits + trendingHits).distinctBy { it.type to it.id }
+        val filtered = applySearchFilters(
+            deduped,
+            selectedTypeFilter.value,
+            selectedGenreFilter.value,
+            selectedYearFilter.value
+        )
+        _localMatches.value = rankSearchResultsBestMatch(filtered, clean).take(8)
+    }
+
     private fun launchGlobalSearch(query: String, debounceMs: Long): Job = viewModelScope.launch {
+        // Nuvio-style request reuse: an identical query that already produced
+        // results is not re-fetched (search requests are deduplicated).
+        // Error/Empty/Trending states always re-run, so Retry keeps working.
+        val completed = _uiState.value
+        if (completed is SearchUiState.Results &&
+            completed.query == query &&
+            completed.items.isNotEmpty()
+        ) {
+            isRefining.value = false
+            return@launch
+        }
         val hasExistingResults = _uiState.value is SearchUiState.Results
         if (hasExistingResults) {
             isRefining.value = true
@@ -267,21 +398,36 @@ class SearchViewModel(
         if (!hasExistingResults && _uiState.value !is SearchUiState.Results) {
             _uiState.value = SearchUiState.Searching
         }
+        val staleBaseline = StaleDataTracker.lastMarkMs("search") ?: 0L
         try {
             repository.searchGlobalProgressive(query).collect { snapshot ->
                 isRefining.value = snapshot.isRefining
+                correctedQuery.value = snapshot.correctedQuery
+                canExpandSearch.value = !snapshot.isRefining && !snapshot.usedDeepCatalog
                 when {
                     snapshot.items.isNotEmpty() -> {
                         _uiState.value = SearchUiState.Results(query, snapshot.items)
+                    }
+                    // TMDB leg failed (HTTP/parse) and no provider filled the gap:
+                    // surface a retryable error instead of a misleading "No results".
+                    snapshot.tmdbFailed && !snapshot.isRefining -> {
+                        _uiState.value = SearchUiState.Error(
+                            error = com.tavro.ui.util.UserError.SourceUnavailable,
+                            message = "",
+                        )
                     }
                     !snapshot.isRefining -> {
                         _uiState.value = SearchUiState.Empty(query)
                     }
                 }
             }
+            _staleResults.value = StaleDataTracker.servedStaleSince("search", staleBaseline)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             isRefining.value = false
+               _staleResults.value = false
+               canExpandSearch.value = false
+               correctedQuery.value = null
             android.util.Log.w("SearchViewModel", "Search failed for query '$query'", e)
             _uiState.value = SearchUiState.Error(
                 error = e.toUserError(),
@@ -290,18 +436,54 @@ class SearchViewModel(
         }
     }
 
+    fun expandSearchDeeper() {
+        val activeQuery = (correctedQuery.value?.takeIf { it.isNotBlank() }
+            ?: _submittedQuery.value.ifBlank { currentQuery.value }).trim()
+        if (activeQuery.isBlank() || !canExpandSearch.value) return
+        searchJob?.cancel()
+        canExpandSearch.value = false
+        isRefining.value = true
+        searchJob = viewModelScope.launch {
+            try {
+                repository.searchGlobalDeep(activeQuery).collect { snapshot ->
+                    isRefining.value = snapshot.isRefining
+                    canExpandSearch.value = false
+                    if (snapshot.items.isNotEmpty()) {
+                        _uiState.value = SearchUiState.Results(
+                            _submittedQuery.value.ifBlank { activeQuery },
+                            snapshot.items
+                        )
+                    } else if (!snapshot.isRefining && _uiState.value !is SearchUiState.Results) {
+                        _uiState.value = SearchUiState.Empty(_submittedQuery.value.ifBlank { activeQuery })
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                isRefining.value = false
+            }
+        }
+    }
+
     fun backToSearch() {
         searchJob?.cancel()
         isRefining.value = false
+        canExpandSearch.value = false
+        correctedQuery.value = null
+        _localMatches.value = emptyList()
         isResultsActive.value = false
         if (currentQuery.value.isBlank()) {
             loadTrending()
         }
+        refreshBrowseItems()
     }
 
     fun clearQueryAndBack() {
         searchJob?.cancel()
         isRefining.value = false
+        canExpandSearch.value = false
+        correctedQuery.value = null
+        _localMatches.value = emptyList()
+        _submittedQuery.value = ""
         currentQuery.value = ""
         isResultsActive.value = false
         loadTrending()
@@ -319,6 +501,10 @@ class SearchViewModel(
     fun clearQuery() {
         searchJob?.cancel()
         isRefining.value = false
+        canExpandSearch.value = false
+        correctedQuery.value = null
+        _localMatches.value = emptyList()
+        _submittedQuery.value = ""
         currentQuery.value = ""
         if (isResultsActive.value) {
             _uiState.value = SearchUiState.Results("", emptyList())

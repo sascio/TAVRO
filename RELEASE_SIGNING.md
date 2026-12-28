@@ -12,9 +12,8 @@ no `*.jks`/`*.keystore`/`*.p12`/`*.pem`; `.gitignore` now blocks them).**
 ## 1. Why releases were debug-signed (root cause)
 
 - `app/build.gradle.kts` release buildType contained
-  `signingConfig = signingConfigs.getByName("debug")` — **inherited verbatim
-  from upstream** (`TheARCreactorGUY/Euthopiar` `app/build.gradle.kts:27`
-  has the identical line; upstream shipped the same convenience default).
+  `signingConfig = signingConfigs.getByName("debug")` — a convenience
+  default carried over from the reference tree (`app/build.gradle.kts:27`).
 - `.github/workflows/release.yml` ran `assembleRelease` with **no keystore
   environment at all**, so the only available signer was that debug config —
   on the runner, a freshly generated, run-ephemeral debug keystore.
@@ -106,6 +105,10 @@ are untouched — only the signer changes.
 
 **Local release builds** use the same four environment variables:
 `TAVRO_KEYSTORE_PATH=/abs/path/tavro-release.jks TAVRO_KEYSTORE_PASSWORD=… TAVRO_KEY_ALIAS=… TAVRO_KEY_PASSWORD=… ./gradlew assembleRelease`.
+Release assembly additionally requires non-blank `TRAKT_CLIENT_ID`,
+`SIMKL_CLIENT_ID` and `TMDB_API_KEY` (process env or `local.properties`);
+a missing credential fails the build listing only the missing names —
+never values.
 
 ## 4. Published v1.0.0 — findings & consequences
 
