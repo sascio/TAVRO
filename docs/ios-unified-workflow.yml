@@ -9,7 +9,8 @@ name: TAVRO iOS
 # queue-cancelled macOS jobs with no concurrency group.
 #
 # How it stays branch-agnostic: the ubuntu `changes` job detects what this
-# branch actually contains (:shared, :glass-spike, iosApp/ + IPA script,
+# branch actually contains (:core with iOS targets, :shared,
+# :glass-spike, iosApp/ + IPA script,
 # a JVM target in :shared) and which of those paths changed. Jobs for
 # absent modules are skipped, never failed, so the identical file can be
 # pasted onto main, spike/*, kmp/* and feature branches alike.
@@ -27,10 +28,17 @@ name: TAVRO iOS
 # filter combined with a tag push can silently skip a release run.
 # Tags, dispatches and the nightly always run everything present.
 #
-# macOS budget: at most two macOS jobs per run (compile+simulator, IPA),
-# usually one. Android/docs-only changes skip macOS entirely and the
-# gate still goes green. Concurrency cancels superseded branch/PR runs;
-# tag runs are never cancelled.
+# macOS budget: ONE macOS job at a time per run. The IPA job waits for
+# compile+simulator (needs:) instead of running beside it — with ~20
+# team PRs open, two parallel macOS jobs per PR is what filled the
+# runner queue until jobs were cancelled while queued (observed twice
+# on PR #40, ~15-19 min in queue, never started). Serialising halves
+# peak macOS demand per PR; total macOS minutes are unchanged.
+# Android/docs-only changes skip macOS entirely and the gate still goes
+# green. Concurrency cancels superseded branch/PR runs; tag runs are
+# never cancelled. There is deliberately NO repo-wide concurrency
+# group: GitHub keeps only one pending run per group and cancels the
+# rest, which would cancel other PRs' checks instead of queueing them.
 #
 # PREPARED COPY — the connected GitHub App has no workflows permission.
 # A browser session copies this file to .github/workflows/ios.yml on each
@@ -71,6 +79,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      run_core: ${{ steps.detect.outputs.run_core }}
       run_shared: ${{ steps.detect.outputs.run_shared }}
       run_glass: ${{ steps.detect.outputs.run_glass }}
       run_ipa: ${{ steps.detect.outputs.run_ipa }}
@@ -91,14 +100,20 @@ jobs:
           PUSH_BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          has_shared=false; has_glass=false; has_ipa=false; shared_jvm=false
+          has_core=false; has_shared=false; has_glass=false; has_ipa=false; shared_jvm=false
+          # :core is the KMP module on the core-conversion line (CTO
+          # decision); on main it is still Android-only, hence the
+          # iosArm64 grep instead of a plain directory check.
+          if [ -f core/build.gradle.kts ] && grep -Eq 'iosArm64[[:space:]]*\(' core/build.gradle.kts; then
+            has_core=true
+          fi
           [ -d shared ] && has_shared=true
           [ -d glass-spike ] && has_glass=true
           if [ -d iosApp ] && [ -f scripts/build-ios-ipa.sh ]; then has_ipa=true; fi
           if [ "${has_shared}" = true ] && grep -Eq '^[[:space:]]*jvm[[:space:]]*\{' shared/build.gradle.kts; then
             shared_jvm=true
           fi
-          echo "Present: shared=${has_shared} (jvm=${shared_jvm}) glass=${has_glass} ipa=${has_ipa}"
+          echo "Present: core=${has_core} shared=${has_shared} (jvm=${shared_jvm}) glass=${has_glass} ipa=${has_ipa}"
 
           force=false
           if [ "${EVENT_NAME}" = "workflow_dispatch" ] || [ "${EVENT_NAME}" = "schedule" ] || [ "${GITHUB_REF_TYPE}" = "tag" ]; then
@@ -123,12 +138,14 @@ jobs:
 
           matches() { printf '%s\n' "${changed}" | grep -Eq "$1"; }
           common='^(gradle/|gradle\.properties$|settings\.gradle\.kts$|build\.gradle\.kts$|\.github/workflows/ios\.yml$)'
-          run_shared=false; run_glass=false; run_ipa=false
+          run_core=false; run_shared=false; run_glass=false; run_ipa=false
+          if [ "${has_core}" = true ] && { [ "${force}" = true ] || matches '^core/' || matches "${common}"; }; then run_core=true; fi
           if [ "${has_shared}" = true ] && { [ "${force}" = true ] || matches '^shared/' || matches "${common}"; }; then run_shared=true; fi
           if [ "${has_glass}" = true ] && { [ "${force}" = true ] || matches '^(glass-spike/|shared/)' || matches "${common}"; }; then run_glass=true; fi
-          if [ "${has_ipa}" = true ] && { [ "${force}" = true ] || matches '^(iosApp/|shared/|scripts/build-ios-ipa\.sh$)' || matches "${common}"; }; then run_ipa=true; fi
-          echo "Run: shared=${run_shared} glass=${run_glass} ipa=${run_ipa}"
+          if [ "${has_ipa}" = true ] && { [ "${force}" = true ] || matches '^(iosApp/|shared/|core/|scripts/build-ios-ipa\.sh$)' || matches "${common}"; }; then run_ipa=true; fi
+          echo "Run: core=${run_core} shared=${run_shared} glass=${run_glass} ipa=${run_ipa}"
           {
+            echo "run_core=${run_core}"
             echo "run_shared=${run_shared}"
             echo "run_glass=${run_glass}"
             echo "run_ipa=${run_ipa}"
@@ -172,6 +189,9 @@ jobs:
         run: |
           set -o pipefail
           tasks=()
+          if [ "${RUN_CORE}" = true ]; then
+            tasks+=(":core:compileKotlinIosArm64" ":core:iosSimulatorArm64Test")
+          fi
           if [ "${RUN_SHARED}" = true ]; then
             tasks+=(":shared:testDebugUnitTest")
             if [ "${SHARED_JVM}" = true ]; then tasks+=(":shared:jvmTest"); fi
@@ -200,10 +220,11 @@ jobs:
   ios-compile:
     name: iOS compile + simulator tests
     needs: [changes]
-    if: needs.changes.outputs.run_shared == 'true' || needs.changes.outputs.run_glass == 'true'
+    if: needs.changes.outputs.run_core == 'true' || needs.changes.outputs.run_shared == 'true' || needs.changes.outputs.run_glass == 'true'
     runs-on: macos-latest
     timeout-minutes: 45
     env:
+      RUN_CORE: ${{ needs.changes.outputs.run_core }}
       RUN_SHARED: ${{ needs.changes.outputs.run_shared }}
       RUN_GLASS: ${{ needs.changes.outputs.run_glass }}
       RUN_IPA: ${{ needs.changes.outputs.run_ipa }}
@@ -236,6 +257,7 @@ jobs:
           echo "kotlin_version=${kotlin_version}" >> "${GITHUB_OUTPUT}"
 
       - name: Restore Kotlin/Native toolchain cache
+        id: konan_cache
         uses: actions/cache/restore@v4
         with:
           path: ~/.konan
@@ -249,7 +271,7 @@ jobs:
       # Device compile is skipped for :shared when the IPA job runs in
       # this same run — it already links the arm64 framework. Glass has
       # no IPA job, so its device compile always runs here.
-      - name: Compile + simulator tests (shared and/or glass)
+      - name: Compile + simulator tests (core/shared/glass)
         run: |
           set -o pipefail
           tasks=()
@@ -272,10 +294,39 @@ jobs:
           fi
           exit "${rc}"
 
+      # Cache measurement, same shape as the IPA job summary, so the
+      # first warm/cold series exists for the simulator job too (it was
+      # previously unmeasured). Read-only restore: hit state only.
+      - name: Report cache state and sizes
+        if: always()
+        env:
+          KONAN_CACHE_HIT: ${{ steps.konan_cache.outputs.cache-hit }}
+          KONAN_CACHE_MATCHED: ${{ steps.konan_cache.outputs.cache-matched-key }}
+        run: |
+          set -euo pipefail
+          if [ "${KONAN_CACHE_HIT:-}" = "true" ]; then state="exact hit";
+          elif [ -n "${KONAN_CACHE_MATCHED:-}" ]; then state="prefix restore (${KONAN_CACHE_MATCHED})";
+          else state="miss (cold)"; fi
+          {
+            echo "## iOS compile cache"
+            echo
+            echo "- Kotlin/Native cache: ${state}"
+            echo "- ~/.konan size: $(du -sh "${HOME}/.konan" 2>/dev/null | awk '{print $1}' || echo absent)"
+            echo "- Gradle caches size: $(du -sh "${HOME}/.gradle/caches" 2>/dev/null | awk '{print $1}' || echo absent)"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
   ipa:
     name: Unsigned IPA
-    needs: [changes]
-    if: needs.changes.outputs.run_ipa == 'true'
+    # Serial after compile+simulator: one macOS job at a time per run
+    # (queue-cancel fix, see header). always() so an IPA-only change
+    # (iosApp/ touched, compile job skipped) still builds the IPA; a
+    # failed/cancelled compile job still blocks it.
+    needs: [changes, ios-compile]
+    if: >-
+      always() &&
+      needs.changes.result == 'success' &&
+      needs.changes.outputs.run_ipa == 'true' &&
+      (needs.ios-compile.result == 'success' || needs.ios-compile.result == 'skipped')
     runs-on: macos-latest
     # Shell skeleton measured 6m33s end to end. 90 minutes is headroom,
     # not a target; raise only from measured p95 in the job summary.
