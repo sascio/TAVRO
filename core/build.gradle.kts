@@ -2,7 +2,7 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.serialization)
 }
 
@@ -32,6 +32,63 @@ fun credentialValue(name: String, default: String = ""): String =
     System.getenv(name)?.takeIf { it.isNotBlank() }
         ?: localProperties.getProperty(name)?.takeIf { it.isNotBlank() }
         ?: default
+
+// ---------------------------------------------------------------------------
+// Kotlin Multiplatform conversion, Phase 0 (behaviour-preserving).
+//
+// :core itself is the shared module — there is no copied :shared twin.
+// Every existing file still lives where it always lived: androidMain points
+// at src/main/java and androidUnitTest at src/test/java, so this step moves
+// nothing and changes no Android behaviour. Files graduate to commonMain in
+// small batches as their imports become platform-clean; the source-set
+// pointers below shrink as they do. iOS targets exist from day one so common
+// code is compile-checked for iOS, but nothing Android-only is exposed to
+// them. BuildConfig credentials and the release guard below stay Android-
+// target concerns exactly as before.
+// ---------------------------------------------------------------------------
+kotlin {
+    androidTarget {
+        compilations.all {
+            kotlinOptions {
+                jvmTarget = "17"
+                freeCompilerArgs = listOf("-Xskip-metadata-version-check")
+            }
+        }
+    }
+
+    iosArm64()
+    iosSimulatorArm64()
+
+    sourceSets {
+        commonMain.dependencies {
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
+        androidMain {
+            // Existing files stay in src/main/java for now; new Android-only
+            // code (expect/actual implementations) goes in src/androidMain.
+            kotlin.srcDirs("src/main/java", "src/androidMain/kotlin")
+            dependencies {
+                api(files("libs/quickjs-kt.jar"))
+                compileOnly(files("libs/lib-nuvio-engine-android-0.1.6.aar"))
+                implementation(libs.okhttp)
+                implementation(libs.jsoup)
+                compileOnly(platform(libs.androidx.compose.bom))
+                compileOnly("androidx.compose.runtime:runtime")
+            }
+        }
+        androidUnitTest {
+            kotlin.srcDirs("src/test/java")
+            dependencies {
+                implementation(files("libs/lib-nuvio-engine-android-0.1.6.aar"))
+                implementation("junit:junit:4.13.2")
+            }
+        }
+    }
+}
 
 android {
     namespace = "com.tavro.core"
@@ -84,9 +141,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-        freeCompilerArgs = listOf("-Xskip-metadata-version-check")
+    // libquickjs.so must keep shipping in the APK. Pin the jniLibs location
+    // explicitly: with the multiplatform plugin the default Android source
+    // set layout shifts, and a silently dropped .so would still assemble
+    // green while breaking the JS plugin runtime on device.
+    sourceSets {
+        getByName("main") {
+            jniLibs.srcDirs("src/main/jniLibs")
+        }
     }
 
     testOptions {
@@ -97,22 +159,9 @@ android {
     }
 }
 
-dependencies {
-    api(files("libs/quickjs-kt.jar"))
-    compileOnly(files("libs/lib-nuvio-engine-android-0.1.6.aar"))
-    testImplementation(files("libs/lib-nuvio-engine-android-0.1.6.aar"))
-    implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.okhttp)
-    implementation(libs.okhttp.logging)
-    implementation(libs.jsoup)
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.16.1")
-    implementation("com.google.android.material:material:1.12.0")
-    implementation("com.dylibso.chicory:runtime:1.0.0")
-    compileOnly(platform(libs.androidx.compose.bom))
-    compileOnly("androidx.compose.runtime:runtime")
-    testImplementation("junit:junit:4.13.2")
-}
+// Dependencies live in the kotlin source sets above. Removed in Phase 0 as
+// unused (zero imports/usages in core or app sources): Jackson, Material,
+// Chicory, OkHttp logging interceptor.
 
 // ---------------------------------------------------------------------------
 // Production-release integrity: a release APK must never bake blank OAuth or
