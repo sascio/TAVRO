@@ -50,3 +50,23 @@ internal fun urlEncodeUtf8(input: String): String = buildString {
         }
     }
 }
+
+/**
+ * The URL components common policy code needs, with `java.net.URI`
+ * semantics: [host] is null for registry-based authorities, [port] is
+ * -1 when absent, [path] is decoded, [rawQuery] is not. This is the
+ * seam the trailer preview policy's exact-host validation runs on —
+ * Android actual is `java.net.URI` verbatim, so the shipped host
+ * checks behave identically.
+ */
+internal data class ParsedUrl(
+    val scheme: String?,
+    val userInfo: String?,
+    val port: Int,
+    val host: String?,
+    val path: String?,
+    val rawQuery: String?,
+)
+
+/** Parses [url], or null when it is not a syntactically valid URI. */
+internal expect fun parseUrlOrNull(url: String): ParsedUrl?

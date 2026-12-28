@@ -13,3 +13,18 @@ internal actual fun urlDecodeUtf8(input: String): String {
 
 internal actual fun uriPathOrNull(url: String): String? =
     NSURL.URLWithString(url)?.path
+
+internal actual fun parseUrlOrNull(url: String): ParsedUrl? {
+    val components = platform.Foundation.NSURLComponents(string = url) ?: return null
+    val userInfo = components.user?.let { user ->
+        components.password?.let { password -> "$user:$password" } ?: user
+    }
+    return ParsedUrl(
+        scheme = components.scheme,
+        userInfo = userInfo,
+        port = components.port?.intValue ?: -1,
+        host = components.host,
+        path = components.path,
+        rawQuery = components.percentEncodedQuery,
+    )
+}
