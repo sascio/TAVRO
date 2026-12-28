@@ -8,7 +8,8 @@ package com.tavro.core.network
  * OkHttp's form canonicalisation is NOT the same as
  * `java.net.URLEncoder` or Ktor's form builder, so this encoder is
  * pinned by tests instead of trusting either of those:
- * - space (0x20) becomes `+`, and a literal `+` becomes `%2B`
+ * - space becomes `%20` (not `+` — that is URLEncoder, not FormBody),
+ *   and a literal `+` becomes `%2B`
  * - `%` becomes `%25` (input is never treated as already-encoded)
  * - almost every punctuation character is percent-encoded
  *   (`! " # $ & ' ( ) , / : ; < = > ? @ [ \ ] ^ ` { | } ~`), so a
@@ -28,8 +29,7 @@ fun encodeFormComponent(value: String): String {
     for (byte in value.encodeToByteArray()) {
         val b = byte.toInt() and 0xFF
         when {
-            b == 0x20 -> out.append('+')
-            b < 0x20 || b == 0x7F || b >= 0x80 || b.toChar() in FORM_ENCODE_SET ->
+            b <= 0x20 || b == 0x7F || b >= 0x80 || b.toChar() in FORM_ENCODE_SET ->
                 out.append('%')
                     .append(HEX_DIGITS[b shr 4])
                     .append(HEX_DIGITS[b and 0x0F])

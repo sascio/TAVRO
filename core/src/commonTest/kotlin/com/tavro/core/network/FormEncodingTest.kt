@@ -12,8 +12,9 @@ import kotlin.test.assertEquals
 class FormEncodingTest {
 
     @Test
-    fun spaceBecomesPlusAndPlusAndPercentAreEncoded() {
-        assertEquals("a+b%2Bc%25d", encodeFormComponent("a b+c%d"))
+    fun spaceAndPlusAndPercentAreEncoded() {
+        // FormBody encodes space as %20, unlike URLEncoder's '+'.
+        assertEquals("a%20b%2Bc%25d", encodeFormComponent("a b+c%d"))
         assertEquals("%2520", encodeFormComponent("%20"))
     }
 
@@ -45,7 +46,7 @@ class FormEncodingTest {
     fun magnetLinkMatchesFormBodyBytes() {
         val magnet = "magnet:?xt=urn:btih:ABC&dn=My Movie+Plus%20Encoded"
         assertEquals(
-            "magnet=magnet%3A%3Fxt%3Durn%3Abtih%3AABC%26dn%3DMy+Movie%2BPlus%2520Encoded",
+            "magnet=magnet%3A%3Fxt%3Durn%3Abtih%3AABC%26dn%3DMy%20Movie%2BPlus%2520Encoded",
             encodeFormBody(listOf("magnet" to magnet)).decodeToString(),
         )
     }
@@ -54,7 +55,7 @@ class FormEncodingTest {
     fun hosterLinkMatchesFormBodyBytes() {
         val link = "https://host.example/file name.mkv?token=a+b&x=1"
         assertEquals(
-            "link=https%3A%2F%2Fhost.example%2Ffile+name.mkv%3Ftoken%3Da%2Bb%26x%3D1",
+            "link=https%3A%2F%2Fhost.example%2Ffile%20name.mkv%3Ftoken%3Da%2Bb%26x%3D1",
             encodeFormBody(listOf("link" to link)).decodeToString(),
         )
     }
