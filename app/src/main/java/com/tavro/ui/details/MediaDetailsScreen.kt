@@ -1238,7 +1238,15 @@ fun MediaDetailsScreen(
                                             isTrailerPlaybackActive = false
                                         },
                                         mediaId = detail.id,
-                                        onHeroClick = null,
+                                        onHeroClick = if (previewSource != null && isTrailerPlaybackActive &&
+                                            canPlayAmbientTrailer && !hasTrailerFailed
+                                        ) {
+                                            {
+                                                com.tavro.core.trailer.HeroTrailerAudioState.toggleMuted(
+                                                    com.tavro.core.trailer.HeroTrailerSurface.Details
+                                                )
+                                            }
+                                        } else null,
                                         hasFailed = hasTrailerFailed,
                                         screenBg = screenBg,
                                         heroHeightOverride = heroHeightState.value,
@@ -1263,7 +1271,30 @@ fun MediaDetailsScreen(
                                 ) {
                                     // The poster and native trailer share the original hero bounds.
                                     item(key = "hero_spacer") {
-                                        Spacer(Modifier.fillMaxWidth().height(heroHeightState.value))
+                                        val heroTapTogglesMute = previewSource != null &&
+                                            isTrailerPlaybackActive && canPlayAmbientTrailer &&
+                                            !hasTrailerFailed
+                                        Spacer(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .height(heroHeightState.value)
+                                                .then(
+                                                    if (heroTapTogglesMute) {
+                                                        Modifier.clickable(
+                                                            interactionSource = remember { MutableInteractionSource() },
+                                                            indication = null,
+                                                            onClickLabel = stringResource(
+                                                                if (isAmbientMuted) R.string.details_unmute_trailer_desc
+                                                                else R.string.details_mute_trailer_desc
+                                                            )
+                                                        ) {
+                                                            com.tavro.core.trailer.HeroTrailerAudioState.toggleMuted(
+                                                                com.tavro.core.trailer.HeroTrailerSurface.Details
+                                                            )
+                                                        }
+                                                    } else Modifier
+                                                )
+                                        )
                                     }
 
                                 // 2. Metadata & Actions Block
