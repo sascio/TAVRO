@@ -41,6 +41,26 @@ import androidx.compose.ui.unit.dp
 object TavroIconSet {
 
     object AutoMirrored {
+        object Filled {
+            val ArrowBack: ImageVector by lazy {
+                tavroIcon(name = "AutoMirrored.Filled.ArrowBack", autoMirror = true) {
+                    tavroPath() {
+                        moveTo(20.0f, 11.0f)
+                        horizontalLineTo(7.83f)
+                        lineToRelative(5.59f, -5.59f)
+                        lineTo(12.0f, 4.0f)
+                        lineToRelative(-8.0f, 8.0f)
+                        lineToRelative(8.0f, 8.0f)
+                        lineToRelative(1.41f, -1.41f)
+                        lineTo(7.83f, 13.0f)
+                        horizontalLineTo(20.0f)
+                        verticalLineToRelative(-2.0f)
+                        close()
+                    }
+                }
+            }
+        }
+
         object Outlined {
             val ArrowBack: ImageVector by lazy {
                 tavroIcon(name = "AutoMirrored.Outlined.ArrowBack", autoMirror = true) {
@@ -57,6 +77,60 @@ object TavroIconSet {
                         verticalLineToRelative(-2.0f)
                         close()
                     }
+                }
+            }
+
+            val ArrowForward: ImageVector by lazy {
+                tavroIcon(name = "AutoMirrored.Outlined.ArrowForward", autoMirror = true) {
+                    tavroPath() {
+                        moveTo(12.0f, 4.0f)
+                        lineToRelative(-1.41f, 1.41f)
+                        lineTo(16.17f, 11.0f)
+                        horizontalLineTo(4.0f)
+                        verticalLineToRelative(2.0f)
+                        horizontalLineToRelative(12.17f)
+                        lineToRelative(-5.58f, 5.59f)
+                        lineTo(12.0f, 20.0f)
+                        lineToRelative(8.0f, -8.0f)
+                        lineToRelative(-8.0f, -8.0f)
+                        close()
+                    }
+                }
+            }
+        }
+    }
+
+    object Filled {
+        val Check: ImageVector by lazy {
+            tavroIcon(name = "Filled.Check") {
+                tavroPath() {
+                    moveTo(9.0f, 16.17f)
+                    lineTo(4.83f, 12.0f)
+                    lineToRelative(-1.42f, 1.41f)
+                    lineTo(9.0f, 19.0f)
+                    lineTo(21.0f, 7.0f)
+                    lineToRelative(-1.41f, -1.41f)
+                    close()
+                }
+            }
+        }
+
+        val Close: ImageVector by lazy {
+            tavroIcon(name = "Filled.Close") {
+                tavroPath() {
+                    moveTo(19.0f, 6.41f)
+                    lineTo(17.59f, 5.0f)
+                    lineTo(12.0f, 10.59f)
+                    lineTo(6.41f, 5.0f)
+                    lineTo(5.0f, 6.41f)
+                    lineTo(10.59f, 12.0f)
+                    lineTo(5.0f, 17.59f)
+                    lineTo(6.41f, 19.0f)
+                    lineTo(12.0f, 13.41f)
+                    lineTo(17.59f, 19.0f)
+                    lineTo(19.0f, 17.59f)
+                    lineTo(13.41f, 12.0f)
+                    close()
                 }
             }
         }
@@ -128,6 +202,63 @@ object TavroIconSet {
                     lineToRelative(0.99f, 2.18f)
                     lineTo(12.17f, 12.0f)
                     lineTo(9.99f, 12.99f)
+                    close()
+                }
+            }
+        }
+
+        val CardGiftcard: ImageVector by lazy {
+            tavroIcon(name = "Outlined.CardGiftcard") {
+                tavroPath() {
+                    moveTo(20.0f, 6.0f)
+                    horizontalLineToRelative(-2.18f)
+                    curveToRelative(0.11f, -0.31f, 0.18f, -0.65f, 0.18f, -1.0f)
+                    curveToRelative(0.0f, -1.66f, -1.34f, -3.0f, -3.0f, -3.0f)
+                    curveToRelative(-1.05f, 0.0f, -1.96f, 0.54f, -2.5f, 1.35f)
+                    lineToRelative(-0.5f, 0.67f)
+                    lineToRelative(-0.5f, -0.68f)
+                    curveTo(10.96f, 2.54f, 10.05f, 2.0f, 9.0f, 2.0f)
+                    curveTo(7.34f, 2.0f, 6.0f, 3.34f, 6.0f, 5.0f)
+                    curveToRelative(0.0f, 0.35f, 0.07f, 0.69f, 0.18f, 1.0f)
+                    lineTo(4.0f, 6.0f)
+                    curveToRelative(-1.11f, 0.0f, -1.99f, 0.89f, -1.99f, 2.0f)
+                    lineTo(2.0f, 19.0f)
+                    curveToRelative(0.0f, 1.11f, 0.89f, 2.0f, 2.0f, 2.0f)
+                    horizontalLineToRelative(16.0f)
+                    curveToRelative(1.11f, 0.0f, 2.0f, -0.89f, 2.0f, -2.0f)
+                    lineTo(22.0f, 8.0f)
+                    curveToRelative(0.0f, -1.11f, -0.89f, -2.0f, -2.0f, -2.0f)
+                    close()
+                    moveTo(15.0f, 4.0f)
+                    curveToRelative(0.55f, 0.0f, 1.0f, 0.45f, 1.0f, 1.0f)
+                    reflectiveCurveToRelative(-0.45f, 1.0f, -1.0f, 1.0f)
+                    reflectiveCurveToRelative(-1.0f, -0.45f, -1.0f, -1.0f)
+                    reflectiveCurveToRelative(0.45f, -1.0f, 1.0f, -1.0f)
+                    close()
+                    moveTo(9.0f, 4.0f)
+                    curveToRelative(0.55f, 0.0f, 1.0f, 0.45f, 1.0f, 1.0f)
+                    reflectiveCurveToRelative(-0.45f, 1.0f, -1.0f, 1.0f)
+                    reflectiveCurveToRelative(-1.0f, -0.45f, -1.0f, -1.0f)
+                    reflectiveCurveToRelative(0.45f, -1.0f, 1.0f, -1.0f)
+                    close()
+                    moveTo(20.0f, 19.0f)
+                    lineTo(4.0f, 19.0f)
+                    verticalLineToRelative(-2.0f)
+                    horizontalLineToRelative(16.0f)
+                    verticalLineToRelative(2.0f)
+                    close()
+                    moveTo(20.0f, 14.0f)
+                    lineTo(4.0f, 14.0f)
+                    lineTo(4.0f, 8.0f)
+                    horizontalLineToRelative(5.08f)
+                    lineTo(7.0f, 10.83f)
+                    lineTo(8.62f, 12.0f)
+                    lineTo(12.0f, 7.4f)
+                    lineToRelative(3.38f, 4.6f)
+                    lineTo(17.0f, 10.83f)
+                    lineTo(14.92f, 8.0f)
+                    lineTo(20.0f, 8.0f)
+                    verticalLineToRelative(6.0f)
                     close()
                 }
             }
@@ -289,6 +420,36 @@ object TavroIconSet {
                     lineTo(17.0f, 4.0f)
                     horizontalLineToRelative(2.0f)
                     verticalLineToRelative(16.0f)
+                    close()
+                }
+            }
+        }
+
+        val Delete: ImageVector by lazy {
+            tavroIcon(name = "Outlined.Delete") {
+                tavroPath() {
+                    moveTo(16.0f, 9.0f)
+                    verticalLineToRelative(10.0f)
+                    horizontalLineTo(8.0f)
+                    verticalLineTo(9.0f)
+                    horizontalLineToRelative(8.0f)
+                    moveToRelative(-1.5f, -6.0f)
+                    horizontalLineToRelative(-5.0f)
+                    lineToRelative(-1.0f, 1.0f)
+                    horizontalLineTo(5.0f)
+                    verticalLineToRelative(2.0f)
+                    horizontalLineToRelative(14.0f)
+                    verticalLineTo(4.0f)
+                    horizontalLineToRelative(-3.5f)
+                    lineToRelative(-1.0f, -1.0f)
+                    close()
+                    moveTo(18.0f, 7.0f)
+                    horizontalLineTo(6.0f)
+                    verticalLineToRelative(12.0f)
+                    curveToRelative(0.0f, 1.1f, 0.9f, 2.0f, 2.0f, 2.0f)
+                    horizontalLineToRelative(8.0f)
+                    curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
+                    verticalLineTo(7.0f)
                     close()
                 }
             }
@@ -464,6 +625,32 @@ object TavroIconSet {
                     reflectiveCurveToRelative(3.59f, -8.0f, 8.0f, -8.0f)
                     reflectiveCurveToRelative(8.0f, 3.59f, 8.0f, 8.0f)
                     reflectiveCurveToRelative(-3.59f, 8.0f, -8.0f, 8.0f)
+                    close()
+                }
+            }
+        }
+
+        val Key: ImageVector by lazy {
+            tavroIcon(name = "Outlined.Key") {
+                tavroPath() {
+                    moveTo(21.0f, 10.0f)
+                    horizontalLineToRelative(-8.35f)
+                    curveTo(11.83f, 7.67f, 9.61f, 6.0f, 7.0f, 6.0f)
+                    curveToRelative(-3.31f, 0.0f, -6.0f, 2.69f, -6.0f, 6.0f)
+                    reflectiveCurveToRelative(2.69f, 6.0f, 6.0f, 6.0f)
+                    curveToRelative(2.61f, 0.0f, 4.83f, -1.67f, 5.65f, -4.0f)
+                    horizontalLineTo(13.0f)
+                    lineToRelative(2.0f, 2.0f)
+                    lineToRelative(2.0f, -2.0f)
+                    lineToRelative(2.0f, 2.0f)
+                    lineToRelative(4.0f, -4.04f)
+                    lineTo(21.0f, 10.0f)
+                    close()
+                    moveTo(7.0f, 15.0f)
+                    curveToRelative(-1.65f, 0.0f, -3.0f, -1.35f, -3.0f, -3.0f)
+                    curveToRelative(0.0f, -1.65f, 1.35f, -3.0f, 3.0f, -3.0f)
+                    reflectiveCurveToRelative(3.0f, 1.35f, 3.0f, 3.0f)
+                    curveTo(10.0f, 13.65f, 8.65f, 15.0f, 7.0f, 15.0f)
                     close()
                 }
             }
@@ -692,6 +879,22 @@ object TavroIconSet {
             }
         }
 
+        val PlayArrow: ImageVector by lazy {
+            tavroIcon(name = "Outlined.PlayArrow") {
+                tavroPath() {
+                    moveTo(10.0f, 8.64f)
+                    lineTo(15.27f, 12.0f)
+                    lineTo(10.0f, 15.36f)
+                    verticalLineTo(8.64f)
+                    moveTo(8.0f, 5.0f)
+                    verticalLineToRelative(14.0f)
+                    lineToRelative(11.0f, -7.0f)
+                    lineTo(8.0f, 5.0f)
+                    close()
+                }
+            }
+        }
+
         val PlaylistAdd: ImageVector by lazy {
             tavroIcon(name = "Outlined.PlaylistAdd") {
                 tavroPath() {
@@ -793,6 +996,121 @@ object TavroIconSet {
             }
         }
 
+        val Settings: ImageVector by lazy {
+            tavroIcon(name = "Outlined.Settings") {
+                tavroPath() {
+                    moveTo(19.43f, 12.98f)
+                    curveToRelative(0.04f, -0.32f, 0.07f, -0.64f, 0.07f, -0.98f)
+                    curveToRelative(0.0f, -0.34f, -0.03f, -0.66f, -0.07f, -0.98f)
+                    lineToRelative(2.11f, -1.65f)
+                    curveToRelative(0.19f, -0.15f, 0.24f, -0.42f, 0.12f, -0.64f)
+                    lineToRelative(-2.0f, -3.46f)
+                    curveToRelative(-0.09f, -0.16f, -0.26f, -0.25f, -0.44f, -0.25f)
+                    curveToRelative(-0.06f, 0.0f, -0.12f, 0.01f, -0.17f, 0.03f)
+                    lineToRelative(-2.49f, 1.0f)
+                    curveToRelative(-0.52f, -0.4f, -1.08f, -0.73f, -1.69f, -0.98f)
+                    lineToRelative(-0.38f, -2.65f)
+                    curveTo(14.46f, 2.18f, 14.25f, 2.0f, 14.0f, 2.0f)
+                    horizontalLineToRelative(-4.0f)
+                    curveToRelative(-0.25f, 0.0f, -0.46f, 0.18f, -0.49f, 0.42f)
+                    lineToRelative(-0.38f, 2.65f)
+                    curveToRelative(-0.61f, 0.25f, -1.17f, 0.59f, -1.69f, 0.98f)
+                    lineToRelative(-2.49f, -1.0f)
+                    curveToRelative(-0.06f, -0.02f, -0.12f, -0.03f, -0.18f, -0.03f)
+                    curveToRelative(-0.17f, 0.0f, -0.34f, 0.09f, -0.43f, 0.25f)
+                    lineToRelative(-2.0f, 3.46f)
+                    curveToRelative(-0.13f, 0.22f, -0.07f, 0.49f, 0.12f, 0.64f)
+                    lineToRelative(2.11f, 1.65f)
+                    curveToRelative(-0.04f, 0.32f, -0.07f, 0.65f, -0.07f, 0.98f)
+                    curveToRelative(0.0f, 0.33f, 0.03f, 0.66f, 0.07f, 0.98f)
+                    lineToRelative(-2.11f, 1.65f)
+                    curveToRelative(-0.19f, 0.15f, -0.24f, 0.42f, -0.12f, 0.64f)
+                    lineToRelative(2.0f, 3.46f)
+                    curveToRelative(0.09f, 0.16f, 0.26f, 0.25f, 0.44f, 0.25f)
+                    curveToRelative(0.06f, 0.0f, 0.12f, -0.01f, 0.17f, -0.03f)
+                    lineToRelative(2.49f, -1.0f)
+                    curveToRelative(0.52f, 0.4f, 1.08f, 0.73f, 1.69f, 0.98f)
+                    lineToRelative(0.38f, 2.65f)
+                    curveToRelative(0.03f, 0.24f, 0.24f, 0.42f, 0.49f, 0.42f)
+                    horizontalLineToRelative(4.0f)
+                    curveToRelative(0.25f, 0.0f, 0.46f, -0.18f, 0.49f, -0.42f)
+                    lineToRelative(0.38f, -2.65f)
+                    curveToRelative(0.61f, -0.25f, 1.17f, -0.59f, 1.69f, -0.98f)
+                    lineToRelative(2.49f, 1.0f)
+                    curveToRelative(0.06f, 0.02f, 0.12f, 0.03f, 0.18f, 0.03f)
+                    curveToRelative(0.17f, 0.0f, 0.34f, -0.09f, 0.43f, -0.25f)
+                    lineToRelative(2.0f, -3.46f)
+                    curveToRelative(0.12f, -0.22f, 0.07f, -0.49f, -0.12f, -0.64f)
+                    lineToRelative(-2.11f, -1.65f)
+                    close()
+                    moveTo(17.45f, 11.27f)
+                    curveToRelative(0.04f, 0.31f, 0.05f, 0.52f, 0.05f, 0.73f)
+                    curveToRelative(0.0f, 0.21f, -0.02f, 0.43f, -0.05f, 0.73f)
+                    lineToRelative(-0.14f, 1.13f)
+                    lineToRelative(0.89f, 0.7f)
+                    lineToRelative(1.08f, 0.84f)
+                    lineToRelative(-0.7f, 1.21f)
+                    lineToRelative(-1.27f, -0.51f)
+                    lineToRelative(-1.04f, -0.42f)
+                    lineToRelative(-0.9f, 0.68f)
+                    curveToRelative(-0.43f, 0.32f, -0.84f, 0.56f, -1.25f, 0.73f)
+                    lineToRelative(-1.06f, 0.43f)
+                    lineToRelative(-0.16f, 1.13f)
+                    lineToRelative(-0.2f, 1.35f)
+                    horizontalLineToRelative(-1.4f)
+                    lineToRelative(-0.19f, -1.35f)
+                    lineToRelative(-0.16f, -1.13f)
+                    lineToRelative(-1.06f, -0.43f)
+                    curveToRelative(-0.43f, -0.18f, -0.83f, -0.41f, -1.23f, -0.71f)
+                    lineToRelative(-0.91f, -0.7f)
+                    lineToRelative(-1.06f, 0.43f)
+                    lineToRelative(-1.27f, 0.51f)
+                    lineToRelative(-0.7f, -1.21f)
+                    lineToRelative(1.08f, -0.84f)
+                    lineToRelative(0.89f, -0.7f)
+                    lineToRelative(-0.14f, -1.13f)
+                    curveToRelative(-0.03f, -0.31f, -0.05f, -0.54f, -0.05f, -0.74f)
+                    reflectiveCurveToRelative(0.02f, -0.43f, 0.05f, -0.73f)
+                    lineToRelative(0.14f, -1.13f)
+                    lineToRelative(-0.89f, -0.7f)
+                    lineToRelative(-1.08f, -0.84f)
+                    lineToRelative(0.7f, -1.21f)
+                    lineToRelative(1.27f, 0.51f)
+                    lineToRelative(1.04f, 0.42f)
+                    lineToRelative(0.9f, -0.68f)
+                    curveToRelative(0.43f, -0.32f, 0.84f, -0.56f, 1.25f, -0.73f)
+                    lineToRelative(1.06f, -0.43f)
+                    lineToRelative(0.16f, -1.13f)
+                    lineToRelative(0.2f, -1.35f)
+                    horizontalLineToRelative(1.39f)
+                    lineToRelative(0.19f, 1.35f)
+                    lineToRelative(0.16f, 1.13f)
+                    lineToRelative(1.06f, 0.43f)
+                    curveToRelative(0.43f, 0.18f, 0.83f, 0.41f, 1.23f, 0.71f)
+                    lineToRelative(0.91f, 0.7f)
+                    lineToRelative(1.06f, -0.43f)
+                    lineToRelative(1.27f, -0.51f)
+                    lineToRelative(0.7f, 1.21f)
+                    lineToRelative(-1.07f, 0.85f)
+                    lineToRelative(-0.89f, 0.7f)
+                    lineToRelative(0.14f, 1.13f)
+                    close()
+                    moveTo(12.0f, 8.0f)
+                    curveToRelative(-2.21f, 0.0f, -4.0f, 1.79f, -4.0f, 4.0f)
+                    reflectiveCurveToRelative(1.79f, 4.0f, 4.0f, 4.0f)
+                    reflectiveCurveToRelative(4.0f, -1.79f, 4.0f, -4.0f)
+                    reflectiveCurveToRelative(-1.79f, -4.0f, -4.0f, -4.0f)
+                    close()
+                    moveTo(12.0f, 14.0f)
+                    curveToRelative(-1.1f, 0.0f, -2.0f, -0.9f, -2.0f, -2.0f)
+                    reflectiveCurveToRelative(0.9f, -2.0f, 2.0f, -2.0f)
+                    reflectiveCurveToRelative(2.0f, 0.9f, 2.0f, 2.0f)
+                    reflectiveCurveToRelative(-0.9f, 2.0f, -2.0f, 2.0f)
+                    close()
+                }
+            }
+        }
+
         val Share: ImageVector by lazy {
             tavroIcon(name = "Outlined.Share") {
                 tavroPath() {
@@ -835,6 +1153,28 @@ object TavroIconSet {
                     reflectiveCurveToRelative(0.45f, -1.0f, 1.0f, -1.0f)
                     reflectiveCurveToRelative(1.0f, 0.45f, 1.0f, 1.0f)
                     reflectiveCurveToRelative(-0.45f, 1.0f, -1.0f, 1.0f)
+                    close()
+                }
+            }
+        }
+
+        val SkipNext: ImageVector by lazy {
+            tavroIcon(name = "Outlined.SkipNext") {
+                tavroPath() {
+                    moveTo(6.0f, 18.0f)
+                    lineToRelative(8.5f, -6.0f)
+                    lineTo(6.0f, 6.0f)
+                    verticalLineToRelative(12.0f)
+                    close()
+                    moveTo(8.0f, 9.86f)
+                    lineTo(11.03f, 12.0f)
+                    lineTo(8.0f, 14.14f)
+                    lineTo(8.0f, 9.86f)
+                    close()
+                    moveTo(16.0f, 6.0f)
+                    horizontalLineToRelative(2.0f)
+                    verticalLineToRelative(12.0f)
+                    horizontalLineToRelative(-2.0f)
                     close()
                 }
             }
@@ -887,6 +1227,151 @@ object TavroIconSet {
                     horizontalLineToRelative(7.01f)
                     verticalLineToRelative(3.0f)
                     lineTo(21.0f, 9.0f)
+                    close()
+                }
+            }
+        }
+
+        val Sync: ImageVector by lazy {
+            tavroIcon(name = "Outlined.Sync") {
+                tavroPath() {
+                    moveTo(12.0f, 4.0f)
+                    lineTo(12.0f, 1.0f)
+                    lineTo(8.0f, 5.0f)
+                    lineToRelative(4.0f, 4.0f)
+                    lineTo(12.0f, 6.0f)
+                    curveToRelative(3.31f, 0.0f, 6.0f, 2.69f, 6.0f, 6.0f)
+                    curveToRelative(0.0f, 1.01f, -0.25f, 1.97f, -0.7f, 2.8f)
+                    lineToRelative(1.46f, 1.46f)
+                    curveTo(19.54f, 15.03f, 20.0f, 13.57f, 20.0f, 12.0f)
+                    curveToRelative(0.0f, -4.42f, -3.58f, -8.0f, -8.0f, -8.0f)
+                    close()
+                    moveTo(12.0f, 18.0f)
+                    curveToRelative(-3.31f, 0.0f, -6.0f, -2.69f, -6.0f, -6.0f)
+                    curveToRelative(0.0f, -1.01f, 0.25f, -1.97f, 0.7f, -2.8f)
+                    lineTo(5.24f, 7.74f)
+                    curveTo(4.46f, 8.97f, 4.0f, 10.43f, 4.0f, 12.0f)
+                    curveToRelative(0.0f, 4.42f, 3.58f, 8.0f, 8.0f, 8.0f)
+                    verticalLineToRelative(3.0f)
+                    lineToRelative(4.0f, -4.0f)
+                    lineToRelative(-4.0f, -4.0f)
+                    verticalLineToRelative(3.0f)
+                    close()
+                }
+            }
+        }
+
+        val SystemUpdateAlt: ImageVector by lazy {
+            tavroIcon(name = "Outlined.SystemUpdateAlt") {
+                tavroPath() {
+                    moveTo(12.0f, 16.0f)
+                    lineToRelative(4.0f, -4.0f)
+                    horizontalLineToRelative(-3.0f)
+                    lineTo(13.0f, 3.0f)
+                    horizontalLineToRelative(-2.0f)
+                    verticalLineToRelative(9.0f)
+                    lineTo(8.0f, 12.0f)
+                    lineToRelative(4.0f, 4.0f)
+                    close()
+                    moveTo(21.0f, 3.0f)
+                    horizontalLineToRelative(-6.0f)
+                    verticalLineToRelative(1.99f)
+                    horizontalLineToRelative(6.0f)
+                    verticalLineToRelative(14.03f)
+                    lineTo(3.0f, 19.02f)
+                    lineTo(3.0f, 4.99f)
+                    horizontalLineToRelative(6.0f)
+                    lineTo(9.0f, 3.0f)
+                    lineTo(3.0f, 3.0f)
+                    curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
+                    verticalLineToRelative(14.0f)
+                    curveToRelative(0.0f, 1.1f, 0.9f, 2.0f, 2.0f, 2.0f)
+                    horizontalLineToRelative(18.0f)
+                    curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
+                    lineTo(23.0f, 5.0f)
+                    curveToRelative(0.0f, -1.1f, -0.9f, -2.0f, -2.0f, -2.0f)
+                    close()
+                    moveTo(12.0f, 16.0f)
+                    lineToRelative(4.0f, -4.0f)
+                    horizontalLineToRelative(-3.0f)
+                    lineTo(13.0f, 3.0f)
+                    horizontalLineToRelative(-2.0f)
+                    verticalLineToRelative(9.0f)
+                    lineTo(8.0f, 12.0f)
+                    lineToRelative(4.0f, 4.0f)
+                    close()
+                    moveTo(21.0f, 3.0f)
+                    horizontalLineToRelative(-6.0f)
+                    verticalLineToRelative(1.99f)
+                    horizontalLineToRelative(6.0f)
+                    verticalLineToRelative(14.03f)
+                    lineTo(3.0f, 19.02f)
+                    lineTo(3.0f, 4.99f)
+                    horizontalLineToRelative(6.0f)
+                    lineTo(9.0f, 3.0f)
+                    lineTo(3.0f, 3.0f)
+                    curveToRelative(-1.1f, 0.0f, -2.0f, 0.9f, -2.0f, 2.0f)
+                    verticalLineToRelative(14.0f)
+                    curveToRelative(0.0f, 1.1f, 0.9f, 2.0f, 2.0f, 2.0f)
+                    horizontalLineToRelative(18.0f)
+                    curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
+                    lineTo(23.0f, 5.0f)
+                    curveToRelative(0.0f, -1.1f, -0.9f, -2.0f, -2.0f, -2.0f)
+                    close()
+                }
+            }
+        }
+
+        val Tune: ImageVector by lazy {
+            tavroIcon(name = "Outlined.Tune") {
+                tavroPath() {
+                    moveTo(3.0f, 17.0f)
+                    verticalLineToRelative(2.0f)
+                    horizontalLineToRelative(6.0f)
+                    verticalLineToRelative(-2.0f)
+                    lineTo(3.0f, 17.0f)
+                    close()
+                    moveTo(3.0f, 5.0f)
+                    verticalLineToRelative(2.0f)
+                    horizontalLineToRelative(10.0f)
+                    lineTo(13.0f, 5.0f)
+                    lineTo(3.0f, 5.0f)
+                    close()
+                    moveTo(13.0f, 21.0f)
+                    verticalLineToRelative(-2.0f)
+                    horizontalLineToRelative(8.0f)
+                    verticalLineToRelative(-2.0f)
+                    horizontalLineToRelative(-8.0f)
+                    verticalLineToRelative(-2.0f)
+                    horizontalLineToRelative(-2.0f)
+                    verticalLineToRelative(6.0f)
+                    horizontalLineToRelative(2.0f)
+                    close()
+                    moveTo(7.0f, 9.0f)
+                    verticalLineToRelative(2.0f)
+                    lineTo(3.0f, 11.0f)
+                    verticalLineToRelative(2.0f)
+                    horizontalLineToRelative(4.0f)
+                    verticalLineToRelative(2.0f)
+                    horizontalLineToRelative(2.0f)
+                    lineTo(9.0f, 9.0f)
+                    lineTo(7.0f, 9.0f)
+                    close()
+                    moveTo(21.0f, 13.0f)
+                    verticalLineToRelative(-2.0f)
+                    lineTo(11.0f, 11.0f)
+                    verticalLineToRelative(2.0f)
+                    horizontalLineToRelative(10.0f)
+                    close()
+                    moveTo(15.0f, 9.0f)
+                    horizontalLineToRelative(2.0f)
+                    lineTo(17.0f, 7.0f)
+                    horizontalLineToRelative(4.0f)
+                    lineTo(21.0f, 5.0f)
+                    horizontalLineToRelative(-4.0f)
+                    lineTo(17.0f, 3.0f)
+                    horizontalLineToRelative(-2.0f)
+                    verticalLineToRelative(6.0f)
                     close()
                 }
             }
@@ -955,6 +1440,35 @@ object TavroIconSet {
             }
         }
 
+        val Visibility: ImageVector by lazy {
+            tavroIcon(name = "Outlined.Visibility") {
+                tavroPath() {
+                    moveTo(12.0f, 6.0f)
+                    curveToRelative(3.79f, 0.0f, 7.17f, 2.13f, 8.82f, 5.5f)
+                    curveTo(19.17f, 14.87f, 15.79f, 17.0f, 12.0f, 17.0f)
+                    reflectiveCurveToRelative(-7.17f, -2.13f, -8.82f, -5.5f)
+                    curveTo(4.83f, 8.13f, 8.21f, 6.0f, 12.0f, 6.0f)
+                    moveToRelative(0.0f, -2.0f)
+                    curveTo(7.0f, 4.0f, 2.73f, 7.11f, 1.0f, 11.5f)
+                    curveTo(2.73f, 15.89f, 7.0f, 19.0f, 12.0f, 19.0f)
+                    reflectiveCurveToRelative(9.27f, -3.11f, 11.0f, -7.5f)
+                    curveTo(21.27f, 7.11f, 17.0f, 4.0f, 12.0f, 4.0f)
+                    close()
+                    moveTo(12.0f, 9.0f)
+                    curveToRelative(1.38f, 0.0f, 2.5f, 1.12f, 2.5f, 2.5f)
+                    reflectiveCurveTo(13.38f, 14.0f, 12.0f, 14.0f)
+                    reflectiveCurveToRelative(-2.5f, -1.12f, -2.5f, -2.5f)
+                    reflectiveCurveTo(10.62f, 9.0f, 12.0f, 9.0f)
+                    moveToRelative(0.0f, -2.0f)
+                    curveToRelative(-2.48f, 0.0f, -4.5f, 2.02f, -4.5f, 4.5f)
+                    reflectiveCurveTo(9.52f, 16.0f, 12.0f, 16.0f)
+                    reflectiveCurveToRelative(4.5f, -2.02f, 4.5f, -4.5f)
+                    reflectiveCurveTo(14.48f, 7.0f, 12.0f, 7.0f)
+                    close()
+                }
+            }
+        }
+
         val VisibilityOff: ImageVector by lazy {
             tavroIcon(name = "Outlined.VisibilityOff") {
                 tavroPath() {
@@ -1001,6 +1515,57 @@ object TavroIconSet {
                     curveToRelative(-0.88f, 0.24f, -1.8f, 0.38f, -2.75f, 0.38f)
                     curveToRelative(-3.79f, 0.0f, -7.17f, -2.13f, -8.82f, -5.5f)
                     curveToRelative(0.7f, -1.43f, 1.72f, -2.61f, 2.93f, -3.53f)
+                    close()
+                }
+            }
+        }
+
+        val Widgets: ImageVector by lazy {
+            tavroIcon(name = "Outlined.Widgets") {
+                tavroPath() {
+                    moveTo(16.66f, 4.52f)
+                    lineToRelative(2.83f, 2.83f)
+                    lineToRelative(-2.83f, 2.83f)
+                    lineToRelative(-2.83f, -2.83f)
+                    lineToRelative(2.83f, -2.83f)
+                    moveTo(9.0f, 5.0f)
+                    verticalLineToRelative(4.0f)
+                    lineTo(5.0f, 9.0f)
+                    lineTo(5.0f, 5.0f)
+                    horizontalLineToRelative(4.0f)
+                    moveToRelative(10.0f, 10.0f)
+                    verticalLineToRelative(4.0f)
+                    horizontalLineToRelative(-4.0f)
+                    verticalLineToRelative(-4.0f)
+                    horizontalLineToRelative(4.0f)
+                    moveTo(9.0f, 15.0f)
+                    verticalLineToRelative(4.0f)
+                    lineTo(5.0f, 19.0f)
+                    verticalLineToRelative(-4.0f)
+                    horizontalLineToRelative(4.0f)
+                    moveToRelative(7.66f, -13.31f)
+                    lineTo(11.0f, 7.34f)
+                    lineTo(16.66f, 13.0f)
+                    lineToRelative(5.66f, -5.66f)
+                    lineToRelative(-5.66f, -5.65f)
+                    close()
+                    moveTo(11.0f, 3.0f)
+                    lineTo(3.0f, 3.0f)
+                    verticalLineToRelative(8.0f)
+                    horizontalLineToRelative(8.0f)
+                    lineTo(11.0f, 3.0f)
+                    close()
+                    moveTo(21.0f, 13.0f)
+                    horizontalLineToRelative(-8.0f)
+                    verticalLineToRelative(8.0f)
+                    horizontalLineToRelative(8.0f)
+                    verticalLineToRelative(-8.0f)
+                    close()
+                    moveTo(11.0f, 13.0f)
+                    lineTo(3.0f, 13.0f)
+                    verticalLineToRelative(8.0f)
+                    horizontalLineToRelative(8.0f)
+                    verticalLineToRelative(-8.0f)
                     close()
                 }
             }

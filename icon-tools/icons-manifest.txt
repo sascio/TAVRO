@@ -5,33 +5,50 @@
 # Batch 1: the most-imported outlined icons plus one auto-mirrored icon.
 # Batch 2: next most-used outlined icons (scan order), chosen so the most
 # call-site files convert fully and drop their material-icon imports.
+# Batch 3: scan's top remaining icons, including the first filled and
+# auto-mirrored filled variants.
+automirrored/filled/ArrowBack
 automirrored/outlined/ArrowBack
+automirrored/outlined/ArrowForward
+filled/Check
+filled/Close
 outlined/Add
 outlined/AutoAwesome
+outlined/CardGiftcard
 outlined/CastConnected
 outlined/Check
 outlined/CheckCircle
 outlined/ChevronRight
 outlined/Close
 outlined/ContentPaste
+outlined/Delete
 outlined/DeleteOutline
 outlined/Download
 outlined/ErrorOutline
 outlined/Extension
 outlined/Info
+outlined/Key
 outlined/KeyboardArrowDown
 outlined/Language
 outlined/LinkOff
 outlined/Lock
 outlined/MoreVert
 outlined/OpenInNew
+outlined/PlayArrow
 outlined/PlaylistAdd
 outlined/Refresh
 outlined/Remove
 outlined/Search
+outlined/Settings
 outlined/Share
+outlined/SkipNext
 outlined/Speed
 outlined/SwapHoriz
+outlined/Sync
+outlined/SystemUpdateAlt
+outlined/Tune
 outlined/Tv
 outlined/VideoLibrary
+outlined/Visibility
 outlined/VisibilityOff
+outlined/Widgets

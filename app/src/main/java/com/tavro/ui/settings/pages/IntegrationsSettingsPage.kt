@@ -19,14 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.LinkOff
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,9 +40,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.TavroMotionTokens
 import com.tavro.ui.theme.LocalAmoledMode
 import kotlinx.coroutines.delay
@@ -360,7 +352,7 @@ fun IntegrationsSettingsPage(
                                     modifier = Modifier.weight(1f, fill = false)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Key,
+                                        imageVector = TavroIconSet.Outlined.Key,
                                         contentDescription = null,
                                         tint = TavroColors.TextWhite96,
                                         modifier = Modifier.size(Dimens.iconM)
@@ -389,7 +381,7 @@ fun IntegrationsSettingsPage(
                                         modifier = Modifier.size(Dimens.minTouchTarget)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Outlined.ContentPaste,
+                                            imageVector = TavroIconSet.Outlined.ContentPaste,
                                             contentDescription = "Paste from clipboard",
                                             tint = TavroColors.TextWhite82,
                                             modifier = Modifier.size(Dimens.iconM)
@@ -402,7 +394,7 @@ fun IntegrationsSettingsPage(
                                         modifier = Modifier.size(Dimens.minTouchTarget)
                                     ) {
                                         Icon(
-                                            imageVector = if (keyVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                            imageVector = if (keyVisible) TavroIconSet.Outlined.VisibilityOff else TavroIconSet.Outlined.Visibility,
                                             contentDescription = "Toggle visibility",
                                             tint = TavroColors.TextWhite82,
                                             modifier = Modifier.size(Dimens.iconM)
@@ -848,7 +840,7 @@ fun IntegrationsSettingsPage(
                 message = "Your scrobbling and playback history syncing with @$displayTraktUsername will be paused until you sign in again.",
                 confirmText = "Disconnect",
                 dismissText = "Cancel",
-                icon = Icons.Outlined.LinkOff,
+                icon = TavroIconSet.Outlined.LinkOff,
                 isDestructive = true,
                 hazeState = hazeState,
                 onConfirm = {
@@ -867,7 +859,7 @@ fun IntegrationsSettingsPage(
                 message = "Your automated watchlist and episode progress sync with Simkl will be unlinked.",
                 confirmText = "Disconnect",
                 dismissText = "Cancel",
-                icon = Icons.Outlined.LinkOff,
+                icon = TavroIconSet.Outlined.LinkOff,
                 isDestructive = true,
                 hazeState = hazeState,
                 onConfirm = {
@@ -1335,7 +1327,7 @@ private fun TrackerSyncSectionCard(
                                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Refresh,
+                                        imageVector = TavroIconSet.Outlined.Refresh,
                                         contentDescription = null,
                                         tint = TavroColors.TextDark,
                                         modifier = Modifier.size(Dimens.iconS)

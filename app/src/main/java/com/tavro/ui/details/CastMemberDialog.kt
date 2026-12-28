@@ -40,8 +40,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -76,6 +74,7 @@ import com.tavro.R
 import com.tavro.core.model.MediaItem
 import com.tavro.ui.components.AppAsyncImage
 import com.tavro.ui.components.formatImdbScoreValue
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
@@ -343,7 +342,7 @@ fun CastMemberDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            imageVector = TavroIconSet.Filled.Close,
                             contentDescription = stringResource(R.string.details_close_cast_desc),
                             tint = TavroColors.TextWhite96,
                             modifier = Modifier.size(16.dp)

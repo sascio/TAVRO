@@ -24,10 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -59,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tavro.R
 import com.tavro.ui.components.tvFocusable
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
@@ -221,7 +218,7 @@ fun OnboardingLanguageChip(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Icon(
-                imageVector = Icons.Outlined.Language,
+                imageVector = TavroIconSet.Outlined.Language,
                 contentDescription = null,
                 tint = Color.White,
                 modifier = Modifier.size(Dimens.iconXS),
@@ -286,7 +283,7 @@ fun OnboardingBackButton(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                imageVector = TavroIconSet.AutoMirrored.Outlined.ArrowBack,
                 contentDescription = backLabel,
                 tint = Color.White,
                 modifier = Modifier.size(Dimens.iconM),
@@ -435,7 +432,7 @@ fun OnboardingWhitePillButton(
                 if (showArrow) {
                     Spacer(modifier = Modifier.width(Dimens.spacing8))
                     Icon(
-                        imageVector = icon ?: Icons.AutoMirrored.Outlined.ArrowForward,
+                        imageVector = icon ?: TavroIconSet.AutoMirrored.Outlined.ArrowForward,
                         contentDescription = null,
                         tint = TavroColors.TextDark,
                         modifier = Modifier.size(Dimens.iconM),

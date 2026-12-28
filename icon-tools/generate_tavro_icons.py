@@ -21,11 +21,15 @@ Usage:
   python3 icon-tools/generate_tavro_icons.py --scan     # remaining imports
   python3 icon-tools/generate_tavro_icons.py --convert  # rewrite call sites
 
---convert only rewrites files whose every material-icon import and every
-`Icons.*` use is already in the manifest (no wildcard imports). In those
-files the material-icon imports are removed entirely and replaced by one
-`com.tavro.ui.icons.TavroIconSet` import. Files that still use icons
-outside the manifest are left untouched until those icons are generated.
+--convert only rewrites files whose every `Icons.*` use (and every
+non-wildcard material-icon import) is already in the manifest. Wildcard
+imports (`outlined.*`, `filled.*`, ...) are handled by enumerating the
+file's actual `Icons.*` uses: if every use is generated, the wildcard
+import can be dropped safely; if any use is not generated yet, the file
+is left untouched. In converted files the material-icon imports are
+removed entirely and replaced by one `com.tavro.ui.icons.TavroIconSet`
+import. Files that still use icons outside the manifest are left
+untouched until those icons are generated.
 
 To grow the set: add lines to icon-tools/icons-manifest.txt
 (`outlined/Check`, `automirrored/outlined/ArrowBack`, `filled/Star`, ...),
@@ -114,8 +118,11 @@ def read_icon_source(jars: list[zipfile.ZipFile], entry: str) -> str:
 
 
 def parse_icon(entry: str, source: str) -> dict:
+    # Whitespace-tolerant: some upstream headers wrap, e.g.
+    # `autoMirror =\n                true`.
     head = re.search(
-        r'materialIcon\(name = "([^"]+)"(?:, autoMirror = (true|false))?\)',
+        r'materialIcon\(\s*name\s*=\s*"([^"]+)"'
+        r'(?:\s*,\s*autoMirror\s*=\s*(true|false))?\s*\)',
         source,
     )
     if not head:
@@ -316,15 +323,25 @@ def convert(entries: list[str]) -> int:
     for path in sorted(APP_SRC.rglob("*.kt")):
         text = path.read_text(errors="ignore")
         imports = IMPORT_RE.findall(text)
-        if not imports or any("*" in imp for imp in imports):
+        if not imports:
             continue
-        icon_imports = [imp for imp in imports if imp != "Icons"]
-        if not icon_imports:
-            continue
+        # Wildcard imports (outlined.*, filled.*, ...) do not name the
+        # icons they bring in, so they cannot be checked against the
+        # manifest directly. They are safe to drop only when every
+        # actual `Icons.*` use in the file is already generated (checked
+        # below); a single not-yet-generated use leaves the file alone.
+        icon_imports = [
+            imp for imp in imports if imp != "Icons" and "*" not in imp
+        ]
         if any(imp.replace(".", "/") not in entry_set for imp in icon_imports):
             continue
         uses = USE_RE.findall(text)
         if not uses or any(use not in qualifiers for use in uses):
+            continue
+        # Guard: every `Icons.` occurrence must be one of the matched
+        # uses. An unmatched occurrence (e.g. a bare `Icons.Outlined`
+        # reference) could still need the material imports, so skip.
+        if len(re.findall(r"\bIcons\.", text)) != len(uses):
             continue
         new_text = USE_RE.sub(
             lambda m: qualifiers[(m.group(1), m.group(2))], text
@@ -346,7 +363,8 @@ def convert(entries: list[str]) -> int:
                 insert_at = i + 1
         if insert_at is None:
             continue
-        lines.insert(insert_at, tavro_import)
+        if tavro_import not in lines:
+            lines.insert(insert_at, tavro_import)
         new_text = "".join(lines)
         if new_text != text:
             path.write_text(new_text)

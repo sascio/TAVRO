@@ -40,11 +40,14 @@ into `icon-tools/.cache/` (git-ignored) and parses the path commands out of
 them. The generated file carries only the upstream open-source licence
 header.
 
-`--convert` only rewrites files whose every material-icon import and every
-`Icons.*` use is already in `icons-manifest.txt` (wildcard imports are
-skipped). In those files the material-icon imports are removed entirely.
-Files that still use icons outside the manifest stay untouched until those
-icons are added.
+`--convert` only rewrites files whose every `Icons.*` use (and every
+non-wildcard material-icon import) is already in `icons-manifest.txt`.
+Wildcard imports (`outlined.*`, `filled.*`, ...) are handled by enumerating
+the file's actual `Icons.*` uses: if every use is generated, the wildcard
+import is dropped with the rest; a single not-yet-generated use leaves the
+file untouched. In converted files the material-icon imports are removed
+entirely. Files that still use icons outside the manifest stay untouched
+until those icons are added.
 
 ## Growing the set
 

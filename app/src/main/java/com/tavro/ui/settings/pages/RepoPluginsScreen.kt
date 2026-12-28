@@ -13,9 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import com.tavro.ui.icons.TavroIconSet
 import kotlinx.coroutines.launch
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -283,7 +281,7 @@ fun RepoPluginsScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.ErrorOutline,
+                                    imageVector = TavroIconSet.Outlined.ErrorOutline,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(24.dp)
@@ -423,7 +421,7 @@ fun RepoPluginsScreen(
             message = msg,
             confirmText = "Got it",
             dismissText = null,
-            icon = Icons.Outlined.CheckCircle,
+            icon = TavroIconSet.Outlined.CheckCircle,
             onConfirm = { alreadyInstalledAlert = null },
             onDismiss = { alreadyInstalledAlert = null }
         )
@@ -454,7 +452,7 @@ fun RepoPluginsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Extension,
+                        imageVector = TavroIconSet.Outlined.Extension,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
@@ -500,7 +498,7 @@ private fun RepoPluginsTopHeader(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         PluginsGlassCircleButton(
-            icon = Icons.AutoMirrored.Outlined.ArrowBack,
+            icon = TavroIconSet.AutoMirrored.Outlined.ArrowBack,
             onClick = onBack,
             contentDescription = "Back"
         )
@@ -619,7 +617,7 @@ private fun RepoPluginsTopHeader(
                         horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Sync,
+                            imageVector = TavroIconSet.Outlined.Sync,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(14.dp)
@@ -730,7 +728,7 @@ private fun RepoScraperRow(
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
     ) {
         Icon(
-            imageVector = Icons.Outlined.Extension,
+            imageVector = TavroIconSet.Outlined.Extension,
             contentDescription = null,
             tint = if (isInstalled) TavroColors.TextWhite96 else TavroColors.TextWhite45,
             modifier = Modifier.size(Dimens.iconM)
@@ -783,7 +781,7 @@ private fun RepoScraperRow(
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Check,
+                                imageVector = TavroIconSet.Outlined.Check,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(10.dp)
@@ -831,7 +829,7 @@ private fun RepoScraperRow(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Delete,
+                        imageVector = TavroIconSet.Outlined.Delete,
                         contentDescription = "Uninstall",
                         tint = TavroColors.TextWhite45,
                         modifier = Modifier.size(Dimens.iconM)
@@ -871,7 +869,7 @@ private fun RepoScraperRow(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Download,
+                            imageVector = TavroIconSet.Outlined.Download,
                             contentDescription = "Install",
                             tint = TavroColors.TextDark,
                             modifier = Modifier.size(18.dp)
