@@ -74,7 +74,9 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
-        freeCompilerArgs = listOf("-Xskip-metadata-version-check", "-nowarn")
+        // -nowarn removed in toolchain PR-2 so Kotlin 2.2 deprecation
+        // warnings surface in CI logs; fixing them is a later PR.
+        freeCompilerArgs = listOf("-Xskip-metadata-version-check")
     }
 
     buildFeatures {
