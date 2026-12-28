@@ -199,6 +199,92 @@ internal fun assetNameMatchesAbi(name: String, abi: String): Boolean {
     return haystack.contains(needle)
 }
 
+/**
+ * Like [JSONObject.optString], but a JSON null reads as the fallback instead
+ * of the literal string "null". GitHub returns null name/body/published_at
+ * for releases without a title, notes, or publish date, and those must hit
+ * the blank-field fallbacks below rather than surface as "null" text.
+ */
+private fun JSONObject.optCleanString(name: String, fallback: String = ""): String {
+    val value = opt(name)
+    return if (value == null || value === JSONObject.NULL) fallback else value.toString()
+}
+
+/**
+ * Parse one GitHub release object into [ReleaseInfo]; drafts return null.
+ * Extracted from [AppUpdateManager] so the release-JSON contract is pinned
+ * by fixture tests without a Context or network.
+ */
+internal fun parseGitHubRelease(
+    json: JSONObject,
+    supportedAbis: List<String>,
+    zoneId: ZoneId = ZoneId.systemDefault()
+): ReleaseInfo? {
+    if (json.optBoolean("draft", false)) return null
+    val tagName = json.optCleanString("tag_name").ifBlank { "v1.0.0" }
+    val versionName = tagName.removePrefix("v").removePrefix("V")
+    val releaseTitle = json.optCleanString("name").ifBlank { tagName }
+    val changelog = json.optCleanString("body")
+        .ifBlank { "Bug fixes and performance improvements." }
+    val publishedAt = formatReleasePublishedDate(json.optCleanString("published_at"), zoneId)
+    val htmlUrl = json.optCleanString("html_url", AppUpdateConfig.GITHUB_RELEASES_URL)
+        .ifBlank { AppUpdateConfig.GITHUB_RELEASES_URL }
+    val isPrerelease = json.optBoolean("prerelease", false)
+
+    val assetCandidates = mutableListOf<ApkAssetCandidate>()
+    val assets = json.optJSONArray("assets")
+    if (assets != null) {
+        for (i in 0 until assets.length()) {
+            val asset = assets.getJSONObject(i)
+            assetCandidates += ApkAssetCandidate(
+                name = asset.optCleanString("name"),
+                downloadUrl = asset.optCleanString("browser_download_url"),
+                sizeBytes = asset.optLong("size", 0L)
+            )
+        }
+    }
+    val chosenAsset = chooseApkAsset(assetCandidates, supportedAbis)
+
+    return ReleaseInfo(
+        tagName = tagName,
+        versionName = versionName,
+        releaseTitle = releaseTitle,
+        changelog = changelog,
+        publishedAt = publishedAt,
+        htmlUrl = htmlUrl,
+        apkDownloadUrl = chosenAsset?.downloadUrl,
+        apkSizeBytes = chosenAsset?.sizeBytes ?: 0L,
+        isPrerelease = isPrerelease,
+        apkAssetName = chosenAsset?.name
+    )
+}
+
+/** Parse a GitHub releases-list body; drafts are dropped, order is kept. */
+internal fun parseGitHubReleaseList(
+    body: String,
+    supportedAbis: List<String>,
+    zoneId: ZoneId = ZoneId.systemDefault()
+): List<ReleaseInfo> {
+    val array = JSONArray(body)
+    return (0 until array.length()).mapNotNull { i ->
+        parseGitHubRelease(array.getJSONObject(i), supportedAbis, zoneId)
+    }
+}
+
+internal fun formatReleasePublishedDate(
+    isoStr: String,
+    zoneId: ZoneId = ZoneId.systemDefault()
+): String {
+    if (isoStr.isBlank()) return "Recently"
+    return try {
+        val instant = Instant.parse(isoStr)
+        val zdt = instant.atZone(zoneId)
+        DateTimeFormatter.ofPattern("MMM dd, yyyy", Locale.US).format(zdt)
+    } catch (_: Exception) {
+        isoStr.substringBefore("T")
+    }
+}
+
 class AppUpdateManager private constructor(private val context: Context) {
 
     private val preferencesRepository = PreferencesRepository.getInstance(context)
@@ -287,69 +373,12 @@ class AppUpdateManager private constructor(private val context: Context) {
 
     private fun fetchRelease(url: String): ReleaseInfo? =
         fetchJson(url)?.let { body ->
-            val json = JSONObject(body)
-            if (json.optBoolean("draft", false)) null else parseReleaseInfo(json)
+            parseGitHubRelease(JSONObject(body), Build.SUPPORTED_ABIS?.toList().orEmpty())
         }
 
     private fun fetchReleaseList(url: String): List<ReleaseInfo> {
         val body = fetchJson(url) ?: return emptyList()
-        val array = JSONArray(body)
-        return (0 until array.length()).mapNotNull { i ->
-            val obj = array.getJSONObject(i)
-            if (obj.optBoolean("draft", false)) null else parseReleaseInfo(obj)
-        }
-    }
-
-    private fun parseReleaseInfo(json: JSONObject): ReleaseInfo {
-        val tagName = json.optString("tag_name", "").ifBlank { "v1.0.0" }
-        val versionName = tagName.removePrefix("v").removePrefix("V")
-        val releaseTitle = json.optString("name", "").ifBlank { tagName }
-        val changelog = json.optString("body", "").ifBlank { "Bug fixes and performance improvements." }
-        val rawPublishedAt = json.optString("published_at", "")
-        val publishedAt = formatPublishedDate(rawPublishedAt)
-        val htmlUrl = json.optString("html_url", AppUpdateConfig.GITHUB_RELEASES_URL)
-        val isPrerelease = json.optBoolean("prerelease", false)
-
-        val assetCandidates = mutableListOf<ApkAssetCandidate>()
-        val assets = json.optJSONArray("assets")
-        if (assets != null) {
-            for (i in 0 until assets.length()) {
-                val asset = assets.getJSONObject(i)
-                assetCandidates += ApkAssetCandidate(
-                    name = asset.optString("name", ""),
-                    downloadUrl = asset.optString("browser_download_url", ""),
-                    sizeBytes = asset.optLong("size", 0L)
-                )
-            }
-        }
-        val chosenAsset = chooseApkAsset(
-            assetCandidates,
-            Build.SUPPORTED_ABIS?.toList().orEmpty()
-        )
-
-        return ReleaseInfo(
-            tagName = tagName,
-            versionName = versionName,
-            releaseTitle = releaseTitle,
-            changelog = changelog,
-            publishedAt = publishedAt,
-            htmlUrl = htmlUrl,
-            apkDownloadUrl = chosenAsset?.downloadUrl,
-            apkSizeBytes = chosenAsset?.sizeBytes ?: 0L,
-            isPrerelease = isPrerelease,
-            apkAssetName = chosenAsset?.name
-        )
-    }
-
-    private fun formatPublishedDate(isoStr: String): String {
-        if (isoStr.isBlank()) return "Recently"
-        return try {
-            val instant = Instant.parse(isoStr)
-            val zdt = instant.atZone(ZoneId.systemDefault())
-            DateTimeFormatter.ofPattern("MMM dd, yyyy", Locale.US).format(zdt)
-        } catch (_: Exception) {
-            isoStr.substringBefore("T")
-        }
+        return parseGitHubReleaseList(body, Build.SUPPORTED_ABIS?.toList().orEmpty())
     }
 
     fun downloadAndInstallUpdate(release: ReleaseInfo) {

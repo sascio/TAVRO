@@ -1,0 +1,143 @@
+{
+  "app": "TAVRO",
+  "version": 3,
+  "exportedAt": 1767000000000,
+  "appVersion": "1.0.0",
+  "deviceModel": "Test Device",
+  "preferences": {
+    "default_quality": "1080p",
+    "glass_style": "liquid",
+    "auto_play_next_episode": true,
+    "auto_skip_intro": 1,
+    "include_prereleases": "true",
+    "seek_interval_seconds": 10,
+    "subtitle_size_sp": "18",
+    "last_update_check_timestamp": 1767000000000,
+    "repository_urls": ["https://example.com/repo.json", "https://example.org/plugins.json"],
+    "disabled_plugins": [],
+    "recent_searches_csv": "dune\u001foppenheimer",
+    "skipped_update_version": null,
+    "custom_float_pref": 1.5,
+    "custom_count_pref": 7,
+    "custom_flag_pref": false,
+    "future_pref_from_newer_build": "kept",
+    "trakt_api_key": "must-not-restore",
+    "supabase_access_token": "must-not-restore"
+  },
+  "profiles": [
+    {
+      "id": "default_user",
+      "name": "Primary",
+      "type": "ADMIN",
+      "isLocked": true,
+      "pin": null,
+      "pinHash": "0123456789abcdef",
+      "avatarId": "default1",
+      "avatarPresetId": "default1",
+      "avatarColorIndex": 0,
+      "isKids": false,
+      "equippedCosmetics": {}
+    },
+    {
+      "id": "cinema_user",
+      "name": "Cinema",
+      "type": "STANDARD",
+      "avatarId": "default2",
+      "avatarPresetId": "default2"
+    }
+  ],
+  "activeProfileId": "default_user",
+  "searchHistory": {
+    "__global__": ["dune", "oppenheimer", ""],
+    "cinema_user": ["spirited away"]
+  },
+  "playlists": [
+    {
+      "id": "pl-backup",
+      "title": "Backup Picks",
+      "items": [
+        {"mediaId": "movie:550", "title": "Fight Club", "year": 1999}
+      ],
+      "createdAt": 1700000000000,
+      "lastPlayedAt": 0,
+      "isSystem": false,
+      "isDeleted": false,
+      "clientUpdatedAtMs": 1700007200000
+    }
+  ],
+  "savedContent": [
+    {
+      "mediaId": "movie:550",
+      "profileId": "default_user",
+      "title": "Fight Club",
+      "posterUrl": "https://image.example/poster550.jpg",
+      "backdropUrl": null,
+      "mediaType": "MOVIE",
+      "rating": 8.4,
+      "year": 1999,
+      "status": "WATCHING",
+      "addedTimestamp": 1700000000000,
+      "isDirty": false,
+      "isDeleted": false,
+      "clientUpdatedAtMs": 1700007200000
+    },
+    {
+      "mediaId": "tv:1399",
+      "title": "Game of Thrones",
+      "mediaType": "TV_SERIES"
+    }
+  ],
+  "playbackHistory": [
+    {
+      "id": "default_user::default::movie:550",
+      "mediaId": "movie:550",
+      "title": "Fight Club",
+      "episodeTitle": null,
+      "seasonNumber": null,
+      "episodeNumber": null,
+      "posterUrl": "https://image.example/poster550.jpg",
+      "backdropUrl": null,
+      "currentPositionMs": 3600000,
+      "durationMs": 8340000,
+      "lastWatchedTimestamp": 1700003600000,
+      "isCompleted": false,
+      "provider": null,
+      "mediaType": "MOVIE",
+      "episodeData": null,
+      "isDismissedFromContinueWatching": false,
+      "profileId": "default_user",
+      "isDirty": false,
+      "isDeleted": false,
+      "clientUpdatedAtMs": 1700007200000
+    },
+    {
+      "id": "default_user::default::tv:1399_s1_e1",
+      "mediaId": "tv:1399",
+      "title": "Game of Thrones",
+      "currentPositionMs": 600000,
+      "durationMs": 3600000
+    }
+  ],
+  "repositories": ["https://example.com/repo.json"],
+  "addons": [
+    {
+      "manifestUrl": "https://example.com/addon/manifest.json",
+      "manifest": {
+        "id": "com.example.addon",
+        "name": "Example Addon",
+        "description": "Fixture addon",
+        "version": "2.0.0",
+        "resources": [{"name": "stream", "types": ["movie", "series"]}],
+        "types": ["movie", "series"],
+        "transportUrl": "https://example.com/addon"
+      },
+      "userSetName": null,
+      "enabled": true,
+      "isRefreshing": false,
+      "errorMessage": null
+    },
+    {
+      "manifestUrl": "https://example.org/minimal/manifest.json"
+    }
+  ]
+}
