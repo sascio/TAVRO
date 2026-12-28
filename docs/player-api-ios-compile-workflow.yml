@@ -1,0 +1,102 @@
+# TAVRO :shared iOS compile + tests workflow — STAGED COPY, not active here.
+#
+# Why this file lives in docs/: the GitHub App used by the agents cannot
+# write .github/workflows/ (no workflows permission). To activate, the owner
+# (or a browser session signed in as the owner) copies this file to
+# .github/workflows/ios-shared.yml on the target branch. Until then no iOS
+# compile runs for the player API branch.
+#
+# Why it is needed: the existing ios-spike.yml only triggers on pushes to
+# spike/ios-kmp-shared and on pull requests whose BASE is main or
+# feature/hero-trailer-playback. PR #34 (kmp/player-api-design, base
+# spike/ios-kmp-shared) therefore got zero checks — its iOS compile and
+# :shared:jvmTest are unverified in CI. This workflow covers every
+# kmp/** and spike/** branch and every PR based on them, path-filtered to
+# :shared so Android-only pushes do not burn macOS minutes.
+#
+# Verify levels this proves when green: JVM tests, iOS arm64 compile,
+# iOS simulator common tests. It does NOT prove device playback.
+
+name: TAVRO Shared iOS Compile
+
+on:
+  push:
+    branches: [ 'kmp/**', 'spike/**' ]
+    paths:
+      - 'shared/**'
+      - 'gradle/libs.versions.toml'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - '.github/workflows/ios-shared.yml'
+  pull_request:
+    branches: [ main, 'kmp/**', 'spike/**' ]
+    paths:
+      - 'shared/**'
+      - 'gradle/libs.versions.toml'
+      - 'settings.gradle.kts'
+      - 'build.gradle.kts'
+      - '.github/workflows/ios-shared.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-shared-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  jvm-shared:
+    name: Shared JVM tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@d9c87d481d55275bb5441eef3fe0e46805f9ef70 # v3
+
+      - name: Grant Execute Permission for Gradlew
+        run: chmod +x gradlew
+
+      - name: Run shared JVM tests (player API contract tests included)
+        run: ./gradlew :shared:jvmTest --stacktrace
+
+  ios-shared:
+    name: Shared iOS compile + simulator tests
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@d9c87d481d55275bb5441eef3fe0e46805f9ef70 # v3
+
+      - name: Grant Execute Permission for Gradlew
+        run: chmod +x gradlew
+
+      - name: Compile shared for iOS device (arm64)
+        run: ./gradlew :shared:compileKotlinIosArm64 --stacktrace
+
+      - name: Run shared common tests on iOS simulator (arm64)
+        run: ./gradlew :shared:iosSimulatorArm64Test --stacktrace
