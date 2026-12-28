@@ -246,6 +246,8 @@ No. Automatic artwork previews require a compatible direct-video trailer source 
 
 ## Disclaimer and license
 
+**TAVRO is 100% owned by the project owner — all rights reserved. Strictly no one may copy, distribute, or modify TAVRO, in whole or in part, without the project owner's prior written permission.**
+
 TAVRO is independently maintained. Applicable terms are documented in [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE). TAVRO is not endorsed, sponsored or certified by third-party services.
 
 Media and metadata availability depend on your configured sources. Respect applicable copyright laws and provider terms.

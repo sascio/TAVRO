@@ -2,13 +2,15 @@
 
 ## Ownership — All Rights Reserved
 
-TAVRO is the project owner's own project. All rights in TAVRO — including
+TAVRO is 100% owned by the project owner. All rights in TAVRO — including
 its name, branding, source code, design, and releases — are reserved by the
 project owner.
 
-No one may copy, reproduce, redistribute, rebrand, or present TAVRO, in
-whole or in part, as their own work, and no one may use TAVRO for any
-purpose, without the project owner's prior written permission.
+Strictly no one may copy, reproduce, distribute, redistribute, modify,
+create derivative works from, rebrand, or present TAVRO, in whole or in
+part, as their own work, and no one may use TAVRO for any purpose, without
+the project owner's prior written permission. Viewing, downloading, or
+forking this repository grants no licence or permission of any kind.
 
 Third-party libraries and services listed below remain the property of their
 respective owners and are used under their own licenses; this notice does
