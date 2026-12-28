@@ -158,13 +158,39 @@ data class UserProfile(
 }
 
 /**
+ * JSON config for the stored profiles blob. Unknown keys are ignored so a
+ * blob written by a newer build still decodes on an older one.
+ */
+internal val storedProfilesJson = Json { ignoreUnknownKeys = true }
+
+/** Decodes the stored profiles JSON blob; throws on malformed content. */
+internal fun decodeStoredProfiles(storedJson: String): List<UserProfile> =
+    storedProfilesJson.decodeFromString(storedJson)
+
+/**
+ * Normalizes decoded profiles onto current ids/avatars: the legacy
+ * `primary_profile` id becomes `default_user`, and avatar ids are folded
+ * onto the current preset set (custom/gift avatars pass through).
+ */
+internal fun normalizeStoredProfiles(rawList: List<UserProfile>): List<UserProfile> =
+    rawList.map { prof ->
+        val normProfileId = if (prof.id == "primary_profile") "default_user" else prof.id
+        val normAvatar = normalizeProfileAvatarId(prof.avatarId.ifBlank { prof.avatarPresetId })
+        prof.copy(
+            id = normProfileId,
+            avatarId = normAvatar,
+            avatarPresetId = normAvatar,
+        )
+    }
+
+/**
  * Core ProfileManager managing profile state and persistence.
  */
 class ProfileManager private constructor(context: Context) {
 
     private val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences = appContext.getSharedPreferences("tavro_profiles", Context.MODE_PRIVATE)
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = storedProfilesJson
 
     private fun notifyProfileSync() {
         runCatching {
@@ -244,22 +270,14 @@ class ProfileManager private constructor(context: Context) {
         val storedJson = prefs.getString(KEY_PROFILES, null)
         val rawList = if (!storedJson.isNullOrBlank()) {
             try {
-                json.decodeFromString<List<UserProfile>>(storedJson)
+                decodeStoredProfiles(storedJson)
             } catch (_: Exception) {
                 defaultProfiles()
             }
         } else {
             defaultProfiles()
         }
-        val normalizedList = rawList.map { prof ->
-            val normProfileId = if (prof.id == "primary_profile") "default_user" else prof.id
-            val normAvatar = normalizeProfileAvatarId(prof.avatarId.ifBlank { prof.avatarPresetId })
-            prof.copy(
-                id = normProfileId,
-                avatarId = normAvatar,
-                avatarPresetId = normAvatar,
-            )
-        }
+        val normalizedList = normalizeStoredProfiles(rawList)
         if (normalizedList != rawList) {
             saveProfiles(normalizedList)
         } else {

@@ -67,9 +67,15 @@ data class BackupInspectionResult(
  */
 class ConfigurationBackupManager(private val context: Context) {
 
-    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+    private val json = backupJson
 
     companion object {
+        /**
+         * JSON config for every backup section. Unknown keys are ignored so a
+         * snapshot written by a newer build still decodes section by section
+         * instead of failing the whole restore.
+         */
+        internal val backupJson = Json { ignoreUnknownKeys = true; prettyPrint = true }
         const val BACKUP_VERSION = 3
         const val MAX_BACKUP_SIZE_BYTES = 15 * 1024 * 1024 // 15 MB ceiling
 
@@ -168,6 +174,163 @@ class ConfigurationBackupManager(private val context: Context) {
                 lower.contains("code_verifier") ||
                 lower.startsWith("supabase_")
         }
+
+        /**
+         * Validates a backup envelope and summarises its sections without
+         * touching app state. Legacy section names (`watchlist`,
+         * `continueWatching`) and the legacy app marker are still accepted
+         * so snapshots from older builds inspect cleanly.
+         */
+        internal fun inspectBackupContent(rawContent: String): BackupInspectionResult {
+            if (rawContent.isBlank()) {
+                return BackupInspectionResult(
+                    isValid = false,
+                    errorMessage = "Configuration file is empty"
+                )
+            }
+
+            val root = try {
+                JSONObject(rawContent)
+            } catch (e: Exception) {
+                return BackupInspectionResult(
+                    isValid = false,
+                    errorMessage = "Invalid JSON syntax: ${e.localizedMessage}"
+                )
+            }
+
+            val marker = root.optString("app")
+            if (marker != "TAVRO" && marker != "Euthopiar") {
+                return BackupInspectionResult(
+                    isValid = false,
+                    errorMessage = "Selected file is not a valid TAVRO configuration backup"
+                )
+            }
+
+            val jsonPrefs = root.optJSONObject("preferences")
+            val profilesArr = root.optJSONArray("profiles")
+            val reposArr = root.optJSONArray("repositories")
+            val addonsArr = root.optJSONArray("addons")
+            val playlistsArr = root.optJSONArray("playlists")
+            val savedContentArr = root.optJSONArray("savedContent") ?: root.optJSONArray("watchlist")
+            val historyArr = root.optJSONArray("playbackHistory") ?: root.optJSONArray("continueWatching")
+            val exportedAt = root.optLong("exportedAt", 0L)
+            val deviceModel = root.optString("deviceModel").takeIf { it.isNotBlank() }
+            val appVersion = root.optString("appVersion").takeIf { it.isNotBlank() }
+
+            val summary = BackupSummary(
+                exportedAt = exportedAt,
+                preferencesCount = jsonPrefs?.length() ?: 0,
+                profilesCount = profilesArr?.length() ?: 0,
+                repositoriesCount = reposArr?.length() ?: 0,
+                addonsCount = addonsArr?.length() ?: 0,
+                playlistsCount = playlistsArr?.length() ?: 0,
+                savedContentCount = savedContentArr?.length() ?: 0,
+                historyCount = historyArr?.length() ?: 0,
+                deviceModel = deviceModel,
+                appVersion = appVersion
+            )
+
+            return BackupInspectionResult(
+                isValid = true,
+                summary = summary,
+                rootJson = root
+            )
+        }
+
+        /**
+         * Decodes the backup `preferences` object into typed values ready for
+         * DataStore: schema keys are coerced to their declared type, unknown
+         * keys keep their JSON type (arrays become string sets, decimals
+         * become floats), sensitive keys are dropped, and JSON-null values
+         * are skipped so a null in the snapshot cannot overwrite a live
+         * preference with a literal "null" string or a zeroed default.
+         */
+        internal fun decodeBackupPreferences(jsonPrefs: JSONObject): Map<String, Any> {
+            val decoded = LinkedHashMap<String, Any>()
+            val keys = jsonPrefs.keys()
+            while (keys.hasNext()) {
+                val keyName = keys.next()
+                if (isSensitiveKey(keyName)) continue
+
+                val rawValue = jsonPrefs.get(keyName)
+                if (rawValue == JSONObject.NULL) continue
+                val schemaType = PREFERENCES_SCHEMA[keyName]
+
+                if (schemaType != null) {
+                    decoded[keyName] = when (schemaType) {
+                        KeyType.BOOLEAN -> when (rawValue) {
+                            is Boolean -> rawValue
+                            is Number -> rawValue.toInt() != 0
+                            is String -> rawValue.equals("true", ignoreCase = true)
+                            else -> false
+                        }
+                        KeyType.INT -> when (rawValue) {
+                            is Number -> rawValue.toInt()
+                            is String -> rawValue.toIntOrNull() ?: 0
+                            else -> 0
+                        }
+                        KeyType.LONG -> when (rawValue) {
+                            is Number -> rawValue.toLong()
+                            is String -> rawValue.toLongOrNull() ?: 0L
+                            else -> 0L
+                        }
+                        KeyType.STRING -> rawValue.toString()
+                        KeyType.STRING_SET -> decodeStringSet(rawValue)
+                    }
+                } else {
+                    // Dynamic fallback for custom or new keys
+                    when (rawValue) {
+                        is Boolean -> decoded[keyName] = rawValue
+                        is Int -> decoded[keyName] = rawValue
+                        is Long -> decoded[keyName] = rawValue
+                        is Double -> decoded[keyName] = rawValue.toFloat()
+                        is String -> decoded[keyName] = rawValue
+                        is JSONArray -> decoded[keyName] = decodeStringSet(rawValue)
+                    }
+                }
+            }
+            return decoded
+        }
+
+        private fun decodeStringSet(rawValue: Any): Set<String> {
+            val set = mutableSetOf<String>()
+            if (rawValue is JSONArray) {
+                for (i in 0 until rawValue.length()) {
+                    val element = rawValue.opt(i)
+                    if (element != null && element != JSONObject.NULL) {
+                        set.add(element.toString())
+                    }
+                }
+            } else if (rawValue is String) {
+                rawValue.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { set.add(it) }
+            }
+            return set
+        }
+
+        /**
+         * Decodes per-profile search histories into the unit-separator-joined
+         * strings the preferences store keeps, keyed by profile id
+         * (`__global__` for the shared history). Blank queries are dropped.
+         */
+        internal fun decodeBackupSearchHistory(searchHistoryObj: JSONObject): Map<String, String> {
+            val decoded = LinkedHashMap<String, String>()
+            val keys = searchHistoryObj.keys()
+            while (keys.hasNext()) {
+                val profId = keys.next()
+                val arr = searchHistoryObj.optJSONArray(profId) ?: continue
+                val list = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    val q = arr.optString(i)
+                    if (q.isNotBlank()) list.add(q)
+                }
+                decoded[profId] = list.joinToString("\u001F")
+            }
+            return decoded
+        }
+
+        /** Decodes one backup array section with the shared [backupJson] config. */
+        internal inline fun <reified T> decodeBackupSection(arr: JSONArray): List<T> =
+            backupJson.decodeFromString(arr.toString())
     }
 
     /**
@@ -354,59 +517,7 @@ class ConfigurationBackupManager(private val context: Context) {
                 out.toString(Charsets.UTF_8.name())
             }
 
-            if (rawContent.isBlank()) {
-                return@withContext BackupInspectionResult(
-                    isValid = false,
-                    errorMessage = "Configuration file is empty"
-                )
-            }
-
-            val root = try {
-                JSONObject(rawContent)
-            } catch (e: Exception) {
-                return@withContext BackupInspectionResult(
-                    isValid = false,
-                    errorMessage = "Invalid JSON syntax: ${e.localizedMessage}"
-                )
-            }
-
-            val marker = root.optString("app")
-            if (marker != "TAVRO" && marker != "Euthopiar") {
-                return@withContext BackupInspectionResult(
-                    isValid = false,
-                    errorMessage = "Selected file is not a valid TAVRO configuration backup"
-                )
-            }
-
-            val jsonPrefs = root.optJSONObject("preferences")
-            val profilesArr = root.optJSONArray("profiles")
-            val reposArr = root.optJSONArray("repositories")
-            val addonsArr = root.optJSONArray("addons")
-            val playlistsArr = root.optJSONArray("playlists")
-            val savedContentArr = root.optJSONArray("savedContent") ?: root.optJSONArray("watchlist")
-            val historyArr = root.optJSONArray("playbackHistory") ?: root.optJSONArray("continueWatching")
-            val exportedAt = root.optLong("exportedAt", 0L)
-            val deviceModel = root.optString("deviceModel").takeIf { it.isNotBlank() }
-            val appVersion = root.optString("appVersion").takeIf { it.isNotBlank() }
-
-            val summary = BackupSummary(
-                exportedAt = exportedAt,
-                preferencesCount = jsonPrefs?.length() ?: 0,
-                profilesCount = profilesArr?.length() ?: 0,
-                repositoriesCount = reposArr?.length() ?: 0,
-                addonsCount = addonsArr?.length() ?: 0,
-                playlistsCount = playlistsArr?.length() ?: 0,
-                savedContentCount = savedContentArr?.length() ?: 0,
-                historyCount = historyArr?.length() ?: 0,
-                deviceModel = deviceModel,
-                appVersion = appVersion
-            )
-
-            BackupInspectionResult(
-                isValid = true,
-                summary = summary,
-                rootJson = root
-            )
+            inspectBackupContent(rawContent)
         } catch (e: Exception) {
             BackupInspectionResult(
                 isValid = false,
@@ -442,73 +553,17 @@ class ConfigurationBackupManager(private val context: Context) {
 
             // 1. Restore DataStore Preferences with Type Coercion
             if (jsonPrefs != null) {
+                val decodedPreferences = decodeBackupPreferences(jsonPrefs)
                 context.preferencesDataStore.edit { prefsMap ->
-                    val keys = jsonPrefs.keys()
-                    while (keys.hasNext()) {
-                        val keyName = keys.next()
-                        if (isSensitiveKey(keyName)) continue
-
-                        val rawValue = jsonPrefs.get(keyName)
-                        val schemaType = PREFERENCES_SCHEMA[keyName]
-
-                        if (schemaType != null) {
-                            when (schemaType) {
-                                KeyType.BOOLEAN -> {
-                                    val coerced = when (rawValue) {
-                                        is Boolean -> rawValue
-                                        is Number -> rawValue.toInt() != 0
-                                        is String -> rawValue.equals("true", ignoreCase = true)
-                                        else -> false
-                                    }
-                                    prefsMap[booleanPreferencesKey(keyName)] = coerced
-                                }
-                                KeyType.INT -> {
-                                    val coerced = when (rawValue) {
-                                        is Number -> rawValue.toInt()
-                                        is String -> rawValue.toIntOrNull() ?: 0
-                                        else -> 0
-                                    }
-                                    prefsMap[intPreferencesKey(keyName)] = coerced
-                                }
-                                KeyType.LONG -> {
-                                    val coerced = when (rawValue) {
-                                        is Number -> rawValue.toLong()
-                                        is String -> rawValue.toLongOrNull() ?: 0L
-                                        else -> 0L
-                                    }
-                                    prefsMap[longPreferencesKey(keyName)] = coerced
-                                }
-                                KeyType.STRING -> {
-                                    prefsMap[stringPreferencesKey(keyName)] = rawValue.toString()
-                                }
-                                KeyType.STRING_SET -> {
-                                    val set = mutableSetOf<String>()
-                                    if (rawValue is JSONArray) {
-                                        for (i in 0 until rawValue.length()) {
-                                            set.add(rawValue.getString(i))
-                                        }
-                                    } else if (rawValue is String) {
-                                        rawValue.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { set.add(it) }
-                                    }
-                                    prefsMap[stringSetPreferencesKey(keyName)] = set
-                                }
-                            }
-                        } else {
-                            // Dynamic fallback for custom or new keys
-                            when (rawValue) {
-                                is Boolean -> prefsMap[booleanPreferencesKey(keyName)] = rawValue
-                                is Int -> prefsMap[intPreferencesKey(keyName)] = rawValue
-                                is Long -> prefsMap[longPreferencesKey(keyName)] = rawValue
-                                is Double -> prefsMap[floatPreferencesKey(keyName)] = rawValue.toFloat()
-                                is String -> prefsMap[stringPreferencesKey(keyName)] = rawValue
-                                is JSONArray -> {
-                                    val set = mutableSetOf<String>()
-                                    for (i in 0 until rawValue.length()) {
-                                        set.add(rawValue.getString(i))
-                                    }
-                                    prefsMap[stringSetPreferencesKey(keyName)] = set
-                                }
-                            }
+                    for ((keyName, value) in decodedPreferences) {
+                        when (value) {
+                            is Boolean -> prefsMap[booleanPreferencesKey(keyName)] = value
+                            is Int -> prefsMap[intPreferencesKey(keyName)] = value
+                            is Long -> prefsMap[longPreferencesKey(keyName)] = value
+                            is Float -> prefsMap[floatPreferencesKey(keyName)] = value
+                            is String -> prefsMap[stringPreferencesKey(keyName)] = value
+                            is Set<*> -> prefsMap[stringSetPreferencesKey(keyName)] =
+                                value.filterIsInstance<String>().toSet()
                         }
                     }
 
@@ -537,7 +592,7 @@ class ConfigurationBackupManager(private val context: Context) {
             // 3. Restore User Profiles (including passwords/PINs and pinHash)
             if (profilesArr != null && profilesArr.length() > 0) {
                 try {
-                    val profilesList = json.decodeFromString<List<UserProfile>>(profilesArr.toString())
+                    val profilesList = decodeBackupSection<UserProfile>(profilesArr)
                     ProfileManager.getInstance(context).restoreProfiles(profilesList, activeProfileId)
                 } catch (e: Exception) {
                     android.util.Log.e("ConfigBackupManager", "Failed to restore profiles: ${e.message}", e)
@@ -547,17 +602,9 @@ class ConfigurationBackupManager(private val context: Context) {
             // 4. Restore Per-Profile Search Histories
             if (searchHistoryObj != null) {
                 try {
+                    val decodedSearchHistory = decodeBackupSearchHistory(searchHistoryObj)
                     context.preferencesDataStore.edit { prefsMap ->
-                        val keys = searchHistoryObj.keys()
-                        while (keys.hasNext()) {
-                            val profId = keys.next()
-                            val arr = searchHistoryObj.optJSONArray(profId) ?: continue
-                            val list = mutableListOf<String>()
-                            for (i in 0 until arr.length()) {
-                                val q = arr.optString(i)
-                                if (q.isNotBlank()) list.add(q)
-                            }
-                            val joined = list.joinToString("\u001F")
+                        for ((profId, joined) in decodedSearchHistory) {
                             if (profId == "__global__") {
                                 prefsMap[stringPreferencesKey("recent_searches_csv")] = joined
                             } else {
@@ -573,7 +620,7 @@ class ConfigurationBackupManager(private val context: Context) {
             // 5. Restore User Playlists
             if (playlistsArr != null && playlistsArr.length() > 0) {
                 try {
-                    val playlistsList = json.decodeFromString<List<Playlist>>(playlistsArr.toString())
+                    val playlistsList = decodeBackupSection<Playlist>(playlistsArr)
                     PlaylistRepository.getInstance(context).restorePlaylists(playlistsList)
                 } catch (e: Exception) {
                     android.util.Log.e("ConfigBackupManager", "Failed to restore playlists: ${e.message}", e)
@@ -583,7 +630,7 @@ class ConfigurationBackupManager(private val context: Context) {
             // 6. Restore Saved Content (Watchlist) to Room Database
             if (savedContentArr != null && savedContentArr.length() > 0) {
                 try {
-                    val rawItems = json.decodeFromString<List<WatchlistEntity>>(savedContentArr.toString())
+                    val rawItems = decodeBackupSection<WatchlistEntity>(savedContentArr)
                     val now = System.currentTimeMillis()
                     val items = rawItems.map { it.copy(isDirty = true, clientUpdatedAtMs = if (it.clientUpdatedAtMs > 0L) it.clientUpdatedAtMs else now) }
                     AppDatabase.getInstance(context).watchlistDao().insertBatch(items)
@@ -595,7 +642,7 @@ class ConfigurationBackupManager(private val context: Context) {
             // 7. Restore Playback History & Continue Watching to Room Database
             if (historyArr != null && historyArr.length() > 0) {
                 try {
-                    val rawHistory = json.decodeFromString<List<PlaybackHistoryEntity>>(historyArr.toString())
+                    val rawHistory = decodeBackupSection<PlaybackHistoryEntity>(historyArr)
                     val now = System.currentTimeMillis()
                     val historyItems = rawHistory.map { it.copy(isDirty = true, clientUpdatedAtMs = if (it.clientUpdatedAtMs > 0L) it.clientUpdatedAtMs else now) }
                     AppDatabase.getInstance(context).playbackHistoryDao().upsertBatch(historyItems)
@@ -607,7 +654,7 @@ class ConfigurationBackupManager(private val context: Context) {
             // 8. Restore Stremio Addons
             if (addonsArr != null && addonsArr.length() > 0) {
                 try {
-                    val addonsList = json.decodeFromString<List<ManagedAddon>>(addonsArr.toString())
+                    val addonsList = decodeBackupSection<ManagedAddon>(addonsArr)
                     AddonRepository.getInstance(context).restoreAddons(addonsList)
                 } catch (e: Exception) {
                     android.util.Log.e("ConfigBackupManager", "Failed to restore addons: ${e.message}", e)

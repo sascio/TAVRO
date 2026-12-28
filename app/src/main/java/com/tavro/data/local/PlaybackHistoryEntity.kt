@@ -17,11 +17,13 @@ data class PlaybackHistoryEntity(
     @PrimaryKey val id: String, // "${profileId}::${cleanProvider}::${mediaId}" or with season/episode
     val mediaId: String,
     val title: String,
-    val episodeTitle: String?,
-    val seasonNumber: Int?,
-    val episodeNumber: Int?,
-    val posterUrl: String?,
-    val backdropUrl: String?,
+    // Nullable fields carry defaults so older JSON snapshots that predate
+    // them still decode instead of failing the whole backup section.
+    val episodeTitle: String? = null,
+    val seasonNumber: Int? = null,
+    val episodeNumber: Int? = null,
+    val posterUrl: String? = null,
+    val backdropUrl: String? = null,
     val currentPositionMs: Long,
     val durationMs: Long,
     val lastWatchedTimestamp: Long = System.currentTimeMillis(),

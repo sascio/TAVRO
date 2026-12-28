@@ -16,11 +16,13 @@ data class WatchlistEntity(
     val mediaId: String,
     val profileId: String = "default_user",
     val title: String,
-    val posterUrl: String?,
-    val backdropUrl: String?,
+    // Nullable fields carry defaults so older JSON snapshots that predate
+    // them still decode instead of failing the whole backup section.
+    val posterUrl: String? = null,
+    val backdropUrl: String? = null,
     val mediaType: String, // MOVIE, TV_SERIES, ANIME
-    val rating: Double?,
-    val year: Int?,
+    val rating: Double? = null,
+    val year: Int? = null,
     val status: String = "TO_BE_WATCHED", // TO_BE_WATCHED, WATCHING, COMPLETED
     val addedTimestamp: Long = System.currentTimeMillis(),
     val isDirty: Boolean = true,
