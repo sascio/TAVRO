@@ -66,11 +66,28 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
         }
         androidMain {
             // Existing files stay in src/main/java for now; new Android-only
             // code (expect/actual implementations) goes in src/androidMain.
-            kotlin.srcDirs("src/main/java", "src/androidMain/kotlin")
+            // Phase 1 batch 1 moved the files below to commonMain; the old
+            // copies are excluded here until their deletion lands, then this
+            // exclude block is removed (no duplicate classes either way).
+            kotlin {
+                srcDirs("src/main/java", "src/androidMain/kotlin")
+                exclude(
+                    "com/tavro/core/addons/AddonModels.kt",
+                    "com/tavro/core/addons/AddonManifestParser.kt",
+                    "com/tavro/core/addons/AddonTransportUrls.kt",
+                    "com/tavro/core/util/JsUnpacker.kt",
+                    "com/tavro/core/trailer/HeroTrailerAudioState.kt",
+                    "com/tavro/core/trailer/TrailerPlaybackSource.kt",
+                    "com/tavro/core/model/PluginModels.kt",
+                    "com/tavro/core/model/MatchHints.kt",
+                )
+            }
             dependencies {
                 api(files("libs/quickjs-kt.jar"))
                 compileOnly(files("libs/lib-nuvio-engine-android-0.1.6.aar"))
@@ -86,7 +103,15 @@ kotlin {
             }
         }
         androidUnitTest {
-            kotlin.srcDirs("src/test/java")
+            // Moved tests live in commonTest now; exclude the old copies
+            // until their deletion lands (same batch as androidMain above).
+            kotlin {
+                srcDirs("src/test/java")
+                exclude(
+                    "com/tavro/core/addons/AddonManifestParserTest.kt",
+                    "com/tavro/core/util/JsUnpackerTest.kt",
+                )
+            }
             dependencies {
                 implementation(files("libs/lib-nuvio-engine-android-0.1.6.aar"))
                 implementation("junit:junit:4.13.2")
