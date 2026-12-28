@@ -11,7 +11,7 @@ class P2pModelsCommonTest {
     @Test
     fun magnetUriRoundTripsThroughExtractor() {
         val magnet = buildP2pMagnetUri(hash, listOf("udp://tracker.example:1337/announce"))
-        val request = extractP2pStreamRequest(magnet)
+        val request = extractP2pStreamRequest(magnet, fallbackInfoHash = null)
         assertEquals(hash, request?.infoHash)
         assertEquals(listOf("udp://tracker.example:1337/announce"), request?.trackers)
     }
@@ -19,7 +19,7 @@ class P2pModelsCommonTest {
     @Test
     fun extractorDecodesDisplayNameAndTrackers() {
         val magnet = "magnet:?xt=urn:btih:$hash&dn=Dune+Part+Two&tr=udp%3A%2F%2Ftracker.example%3A1337"
-        val request = extractP2pStreamRequest(magnet)
+        val request = extractP2pStreamRequest(magnet, fallbackInfoHash = null)
         assertEquals("Dune Part Two", request?.filename)
         assertEquals(listOf("udp://tracker.example:1337"), request?.trackers)
     }
@@ -27,8 +27,8 @@ class P2pModelsCommonTest {
     @Test
     fun canonicalHashLowercasesAndRejectsGarbage() {
         assertEquals(hash, canonicalP2pInfoHash(hash.uppercase()))
-        assertNull(extractP2pStreamRequest("https://example.com/movie.mkv"))
-        assertNull(extractP2pStreamRequest(null))
+        assertNull(extractP2pStreamRequest("https://example.com/movie.mkv", fallbackInfoHash = null))
+        assertNull(extractP2pStreamRequest(null, fallbackInfoHash = null))
     }
 
     @Test
