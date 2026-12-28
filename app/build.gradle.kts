@@ -243,6 +243,9 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     testImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.robolectric)
+    // Explicit: tests use runTest/setMain. Previously only transitive
+    // via compose ui-test, at whatever version that dragged in.
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 tasks.matching { it.name.contains("AarMetadata") }.configureEach {
