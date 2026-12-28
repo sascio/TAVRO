@@ -5,12 +5,11 @@ object JsBindings {
             globalThis.SCRAPER_ID = __get_scraper_id();
             globalThis.SCRAPER_SETTINGS = JSON.parse(__get_scraper_settings());
             try { globalThis.__CALL_ARGS__ = JSON.parse(__get_call_args()); } catch(e) { globalThis.__CALL_ARGS__ = {}; }
-            if (typeof TMDB_API_KEY === 'undefined' && typeof __get_tmdb_api_key === 'function') {
-                globalThis.TMDB_API_KEY = __get_tmdb_api_key();
-            }
-            if (typeof FREEKZ_KEY_TOKEN === 'undefined' && typeof __get_freekz_key_token === 'function') {
-                globalThis.FREEKZ_KEY_TOKEN = __get_freekz_key_token();
-            }
+            // API keys are intentionally NOT exposed to plugin JS (no
+            // TMDB_API_KEY / FREEKZ_KEY_TOKEN globals, no __get_*_key host
+            // functions). Plugins fetch TMDB URLs without a key; the host
+            // injects it only for exact TMDB hosts over HTTPS and scrubs it
+            // from responses. See PluginSecurityPolicy.
             if (typeof globalThis.global === 'undefined') globalThis.global = globalThis;
             if (typeof globalThis.window === 'undefined') globalThis.window = globalThis;
             if (typeof globalThis.self === 'undefined') globalThis.self = globalThis;
