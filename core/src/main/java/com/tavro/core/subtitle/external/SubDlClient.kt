@@ -4,13 +4,16 @@ import com.tavro.core.BuildConfig
 
 import com.tavro.core.model.SubtitleTrack
 import com.tavro.core.network.DohDns
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.network.TavroHttpProfiles
+import com.tavro.core.network.TavroHttpRequest
+import com.tavro.core.network.createAndroidTavroHttp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.IOException
 
 @Serializable
@@ -31,7 +34,15 @@ data class SubDlSubtitleItem(
 
 class SubDlClient(
     private val apiKey: String = DEFAULT_API_KEY,
-    private val httpClient: OkHttpClient = DohDns.createOkHttpClient()
+    // Wave 1: transport via the TavroHttp seam, still over the same
+    // DohDns-configured OkHttpClient on Android (connect 30s / read 45s
+    // via TavroHttpProfiles.metadata), so behaviour is unchanged. The
+    // class stays in androidMain until BuildConfig gets a common
+    // TavroConfig expect/actual (Wave 4 prerequisite).
+    private val http: TavroHttp = createAndroidTavroHttp(
+        TavroHttpProfiles.metadata,
+        DohDns.createOkHttpClient(),
+    )
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -52,31 +63,33 @@ class SubDlClient(
             if (episode != null && episode > 0) urlBuilder.append("&episode_number=$episode")
             urlBuilder.append("&languages=$language")
 
-            val request = Request.Builder()
-                .url(urlBuilder.toString())
-                .get()
-                .build()
-
-            httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    return@withContext Result.failure(IOException("SubDL HTTP ${response.code}"))
-                }
-                val body = response.body?.string() ?: ""
-                val parsed = json.decodeFromString<SubDlResponse>(body)
-                val tracks = parsed.subtitles.map { sub ->
-                    val fullUrl = if (sub.url.startsWith("http")) sub.url else "https://dl.subdl.com${sub.url}"
-                    val label = if (sub.release_name.isNotBlank()) {
-                        "${sub.lang.uppercase()} - ${sub.release_name.take(24)}"
-                    } else {
-                        "${sub.lang.uppercase()} (SubDL)"
-                    }
-                    SubtitleTrack(
-                        url = fullUrl,
-                        language = label
-                    )
-                }
-                Result.success(tracks)
+            val response = http.execute(
+                TavroHttpRequest(method = "GET", url = urlBuilder.toString())
+            )
+            if (!response.isSuccessful) {
+                return@withContext Result.failure(IOException("SubDL HTTP ${response.statusCode}"))
             }
+            val parsed = json.decodeFromString<SubDlResponse>(response.bodyText())
+            val tracks = parsed.subtitles.map { sub ->
+                val fullUrl = if (sub.url.startsWith("http")) sub.url else "https://dl.subdl.com${sub.url}"
+                val label = if (sub.release_name.isNotBlank()) {
+                    "${sub.lang.uppercase()} - ${sub.release_name.take(24)}"
+                } else {
+                    "${sub.lang.uppercase()} (SubDL)"
+                }
+                SubtitleTrack(
+                    url = fullUrl,
+                    language = label
+                )
+            }
+            Result.success(tracks)
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result. Transport
+            // failures arrive sanitized (TavroHttpException) so the
+            // api_key in the request URL cannot leak via an exception
+            // message into logs or crash reports.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }

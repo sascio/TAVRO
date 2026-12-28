@@ -63,11 +63,21 @@ kotlin {
         commonMain.dependencies {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
+            // Networking Wave 1: common Ktor API behind the TavroHttp seam.
+            // Android runs the OkHttp engine over the existing preconfigured
+            // clients (DohDns/pool/cache/interceptors unchanged); iOS runs
+            // Darwin/NSURLSession (system DNS only, accepted feature loss).
+            implementation(libs.ktor.client.core)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
+            implementation(libs.ktor.client.mock)
+            implementation(libs.kotlinx.coroutines.test)
+        }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
         }
         androidMain {
             // Remaining Android files stay in src/main/java for now; new
@@ -80,6 +90,7 @@ kotlin {
                 api(files("libs/quickjs-kt.jar"))
                 compileOnly(files("libs/lib-nuvio-engine-android-0.1.6.aar"))
                 implementation(libs.okhttp)
+                implementation(libs.ktor.client.okhttp)
                 implementation(libs.jsoup)
                 // Annotation-only (@Immutable). Version pinned to the one
                 // Compose BOM 2024.11.00 resolves; platform() notation is
