@@ -22,9 +22,14 @@ object TrailerPlaybackResolver {
         maxHeight: Int = 1080,
     ): TrailerPlaybackSource? {
         if (youtubeUrl.isBlank()) return null
+        val startedMs = TrailerPerfLog.nowMs()
         val key = cacheKey(youtubeUrl, maxHeight)
         cache[key]?.let { cached ->
             if (System.currentTimeMillis() - cached.resolvedAtMs < CACHE_TTL_MS) {
+                TrailerPerfLog.log(
+                    "resolve", TrailerPerfLog.nowMs() - startedMs,
+                    "cache=hit maxHeight=$maxHeight outcome=ok",
+                )
                 return cached.source
             }
             cache.remove(key, cached)
@@ -33,6 +38,10 @@ object TrailerPlaybackResolver {
         if (resolved != null) {
             cache[key] = CachedSource(resolved, System.currentTimeMillis())
         }
+        TrailerPerfLog.log(
+            "resolve", TrailerPerfLog.nowMs() - startedMs,
+            "cache=miss maxHeight=$maxHeight outcome=${if (resolved != null) "ok" else "null"}",
+        )
         return resolved
     }
 

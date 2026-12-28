@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit
 
 class TavroApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
+        val startupStartedMs = com.tavro.core.trailer.TrailerPerfLog.nowMs()
         super.onCreate()
         val isDebuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (isDebuggable) {
@@ -233,6 +234,10 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
                 com.tavro.data.cache.AppCacheManager.runAutomaticMaintenance(this@TavroApp)
             } catch (_: Exception) {}
         }
+        com.tavro.core.trailer.TrailerPerfLog.log(
+            "app_on_create", com.tavro.core.trailer.TrailerPerfLog.nowMs() - startupStartedMs,
+            "scope=synchronous",
+        )
     }
 
     private val imageHttpClient by lazy {

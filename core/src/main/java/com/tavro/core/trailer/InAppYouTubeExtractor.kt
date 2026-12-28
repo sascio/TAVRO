@@ -190,8 +190,10 @@ class InAppYouTubeExtractor {
         if (!forceRefresh && cached?.apiKey != null &&
             System.currentTimeMillis() - cachedWatchConfigAtMs < WATCH_CONFIG_TTL_MS
         ) {
+            TrailerPerfLog.log("watch_config", 0L, "cache=hit")
             return cached
         }
+        val watchConfigStartedMs = TrailerPerfLog.nowMs()
         val response = TrailerExtractionPlatform.performRequest(
             url = "https://www.youtube.com/watch?v=$videoId&hl=en",
             method = "GET",
@@ -203,6 +205,10 @@ class InAppYouTubeExtractor {
             throw IllegalStateException("Failed to fetch watch page (${response.status})")
         }
         val config = getWatchConfig(response.body)
+        TrailerPerfLog.log(
+            "watch_config", TrailerPerfLog.nowMs() - watchConfigStartedMs,
+            "cache=miss forceRefresh=$forceRefresh outcome=${if (config.apiKey != null) "ok" else "no_key"}",
+        )
         if (config.apiKey != null) {
             cachedWatchConfig = config
             cachedWatchConfigAtMs = System.currentTimeMillis()
@@ -231,13 +237,19 @@ class InAppYouTubeExtractor {
     ): TrailerPlaybackSource? = withContext(Dispatchers.Default) {
         if (youtubeUrl.isBlank()) return@withContext null
 
-        runCatching {
+        val startedMs = TrailerPerfLog.nowMs()
+        val result = runCatching {
             withTimeout(EXTRACTOR_TIMEOUT_MS) {
                 extractPlaybackSourceInternal(youtubeUrl, singleUrl, maxHeight)
             }
         }.onFailure {
             Log.w(TRAILER_EXTRACTOR_TAG, "Trailer extractor failed for $youtubeUrl: ${it.message}")
         }.getOrNull()
+        TrailerPerfLog.log(
+            "extract", TrailerPerfLog.nowMs() - startedMs,
+            "singleUrl=$singleUrl maxHeight=$maxHeight outcome=${if (result != null) "ok" else "null"}",
+        )
+        result
     }
 
     private suspend fun extractPlaybackSourceInternal(

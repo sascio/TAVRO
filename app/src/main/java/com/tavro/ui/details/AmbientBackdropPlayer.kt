@@ -44,6 +44,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MergingMediaSource
+import com.tavro.core.trailer.TrailerPerfLog
 import com.tavro.core.trailer.TrailerPlaybackResolver
 import com.tavro.core.trailer.TrailerPlaybackSource
 import android.util.Log
@@ -118,6 +119,7 @@ fun AmbientBackdropPlayer(
             return@LaunchedEffect
         }
         resolved = null
+        val heroStartedMs = TrailerPerfLog.nowMs()
         val source = coroutineScope {
             val resolving = async(Dispatchers.IO) {
                 // Hero surface is small: 720p starts visibly faster than
@@ -129,6 +131,11 @@ fun AmbientBackdropPlayer(
             }
             resolving.await()
         }
+        TrailerPerfLog.log(
+            "hero_resolve_wait", TrailerPerfLog.nowMs() - heroStartedMs,
+            "candidate=${candidateIndex + 1}/${candidates.size} delaySeconds=$delaySeconds " +
+                "outcome=${if (source != null) "ok" else "null"}",
+        )
         if (source == null) {
             Log.w(
                 "TavroHeroTrailer",
@@ -206,6 +213,7 @@ private fun AmbientBackdropPlayerSurface(
 
     var playerContainer by remember { mutableStateOf<HeroTrailerTextureContainer?>(null) }
     var hasRenderedFirstFrame by remember(source) { mutableStateOf(false) }
+    val surfaceStartedMs = remember(source) { TrailerPerfLog.nowMs() }
 
     val exoPlayer = remember(source) {
         val dataSourceFactory = DefaultDataSource.Factory(context, YoutubeChunkedDataSourceFactory())
@@ -261,6 +269,10 @@ private fun AmbientBackdropPlayerSurface(
             }
 
             override fun onRenderedFirstFrame() {
+                TrailerPerfLog.log(
+                    "hero_first_frame", TrailerPerfLog.nowMs() - surfaceStartedMs,
+                    "instant=$instant",
+                )
                 hasRenderedFirstFrame = true
                 if (exoPlayer.isPlaying && latestCanPlay.value) {
                     latestOnPlaybackActive.value(true)

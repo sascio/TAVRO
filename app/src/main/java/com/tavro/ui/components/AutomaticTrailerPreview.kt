@@ -49,6 +49,7 @@ import com.tavro.core.model.MediaDetail
 import com.tavro.core.trailer.TrailerPreviewSource
 import com.tavro.core.trailer.orderedHeroTrailerIds
 import com.tavro.core.trailer.TrailerPreviewCandidate
+import com.tavro.core.trailer.TrailerPerfLog
 import com.tavro.core.trailer.TrailerPreviewPolicy
 import com.tavro.ui.theme.LocalReduceMotion
 import com.tavro.ui.util.ConnectivityObserver
@@ -139,6 +140,7 @@ internal fun rememberHomeTrailerSource(
             trailer = cache[identity]
             return@LaunchedEffect
         }
+        val metadataStartedMs = TrailerPerfLog.nowMs()
         val metadata = try {
             withTimeoutOrNull(9000) {
                 ProviderRepository.Default.getDetails(item, providerName = item.provider)
@@ -149,6 +151,10 @@ internal fun rememberHomeTrailerSource(
             null
         }
         coroutineContext.ensureActive()
+        TrailerPerfLog.log(
+            "home_metadata", TrailerPerfLog.nowMs() - metadataStartedMs,
+            "outcome=${if (metadata != null) "ok" else "null_or_timeout"}",
+        )
         val found = metadata?.let(::resolveArtworkTrailer)
         if (metadata != null) {
             if (cache.size >= 24) cache.remove(cache.keys.first())
