@@ -32,9 +32,13 @@ kotlin {
         commonMain.dependencies {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
+            // Spike: does quickjs-kt compile for iOS with the project's
+            // current Kotlin version? See QuickJsSpike.kt.
+            implementation(libs.quickjs.kt)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
         }
     }
 }
