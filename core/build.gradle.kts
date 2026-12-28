@@ -80,6 +80,9 @@ kotlin {
                 // Compose BOM 2024.11.00 resolves; platform() notation is
                 // not supported inside source-set dependencies.
                 compileOnly("androidx.compose.runtime:runtime:1.7.5")
+                // @VisibleForTesting was previously transitive via the
+                // removed Material dependency; declare it explicitly.
+                implementation("androidx.annotation:annotation:1.9.1")
             }
         }
         androidUnitTest {
