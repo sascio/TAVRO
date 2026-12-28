@@ -20,17 +20,17 @@ class FormEncodingTest {
     @Test
     fun reservedSetIsPercentEncoded() {
         assertEquals(
-            "%22%27%3C%3E%23%26%3D%2B%25",
-            encodeFormComponent("\"'<>#&=+%"),
+            "%21%22%23%24%26%27%28%29%2C%2F%3A%3B%3C%3D%3E%3F%40" +
+                "%5B%5C%5D%5E%60%7B%7C%7D%7E%2B%25",
+            encodeFormComponent("!\"#\$&'(),/:;<=>?@[\\]^`{|}~+%"),
         )
     }
 
     @Test
     fun unreservedPunctuationStaysLiteral() {
-        // Notably '/', ':' and '?' — magnet links and hoster URLs keep
-        // their shape, exactly as FormBody sent them.
-        val literal = "!\$()*,-./:;?@[\\]^_`{|}~"
-        assertEquals(literal, encodeFormComponent(literal))
+        // Only these four punctuation marks survive, as in FormBody.
+        assertEquals("-._*", encodeFormComponent("-._*"))
+        assertEquals("abcXYZ019", encodeFormComponent("abcXYZ019"))
     }
 
     @Test
@@ -45,7 +45,7 @@ class FormEncodingTest {
     fun magnetLinkMatchesFormBodyBytes() {
         val magnet = "magnet:?xt=urn:btih:ABC&dn=My Movie+Plus%20Encoded"
         assertEquals(
-            "magnet=magnet:?xt%3Durn:btih:ABC%26dn%3DMy+Movie%2BPlus%2520Encoded",
+            "magnet=magnet%3A%3Fxt%3Durn%3Abtih%3AABC%26dn%3DMy+Movie%2BPlus%2520Encoded",
             encodeFormBody(listOf("magnet" to magnet)).decodeToString(),
         )
     }
@@ -54,7 +54,7 @@ class FormEncodingTest {
     fun hosterLinkMatchesFormBodyBytes() {
         val link = "https://host.example/file name.mkv?token=a+b&x=1"
         assertEquals(
-            "link=https://host.example/file+name.mkv?token%3Da%2Bb%26x%3D1",
+            "link=https%3A%2F%2Fhost.example%2Ffile+name.mkv%3Ftoken%3Da%2Bb%26x%3D1",
             encodeFormBody(listOf("link" to link)).decodeToString(),
         )
     }

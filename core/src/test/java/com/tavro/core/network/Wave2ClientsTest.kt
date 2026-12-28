@@ -151,7 +151,7 @@ class Wave2ClientsTest {
         assertEquals("Bearer key-1", request.headers["Authorization"])
         assertEquals(FORM_CONTENT_TYPE, request.contentType)
         assertEquals(
-            "link=https://host.example/a+b?x%3D1%26y%3D2",
+            "link=https%3A%2F%2Fhost.example%2Fa+b%3Fx%3D1%26y%3D2",
             request.body!!.decodeToString(),
         )
     }
@@ -193,7 +193,7 @@ class Wave2ClientsTest {
             http.requests.map { "${it.method} ${it.url}" },
         )
         assertEquals(
-            "magnet=magnet:?xt%3Durn:btih:ABC%26dn%3DMy+Movie",
+            "magnet=magnet%3A%3Fxt%3Durn%3Abtih%3AABC%26dn%3DMy+Movie",
             http.requests[0].body!!.decodeToString(),
         )
         // Largest video file (id 2) is selected, as before.

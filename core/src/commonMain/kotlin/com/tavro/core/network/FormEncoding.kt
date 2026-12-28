@@ -10,12 +10,13 @@ package com.tavro.core.network
  * pinned by tests instead of trusting either of those:
  * - space (0x20) becomes `+`, and a literal `+` becomes `%2B`
  * - `%` becomes `%25` (input is never treated as already-encoded)
- * - `"`, `'`, `<`, `>`, `#`, `&`, `=` are percent-encoded
+ * - almost every punctuation character is percent-encoded
+ *   (`! " # $ & ' ( ) , / : ; < = > ? @ [ \ ] ^ ` { | } ~`), so a
+ *   magnet link's `:`/`?`/`&`/`=` and a hoster URL's `://` all go out
+ *   encoded, exactly as FormBody sent them
  * - control characters (< 0x20), DEL (0x7F) and every non-ASCII
  *   character are percent-encoded as their UTF-8 bytes, uppercase hex
- * - everything else (including `! $ ( ) * , / : ; ? @ [ ] \ ^ ` { | } ~`)
- *   is copied literally — notably `/`, `:` and `?` inside magnet links
- *   and hoster URLs stay readable, exactly as FormBody sent them
+ * - only alphanumerics and `-`, `.`, `_`, `*` are copied literally
  *
  * The androidUnitTest suite compares this encoder against the real
  * OkHttp FormBody over every printable ASCII character, control and
@@ -39,7 +40,7 @@ fun encodeFormComponent(value: String): String {
 }
 
 /** OkHttp `HttpUrl.FORM_ENCODE_SET` plus `+`/`%`, which FormBody always encodes. */
-private const val FORM_ENCODE_SET = "\"'<>#&=+%"
+private const val FORM_ENCODE_SET = "!\"#\$&'(),/:;<=>?@[\\]^`{|}~+%"
 
 private const val HEX_DIGITS = "0123456789ABCDEF"
 
