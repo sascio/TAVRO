@@ -59,7 +59,10 @@ class PluginSecurityPolicyTest {
             "//euthopiar-vault.sehgalvansh716.workers.dev/3/movie/123/external_ids",
             "euthopiar-vault.sehgalvansh716.workers.dev/3/movie/123/external_ids/",
         ).forEach { url ->
-            val prepared = PluginSecurityPolicy.prepareTmdbFetch(url, key, base)
+            val prepared = PluginSecurityPolicy.prepareTmdbFetch(
+                url, key, base,
+                extraTmdbHosts = setOf("euthopiar-vault.sehgalvansh716.workers.dev"),
+            )
             assertTrue("expected TMDB for $url", prepared.isTmdb)
             assertTrue(prepared.publicUrl.startsWith(base))
             assertFalse(prepared.publicUrl.contains("api_key"))

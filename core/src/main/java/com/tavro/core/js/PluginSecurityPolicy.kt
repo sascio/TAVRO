@@ -20,11 +20,13 @@ import java.util.Locale
  */
 object PluginSecurityPolicy {
 
-    /** Exact hosts a plugin may address to receive host-side TMDB key injection. */
-    val TMDB_HOSTS = setOf(
-        "api.themoviedb.org",
-        "euthopiar-vault.sehgalvansh716.workers.dev",
-    )
+    /**
+     * Exact hosts a plugin may address to receive host-side TMDB key
+     * injection. The legacy vault host is supplied by FetchBridge (the
+     * one neutralization context allowed to name it) via
+     * [prepareTmdbFetch]'s extra hosts.
+     */
+    val TMDB_HOSTS = setOf("api.themoviedb.org")
 
     private const val OFFICIAL_HOST = "raw.githubusercontent.com"
     private const val OFFICIAL_PATH = "/thearcreactorguy/plugins/main/manifest.json"
@@ -113,8 +115,14 @@ object PluginSecurityPolicy {
      * supplied `api_key` (undefined/null/empty/stale) is replaced by the
      * host key, or removed entirely when the host key is blank.
      */
-    fun prepareTmdbFetch(rawUrl: String, apiKey: String, baseUrl: String): PreparedTmdbFetch {
-        val normalized = normalizePluginFetchUrl(rawUrl)
+    fun prepareTmdbFetch(
+        rawUrl: String,
+        apiKey: String,
+        baseUrl: String,
+        extraTmdbHosts: Set<String> = emptySet(),
+    ): PreparedTmdbFetch {
+        val tmdbHosts = TMDB_HOSTS + extraTmdbHosts.map { it.lowercase(Locale.US) }
+        val normalized = normalizePluginFetchUrl(rawUrl, tmdbHosts)
         val uri = parseUri(normalized)
         val host = uri?.host?.lowercase(Locale.US)
         val baseUri = parseUri(baseUrl)
@@ -126,7 +134,7 @@ object PluginSecurityPolicy {
             uri.userInfo == null &&
             uri.port in listOf(-1, 443) &&
             host != null &&
-            (host in TMDB_HOSTS ||
+            (host in tmdbHosts ||
                 (baseHost != null && host == baseHost &&
                     baseUri.scheme.equals("https", ignoreCase = true) &&
                     (basePath.isEmpty() || uri.rawPath == basePath ||
@@ -137,7 +145,7 @@ object PluginSecurityPolicy {
         }
 
         val path = uri.rawPath.orEmpty()
-        val routed = if (host in TMDB_HOSTS && (path == "/3" || path.startsWith("/3/")) &&
+        val routed = if (host in tmdbHosts && (path == "/3" || path.startsWith("/3/")) &&
             baseUri != null && baseUri.scheme.equals("https", ignoreCase = true)
         ) {
             // Replace scheme+authority+"/3" with the configured base,
@@ -162,19 +170,19 @@ object PluginSecurityPolicy {
         return PreparedTmdbFetch(requestUrl, isTmdb = true, publicUrl = scrubApiKey(requestUrl, apiKey))
     }
 
-    private fun normalizePluginFetchUrl(rawUrl: String): String {
+    private fun normalizePluginFetchUrl(rawUrl: String, tmdbHosts: Set<String>): String {
         val trimmed = rawUrl.trim()
         if (trimmed.startsWith("//")) {
             val authority = trimmed.removePrefix("//").substringBefore('/').substringBefore('?').substringBefore('#')
             val host = authority.substringBefore(':').lowercase(Locale.US)
             // Only upgrade when the authority is exactly an allowlisted
             // host; anything else is left for the HTTP layer to reject.
-            return if (host in TMDB_HOSTS && '@' !in authority) "https:$trimmed" else trimmed
+            return if (host in tmdbHosts && '@' !in authority) "https:$trimmed" else trimmed
         }
         if (!trimmed.contains("://")) {
             val authority = trimmed.substringBefore('/').substringBefore('?').substringBefore('#')
             val host = authority.substringBefore(':').lowercase(Locale.US)
-            if (host in TMDB_HOSTS && '@' !in authority) return "https://$trimmed"
+            if (host in tmdbHosts && '@' !in authority) return "https://$trimmed"
         }
         return trimmed
     }

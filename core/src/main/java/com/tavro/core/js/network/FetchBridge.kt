@@ -66,6 +66,9 @@ class FetchBridge : HostModule {
             rawUrl = url,
             apiKey = apiKey,
             baseUrl = com.tavro.core.util.TmdbBridge.BASE_URL,
+            // Legacy vault host: recognized only to route it to the
+            // configured base, never as a runtime API dependency.
+            extraTmdbHosts = setOf("euthopiar-vault.sehgalvansh716.workers.dev"),
         )
         val isTmdb = prepared.isTmdb
         val effectiveUrl = prepared.requestUrl
