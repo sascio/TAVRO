@@ -1,27 +1,31 @@
 package com.tavro.core.util
 
-import org.junit.Assert.*
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class JsUnpackerTest {
 
     @Test
     fun testIsPackedWithPackedScript() {
         val sample = "eval(function(p,a,c,k,e,d){...}('0 1=2;',3,3,'var|x|10'.split('|')))"
-        assertTrue("Should detect packed script", JsUnpacker.isPacked(sample))
+        assertTrue(JsUnpacker.isPacked(sample), "Should detect packed script")
     }
 
     @Test
     fun testIsPackedWithNormalScript() {
         val normal = "var x = 10; console.log(x);"
-        assertFalse("Should return false for normal script", JsUnpacker.isPacked(normal))
+        assertFalse(JsUnpacker.isPacked(normal), "Should return false for normal script")
     }
 
     @Test
     fun testUnpackBasicString() {
         val packed = "eval(function(p,a,c,k,e,d){...}('0 1=2;',3,3,'var|x|10'.split('|'))"
         val unpacked = JsUnpacker.unpack(packed)
-        assertNotNull("Unpacked script should not be null", unpacked)
+        assertNotNull(unpacked, "Unpacked script should not be null")
         assertEquals("var x=10;", unpacked)
     }
 
@@ -55,6 +59,6 @@ class JsUnpackerTest {
     @Test
     fun testUnpackInvalidOrMalformedReturnsNull() {
         val invalid = "eval(function(invalid){"
-        assertNull("Invalid format should return null", JsUnpacker.unpack(invalid))
+        assertNull(JsUnpacker.unpack(invalid), "Invalid format should return null")
     }
 }
