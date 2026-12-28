@@ -1,0 +1,32 @@
+{
+  "apps": [
+    {
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "TAVRO uses your local network to reach media servers and devices on the same Wi-Fi.",
+          "NSPhotoLibraryUsageDescription": "TAVRO uses your photo library so you can choose a custom profile photo."
+        }
+      },
+      "bundleIdentifier": "com.tavro.app",
+      "category": "entertainment",
+      "developerName": "TAVRO",
+      "iconURL": "https://raw.githubusercontent.com/sascio/TAVRO/main/app/src/main/ic_launcher-playstore.png",
+      "localizedDescription": "TAVRO on iOS: the same UI, features and functions as the Android app, built from one Kotlin Multiplatform codebase. The IPA is unsigned; AltStore or SideStore signs it with your Apple ID when you install.",
+      "name": "TAVRO",
+      "subtitle": "Movies, series and anime",
+      "tintColor": "#FB0115",
+      "versions": []
+    }
+  ],
+  "description": "Unsigned TAVRO IPA for sideloading. AltStore or SideStore re-signs the app with your own Apple ID at install time; this is not an App Store listing. With a free Apple ID the app expires after 7 days unless AltStore/SideStore refreshes it.",
+  "featuredApps": [
+    "com.tavro.app"
+  ],
+  "iconURL": "https://raw.githubusercontent.com/sascio/TAVRO/main/app/src/main/ic_launcher-playstore.png",
+  "name": "TAVRO",
+  "news": [],
+  "subtitle": "TAVRO for iOS (sideload)",
+  "tintColor": "#FB0115",
+  "website": "https://github.com/sascio/TAVRO"
+}
