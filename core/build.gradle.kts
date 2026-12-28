@@ -106,12 +106,12 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
     implementation(libs.jsoup)
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.16.1")
-    implementation("com.google.android.material:material:1.12.0")
-    implementation("com.dylibso.chicory:runtime:1.0.0")
+    implementation(libs.jackson.module.kotlin)
+    implementation(libs.material)
+    implementation(libs.chicory.runtime)
     compileOnly(platform(libs.androidx.compose.bom))
-    compileOnly("androidx.compose.runtime:runtime")
-    testImplementation("junit:junit:4.13.2")
+    compileOnly(libs.androidx.compose.runtime)
+    testImplementation(libs.junit)
 }
 
 // ---------------------------------------------------------------------------
