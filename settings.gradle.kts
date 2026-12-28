@@ -14,4 +14,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "TAVRO"
-include(":core", ":app", ":shared")
+include(":core", ":app", ":shared", ":glass-spike")
