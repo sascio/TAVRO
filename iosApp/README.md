@@ -31,16 +31,26 @@ bundle ids, and that the app is genuinely unsigned before packaging.
 
 ## CI
 
-The workflow that runs this on a macOS runner is prepared at
-`docs/ios-ipa-workflow.yml`. It is inert there: it must be moved to
-`.github/workflows/ios-ipa.yml` (the connected GitHub App cannot write
-workflow files) before any IPA proof exists. Until a macOS run is green,
-nothing about the IPA is verified — local checks only cover the Kotlin
-common code, script syntax, and file formats.
+`.github/workflows/ios-ipa.yml` runs this on a macOS runner (path-filtered
+to iOS-touching changes, plus manual dispatch). It has two jobs: the
+unsigned IPA build and the shared iOS simulator tests, with a gate job
+requiring both. The unsigned IPA pipeline has produced an IPA artifact;
+the simulator-tests job still needs a green rerun before it counts as
+verified, and nothing here is device-verified until the IPA is sideloaded
+and opened on a real iPhone.
+
+## Sideload source (draft)
+
+`store.json` at the repo root is the AltStore/SideStore source draft. It
+is not publishable yet: the version entry's `downloadURL`, `size`, and
+`date` must be filled from the first GitHub Release that carries the IPA
+asset, and `iconURL` must point at the real 1024px icon once that artwork
+is committed. Until then, install test IPAs directly from the CI artifact
+through AltStore/SideStore instead of adding the source.
 
 ## Deliberately not here yet
 
 Compose Multiplatform UI, player bridge, widget/Live Activity targets,
-signed builds, entitlements/capabilities, real icon artwork (the build
-script generates a placeholder 1024px icon when none is present), and the
-sideload store source. Each lands with the phase that needs it.
+signed builds, entitlements/capabilities, and real icon artwork (the
+build script generates a placeholder 1024px icon when none is present).
+Each lands with the phase that needs it.

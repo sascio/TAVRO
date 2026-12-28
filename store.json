@@ -1,0 +1,41 @@
+{
+  "apps": [
+    {
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "TAVRO uses your local network to reach media servers and devices on the same Wi-Fi."
+        }
+      },
+      "bundleIdentifier": "com.tavro.app",
+      "category": "entertainment",
+      "developerName": "TAVRO",
+      "iconURL": "https://raw.githubusercontent.com/sascio/TAVRO/main/iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/app-icon-1024.png",
+      "localizedDescription": "TAVRO on iOS: the same UI, features and functions as the Android app, built from one Kotlin Multiplatform codebase. The IPA is unsigned; AltStore or SideStore signs it with your Apple ID when you install.",
+      "name": "TAVRO",
+      "subtitle": "Movies, series and anime",
+      "tintColor": "#F273D9",
+      "versions": [
+        {
+          "buildVersion": "1",
+          "date": "2026-12-29T00:00:00+05:30",
+          "downloadURL": "https://github.com/sascio/TAVRO/releases/download/v1.0.0/TAVRO-1.0.0-iOS-unsigned.ipa",
+          "localizedDescription": "Draft entry. Replace downloadURL, size and date from the first GitHub Release that carries the unsigned IPA asset before publishing this source.",
+          "minOSVersion": "16.1",
+          "size": 0,
+          "version": "1.0.0"
+        }
+      ]
+    }
+  ],
+  "description": "Unsigned TAVRO IPA for sideloading. AltStore or SideStore re-signs the app with your own Apple ID at install time; this is not an App Store listing. With a free Apple ID the app expires after 7 days unless AltStore/SideStore refreshes it.",
+  "featuredApps": [
+    "com.tavro.app"
+  ],
+  "iconURL": "https://raw.githubusercontent.com/sascio/TAVRO/main/iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/app-icon-1024.png",
+  "name": "TAVRO",
+  "news": [],
+  "subtitle": "TAVRO for iOS (sideload)",
+  "tintColor": "#F273D9",
+  "website": "https://github.com/sascio/TAVRO"
+}
