@@ -76,8 +76,10 @@ kotlin {
                 compileOnly(files("libs/lib-nuvio-engine-android-0.1.6.aar"))
                 implementation(libs.okhttp)
                 implementation(libs.jsoup)
-                compileOnly(platform(libs.androidx.compose.bom))
-                compileOnly("androidx.compose.runtime:runtime")
+                // Annotation-only (@Immutable). Version pinned to the one
+                // Compose BOM 2024.11.00 resolves; platform() notation is
+                // not supported inside source-set dependencies.
+                compileOnly("androidx.compose.runtime:runtime:1.7.5")
             }
         }
         androidUnitTest {
