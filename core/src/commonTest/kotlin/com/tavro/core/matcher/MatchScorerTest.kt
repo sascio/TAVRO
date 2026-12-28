@@ -660,8 +660,8 @@ class MatchScorerTest {
         val ascii = MatchScorer.score(hints, "Amelie", 2001, ContentType.MOVIE)
         assertEquals(ascii, accented, 0.001)
         assertTrue(
-            "accented exact match should auto-accept, got $accented",
             accented >= MatchScorer.THRESHOLD_AUTO_ACCEPT,
+            "accented exact match should auto-accept, got $accented",
         )
     }
 
@@ -680,13 +680,13 @@ class MatchScorerTest {
             animeHints, "Sousou no Frieren", 2023, ContentType.TV_SERIES,
         )
         assertTrue(
+            typedTv < typedAnime - 0.5,
             "TV-typed candidate must not overwrite anime hints " +
                 "($typedTv vs $typedAnime)",
-            typedTv < typedAnime - 0.5,
         )
         assertTrue(
-            "TV-typed mismatch must stay below auto-accept, got $typedTv",
             typedTv < MatchScorer.THRESHOLD_AUTO_ACCEPT,
+            "TV-typed mismatch must stay below auto-accept, got $typedTv",
         )
     }
 }
