@@ -74,16 +74,22 @@ kotlin {
             // Android-only code (expect/actual implementations) goes in
             // src/androidMain. Phase 1 batch 1 moved the first pure files
             // (addon models/parser/transport URLs, JsUnpacker, hero trailer
-            // audio state, plugin/match models) to commonMain.
+            // audio state, plugin/match models) to commonMain; batch 2
+            // moved the MediaModels keystone (without @Immutable),
+            // AniListModels, StreamEmission, HomeCatalog definitions/
+            // parser, HeroTrailerSelector, ExtractorApi and MatchScorer
+            // (behind a small expect/actual seam for its three JDK calls).
             kotlin.srcDirs("src/main/java", "src/androidMain/kotlin")
             dependencies {
                 api(files("libs/quickjs-kt.jar"))
                 compileOnly(files("libs/lib-nuvio-engine-android-0.1.6.aar"))
                 implementation(libs.okhttp)
                 implementation(libs.jsoup)
-                // Annotation-only (@Immutable). Version pinned to the one
-                // Compose BOM 2024.11.00 resolves; platform() notation is
-                // not supported inside source-set dependencies.
+                // Annotation-only (@Immutable, now only TmdbMediaExtrasClient
+                // in :core — MediaModels dropped it in batch 2). Version
+                // pinned to the one Compose BOM 2024.11.00 resolves;
+                // platform() notation is not supported inside source-set
+                // dependencies.
                 compileOnly("androidx.compose.runtime:runtime:1.7.5")
                 // @VisibleForTesting was previously transitive via the
                 // removed Material dependency; declare it explicitly.
