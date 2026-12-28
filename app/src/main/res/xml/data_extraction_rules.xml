@@ -1,7 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  TAVRO data extraction rules (API 31+ via android:dataExtractionRules).
+
+  Same exclusions as backup_rules.xml, applied to BOTH cloud-backup and
+  device-transfer so tokens never leave the device through either path:
+    datastore/                    DataStore files (Supabase session tokens,
+                                  Trakt/Simkl OAuth tokens, Gemini API key)
+    databases/                    Room `tavro_database` incl.
+                                  download_auth_context.headersJson
+    trakt_auth_prefs.xml          Trakt OAuth code verifier
+    simkl_auth_prefs.xml          Simkl OAuth code verifier
+
+  Everything else stays eligible for backup (files/**, remaining shared_prefs).
+  Directory excludes are primary; explicit file entries are a fallback for
+  platforms matching only concrete paths.
+-->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="file" path="datastore/" />
+        <exclude domain="file" path="datastore/tavro_settings.preferences_pb" />
+        <exclude domain="file" path="datastore/tavro_ai_vault.preferences_pb" />
+        <exclude domain="file" path="datastore/tavro_gifts.preferences_pb" />
+        <exclude domain="database" path="tavro_database" />
+        <exclude domain="database" path="tavro_database-journal" />
+        <exclude domain="database" path="tavro_database-shm" />
+        <exclude domain="database" path="tavro_database-wal" />
+        <exclude domain="sharedpref" path="trakt_auth_prefs.xml" />
+        <exclude domain="sharedpref" path="simkl_auth_prefs.xml" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="file" path="datastore/" />
+        <exclude domain="file" path="datastore/tavro_settings.preferences_pb" />
+        <exclude domain="file" path="datastore/tavro_ai_vault.preferences_pb" />
+        <exclude domain="file" path="datastore/tavro_gifts.preferences_pb" />
+        <exclude domain="database" path="tavro_database" />
+        <exclude domain="database" path="tavro_database-journal" />
+        <exclude domain="database" path="tavro_database-shm" />
+        <exclude domain="database" path="tavro_database-wal" />
+        <exclude domain="sharedpref" path="trakt_auth_prefs.xml" />
+        <exclude domain="sharedpref" path="simkl_auth_prefs.xml" />
     </device-transfer>
 </data-extraction-rules>

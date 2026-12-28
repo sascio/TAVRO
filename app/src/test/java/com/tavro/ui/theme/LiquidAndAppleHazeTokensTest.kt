@@ -105,10 +105,11 @@ class LiquidAndAppleHazeTokensTest {
 
     @Test
     fun `canonical header design tokens define frosted and liquid geometry and appear disappear motion`() {
-        assertEquals(56.dp, TavroHeaderTokens.BarHeightRegular)
-        assertEquals(48.dp, TavroHeaderTokens.BarHeightCompact)
-        assertEquals(48.dp, TavroHeaderTokens.barHeight(isCompactHeight = true))
-        assertEquals(56.dp, TavroHeaderTokens.barHeight(isCompactHeight = false))
+        // v1.9.x slimmed the canonical header: 56/48dp -> 46/42dp
+        assertEquals(46.dp, TavroHeaderTokens.BarHeightRegular)
+        assertEquals(42.dp, TavroHeaderTokens.BarHeightCompact)
+        assertEquals(42.dp, TavroHeaderTokens.barHeight(isCompactHeight = true))
+        assertEquals(46.dp, TavroHeaderTokens.barHeight(isCompactHeight = false))
         assertEquals(140.dp, TavroHeaderTokens.ScrollTransitionDistance)
 
         // Smootherstep curve endpoints & monotonic transition

@@ -2,6 +2,8 @@ package com.tavro.data.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -23,6 +25,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -35,9 +39,9 @@ object AppUpdateConfig {
     const val GITHUB_REPO_URL = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO"
     const val GITHUB_RELEASES_URL = "$GITHUB_REPO_URL/releases"
     const val GITHUB_LATEST_API_URL = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
-    const val GITHUB_ALL_RELEASES_API_URL = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases"
+    const val GITHUB_ALL_RELEASES_API_URL = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases?per_page=100"
     const val GITHUB_LATEST_FALLBACK_API_URL = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO_FALLBACK/releases/latest"
-    const val GITHUB_ALL_FALLBACK_API_URL = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO_FALLBACK/releases"
+    const val GITHUB_ALL_FALLBACK_API_URL = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO_FALLBACK/releases?per_page=100"
 }
 
 @Immutable
@@ -50,7 +54,8 @@ data class ReleaseInfo(
     val htmlUrl: String,
     val apkDownloadUrl: String?,
     val apkSizeBytes: Long = 0L,
-    val isPrerelease: Boolean = false
+    val isPrerelease: Boolean = false,
+    val apkAssetName: String? = null
 )
 
 sealed interface UpdateCheckState {
@@ -68,32 +73,130 @@ sealed interface ApkDownloadState {
     data class Error(val message: String) : ApkDownloadState
 }
 
+/**
+ * Semantic-version comparison, matching the StreamBridge updater: numeric core
+ * first, then prerelease identifiers (beta.2 < beta.11), and a stable release
+ * outranks a prerelease of the same core version. Build metadata (+...) is
+ * ignored. Unparseable versions are never treated as newer.
+ */
+internal data class ParsedVersion(
+    val core: List<Long>,
+    val prerelease: List<String>
+) : Comparable<ParsedVersion> {
+    override fun compareTo(other: ParsedVersion): Int {
+        val maxLen = maxOf(core.size, other.core.size)
+        for (i in 0 until maxLen) {
+            val cmp = core.getOrElse(i) { 0L }.compareTo(other.core.getOrElse(i) { 0L })
+            if (cmp != 0) return cmp
+        }
+        if (prerelease.isEmpty() && other.prerelease.isEmpty()) return 0
+        if (prerelease.isEmpty()) return 1
+        if (other.prerelease.isEmpty()) return -1
+        val shared = minOf(prerelease.size, other.prerelease.size)
+        for (i in 0 until shared) {
+            val cmp = comparePrereleaseIdentifier(prerelease[i], other.prerelease[i])
+            if (cmp != 0) return cmp
+        }
+        return prerelease.size.compareTo(other.prerelease.size)
+    }
+
+    private fun comparePrereleaseIdentifier(left: String, right: String): Int {
+        val leftNumeric = left.all(Char::isDigit)
+        val rightNumeric = right.all(Char::isDigit)
+        if (leftNumeric && rightNumeric) {
+            val l = left.trimStart('0').ifEmpty { "0" }
+            val r = right.trimStart('0').ifEmpty { "0" }
+            if (l.length != r.length) return l.length.compareTo(r.length)
+            return l.compareTo(r)
+        }
+        if (leftNumeric) return -1
+        if (rightNumeric) return 1
+        return left.compareTo(right)
+    }
+}
+
+internal fun parseVersion(raw: String?): ParsedVersion? {
+    if (raw.isNullOrBlank()) return null
+    val clean = raw.trim().removePrefix("v").removePrefix("V").substringBefore("+")
+    if (clean.isBlank()) return null
+    val corePart = clean.substringBefore("-")
+    val prereleasePart = clean.substringAfter("-", missingDelimiterValue = "")
+    val core = corePart.split(".").map { it.toLongOrNull() ?: return null }
+    if (core.isEmpty()) return null
+    val prerelease = prereleasePart.split(".").filter { it.isNotBlank() }
+    if (prereleasePart.isNotBlank() && prerelease.isEmpty()) return null
+    return ParsedVersion(core, prerelease)
+}
+
 fun isRemoteVersionNewer(currentVersion: String, remoteTag: String): Boolean {
-    val cleanCurrent = currentVersion.trim().removePrefix("v").removePrefix("V")
-    val cleanRemote = remoteTag.trim().removePrefix("v").removePrefix("V")
+    val current = parseVersion(currentVersion) ?: return false
+    val remote = parseVersion(remoteTag) ?: return false
+    return remote > current
+}
 
-    val currentCore = cleanCurrent.substringBefore("-").substringBefore("+")
-    val remoteCore = cleanRemote.substringBefore("-").substringBefore("+")
+internal fun isPrereleaseVersion(raw: String?): Boolean =
+    parseVersion(raw)?.prerelease?.isNotEmpty() == true
 
-    val currentParts = currentCore.split(".").mapNotNull { it.toIntOrNull() }
-    val remoteParts = remoteCore.split(".").mapNotNull { it.toIntOrNull() }
+private val prereleaseNamePattern = Regex(
+    "(?:^|[\\s._-])(alpha|beta|rc|preview)(?:[\\s._-]|$)",
+    RegexOption.IGNORE_CASE
+)
 
-    val maxLen = maxOf(currentParts.size, remoteParts.size)
-    for (i in 0 until maxLen) {
-        val curr = currentParts.getOrElse(i) { 0 }
-        val rem = remoteParts.getOrElse(i) { 0 }
-        if (rem > curr) return true
-        if (rem < curr) return false
+/**
+ * Pick the highest eligible release for the channel, like StreamBridge:
+ * drafts never count; the stable channel also excludes prereleases (GitHub
+ * flag, semver prerelease part, or alpha/beta/rc/preview in the title).
+ * Selection is by version, not by creation order.
+ */
+internal fun selectLatestRelease(
+    releases: List<ReleaseInfo>,
+    includePrereleases: Boolean
+): ReleaseInfo? = releases
+    .filter { release ->
+        val parsed = parseVersion(release.tagName) ?: return@filter false
+        includePrereleases || !(release.isPrerelease ||
+            parsed.prerelease.isNotEmpty() ||
+            prereleaseNamePattern.containsMatchIn(release.releaseTitle))
     }
+    .maxWithOrNull(compareBy { parseVersion(it.tagName) })
 
-    val currentHasPreRelease = cleanCurrent.contains("-") && !cleanCurrent.contains("-stable", ignoreCase = true)
-    val remoteHasPreRelease = cleanRemote.contains("-") && !cleanRemote.contains("-stable", ignoreCase = true)
+internal data class ApkAssetCandidate(
+    val name: String,
+    val downloadUrl: String,
+    val sizeBytes: Long
+)
 
-    if (currentHasPreRelease && !remoteHasPreRelease) {
-        return true
+/**
+ * Choose the APK asset for this device, like StreamBridge: prefer an asset
+ * naming a supported ABI (in device preference order), then a universal/all
+ * asset, then the first APK. Only HTTPS download URLs are eligible.
+ */
+internal fun chooseApkAsset(
+    assets: List<ApkAssetCandidate>,
+    supportedAbis: List<String>
+): ApkAssetCandidate? {
+    val apkAssets = assets.filter { asset ->
+        asset.name.endsWith(".apk", ignoreCase = true) &&
+            asset.downloadUrl.startsWith("https://", ignoreCase = true)
     }
+    if (apkAssets.isEmpty()) return null
+    if (apkAssets.size == 1) return apkAssets.first()
+    for (abi in supportedAbis) {
+        apkAssets.firstOrNull { assetNameMatchesAbi(it.name, abi) }?.let { return it }
+    }
+    return apkAssets.firstOrNull { asset ->
+        val name = asset.name.lowercase()
+        name.contains("universal") || name.contains("all")
+    } ?: apkAssets.first()
+}
 
-    return false
+internal fun assetNameMatchesAbi(name: String, abi: String): Boolean {
+    val haystack = name.lowercase()
+    val needle = abi.lowercase()
+    if (needle == "x86") {
+        return haystack.contains("x86") && !haystack.contains("x86_64")
+    }
+    return haystack.contains(needle)
 }
 
 class AppUpdateManager private constructor(private val context: Context) {
@@ -121,6 +224,10 @@ class AppUpdateManager private constructor(private val context: Context) {
         }
     }
 
+    /** True for debuggable (debug) builds; auto-check is skipped there, like StreamBridge. */
+    fun isDebugBuild(): Boolean =
+        context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+
     suspend fun checkForUpdates(forceManual: Boolean = false) {
         _updateState.value = UpdateCheckState.Checking
         val currentVersion = getCurrentVersionName()
@@ -128,100 +235,29 @@ class AppUpdateManager private constructor(private val context: Context) {
         withContext(Dispatchers.IO) {
             try {
                 val includePrereleases = preferencesRepository.includePrereleases.first()
-                val client = DohDns.sharedBaseClient
 
-                var releaseJson: JSONObject? = null
-
+                // Stable channel: GitHub's latest-release endpoint first
+                // (StreamBridge does the same); prerelease channel, or a
+                // missing latest release, falls back to the full list and
+                // picks the highest eligible version.
+                var release: ReleaseInfo? = null
                 if (!includePrereleases) {
-                    val request = Request.Builder()
-                        .url(AppUpdateConfig.GITHUB_LATEST_API_URL)
-                        .header("Accept", "application/vnd.github+json")
-                        .header("User-Agent", "TAVRO-App")
-                        .build()
-
-                    client.newCall(request).execute().use { response ->
-                        if (response.isSuccessful) {
-                            val body = response.body?.string()
-                            if (!body.isNullOrBlank()) {
-                                releaseJson = JSONObject(body)
-                            }
-                        } else if (response.code == 404) {
-                            // Fallback to legacy repo if rename hasn't fully propagated
-                            val fallbackReq = Request.Builder()
-                                .url(AppUpdateConfig.GITHUB_LATEST_FALLBACK_API_URL)
-                                .header("Accept", "application/vnd.github+json")
-                                .header("User-Agent", "TAVRO-App")
-                                .build()
-                            client.newCall(fallbackReq).execute().use { fbResponse ->
-                                if (fbResponse.isSuccessful) {
-                                    val fbBody = fbResponse.body?.string()
-                                    if (!fbBody.isNullOrBlank()) {
-                                        releaseJson = JSONObject(fbBody)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    release = fetchRelease(AppUpdateConfig.GITHUB_LATEST_API_URL)
+                        ?: fetchRelease(AppUpdateConfig.GITHUB_LATEST_FALLBACK_API_URL)
                 }
-
-                // If latest release was not found (404, or prereleases requested), query all releases
-                if (releaseJson == null) {
-                    val request = Request.Builder()
-                        .url(AppUpdateConfig.GITHUB_ALL_RELEASES_API_URL)
-                        .header("Accept", "application/vnd.github+json")
-                        .header("User-Agent", "TAVRO-App")
-                        .build()
-
-                    client.newCall(request).execute().use { response ->
-                        if (response.isSuccessful) {
-                            val body = response.body?.string()
-                            if (!body.isNullOrBlank()) {
-                                val array = JSONArray(body)
-                                for (i in 0 until array.length()) {
-                                    val obj = array.getJSONObject(i)
-                                    if (obj.optBoolean("draft", false)) continue
-                                    val isPre = obj.optBoolean("prerelease", false)
-                                    if (includePrereleases || !isPre) {
-                                        releaseJson = obj
-                                        break
-                                    }
-                                }
-                            }
-                        } else if (response.code == 404) {
-                            val fallbackReq = Request.Builder()
-                                .url(AppUpdateConfig.GITHUB_ALL_FALLBACK_API_URL)
-                                .header("Accept", "application/vnd.github+json")
-                                .header("User-Agent", "TAVRO-App")
-                                .build()
-                            client.newCall(fallbackReq).execute().use { fbResponse ->
-                                if (fbResponse.isSuccessful) {
-                                    val fbBody = fbResponse.body?.string()
-                                    if (!fbBody.isNullOrBlank()) {
-                                        val array = JSONArray(fbBody)
-                                        for (i in 0 until array.length()) {
-                                            val obj = array.getJSONObject(i)
-                                            if (obj.optBoolean("draft", false)) continue
-                                            val isPre = obj.optBoolean("prerelease", false)
-                                            if (includePrereleases || !isPre) {
-                                                releaseJson = obj
-                                                break
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                if (release == null) {
+                    val releases = fetchReleaseList(AppUpdateConfig.GITHUB_ALL_RELEASES_API_URL)
+                        .ifEmpty { fetchReleaseList(AppUpdateConfig.GITHUB_ALL_FALLBACK_API_URL) }
+                    release = selectLatestRelease(releases, includePrereleases)
                 }
 
                 preferencesRepository.setLastUpdateCheckTimestamp(System.currentTimeMillis())
 
-                if (releaseJson == null) {
+                if (release == null) {
                     _updateState.value = UpdateCheckState.UpToDate(currentVersion, null)
                     return@withContext
                 }
 
-                val release = parseReleaseInfo(releaseJson)
                 if (isRemoteVersionNewer(currentVersion, release.tagName)) {
                     _updateState.value = UpdateCheckState.UpdateAvailable(release, currentVersion)
                 } else {
@@ -237,6 +273,33 @@ class AppUpdateManager private constructor(private val context: Context) {
         }
     }
 
+    private fun fetchJson(url: String): String? {
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "TAVRO-App")
+            .build()
+        DohDns.sharedBaseClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return null
+            return response.body?.string()?.takeIf { it.isNotBlank() }
+        }
+    }
+
+    private fun fetchRelease(url: String): ReleaseInfo? =
+        fetchJson(url)?.let { body ->
+            val json = JSONObject(body)
+            if (json.optBoolean("draft", false)) null else parseReleaseInfo(json)
+        }
+
+    private fun fetchReleaseList(url: String): List<ReleaseInfo> {
+        val body = fetchJson(url) ?: return emptyList()
+        val array = JSONArray(body)
+        return (0 until array.length()).mapNotNull { i ->
+            val obj = array.getJSONObject(i)
+            if (obj.optBoolean("draft", false)) null else parseReleaseInfo(obj)
+        }
+    }
+
     private fun parseReleaseInfo(json: JSONObject): ReleaseInfo {
         val tagName = json.optString("tag_name", "").ifBlank { "v1.0.0" }
         val versionName = tagName.removePrefix("v").removePrefix("V")
@@ -247,21 +310,22 @@ class AppUpdateManager private constructor(private val context: Context) {
         val htmlUrl = json.optString("html_url", AppUpdateConfig.GITHUB_RELEASES_URL)
         val isPrerelease = json.optBoolean("prerelease", false)
 
-        var apkDownloadUrl: String? = null
-        var apkSizeBytes = 0L
-
+        val assetCandidates = mutableListOf<ApkAssetCandidate>()
         val assets = json.optJSONArray("assets")
         if (assets != null) {
             for (i in 0 until assets.length()) {
                 val asset = assets.getJSONObject(i)
-                val assetName = asset.optString("name", "")
-                if (assetName.endsWith(".apk", ignoreCase = true)) {
-                    apkDownloadUrl = asset.optString("browser_download_url", null)
-                    apkSizeBytes = asset.optLong("size", 0L)
-                    break
-                }
+                assetCandidates += ApkAssetCandidate(
+                    name = asset.optString("name", ""),
+                    downloadUrl = asset.optString("browser_download_url", ""),
+                    sizeBytes = asset.optLong("size", 0L)
+                )
             }
         }
+        val chosenAsset = chooseApkAsset(
+            assetCandidates,
+            Build.SUPPORTED_ABIS?.toList().orEmpty()
+        )
 
         return ReleaseInfo(
             tagName = tagName,
@@ -270,9 +334,10 @@ class AppUpdateManager private constructor(private val context: Context) {
             changelog = changelog,
             publishedAt = publishedAt,
             htmlUrl = htmlUrl,
-            apkDownloadUrl = apkDownloadUrl,
-            apkSizeBytes = apkSizeBytes,
-            isPrerelease = isPrerelease
+            apkDownloadUrl = chosenAsset?.downloadUrl,
+            apkSizeBytes = chosenAsset?.sizeBytes ?: 0L,
+            isPrerelease = isPrerelease,
+            apkAssetName = chosenAsset?.name
         )
     }
 
@@ -294,7 +359,15 @@ class AppUpdateManager private constructor(private val context: Context) {
             return
         }
 
+        if (!ApkUpdateTrustPolicy.isOfficialAssetUrl(downloadUrl) ||
+            (release.apkSizeBytes > 0 && !ApkUpdateTrustPolicy.isAllowedSize(release.apkSizeBytes))) {
+            _downloadState.value = ApkDownloadState.Error("Untrusted update source or size")
+            return
+        }
+
         scope.launch(Dispatchers.IO) {
+            var downloadedFile: File? = null
+            var verified = false
             try {
                 _downloadState.value = ApkDownloadState.Downloading(0f, 0L, release.apkSizeBytes)
                 val updatesDir = File(context.cacheDir, "updates")
@@ -302,12 +375,11 @@ class AppUpdateManager private constructor(private val context: Context) {
                     updatesDir.mkdirs()
                 }
 
-                val apkFile = File(updatesDir, "TAVRO-${release.versionName}.apk")
-                if (apkFile.exists()) {
-                    apkFile.delete()
-                }
+                // Never use a remote release tag as a local filesystem path.
+                val apkFile = File.createTempFile("TAVRO-", ".apk", updatesDir)
+                downloadedFile = apkFile
 
-                val client = DohDns.sharedBaseClient
+                val client = DohDns.sharedBaseClient.newBuilder().followSslRedirects(false).build()
                 val request = Request.Builder()
                     .url(downloadUrl)
                     .header("User-Agent", "TAVRO-App")
@@ -324,6 +396,10 @@ class AppUpdateManager private constructor(private val context: Context) {
                         return@launch
                     }
 
+                    if (!response.request.url.isHttps ||
+                        (body.contentLength() > 0 && !ApkUpdateTrustPolicy.isAllowedSize(body.contentLength()))) {
+                        throw IOException("Untrusted update transport or size")
+                    }
                     val totalBytes = if (body.contentLength() > 0) body.contentLength() else release.apkSizeBytes
                     var downloadedBytes = 0L
 
@@ -334,8 +410,11 @@ class AppUpdateManager private constructor(private val context: Context) {
                             var lastProgressUpdate = 0L
 
                             while (input.read(buffer).also { bytesRead = it } != -1) {
-                                output.write(buffer, 0, bytesRead)
                                 downloadedBytes += bytesRead
+                                if (!ApkUpdateTrustPolicy.isAllowedSize(downloadedBytes)) {
+                                    throw IOException("Update exceeds maximum APK size")
+                                }
+                                output.write(buffer, 0, bytesRead)
 
                                 val now = System.currentTimeMillis()
                                 if (now - lastProgressUpdate > 100 || downloadedBytes == totalBytes) {
@@ -353,49 +432,77 @@ class AppUpdateManager private constructor(private val context: Context) {
                     }
                 }
 
+                if (!isTrustedUpdateApk(apkFile)) {
+                    _downloadState.value = ApkDownloadState.Error("Update package or signing certificate did not match TAVRO")
+                    return@launch
+                }
+                verified = true
                 _downloadState.value = ApkDownloadState.ReadyToInstall(apkFile)
                 withContext(Dispatchers.Main) {
                     triggerInstallApk(apkFile, release.htmlUrl)
                 }
             } catch (e: Exception) {
                 _downloadState.value = ApkDownloadState.Error(e.message ?: "Download failed")
+            } finally {
+                if (!verified) downloadedFile?.delete()
             }
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun PackageInfo.signerDigests(): Set<String> {
+        val signers = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) signingInfo?.apkContentsSigners
+            else signatures
+        return signers.orEmpty().map { signature ->
+            MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        }.toSet()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isTrustedUpdateApk(apkFile: File): Boolean = runCatching {
+        if (!ApkUpdateTrustPolicy.isOwnedApkFile(File(context.cacheDir, "updates"), apkFile)) return false
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES
+            else PackageManager.GET_SIGNATURES
+        val manager = context.packageManager
+        val installed = manager.getPackageInfo(context.packageName, flags)
+        val archive = manager.getPackageArchiveInfo(apkFile.canonicalPath, flags) ?: return false
+        ApkUpdateTrustPolicy.matchesInstalledIdentity(context.packageName, archive.packageName,
+            installed.signerDigests(), archive.signerDigests())
+    }.getOrDefault(false)
+
+    @Suppress("UNUSED_PARAMETER")
     fun triggerInstallApk(apkFile: File, fallbackUrl: String) {
-        try {
-            if (!apkFile.exists()) {
-                openInBrowser(fallbackUrl)
-                return
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (!context.packageManager.canRequestPackageInstalls()) {
-                    val settingsIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                        data = Uri.parse("package:${context.packageName}")
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(settingsIntent)
-                    return
+        scope.launch(Dispatchers.IO) {
+            try {
+                // Recheck the exact file on every retry, including return from unknown-app settings.
+                if (!isTrustedUpdateApk(apkFile)) {
+                    _downloadState.value = ApkDownloadState.Error("Update package or signing certificate did not match TAVRO")
+                    return@launch
                 }
+                withContext(Dispatchers.Main) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        !context.packageManager.canRequestPackageInstalls()) {
+                        val settingsIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                            data = Uri.parse("package:${context.packageName}")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(settingsIntent)
+                    } else {
+                        val apkUri = FileProvider.getUriForFile(context,
+                            "${context.packageName}.fileprovider", apkFile)
+                        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(apkUri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(installIntent)
+                    }
+                }
+            } catch (_: Exception) {
+                // Do not replace a failed verification with an unverified install path.
+                _downloadState.value = ApkDownloadState.Error("Unable to open verified TAVRO update")
             }
-
-            val apkUri = FileProvider.getUriForFile(
-                context,
-                "${context.packageName}.fileprovider",
-                apkFile
-            )
-
-            val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(apkUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-
-            context.startActivity(installIntent)
-        } catch (_: Exception) {
-            openInBrowser(fallbackUrl)
         }
     }
 

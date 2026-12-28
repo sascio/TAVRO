@@ -105,7 +105,7 @@ private data class PickableCosmeticOption(
 )
 
 /**
- * Dynamic Obsidian-Glass reward chooser shown when a supporter pack grants pending per-slot
+ * Dynamic Obsidian-Glass reward chooser shown when a gift pack grants pending per-slot
  * choices (such as Tier 2: pick 5 Avatars and 5 Pixel Scenes, or future cosmetic slots).
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -181,6 +181,13 @@ fun TierChoicePickerDialog(
             remoteOptionsBySlot[normSlot].orEmpty().forEach { merged[it.cosmeticKey] = it }
             bundledBySlot[normSlot].orEmpty().forEach { merged.putIfAbsent(it.cosmeticKey, it) }
             merged.values.toList()
+        }
+    }
+
+    LaunchedEffect(grant.id, optionsBySlot) {
+        val keysToPrefetch = optionsBySlot.values.flatten().map { it.cosmeticKey }.distinct()
+        if (keysToPrefetch.isNotEmpty()) {
+            giftManager.ensureVaultAssetsCached(syncManager.giftClient, keysToPrefetch)
         }
     }
 
@@ -294,7 +301,7 @@ fun TierChoicePickerDialog(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Select your supporter rewards below. Items you already own stay marked so you never waste a pick.",
+                            text = "Select your rewards below. Items you already own stay marked so you never waste a pick.",
                             style = AppGlassTypography.caption,
                         )
                     }
@@ -323,275 +330,22 @@ fun TierChoicePickerDialog(
                 Spacer(modifier = Modifier.height(Dimens.spacing12))
 
                 effectiveTargets.entries.forEach { (slotKey, targetCount) ->
-                    val options = optionsBySlot[slotKey].orEmpty()
-                    val picked = selectedBySlot[slotKey].orEmpty()
-                    val slotTitle = formatSlotTitle(slotKey)
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = slotTitle,
-                            style = AppGlassTypography.sectionLabel,
-                        )
-                        Text(
-                            text = "${picked.size} / $targetCount picked",
-                            style = AppGlassTypography.caption.tabularNumbers().copy(
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (picked.size == targetCount) GoldAccent else accentColor,
-                            ),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(Dimens.spacing8))
-
-                    if (slotKey.equals(CosmeticSlot.AVATAR_PRESET.wireName, ignoreCase = true)) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            options.forEach { opt ->
-                                val isPicked = opt.cosmeticKey in picked
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier.width(64.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(54.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                when {
-                                                    opt.alreadyOwned -> Color.White.copy(alpha = 0.04f)
-                                                    isPicked -> GoldAccent.copy(alpha = 0.16f)
-                                                    else -> TavroColors.SurfaceSubtle
-                                                }
-                                            )
-                                            .border(
-                                                width = if (isPicked) 2.dp else TavroGlassTokens.HairlineWidth,
-                                                color = when {
-                                                    opt.alreadyOwned -> TavroColors.HairlineDividerSubtle
-                                                    isPicked -> GoldAccent
-                                                    else -> TavroGlassTokens.HairlineBorder
-                                                },
-                                                shape = CircleShape,
-                                            )
-                                            .pressable(
-                                                enabled = !opt.alreadyOwned && !isSubmitting,
-                                                scaleDown = TavroMotionTokens.PressScaleCompact,
-                                                role = Role.Checkbox,
-                                                onClick = {
-                                                    errorMessage = null
-                                                    selectedBySlot[slotKey] = toggleSelection(picked, opt.cosmeticKey, targetCount)
-                                                },
-                                            )
-                                            .padding(3.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        GiftedAvatarThumbnail(
-                                            avatarKey = opt.cosmeticKey,
-                                            label = opt.label,
-                                            artUrl = opt.artUrl,
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .clip(CircleShape),
-                                        )
-                                        if (isPicked) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.BottomEnd)
-                                                    .size(16.dp)
-                                                    .clip(CircleShape)
-                                                    .background(GoldAccent),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Check,
-                                                    contentDescription = "Selected",
-                                                    tint = TavroColors.TextDark,
-                                                    modifier = Modifier.size(11.dp),
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
-                                        text = if (opt.alreadyOwned) "Owned" else opt.label.replace("Premium Avatar ", "Edition "),
-                                        style = AppGlassTypography.caption.copy(
-                                            fontSize = 10.sp,
-                                            color = if (opt.alreadyOwned) TavroColors.TextWhite42 else TavroColors.TextWhite72,
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    } else if (slotKey.equals(CosmeticSlot.PIXEL_BANNER.wireName, ignoreCase = true)) {
-                        val columnCount = if (LocalConfiguration.current.screenWidthDp >= 560) 2 else 1
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(Dimens.spacing8),
-                        ) {
-                            options.chunked(columnCount).forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8),
-                                ) {
-                                    rowItems.forEach { opt ->
-                                        val isPicked = opt.cosmeticKey in picked
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clip(ShapeM)
-                                                .background(
-                                                    if (isPicked) GoldAccent.copy(alpha = 0.14f)
-                                                    else TavroColors.SurfaceSubtle
-                                                )
-                                                .border(
-                                                    width = if (isPicked) 1.5.dp else TavroGlassTokens.HairlineWidth,
-                                                    color = when {
-                                                        opt.alreadyOwned -> TavroColors.HairlineDividerSubtle
-                                                        isPicked -> GoldAccent
-                                                        else -> TavroGlassTokens.HairlineBorder
-                                                    },
-                                                    shape = ShapeM,
-                                                )
-                                                .pressable(
-                                                    enabled = !opt.alreadyOwned && !isSubmitting,
-                                                    scaleDown = TavroMotionTokens.PressScaleCompact,
-                                                    role = Role.Checkbox,
-                                                    onClick = {
-                                                        errorMessage = null
-                                                        selectedBySlot[slotKey] = toggleSelection(picked, opt.cosmeticKey, targetCount)
-                                                    },
-                                                ),
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(68.dp),
-                                            ) {
-                                                PixelArtBannerBackdrop(
-                                                    bannerKey = opt.cosmeticKey,
-                                                    requireEntitlementCheck = false,
-                                                    animate = isPicked,
-                                                    topScrimAlpha = 0.10f,
-                                                    bottomScrimAlpha = 0.24f,
-                                                    horizontalLeftScrimAlpha = 0.16f,
-                                                    showBottomAccentHairline = isPicked,
-                                                    modifier = Modifier.fillMaxSize(),
-                                                )
-                                                if (isPicked) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .align(Alignment.TopEnd)
-                                                            .padding(6.dp)
-                                                            .size(18.dp)
-                                                            .clip(CircleShape)
-                                                            .background(GoldAccent),
-                                                        contentAlignment = Alignment.Center,
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Outlined.Check,
-                                                            contentDescription = "Selected",
-                                                            tint = TavroColors.TextDark,
-                                                            modifier = Modifier.size(12.dp),
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Text(
-                                                    text = opt.label,
-                                                    style = TextStyle(
-                                                        fontFamily = AppFontFamily,
-                                                        fontWeight = FontWeight.Medium,
-                                                        fontSize = 12.sp,
-                                                        color = if (opt.alreadyOwned) TavroColors.TextWhite42 else Color.White,
-                                                    ),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                                if (opt.alreadyOwned) {
-                                                    Text(
-                                                        text = "Owned",
-                                                        style = AppGlassTypography.caption.copy(fontSize = 9.sp),
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                    repeat(columnCount - rowItems.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        // Future-proof fallback renderer for newly introduced cosmetic slots
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(Dimens.spacing8),
-                        ) {
-                            options.forEach { opt ->
-                                val isPicked = opt.cosmeticKey in picked
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = Dimens.minTouchTarget)
-                                        .clip(ShapeM)
-                                        .background(if (isPicked) GoldAccent.copy(alpha = 0.14f) else TavroColors.SurfaceSubtle)
-                                        .border(
-                                            width = if (isPicked) 1.5.dp else TavroGlassTokens.HairlineWidth,
-                                            color = if (isPicked) GoldAccent else TavroGlassTokens.HairlineBorder,
-                                            shape = ShapeM,
-                                        )
-                                        .pressable(
-                                            enabled = !opt.alreadyOwned && !isSubmitting,
-                                            scaleDown = TavroMotionTokens.PressScaleCompact,
-                                            role = Role.Checkbox,
-                                            onClick = {
-                                                errorMessage = null
-                                                selectedBySlot[slotKey] = toggleSelection(picked, opt.cosmeticKey, targetCount)
-                                            },
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = opt.label,
-                                        style = AppGlassTypography.body.copy(
-                                            color = if (opt.alreadyOwned) TavroColors.TextWhite42 else Color.White,
-                                        ),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Text(
-                                        text = when {
-                                            opt.alreadyOwned -> "Owned"
-                                            isPicked -> "Selected"
-                                            else -> "Select"
-                                        },
-                                        style = AppGlassTypography.caption.copy(
-                                            color = if (isPicked) GoldAccent else TavroColors.TextWhite54,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
+                    TierChoicePickerSlotSection(
+                        slotKey = slotKey,
+                        targetCount = targetCount,
+                        options = optionsBySlot[slotKey].orEmpty(),
+                        picked = selectedBySlot[slotKey].orEmpty(),
+                        accentColor = accentColor,
+                        isSubmitting = isSubmitting,
+                        onToggleOption = { cosmeticKey ->
+                            errorMessage = null
+                            selectedBySlot[slotKey] = toggleSelection(
+                                selectedBySlot[slotKey].orEmpty(),
+                                cosmeticKey,
+                                targetCount,
+                            )
+                        },
+                    )
                     Spacer(modifier = Modifier.height(Dimens.spacing16))
                 }
 
@@ -603,70 +357,33 @@ fun TierChoicePickerDialog(
                     Spacer(modifier = Modifier.height(Dimens.spacing8))
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = Dimens.minTouchTarget)
-                        .adaptiveGlassPressable(
-                            enabled = isReadyToConfirm && !isSubmitting,
-                            liquidSwellScale = 1.03f,
-                            frostedScaleDown = TavroMotionTokens.PressScaleLarge,
-                            role = Role.Button,
-                            onClick = {
-                                isSubmitting = true
-                                errorMessage = null
-                                coroutineScope.launch {
-                                    val payload = effectiveTargets.keys.associateWith { k -> selectedBySlot[k].orEmpty() }
-                                    val res = giftManager.finalizeGrantChoices(
-                                        giftClient = syncManager.giftClient,
-                                        grantId = grant.id,
-                                        selectedBySlot = payload,
-                                        currentUserId = userId,
-                                        offerGlobalEquipPrompt = false,
-                                    )
-                                    isSubmitting = false
-                                    res.fold(
-                                        onSuccess = { finalized -> onFinalized(finalized) },
-                                        onFailure = { err ->
-                                            val code = (err as? GiftApiException)?.code ?: ""
-                                            errorMessage = GiftManager.humanizeGiftError(code, err.message)
-                                        },
-                                    )
-                                }
-                            },
-                        )
-                        .clip(ShapeFull)
-                        .background(
-                            when {
-                                !isReadyToConfirm || isSubmitting -> Color.White.copy(alpha = 0.16f)
-                                isLiquidGlass -> Color.White.copy(alpha = 0.96f)
-                                else -> Color.White
-                            },
-                        )
-                        .padding(horizontal = Dimens.spacing16),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = null,
-                            tint = if (isReadyToConfirm) TavroColors.TextDark else TavroColors.TextWhite54,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = if (isSubmitting) "Unlocking Picks..." else "Confirm & Unlock Rewards",
-                            style = TextStyle(
-                                fontFamily = AppFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                color = if (isReadyToConfirm) TavroColors.TextDark else TavroColors.TextWhite54,
-                            ),
-                        )
-                    }
-                }
+                TierChoiceConfirmButton(
+                    isReadyToConfirm = isReadyToConfirm,
+                    isSubmitting = isSubmitting,
+                    isLiquidGlass = isLiquidGlass,
+                    onClick = {
+                        isSubmitting = true
+                        errorMessage = null
+                        coroutineScope.launch {
+                            val payload = effectiveTargets.keys.associateWith { k -> selectedBySlot[k].orEmpty() }
+                            val res = giftManager.finalizeGrantChoices(
+                                giftClient = syncManager.giftClient,
+                                grantId = grant.id,
+                                selectedBySlot = payload,
+                                currentUserId = userId,
+                                offerGlobalEquipPrompt = false,
+                            )
+                            isSubmitting = false
+                            res.fold(
+                                onSuccess = { finalized -> onFinalized(finalized) },
+                                onFailure = { err ->
+                                    val code = (err as? GiftApiException)?.code ?: ""
+                                    errorMessage = GiftManager.humanizeGiftError(code, err.message)
+                                },
+                            )
+                        }
+                    },
+                )
             }
         }
     }
@@ -696,6 +413,371 @@ fun TierChoicePickerDialog(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TierChoicePickerSlotSection(
+    slotKey: String,
+    targetCount: Int,
+    options: List<PickableCosmeticOption>,
+    picked: List<String>,
+    accentColor: Color,
+    isSubmitting: Boolean,
+    onToggleOption: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = formatSlotTitle(slotKey),
+            style = AppGlassTypography.sectionLabel,
+        )
+        Text(
+            text = "${picked.size} / $targetCount picked",
+            style = AppGlassTypography.caption.tabularNumbers().copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (picked.size == targetCount) GoldAccent else accentColor,
+            ),
+        )
+    }
+    Spacer(modifier = Modifier.height(Dimens.spacing8))
+
+    if (slotKey.equals(CosmeticSlot.AVATAR_PRESET.wireName, ignoreCase = true)) {
+        TierChoiceAvatarGrid(
+            options = options,
+            picked = picked,
+            isSubmitting = isSubmitting,
+            onToggleOption = onToggleOption,
+        )
+    } else if (slotKey.equals(CosmeticSlot.PIXEL_BANNER.wireName, ignoreCase = true)) {
+        TierChoiceBannerGrid(
+            options = options,
+            picked = picked,
+            isSubmitting = isSubmitting,
+            onToggleOption = onToggleOption,
+        )
+    } else {
+        TierChoiceFallbackSlotList(
+            options = options,
+            picked = picked,
+            isSubmitting = isSubmitting,
+            onToggleOption = onToggleOption,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TierChoiceAvatarGrid(
+    options: List<PickableCosmeticOption>,
+    picked: List<String>,
+    isSubmitting: Boolean,
+    onToggleOption: (String) -> Unit,
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        options.forEach { opt ->
+            val isPicked = opt.cosmeticKey in picked
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.width(64.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                opt.alreadyOwned -> Color.White.copy(alpha = 0.04f)
+                                isPicked -> GoldAccent.copy(alpha = 0.16f)
+                                else -> TavroColors.SurfaceSubtle
+                            }
+                        )
+                        .border(
+                            width = if (isPicked) 2.dp else TavroGlassTokens.HairlineWidth,
+                            color = when {
+                                opt.alreadyOwned -> TavroColors.HairlineDividerSubtle
+                                isPicked -> GoldAccent
+                                else -> TavroGlassTokens.HairlineBorder
+                            },
+                            shape = CircleShape,
+                        )
+                        .pressable(
+                            enabled = !opt.alreadyOwned && !isSubmitting,
+                            scaleDown = TavroMotionTokens.PressScaleCompact,
+                            role = Role.Checkbox,
+                            onClick = { onToggleOption(opt.cosmeticKey) },
+                        )
+                        .padding(3.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GiftedAvatarThumbnail(
+                        avatarKey = opt.cosmeticKey,
+                        label = opt.label,
+                        artUrl = opt.artUrl,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape),
+                    )
+                    if (isPicked) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(GoldAccent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = "Selected",
+                                tint = TavroColors.TextDark,
+                                modifier = Modifier.size(11.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = if (opt.alreadyOwned) "Owned" else opt.label.replace("Premium Avatar ", "Edition "),
+                    style = AppGlassTypography.caption.copy(
+                        fontSize = 10.sp,
+                        color = if (opt.alreadyOwned) TavroColors.TextWhite42 else TavroColors.TextWhite72,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TierChoiceBannerGrid(
+    options: List<PickableCosmeticOption>,
+    picked: List<String>,
+    isSubmitting: Boolean,
+    onToggleOption: (String) -> Unit,
+) {
+    val columnCount = if (LocalConfiguration.current.screenWidthDp >= 560) 2 else 1
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacing8),
+    ) {
+        options.chunked(columnCount).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8),
+            ) {
+                rowItems.forEach { opt ->
+                    val isPicked = opt.cosmeticKey in picked
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(ShapeM)
+                            .background(
+                                if (isPicked) GoldAccent.copy(alpha = 0.14f)
+                                else TavroColors.SurfaceSubtle
+                            )
+                            .border(
+                                width = if (isPicked) 1.5.dp else TavroGlassTokens.HairlineWidth,
+                                color = when {
+                                    opt.alreadyOwned -> TavroColors.HairlineDividerSubtle
+                                    isPicked -> GoldAccent
+                                    else -> TavroGlassTokens.HairlineBorder
+                                },
+                                shape = ShapeM,
+                            )
+                            .pressable(
+                                enabled = !opt.alreadyOwned && !isSubmitting,
+                                scaleDown = TavroMotionTokens.PressScaleCompact,
+                                role = Role.Checkbox,
+                                onClick = { onToggleOption(opt.cosmeticKey) },
+                            ),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(68.dp),
+                        ) {
+                            PixelArtBannerBackdrop(
+                                bannerKey = opt.cosmeticKey,
+                                requireEntitlementCheck = false,
+                                animate = isPicked,
+                                topScrimAlpha = 0.10f,
+                                bottomScrimAlpha = 0.24f,
+                                horizontalLeftScrimAlpha = 0.16f,
+                                showBottomAccentHairline = isPicked,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                            if (isPicked) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(GoldAccent),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Check,
+                                        contentDescription = "Selected",
+                                        tint = TavroColors.TextDark,
+                                        modifier = Modifier.size(12.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = opt.label,
+                                style = TextStyle(
+                                    fontFamily = AppFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = 12.sp,
+                                    color = if (opt.alreadyOwned) TavroColors.TextWhite42 else Color.White,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (opt.alreadyOwned) {
+                                Text(
+                                    text = "Owned",
+                                    style = AppGlassTypography.caption.copy(fontSize = 9.sp),
+                                )
+                            }
+                        }
+                    }
+                }
+                repeat(columnCount - rowItems.size) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TierChoiceFallbackSlotList(
+    options: List<PickableCosmeticOption>,
+    picked: List<String>,
+    isSubmitting: Boolean,
+    onToggleOption: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacing8),
+    ) {
+        options.forEach { opt ->
+            val isPicked = opt.cosmeticKey in picked
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = Dimens.minTouchTarget)
+                    .clip(ShapeM)
+                    .background(if (isPicked) GoldAccent.copy(alpha = 0.14f) else TavroColors.SurfaceSubtle)
+                    .border(
+                        width = if (isPicked) 1.5.dp else TavroGlassTokens.HairlineWidth,
+                        color = if (isPicked) GoldAccent else TavroGlassTokens.HairlineBorder,
+                        shape = ShapeM,
+                    )
+                    .pressable(
+                        enabled = !opt.alreadyOwned && !isSubmitting,
+                        scaleDown = TavroMotionTokens.PressScaleCompact,
+                        role = Role.Checkbox,
+                        onClick = { onToggleOption(opt.cosmeticKey) },
+                    )
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = opt.label,
+                    style = AppGlassTypography.body.copy(
+                        color = if (opt.alreadyOwned) TavroColors.TextWhite42 else Color.White,
+                    ),
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = when {
+                        opt.alreadyOwned -> "Owned"
+                        isPicked -> "Selected"
+                        else -> "Select"
+                    },
+                    style = AppGlassTypography.caption.copy(
+                        color = if (isPicked) GoldAccent else TavroColors.TextWhite54,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TierChoiceConfirmButton(
+    isReadyToConfirm: Boolean,
+    isSubmitting: Boolean,
+    isLiquidGlass: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = Dimens.minTouchTarget)
+            .adaptiveGlassPressable(
+                enabled = isReadyToConfirm && !isSubmitting,
+                liquidSwellScale = 1.03f,
+                frostedScaleDown = TavroMotionTokens.PressScaleLarge,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .clip(ShapeFull)
+            .background(
+                when {
+                    !isReadyToConfirm || isSubmitting -> Color.White.copy(alpha = 0.16f)
+                    isLiquidGlass -> Color.White.copy(alpha = 0.96f)
+                    else -> Color.White
+                },
+            )
+            .padding(horizontal = Dimens.spacing16),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.AutoAwesome,
+                contentDescription = null,
+                tint = if (isReadyToConfirm) TavroColors.TextDark else TavroColors.TextWhite54,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = if (isSubmitting) "Unlocking Picks..." else "Confirm & Unlock Rewards",
+                style = TextStyle(
+                    fontFamily = AppFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    color = if (isReadyToConfirm) TavroColors.TextDark else TavroColors.TextWhite54,
+                ),
+            )
+        }
+    }
+}
+
 private fun toggleSelection(
     current: List<String>,
     key: String,
@@ -709,8 +791,8 @@ private fun toggleSelection(
 }
 
 private fun formatSlotTitle(slotKey: String): String = when (slotKey.trim().lowercase()) {
-    "avatar_preset" -> "Avatars"
-    "pixel_banner" -> "Pixel Art Scenes"
+    CosmeticSlot.AVATAR_PRESET.wireName -> "Avatars"
+    CosmeticSlot.PIXEL_BANNER.wireName -> "Pixel Art Scenes"
     else -> slotKey.replace('_', ' ').split(' ').joinToString(" ") { w ->
         w.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
     }

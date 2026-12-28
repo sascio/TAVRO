@@ -12,12 +12,8 @@ import okhttp3.Response
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.UnknownHostException
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.SSLContext
-import javax.net.ssl.X509TrustManager
 
 /**
  * High-performance, fault-tolerant networking client designed specifically for media playback.
@@ -31,16 +27,6 @@ import javax.net.ssl.X509TrustManager
  * 4. IPv4-First Interleaving + fastFallback(true) (Happy Eyeballs) to defeat mobile carrier IPv6 blackholes.
  */
 object PlayerPlaybackNetworking {
-
-    val trustAllManager = object : X509TrustManager {
-        override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
-        override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
-        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-    }
-
-    val sslSocketFactory = SSLContext.getInstance("TLS").apply {
-        init(null, arrayOf(trustAllManager), SecureRandom())
-    }.socketFactory
 
     /**
      * Unified connection pool shared across validation probes and ExoPlayer media sockets.
@@ -107,7 +93,7 @@ object PlayerPlaybackNetworking {
     val playbackDns: Dns = SplitHorizonDns()
 
     data class OriginRequestMetadata(
-        val originalHost: String,
+        val originalOrigin: okhttp3.HttpUrl,
         val referer: String?,
         val origin: String?,
         val authorization: String?,
@@ -207,8 +193,7 @@ object PlayerPlaybackNetworking {
     val baseClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectionPool(sharedConnectionPool)
-            .sslSocketFactory(sslSocketFactory, trustAllManager)
-            .hostnameVerifier { _, _ -> true }
+            // Keep platform trust and OkHttp hostname verification enabled.
             .dns(playbackDns)
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
@@ -232,7 +217,7 @@ object PlayerPlaybackNetworking {
                     originalRequest.newBuilder().tag(
                         OriginRequestMetadata::class.java,
                         OriginRequestMetadata(
-                            originalHost = originalRequest.url.host,
+                            originalOrigin = originalRequest.url,
                             referer = originalRequest.header("Referer"),
                             origin = originalRequest.header("Origin"),
                             authorization = originalRequest.header("Authorization"),
@@ -287,7 +272,12 @@ object PlayerPlaybackNetworking {
                 val request = chain.request()
                 val meta = request.tag(OriginRequestMetadata::class.java)
                 val isPreSigned = isPreSignedStorageUrl(request.url)
-                val isSameHost = meta != null && request.url.host.equals(meta.originalHost, ignoreCase = true)
+                val isSameOrigin = meta != null && request.url.scheme == meta.originalOrigin.scheme &&
+                    request.url.host == meta.originalOrigin.host && request.url.port == meta.originalOrigin.port
+                // Never downgrade a previously encrypted request (including signed URL query data).
+                if (meta?.originalOrigin?.isHttps == true && !request.url.isHttps) {
+                    throw java.io.IOException("Insecure HTTPS-to-HTTP playback redirect rejected")
+                }
 
                 val builder = request.newBuilder()
                 var modified = false
@@ -317,13 +307,25 @@ object PlayerPlaybackNetworking {
                         builder.removeHeader("Origin")
                         modified = true
                     }
-                } else if (isSameHost) {
+                } else if (isSameOrigin) {
                     if (request.header("Authorization") == null && meta.authorization != null) {
                         builder.header("Authorization", meta.authorization)
                         modified = true
                     }
                     if (request.header("Cookie") == null && meta.cookie != null) {
                         builder.header("Cookie", meta.cookie)
+                        modified = true
+                    }
+                } else if (meta != null) {
+                    // Original caller-provided credentials must not cross scheme/host/port.
+                    // A cookie jar may add legitimate destination-scoped cookies; do not
+                    // forward the original explicit Cookie header on a cross-origin hop.
+                    if (request.header("Authorization") != null) {
+                        builder.removeHeader("Authorization")
+                        modified = true
+                    }
+                    if (meta.cookie != null && request.header("Cookie") == meta.cookie) {
+                        builder.removeHeader("Cookie")
                         modified = true
                     }
                 }

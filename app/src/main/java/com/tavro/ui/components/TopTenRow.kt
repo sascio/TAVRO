@@ -65,6 +65,8 @@ import androidx.compose.ui.zIndex
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.request.bitmapConfig
 import coil3.toBitmap
 import com.tavro.core.model.MediaItem
 import com.tavro.ui.theme.rememberAdaptiveHorizontalPadding
@@ -116,6 +118,9 @@ fun rememberPosterTint(
                 val request = ImageRequest.Builder(context)
                     .data(imageUrl)
                     .size(100, 150)
+                    .allowHardware(false)
+                    .bitmapConfig(Bitmap.Config.RGB_565)
+                    .memoryCachePolicy(coil3.request.CachePolicy.DISABLED)
                     .build()
                 val result = context.imageLoader.execute(request)
                 if (result is SuccessResult) {
@@ -125,7 +130,13 @@ fun rememberPosterTint(
                     } else {
                         rawBitmap
                     }
-                    val palette = androidx.palette.graphics.Palette.from(bitmap).generate()
+                    val palette = try {
+                        androidx.palette.graphics.Palette.from(bitmap).generate()
+                    } finally {
+                        if (bitmap !== rawBitmap && !bitmap.isRecycled) {
+                            bitmap.recycle()
+                        }
+                    }
                     val swatch = palette.vibrantSwatch
                         ?: palette.lightVibrantSwatch
                         ?: palette.darkVibrantSwatch
@@ -182,7 +193,7 @@ fun TopTenRow(
     items: List<MediaItem>,
     onItemClick: (MediaItem) -> Unit,
     modifier: Modifier = Modifier,
-    title: String = "Top 10 today",
+    title: String = androidx.compose.ui.res.stringResource(com.tavro.R.string.home_top_10_today),
     style: Top10Style = Top10Style.PosterTinted,
     sectionLabelStyle: SectionLabelStyle = SectionLabelStyle.AccentBar,
     subtitle: String? = null,
@@ -200,6 +211,12 @@ fun TopTenRow(
         saver = androidx.compose.foundation.lazy.LazyListState.Saver
     ) {
         androidx.compose.foundation.lazy.LazyListState()
+    }
+    val firstRankItemId = topItems.firstOrNull()?.id
+    LaunchedEffect(firstRankItemId) {
+        if (firstRankItemId != null && !topTenRowState.isScrollInProgress && topTenRowState.firstVisibleItemIndex > 0) {
+            topTenRowState.scrollToItem(0)
+        }
     }
 
     Column(
@@ -258,11 +275,13 @@ private fun TopTenRankCardPosterTinted(
     onLongClick: (() -> Unit)? = null
 ) {
     val scaleMode = LocalCardScaleMode.current
-    val posterWidth = CardDimensions.verticalWidth(scaleMode)
+    val windowDimensions = rememberWindowDimensions()
+    val posterWidth = CardDimensions.verticalWidth(scaleMode, windowDimensions.widthDp)
     val posterHeight = posterWidth / Dimens.posterAspectRatio
 
     val isTwoDigit = rank >= 10
-    val tabPeekWidth = if (isTwoDigit) 90.dp else 58.dp
+    val scaleFactor = CardDimensions.phoneWidthScaleFactor(windowDimensions.widthDp)
+    val tabPeekWidth = (if (isTwoDigit) 90f else 58f).dp * scaleFactor
     val totalItemWidth = posterWidth + tabPeekWidth
 
     val interactionSource = remember { MutableInteractionSource() }
@@ -299,13 +318,18 @@ private fun TopTenRankCardPosterTinted(
         )
     }
 
+    val rankContentDesc = androidx.compose.ui.res.stringResource(
+        com.tavro.R.string.home_top_10_rank_a11y,
+        rank,
+        item.title
+    )
     Box(
         modifier = Modifier
             .width(totalItemWidth)
             .height(posterHeight)
             .semantics(mergeDescendants = true) {
                 this.role = Role.Button
-                this.contentDescription = "Rank $rank, ${item.title}"
+                this.contentDescription = rankContentDesc
             }
             .pressable(
                 scaleDown = 1f,
@@ -398,13 +422,15 @@ private fun TopTenRankCardCinemaOutline(
     onLongClick: (() -> Unit)? = null
 ) {
     val scaleMode = LocalCardScaleMode.current
-    val posterWidth = CardDimensions.verticalWidth(scaleMode)
+    val windowDimensions = rememberWindowDimensions()
+    val posterWidth = CardDimensions.verticalWidth(scaleMode, windowDimensions.widthDp)
     val posterHeight = posterWidth / Dimens.posterAspectRatio
     val isAmoled = com.tavro.ui.theme.LocalAmoledMode.current
     val density = LocalDensity.current
 
     val isTwoDigit = rank >= 10
-    val tabPeekWidth = if (isTwoDigit) 90.dp else 58.dp
+    val scaleFactor = CardDimensions.phoneWidthScaleFactor(windowDimensions.widthDp)
+    val tabPeekWidth = (if (isTwoDigit) 90f else 58f).dp * scaleFactor
     val totalItemWidth = posterWidth + tabPeekWidth
 
     val interactionSource = remember { MutableInteractionSource() }
@@ -432,13 +458,18 @@ private fun TopTenRankCardCinemaOutline(
         Background.copy(alpha = 0.84f)
     }
 
+    val rankContentDesc = androidx.compose.ui.res.stringResource(
+        com.tavro.R.string.home_top_10_rank_a11y,
+        rank,
+        item.title
+    )
     Box(
         modifier = Modifier
             .width(totalItemWidth)
             .height(posterHeight)
             .semantics(mergeDescendants = true) {
                 this.role = Role.Button
-                this.contentDescription = "Rank $rank, ${item.title}"
+                this.contentDescription = rankContentDesc
             }
             .pressable(
                 scaleDown = 1f,
@@ -496,14 +527,27 @@ private fun TopTenRankCardCinemaOutline(
                 .zIndex(2f)
                 .drawBehind {
                     val shadowW = 18.dp.toPx()
-                    drawRect(
-                        brush = Brush.horizontalGradient(
+                    val isRtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+                    val startX = if (isRtl) size.width else -shadowW
+                    val endX = if (isRtl) size.width + shadowW else 0f
+                    val brush = if (isRtl) {
+                        Brush.horizontalGradient(
+                            0.0f to Color.Black.copy(alpha = 0.62f),
+                            1.0f to Color.Transparent,
+                            startX = startX,
+                            endX = endX
+                        )
+                    } else {
+                        Brush.horizontalGradient(
                             0.0f to Color.Transparent,
                             1.0f to Color.Black.copy(alpha = 0.62f),
-                            startX = -shadowW,
-                            endX = 0f
-                        ),
-                        topLeft = Offset(-shadowW, 6.dp.toPx()),
+                            startX = startX,
+                            endX = endX
+                        )
+                    }
+                    drawRect(
+                        brush = brush,
+                        topLeft = Offset(startX, 6.dp.toPx()),
                         size = Size(shadowW, (size.height - 12.dp.toPx()).coerceAtLeast(1f))
                     )
                 }

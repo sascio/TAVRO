@@ -20,8 +20,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -103,14 +105,11 @@ fun NoStreamingEngineDialog(
 
     BackHandler { dismissWithAnim() }
 
-    val animValue = dialogProgress.value
+    val density = LocalDensity.current
     val targetScrim = if (isLiquidGlass) TavroLiquidGlassTokens.DialogScrimAlpha else TavroGlassTokens.ScrimAlpha
     val scrimTint = if (isLiquidGlass) TavroLiquidGlassTokens.DialogScrimTint else Color.Black
-    val scrimAlpha = if (reduceMotion) targetScrim else (targetScrim * animValue).coerceIn(0f, targetScrim)
     val initialScale = if (isLiquidGlass) TavroMotionTokens.LiquidDialogInitialScale else TavroMotionTokens.DialogInitialScale
-    val cardScale = if (reduceMotion) 1f else initialScale + (1f - initialScale) * animValue
-    val cardTranslationY = if (reduceMotion) 0f else (1f - animValue) * (if (isLiquidGlass) 28f else 24f)
-    val cardAlpha = if (reduceMotion) 1f else animValue.coerceIn(0f, 1f)
+    val liftPx = with(density) { (if (isLiquidGlass) 28.dp else 24.dp).toPx() }
 
     val cardShape = RoundedCornerShape(TavroGlassTokens.RadiusDialog)
 
@@ -129,7 +128,14 @@ fun NoStreamingEngineDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(scrimTint.copy(alpha = scrimAlpha))
+                .drawBehind {
+                    val scrimAlpha = if (reduceMotion) {
+                        targetScrim
+                    } else {
+                        (targetScrim * dialogProgress.value).coerceIn(0f, targetScrim)
+                    }
+                    drawRect(scrimTint.copy(alpha = scrimAlpha))
+                }
         )
 
         // Modal Dialog Card
@@ -141,10 +147,12 @@ fun NoStreamingEngineDialog(
                 .fillMaxWidth()
                 .heightIn(max = windowDims.dialogMaxHeight())
                 .graphicsLayer {
+                    val animValue = dialogProgress.value
+                    val cardScale = if (reduceMotion) 1f else initialScale + (1f - initialScale) * animValue
                     scaleX = cardScale
                     scaleY = cardScale
-                    translationY = cardTranslationY
-                    alpha = cardAlpha
+                    translationY = if (reduceMotion) 0f else (1f - animValue) * liftPx
+                    alpha = if (reduceMotion) 1f else animValue.coerceIn(0f, 1f)
                 }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
