@@ -158,9 +158,11 @@ fun HomeScreen(
         }
     }
 
-    // Automatic update check on app launch (deferred until ignition curtain clears)
+    // Automatic update check on app launch (deferred until ignition curtain clears).
+    // Skipped on debuggable builds, matching StreamBridge; manual check in
+    // Settings still works there.
     LaunchedEffect(autoCheckUpdates) {
-        if (autoCheckUpdates && updateState is UpdateCheckState.Idle) {
+        if (autoCheckUpdates && !updateManager.isDebugBuild() && updateState is UpdateCheckState.Idle) {
             var waitedMs = 0L
             while (com.tavro.ui.splash.AppLaunchCoordinator.isIgnitionActive.value && waitedMs < 6_000L) {
                 kotlinx.coroutines.delay(50L)
