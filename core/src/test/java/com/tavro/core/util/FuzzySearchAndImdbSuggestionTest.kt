@@ -3,40 +3,14 @@ package com.tavro.core.util
 import com.tavro.core.addons.ImdbSuggestionClient
 import com.tavro.core.model.MediaType
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+// The FuzzySearchMatcher tests that used to live here moved to commonTest
+// (core/src/commonTest/.../FuzzySearchMatcherTest.kt) with dedup S0-5;
+// only the IMDb suggestion tests, which need androidMain types, stay.
 class FuzzySearchAndImdbSuggestionTest {
-
-    @Test
-    fun fuzzyMatcherHandlesMissingSpacesAndPunctuation() {
-        assertEquals(6, FuzzySearchMatcher.matchTier("Breaking Bad", "breakingbad"))
-        assertEquals(6, FuzzySearchMatcher.matchTier("3 Idiots", "3idiots"))
-        assertEquals(6, FuzzySearchMatcher.matchTier("Stranger Things", "strangerthings"))
-        assertEquals(6, FuzzySearchMatcher.matchTier("Spider-Man", "spiderman"))
-        assertTrue(FuzzySearchMatcher.matchTier("K.G.F: Chapter 2", "kgf") >= 4)
-    }
-
-    @Test
-    fun fuzzyMatcherHandlesTyposAndTranspositions() {
-        assertTrue(FuzzySearchMatcher.matches("Breaking Bad", "braking bad"))
-        assertTrue(FuzzySearchMatcher.matches("Avengers: Doomsday", "avngers"))
-        assertTrue(FuzzySearchMatcher.matches("Interstellar", "interstelar"))
-        assertTrue(FuzzySearchMatcher.matches("The Dark Knight", "the dark knigt"))
-        assertTrue(FuzzySearchMatcher.matches("Jujutsu Kaisen", "jujutsu kisen"))
-        assertTrue(FuzzySearchMatcher.matches("Baahubali: The Beginning", "bahubali"))
-        assertTrue(FuzzySearchMatcher.matches("Oppenheimer", "oppenhiemer"))
-    }
-
-    @Test
-    fun fuzzyMatcherFoldsDiacriticsAndRejectsUnrelatedTitles() {
-        assertEquals(6, FuzzySearchMatcher.matchTier("Eşref Tek", "esref tek"))
-        assertEquals(6, FuzzySearchMatcher.matchTier("Amélie", "amelie"))
-        assertFalse(FuzzySearchMatcher.matches("Inception", "batman"))
-        assertFalse(FuzzySearchMatcher.matches("War", "saw"))
-    }
 
     @Test
     fun imdbSuggestionClientParsesFiltersAndNormalizesCorrection() {

@@ -1,6 +1,6 @@
 # S0 dedup report — 8 duplicate classes, exact diff, slice order
 
-Status: S0-1, S0-2 and S0-4 landed on branch `kmp/core-dedup-s0`
+Status: S0-1, S0-2, S0-4 and S0-5 landed on branch `kmp/core-dedup-s0`
 (stacked on `kmp/core-conversion`, PR #36). Draft PR only; merge stays
 with the owner.
 
@@ -80,16 +80,35 @@ source set the file lives in, so they are the safety net for each slice.
   `@Immutable` dropped (all-`String` fields, so Compose still infers
   stability). The rest of `MediaModels` stays androidMain for S0-3.
   Selector tests moved to commonTest (JUnit -> kotlin.test only).
-- **S0-5: `FuzzySearchMatcher`** — `expect`/`actual` fold seam like S0-2:
-  Android actual keeps NFD exactly; iOS actual uses the fold table.
-  Decide the `ß`→`s` vs `ß`→`ss` divergence (see `SearchRanking`) with a
-  pinning test before this slice, so Android search ranking cannot shift
-  silently.
+- **S0-5: `FuzzySearchMatcher` — done.** commonMain with an
+  `expect`/`actual` fold seam (`foldDiacriticsPlatform`) like S0-2:
+  Android actual is the shipped body verbatim (special-case replacements
+  incl. `ß`→`s`, then NFD, then `\p{Mn}` stripping), so Android behaviour
+  is unchanged; the only common-code delta is `lowercase(Locale.US)` ->
+  `lowercase()` (ROOT/US have no special casing, same mapping). iOS actual
+  is the `:shared` spike fold table verbatim — Latin-1/Latin Extended-A,
+  same special cases incl. `ß`→`s`, but not full NFD and it expands
+  ligatures NFD leaves alone (`æ`→`ae`, `œ`→`oe`, `þ`→`th`); those are
+  pinned in iosTest. The three existing matcher tests moved to commonTest
+  plus new shared pins (normalize/compact, special cases, `ß`→`s`,
+  Damerau bound). The `ß` divergence is pinned, not resolved:
+  `SearchRanking.foldDiacritics` (`:app`) folds `ß`→`ss` while the matcher
+  folds `ß`→`s`; `SearchRankingFoldDivergenceTest` (`:app`) pins both
+  sides in one place. Unifying them is a behaviour-change decision for
+  S0-6. (Note: `SearchRanking.foldDiacritics` currently has no production
+  caller — ranking goes through `FuzzySearchMatcher.normalize` — so the
+  divergence is latent, but pinning it keeps S0-6 honest.)
 - **S0-6: `SearchFilters` / `SearchGroups` / `SearchRanking`** — move
   from `:app` to `:core` commonMain (package `com.tavro.ui.search`
   unchanged, `:app` already depends on `:core`, so callers do not change)
   once `MediaItem`/`MediaType` and `FuzzySearchMatcher` are common.
-  `SearchGroups` takes the copy's cleaner doc comment.
+  `SearchGroups` takes the copy's cleaner doc comment. `FuzzySearchMatcher`
+  is common as of S0-5, but `MediaItem`/`MediaType`/`ReleaseStatus` are
+  still androidMain (S0-3), and `MediaItem` carries `List<String>` fields
+  (`genres`, `altTitles`) where dropping `@Immutable` is a real Compose
+  stability question — unlike `MediaTrailer`'s all-`String` fields. So
+  S0-6 waits for the S0-3 `@Immutable`/split decision; extracting
+  `MediaItem` early just to unblock S0-6 would smuggle that decision in.
 
 After S0-6, no duplicated FQCN remains between Android sources and the
 future common code, the ExoPlayer adapter (S1) can be built against
@@ -97,7 +116,7 @@ common types, and `:shared` can be deleted in Phase 1 as planned.
 
 ## Verification level
 
-S0-1/S0-2/S0-4: L1 (Android unit tests + assemble + lint in CI on the
+S0-1/S0-2/S0-4/S0-5: L1 (Android unit tests + assemble + lint in CI on the
 draft PR). iOS compile of the moved files and the iosTest host cases is
 **not** proven by Android CI; it needs the iOS workflow (browser move
 pending, see team board). No device behaviour is claimed.
