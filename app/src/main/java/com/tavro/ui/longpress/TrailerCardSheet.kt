@@ -34,11 +34,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -85,6 +80,7 @@ import com.tavro.ui.components.PrimaryButton
 import com.tavro.ui.components.TrailerPlayerSurface
 import com.tavro.ui.components.rememberPosterTint
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.library.sanitizeTitle
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.Dimens
@@ -629,7 +625,7 @@ private fun TrailerSheetMetaAndActions(
         verticalAlignment = Alignment.CenterVertically
     ) {
         TrailerGlassTileAction(
-            icon = Icons.Outlined.Share,
+            icon = TavroIconSet.Outlined.Share,
             label = "Share",
             hazeState = hazeState,
             onClick = {
@@ -639,7 +635,7 @@ private fun TrailerSheetMetaAndActions(
         )
         if (actions.onAddToPlaylist != null) {
             TrailerGlassTileAction(
-                icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
+                icon = TavroIconSet.AutoMirrored.Outlined.PlaylistAdd,
                 label = "Playlist",
                 hazeState = hazeState,
                 onClick = {
@@ -649,7 +645,7 @@ private fun TrailerSheetMetaAndActions(
             )
         }
         TrailerGlassTileAction(
-            icon = Icons.Outlined.Info,
+            icon = TavroIconSet.Outlined.Info,
             label = "Details",
             hazeState = hazeState,
             onClick = {
@@ -658,7 +654,7 @@ private fun TrailerSheetMetaAndActions(
             }
         )
         TrailerGlassTileAction(
-            icon = Icons.Outlined.Download,
+            icon = TavroIconSet.Outlined.Download,
             label = "Download",
             hazeState = hazeState,
             onClick = {

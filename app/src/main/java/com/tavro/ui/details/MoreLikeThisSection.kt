@@ -35,8 +35,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -95,6 +93,7 @@ import com.tavro.ui.components.ReleaseStatusBadge
 import com.tavro.ui.components.formatImdbScoreValue
 import com.tavro.ui.components.rememberPosterTint
 import com.tavro.ui.components.tvFocusable
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.library.sanitizeTitle
 import com.tavro.ui.theme.AppSmallFontFamily
 import com.tavro.ui.theme.AppTypography
@@ -477,7 +476,7 @@ private fun DetailsAiSimilarCard(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    imageVector = TavroIconSet.AutoMirrored.Filled.ArrowForward,
                     contentDescription = null,
                     tint = TavroColors.TextWhite96,
                     modifier = Modifier.size(15.dp)

@@ -7,13 +7,25 @@
 # call-site files convert fully and drop their material-icon imports.
 # Batch 3: scan's top remaining icons, including the first filled and
 # auto-mirrored filled variants.
+# Batch 4: every remaining icon used by 2 files (scan order), so
+# wildcard-import files whose uses are all covered convert too.
 automirrored/filled/ArrowBack
+automirrored/filled/ArrowForward
 automirrored/outlined/ArrowBack
 automirrored/outlined/ArrowForward
+automirrored/outlined/ArrowForwardIos
+automirrored/outlined/PlaylistAdd
 filled/Check
+filled/CheckCircle
+filled/CheckCircleOutline
 filled/Close
+filled/DeleteOutline
+filled/Star
+outlined/AccountCircle
 outlined/Add
 outlined/AutoAwesome
+outlined/BookmarkBorder
+outlined/Cable
 outlined/CardGiftcard
 outlined/CastConnected
 outlined/Check
@@ -23,26 +35,41 @@ outlined/Close
 outlined/ContentPaste
 outlined/Delete
 outlined/DeleteOutline
+outlined/Description
 outlined/Download
+outlined/DownloadDone
 outlined/ErrorOutline
+outlined/ExpandLess
+outlined/ExpandMore
 outlined/Extension
+outlined/FileDownload
+outlined/Forward10
+outlined/History
 outlined/Info
 outlined/Key
 outlined/KeyboardArrowDown
+outlined/KeyboardArrowUp
 outlined/Language
+outlined/LightMode
 outlined/LinkOff
 outlined/Lock
 outlined/MoreVert
+outlined/Movie
 outlined/OpenInNew
 outlined/PlayArrow
 outlined/PlaylistAdd
+outlined/Public
 outlined/Refresh
 outlined/Remove
+outlined/Replay10
 outlined/Search
+outlined/Security
 outlined/Settings
 outlined/Share
 outlined/SkipNext
+outlined/SkipPrevious
 outlined/Speed
+outlined/Storage
 outlined/SwapHoriz
 outlined/Sync
 outlined/SystemUpdateAlt
