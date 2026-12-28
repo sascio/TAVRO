@@ -1,7 +1,8 @@
 # S0 dedup report — 8 duplicate classes, exact diff, slice order
 
-Status: S0-1 landed on branch `kmp/core-dedup-s0` (stacked on
-`kmp/core-conversion`, PR #36). Draft PR only; merge stays with the owner.
+Status: S0-1, S0-2 and S0-4 landed on branch `kmp/core-dedup-s0`
+(stacked on `kmp/core-conversion`, PR #36). Draft PR only; merge stays
+with the owner.
 
 ## Decision this follows
 
@@ -55,11 +56,16 @@ source set the file lives in, so they are the safety net for each slice.
   exactly the same sources as before — zero behaviour change. The
   `:shared` copy of `HeroTrailerAudioState` is now superseded by the
   single commonMain source.
-- **S0-2: `TrailerPreviewPolicy`** — commonMain with an `expect`/`actual`
-  URL-parse seam: Android actual keeps `java.net.URI` (byte-for-byte
-  current behaviour), iOS actual ports the hardened parser from PR #32
-  (`kmp/url-host-validation`), not the older spike copy. Existing 9 tests
-  plus PR #32 host-validation tests move to commonTest.
+- **S0-2: `TrailerPreviewPolicy` — done.** commonMain with an
+  `expect`/`actual` URL-parse seam (`parseTrailerHttpsUrl` +
+  `isLocalOnlyTrailerHost`): Android actual keeps `java.net.URI` and the
+  original local-host checks verbatim (Android behaviour unchanged),
+  iOS actual ports the hardened parser and local-suffix list from PR #32
+  (`kmp/url-host-validation`), not the older spike copy. The platforms
+  therefore differ on purpose: the existing 9 tests moved to commonTest
+  (shared behaviour), the PR #32 host-validation tests moved to iosTest
+  (several cases are still accepted by the Android URI actual, by
+  design, until a separate behaviour-change decision).
 - **S0-3: `MediaModels`** — the big one. Split decision needed first:
   either move the whole file minus `@Immutable` (Compose stability hint;
   dropping it can affect recomposition, so measure/confirm) and minus the
@@ -67,8 +73,13 @@ source set the file lives in, so they are the safety net for each slice.
   shared types graduate first and stream/download types follow. The
   `:shared` subset must never overwrite the original — it would delete
   13 types Android uses.
-- **S0-4: `HeroTrailerSelector`** — byte-identical; graduates verbatim
-  once S0-2 and the `MediaTrailer` part of S0-3 are in commonMain.
+- **S0-4: `HeroTrailerSelector` — done.** Graduated verbatim
+  (byte-identical) to commonMain after S0-2. Its only dependency,
+  `MediaTrailer`, was extracted from `MediaModels.kt` into commonMain
+  ahead of S0-3: same package/fields/serialization, only the Compose
+  `@Immutable` dropped (all-`String` fields, so Compose still infers
+  stability). The rest of `MediaModels` stays androidMain for S0-3.
+  Selector tests moved to commonTest (JUnit -> kotlin.test only).
 - **S0-5: `FuzzySearchMatcher`** — `expect`/`actual` fold seam like S0-2:
   Android actual keeps NFD exactly; iOS actual uses the fold table.
   Decide the `ß`→`s` vs `ß`→`ss` divergence (see `SearchRanking`) with a
@@ -86,7 +97,7 @@ common types, and `:shared` can be deleted in Phase 1 as planned.
 
 ## Verification level
 
-S0-1: L1 (Android unit tests + assemble + lint in CI on the draft PR).
-iOS compile of the moved file is **not** proven by Android CI; it needs
-the iOS workflow (browser move pending, see team board). No device
-behaviour is claimed.
+S0-1/S0-2/S0-4: L1 (Android unit tests + assemble + lint in CI on the
+draft PR). iOS compile of the moved files and the iosTest host cases is
+**not** proven by Android CI; it needs the iOS workflow (browser move
+pending, see team board). No device behaviour is claimed.
