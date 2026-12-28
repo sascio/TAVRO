@@ -52,7 +52,7 @@ private val VALID_DEFAULT_AVATAR_IDS = defaultAvatarPresets.map { it.id }.toSet(
 
 /**
  * Normalizes a profile avatar ID onto the current `default1..default8` asset set.
- * Preserves custom user photos (`custom:`, `file://`, `content://`, `/`) and Creator Gift avatars (`gift:`).
+ * Preserves custom user photos (`custom:`, `file://`, `content://`, `/`) and Gift avatars (`gift:`).
  * Switches removed previous default presets (`avatar_1..avatar_8`, legacy names, blank/unknown) cleanly to `default1`.
  */
 fun normalizeProfileAvatarId(rawId: String?): String {

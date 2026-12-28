@@ -108,6 +108,16 @@ class SequentialStreamSession(
     private val _bridgeState = MutableStateFlow<BridgeState>(BridgeState.Idle)
     val bridgeState: StateFlow<BridgeState> = _bridgeState
 
+    fun notifySeekClamped(maxAvailableTimeUs: Long, reason: String) {
+        _bridgeState.value = BridgeState.SeekClamped(maxAvailableTimeUs, reason)
+    }
+
+    fun clearSeekClamped() {
+        if (_bridgeState.value is BridgeState.SeekClamped) {
+            _bridgeState.value = BridgeState.Idle
+        }
+    }
+
     private val chunkFiles = ConcurrentHashMap<Long, File>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

@@ -35,6 +35,140 @@ enum class VideoDecoderMode(
 }
 
 /**
+ * Audio decoder engine preference decoupled from video acceleration.
+ * - [AUTO]: System MediaCodec audio preferred with bundled FFmpeg extension fallback.
+ * - [SYSTEM]: System audio decoders only (disables extension renderer fallback).
+ * - [FFMPEG]: Bundled FFmpeg software audio decoder preferred (AC3, EAC3, DTS, TrueHD, Opus, FLAC).
+ */
+enum class AudioDecoderMode(
+    val prefValue: String,
+    val shortLabel: String,
+    val label: String
+) {
+    AUTO("AUTO", "Auto", "Auto"),
+    SYSTEM("SYSTEM", "Sys", "System"),
+    FFMPEG("FFMPEG", "FFmpeg", "FFmpeg (SW)");
+
+    companion object {
+        fun fromPreference(value: String?): AudioDecoderMode {
+            return when (value?.trim()?.uppercase()) {
+                "FFMPEG", "SOFTWARE", "SW" -> FFMPEG
+                "SYSTEM", "HARDWARE", "HW" -> SYSTEM
+                else -> AUTO
+            }
+        }
+    }
+}
+
+/**
+ * Shared language options and ISO-639 normalization helpers for audio/subtitle defaults.
+ */
+object PlaybackLanguageOptions {
+    val audioLanguages: List<Pair<String, String>> = listOf(
+        "en" to "English",
+        "auto" to "Stream default",
+        "hi" to "Hindi",
+        "es" to "Spanish",
+        "fr" to "French",
+        "de" to "German",
+        "ja" to "Japanese",
+        "ko" to "Korean",
+        "zh" to "Chinese",
+        "pt" to "Portuguese",
+        "it" to "Italian",
+        "ru" to "Russian",
+        "ar" to "Arabic",
+        "tr" to "Turkish",
+        "id" to "Indonesian"
+    )
+
+    val subtitleLanguages: List<Pair<String, String>> = listOf(
+        "en" to "English",
+        "off" to "Off",
+        "auto" to "Stream default",
+        "hi" to "Hindi",
+        "es" to "Spanish",
+        "fr" to "French",
+        "de" to "German",
+        "ja" to "Japanese",
+        "ko" to "Korean",
+        "zh" to "Chinese",
+        "pt" to "Portuguese",
+        "it" to "Italian",
+        "ru" to "Russian",
+        "ar" to "Arabic",
+        "tr" to "Turkish",
+        "id" to "Indonesian"
+    )
+
+    private val isoAliases: Map<String, Set<String>> = mapOf(
+        "en" to setOf("en", "eng", "english"),
+        "hi" to setOf("hi", "hin", "hindi"),
+        "es" to setOf("es", "spa", "spanish", "espanol", "español"),
+        "fr" to setOf("fr", "fre", "fra", "french", "francais", "français"),
+        "de" to setOf("de", "ger", "deu", "german", "deutsch"),
+        "ja" to setOf("ja", "jpn", "japanese"),
+        "ko" to setOf("ko", "kor", "korean"),
+        "zh" to setOf("zh", "chi", "zho", "chinese", "mandarin", "chs", "cht"),
+        "pt" to setOf("pt", "por", "portuguese", "pt-br", "pob"),
+        "it" to setOf("it", "ita", "italian"),
+        "ru" to setOf("ru", "rus", "russian"),
+        "ar" to setOf("ar", "ara", "arabic"),
+        "tr" to setOf("tr", "tur", "turkish"),
+        "id" to setOf("id", "ind", "indonesian")
+    )
+
+    fun labelForAudio(code: String): String {
+        val norm = code.trim().lowercase()
+        return audioLanguages.firstOrNull { it.first == norm }?.second ?: norm.uppercase()
+    }
+
+    fun labelForSubtitle(code: String): String {
+        val norm = code.trim().lowercase()
+        return subtitleLanguages.firstOrNull { it.first == norm }?.second ?: norm.uppercase()
+    }
+
+    fun matchesLanguage(candidate: String?, preferredCode: String?): Boolean {
+        val pref = preferredCode?.trim()?.lowercase().orEmpty()
+        if (pref.isBlank() || pref == "auto" || pref == "off") return false
+        val raw = candidate?.trim()?.lowercase().orEmpty()
+        if (raw.isBlank()) return false
+        val base = raw.substringBefore('-').substringBefore('_').substringBefore('(').trim()
+        val aliases = isoAliases[pref] ?: setOf(pref)
+        return raw == pref ||
+            base in aliases ||
+            aliases.any { alias -> alias.length >= 3 && raw.contains(alias) }
+    }
+}
+
+/**
+ * Pure runtime sanity checks to detect placeholder, promo, or discontinuation clips
+ * (such as short 22-second notices returned instead of a full episode or movie).
+ */
+object StreamDurationGuard {
+    fun parseDurationTextToMs(raw: String?): Long {
+        if (raw.isNullOrBlank()) return 0L
+        val lower = raw.trim().lowercase()
+        val hours = Regex("""(\d+)\s*h""").find(lower)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        val mins = Regex("""(\d+)\s*m""").find(lower)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        val totalMins = (hours * 60L) + mins
+        if (totalMins > 0L) return totalMins * 60_000L
+        val bareMins = Regex("""^(\d{1,3})$""").find(lower)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+        return bareMins * 60_000L
+    }
+
+    fun isSuspiciouslyShortDuration(
+        actualDurationMs: Long,
+        expectedDurationMs: Long,
+        isLiveOrOffline: Boolean
+    ): Boolean {
+        if (isLiveOrOffline || actualDurationMs <= 0L) return false
+        if (actualDurationMs in 1_000L..95_000L) return true
+        return expectedDurationMs > 3 * 60_000L && actualDurationMs < (expectedDurationMs * 0.50).toLong()
+    }
+}
+
+/**
  * Pure codec classification and ordering policy used by [VideoDecoderMediaCodecSelector].
  */
 object VideoDecoderSelectorPolicy {

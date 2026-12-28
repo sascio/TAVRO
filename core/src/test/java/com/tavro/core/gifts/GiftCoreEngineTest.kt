@@ -305,43 +305,6 @@ class GiftCoreEngineTest {
         assertTrue(pendingGrant.hasPendingChoices)
     }
 
-    @Test
-    fun `BmacSupportersWallResponse partitions active BMAC members and donators cleanly`() {
-        val response = BmacSupportersWallResponse(
-            serverNowMs = 1_800_000_000_000L,
-            membersCount = 1,
-            donatorsCount = 2,
-            supporters = listOf(
-                BmacSupporterEntry(
-                    id = "s1",
-                    displayName = "Alex",
-                    supporterKind = "membership",
-                    tierLabel = "BMAC Member",
-                    isFeatured = true,
-                    supportedAtMs = 1_799_999_000_000L,
-                ),
-                BmacSupporterEntry(
-                    id = "s2",
-                    displayName = "Sam",
-                    supporterKind = "donation",
-                    tierLabel = "Tier 3 Legend",
-                    supportedAtMs = 1_799_998_000_000L,
-                ),
-                BmacSupporterEntry(
-                    id = "s3",
-                    displayName = "Maya",
-                    supporterKind = "donation",
-                    tierLabel = "Tier 2 Supporter",
-                    supportedAtMs = 1_799_997_000_000L,
-                ),
-            ),
-        )
-        assertEquals(1, response.members.size)
-        assertEquals(2, response.donators.size)
-        assertEquals("Alex", response.members.first().displayName)
-        assertTrue(response.members.first().isMembership)
-        assertFalse(response.donators.first().isMembership)
-    }
 
     private fun derToP1363(der: ByteArray): ByteArray {
         var idx = 2

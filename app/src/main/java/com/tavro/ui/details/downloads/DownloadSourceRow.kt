@@ -222,14 +222,17 @@ fun DownloadSourceRow(
                     )
                 )
                 Spacer(modifier = Modifier.height(4.dp))
+                val torrentMetaLabel = if (sourceLabel.isNotBlank()) "seeds · $sourceLabel" else "seeds"
                 Text(
-                    text = "seeds",
+                    text = torrentMetaLabel,
                     style = TextStyle(
                         fontFamily = AppFontFamily,
                         fontWeight = FontWeight.Normal,
                         fontSize = 11.sp,
                         color = DownloadTokens.textMuted
-                    )
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             } else {
                 Text(

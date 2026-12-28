@@ -141,6 +141,9 @@ class FetchBridge : HostModule {
         if (headers.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
             headers["User-Agent"] = com.tavro.core.util.TmdbBridge.DEFAULT_USER_AGENT
         }
+        if (isTmdb && com.tavro.core.network.VaultCallTelemetry.enabled) {
+            headers["X-Euth-Source"] = "js_plugin"
+        }
 
         val response = httpRequestRaw(
             method = method,

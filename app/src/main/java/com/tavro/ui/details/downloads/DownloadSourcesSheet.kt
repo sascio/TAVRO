@@ -198,12 +198,7 @@ fun DownloadSourcesSheet(
             )
             allowedByPolicy && (stream.isSupportedDownloadUrl() || (stream.isTorrentStream && !stream.effectiveMagnetOrHash.isNullOrBlank()))
         }.sortedForGroupedDisplay()
-        val seen = HashSet<String>()
-        valid.filter { stream ->
-            val id = stream.playableDirectUrl ?: stream.effectiveMagnetOrHash ?: stream.url ?: "${stream.name}_${stream.title}_${stream.size}"
-            val dedupeKey = "${stream.addonId}_${id}_${stream.quality.orEmpty()}"
-            seen.add(dedupeKey)
-        }
+        DownloadTokens.deduplicateDownloadStreams(valid)
     }
 
     val subtitleText = remember(detail, effectiveEpisode) {
@@ -225,6 +220,11 @@ fun DownloadSourcesSheet(
 
     val executeStreamDownload: (StreamItem, String) -> Unit = { stream, streamKey ->
         val cleanKey = DownloadTokens.getStableStreamKey(stream)
+        val sourceSlot = when {
+            streamKey.startsWith("hero_") -> "hero"
+            streamKey.startsWith("row_") -> "row"
+            else -> "unknown"
+        }
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         activeDownloadStreamId = cleanKey
         activeDownloadState = StreamDownloadState.STARTING
@@ -272,6 +272,7 @@ fun DownloadSourcesSheet(
                     stream = stream,
                     debrid = debrid,
                     allowP2pFallback = p2pEnabled,
+                    sourceSlot = sourceSlot,
                     onProgressNotice = onDownloadStarted
                 )
                 handleEnqueueResult(outcome.preflight, outcome.statusMessage)
@@ -777,7 +778,7 @@ fun EditorialDownloadContent(
                                     enabled = activeDownloadStreamId == null,
                                     isInitialEntrance = isInitialEntrance,
                                     fallbackEstimate = heroFallback,
-                                    onDownloadClick = { onDownloadClick(targetHero, cleanKey) }
+                                    onDownloadClick = { onDownloadClick(targetHero, "hero_$cleanKey") }
                                 )
                             }
                             Spacer(modifier = Modifier.height(DownloadTokens.heroGapBottom))
@@ -803,7 +804,7 @@ fun EditorialDownloadContent(
                                 enabled = activeDownloadStreamId == null,
                                 isInitialEntrance = isInitialEntrance,
                                 fallbackEstimate = rowFallback,
-                                onClick = { onDownloadClick(stream, cleanKey) },
+                                onClick = { onDownloadClick(stream, "row_$cleanKey") },
                                 onLongClick = onLongClick?.let { { it(stream) } }
                             )
                             if (index < keyedRemaining.lastIndex) {

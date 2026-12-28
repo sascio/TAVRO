@@ -61,6 +61,8 @@ object AudioLanguageDiscovery {
         "hi" to "HIN", "hin" to "HIN",
         "ta" to "TAM", "tam" to "TAM",
         "te" to "TEL", "tel" to "TEL",
+        "ml" to "MAL", "mal" to "MAL",
+        "kn" to "KAN", "kan" to "KAN",
         "fr" to "FRA", "fra" to "FRA", "fre" to "FRA",
         "de" to "GER", "ger" to "GER", "deu" to "GER",
         "it" to "ITA", "ita" to "ITA",

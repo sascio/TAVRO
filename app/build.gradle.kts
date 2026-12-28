@@ -20,6 +20,36 @@ val tavroProductionSigningReady =
     tavroKeyStorePath != null && tavroKeyStorePassword != null &&
         tavroKeyAlias != null && tavroKeyPassword != null
 
+// ─── In-app update versioning ────────────────────────────────────────────────
+// The updater compares the installed versionName against the GitHub release
+// tag, so a tagged release build must carry that tag as its version. The
+// release workflow runs on v* tags and GitHub Actions exposes the tag via
+// GITHUB_REF_TYPE/GITHUB_REF_NAME; TAVRO_VERSION_NAME overrides for local
+// release builds. Untagged builds keep the 1.0.0 / versionCode 1 lineage
+// declared in defaultConfig below.
+val tavroTagVersionName: String? = when {
+    !System.getenv("TAVRO_VERSION_NAME").isNullOrBlank() ->
+        System.getenv("TAVRO_VERSION_NAME").trim().removePrefix("v").removePrefix("V")
+    System.getenv("GITHUB_REF_TYPE") == "tag" ->
+        System.getenv("GITHUB_REF_NAME")?.trim()?.removePrefix("v")?.removePrefix("V")
+    else -> null
+}
+val tavroVersionPattern = Regex("""^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$""")
+val tavroTagVersionCode: Int? = tavroTagVersionName?.let { versionName ->
+    val match = tavroVersionPattern.matchEntire(versionName)
+        ?: throw GradleException(
+            "Release version '$versionName' is not semantic (expected vMAJOR.MINOR.PATCH[-prerelease]); " +
+                "the in-app updater cannot compare it."
+        )
+    val major = match.groupValues[1].toInt()
+    val minor = match.groupValues[2].toInt()
+    val patch = match.groupValues[3].toInt()
+    require(minor < 1000 && patch < 1000) {
+        "Release version '$versionName': minor and patch must stay below 1000 for versionCode derivation."
+    }
+    major * 1_000_000 + minor * 1_000 + patch
+}
+
 android {
     namespace = "com.tavro"
     compileSdk = 36
@@ -30,6 +60,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        // Tagged release builds override both from the v* tag (see above).
+        tavroTagVersionCode?.let { versionCode = it }
+        tavroTagVersionName?.let { versionName = it }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -88,7 +121,12 @@ android {
         unitTests.all {
             it.systemProperty("robolectric.sqliteMode", "NATIVE")
             it.maxHeapSize = "2048m"
-            it.forkEvery = 4
+            // Robolectric reuses Android framework state inside a test worker.
+            // Isolate each class to prevent AppOpsManager initialization failures
+            // in UI tests after another class has used the same worker.
+            it.forkEvery = 1
+            it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            it.testLogging.showCauses = true
             it.jvmArgs(
                 "--add-opens=java.base/java.lang=ALL-UNNAMED",
                 "--add-opens=java.base/java.lang.reflect=ALL-UNNAMED",
@@ -176,6 +214,16 @@ dependencies {
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.google.id)
     implementation(libs.play.services.auth)
+
+    // Custom Tabs: OAuth authorization pages open in a real browser surface
+    // (full CSS/JS/cookies) instead of any embedded WebView.
+    implementation(libs.androidx.browser)
+
+    // Device regression tests exercise real Media3 playback and artwork frames.
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
 
     // Testing
     testImplementation(libs.junit)

@@ -2,10 +2,15 @@ package com.tavro.core.sync.supabase
 
 import com.tavro.core.BuildConfig
 import com.tavro.core.network.DohDns
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -57,6 +62,130 @@ class SupabaseAuthClient(
             Result.failure(e)
         }
     }
+
+    suspend fun signInWithPassword(email: String, password: String): Result<SupabaseSession> =
+        emailRequest {
+            val body = emailPayload(email, "password" to password)
+            val raw = sendEmailRequest("token?grant_type=password", body)
+            decodeEmailSession(raw)
+        }
+
+    suspend fun signUpWithPassword(email: String, password: String): Result<Unit> =
+        emailRequest {
+            val result = json.decodeFromString<JsonObject>(
+                sendEmailRequest("signup", emailPayload(email, "password" to password))
+            )
+            // Public TAVRO signup must require email ownership. Do not accept a session
+            // from a misconfigured signup endpoint or install it into cloud sync.
+            if (result["access_token"]?.jsonPrimitive?.contentOrNull?.isNotBlank() == true) {
+                throw EmailAuthFailure("Email verification is not configured for TAVRO.")
+            }
+        }
+
+    suspend fun verifySignupEmail(email: String, code: String): Result<SupabaseSession> =
+        emailRequest {
+            decodeEmailSession(sendEmailRequest("verify", emailPayload(email, "token" to code, "type" to "email")))
+        }
+
+    suspend fun requestPasswordReset(email: String): Result<Unit> =
+        emailRequest {
+            sendEmailRequest("recover", emailPayload(email))
+            Unit
+        }
+
+    suspend fun resetPasswordWithCode(email: String, code: String, password: String): Result<Unit> =
+        emailRequest {
+            val recovery = decodeEmailSession(
+                sendEmailRequest("verify", emailPayload(email, "token" to code, "type" to "recovery"))
+            )
+            try {
+                sendEmailRequest(
+                    "user",
+                    buildJsonObject { put("password", password) },
+                    method = "PUT",
+                    accessToken = recovery.accessToken
+                )
+                Unit
+            } finally {
+                // This temporary recovery session never enters Preferences or sync.
+                try {
+                    sendEmailRequest("logout?scope=local", buildJsonObject {}, accessToken = recovery.accessToken)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // A best-effort revoke must not hide whether the password update worked.
+                }
+            }
+        }
+
+    private fun emailPayload(email: String, vararg fields: Pair<String, String>) = buildJsonObject {
+        put("email", email.trim())
+        fields.forEach { (key, value) -> put(key, value) }
+    }
+
+    private suspend fun <T> emailRequest(action: () -> T): Result<T> = withContext(Dispatchers.IO) {
+        try {
+            Result.success(action())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: EmailAuthFailure) {
+            Result.failure(e)
+        } catch (_: IOException) {
+            Result.failure(EmailAuthFailure("Could not reach TAVRO Cloud. Try again."))
+        } catch (_: Exception) {
+            Result.failure(EmailAuthFailure("TAVRO Cloud could not complete this request."))
+        }
+    }
+
+    private fun decodeEmailSession(body: String): SupabaseSession {
+        val session = mapToSession(json.decodeFromString<SupabaseAuthTokenResponse>(body))
+        if (session.userId.isBlank() || session.accessToken.isBlank() || session.refreshToken.isBlank()) {
+            throw EmailAuthFailure("TAVRO Cloud returned an incomplete session.")
+        }
+        return session
+    }
+
+    private fun sendEmailRequest(
+        path: String,
+        body: JsonObject,
+        method: String = "POST",
+        accessToken: String? = null
+    ): String {
+        if (!supabaseUrl.startsWith("https://") || anonKey.isBlank()) {
+            throw EmailAuthFailure("TAVRO Cloud is not configured in this build.")
+        }
+        val request = Request.Builder()
+            .url("${supabaseUrl.trimEnd('/')}/auth/v1/$path")
+            .header("apikey", anonKey)
+            .apply { if (accessToken != null) header("Authorization", "Bearer $accessToken") }
+            .method(method, body.toString().toRequestBody(jsonMediaType))
+            .build()
+        return httpClient.newCall(request).execute().use { response ->
+            updateClockSkew(response.header("Date"))
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val code = runCatching {
+                    json.decodeFromString<JsonObject>(raw)["error_code"]?.jsonPrimitive?.contentOrNull
+                }.getOrNull()
+                val message = when (code) {
+                    "invalid_credentials" -> "Email or password is incorrect."
+                    "email_not_confirmed" -> "Verify your email before signing in."
+                    "otp_expired", "bad_otp" -> "That code is invalid or expired. Request a new one."
+                    "weak_password", "same_password" -> "Choose a stronger, different password."
+                    "email_provider_disabled", "signup_disabled", "email_address_not_authorized" ->
+                        "This email flow is not available yet."
+                    "over_email_send_rate_limit", "over_request_rate_limit" ->
+                        "Too many requests. Wait a little before trying again."
+                    else -> if (response.code == 429) "Too many requests. Try again later."
+                    else "TAVRO Cloud could not complete this request."
+                }
+                throw EmailAuthFailure(message)
+            }
+            raw
+        }
+    }
+
+    private class EmailAuthFailure(message: String) : IOException(message)
 
     suspend fun refreshSession(refreshToken: String): Result<SupabaseSession> = withContext(Dispatchers.IO) {
         try {
