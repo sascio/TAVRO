@@ -40,13 +40,16 @@ class SearchFailureStateTest {
         app = ApplicationProvider.getApplicationContext()
     }
 
+    // deepScript first so existing trailing-lambda call sites still bind
+    // to `script`; null deepScript reuses the progressive script.
     private class ScriptedSearchRepository(
+        private val deepScript: ((String) -> Flow<GlobalSearchSnapshot>)? = null,
         private val script: (String) -> Flow<GlobalSearchSnapshot>,
-        private val deepScript: (String) -> Flow<GlobalSearchSnapshot> = script,
     ) : ProviderRepository(PluginRegistry()) {
         override suspend fun getHomeCatalog(): List<CatalogRow> = emptyList()
         override fun searchGlobalProgressive(query: String): Flow<GlobalSearchSnapshot> = script(query)
-        override fun searchGlobalDeep(query: String): Flow<GlobalSearchSnapshot> = deepScript(query)
+        override fun searchGlobalDeep(query: String): Flow<GlobalSearchSnapshot> =
+            (deepScript ?: script)(query)
     }
 
     // Same pumping pattern as SearchViewModelTest (Robolectric idleFor() deadlocked CI).
