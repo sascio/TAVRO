@@ -63,11 +63,18 @@ class TavroIconSetTest {
         assertTrue(TavroIconSet.AutoMirrored.Outlined.ArrowBack.autoMirror)
     }
 
+    @Suppress("UNCHECKED_CAST")
     private fun describe(node: VectorNode): String = when (node) {
-        is VectorGroup -> node.children.joinToString(
-            prefix = "group(${node.name})[",
-            postfix = "]",
-        ) { describe(it) }
+        // VectorGroup.children is private in the public API; read it
+        // reflectively in this JVM test so path data can be compared.
+        is VectorGroup -> {
+            val field = VectorGroup::class.java.getDeclaredField("children")
+            field.isAccessible = true
+            (field.get(node) as List<VectorNode>).joinToString(
+                prefix = "group(${node.name})[",
+                postfix = "]",
+            ) { describe(it) }
+        }
         is VectorPath -> buildString {
             append("path(fill=").append(node.fill)
             append(",fillAlpha=").append(node.fillAlpha)
