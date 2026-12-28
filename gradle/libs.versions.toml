@@ -1,20 +1,31 @@
 [versions]
-agp = "8.7.3"
+# Latest 8.x (checked 2026-12-29). Needs Gradle 8.13+ (wrapper is
+# 8.14.9) and JDK 17 (CI). Supports compileSdk 36, so the
+# suppressUnsupportedCompileSdk line is gone from gradle.properties.
+agp = "8.13.2"
 kotlin = "2.2.21"
 coreKtx = "1.15.0"
 lifecycleRuntimeKtx = "2.8.7"
 activityCompose = "1.9.3"
 composeBom = "2024.11.00"
 navigationCompose = "2.8.4"
-# Held at 1.9.0: 1.10.2 and 1.11.0 both break CI on Kotlin 2.2.21
-# (bisect-proven in toolchain PR-2). Investigate before bumping (PR-3).
-coroutines = "1.9.0"
+# PR-2 held this at 1.9.0 because bumps "broke CI", but that bisect was
+# confounded: editing this catalog changes the Robolectric SDK cache
+# key, the cache miss fetched android-all jars from repo1.maven.org,
+# and repo1 answered HTTP 429 (proven by the automated diagnostics
+# comment on PR #30; the same tree re-ran green, and PR-2's mirror fix
+# removes the rate limit). So 1.10.2 was never actually shown broken.
+coroutines = "1.10.2"
 serialization = "1.9.0"
 okhttp = "4.12.0"
 jsoup = "1.23.2"
 coil = "3.0.4"
 media3 = "1.5.0"
-room = "2.6.1"
+# Latest 2.x stable (checked 2026-12-29). 2.7+ is KMP-capable and its
+# processor works under KSP2, which lets ksp.useKSP2=false go away.
+# Room 3 (androidx.room3 coordinates) is a breaking rename, left for a
+# later decision.
+room = "2.8.5"
 ksp = "2.2.21-2.0.5"
 haze = "1.7.2"
 youtubePlayer = "13.1.0"
