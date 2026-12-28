@@ -205,17 +205,25 @@ class SearchRankingFoldPinTest {
 
     @Test
     fun correctedQueryTierCountsLikeTheQuery() {
-        val typoOnly = item("typo", "Interstellar", year = 2014)
-        val other = item("other", "Interstate", year = 2024, rating = "9.0", posterUrl = "p")
-        // Without correction both are weak matches for the typo and the
-        // poster+rating gate puts the newer item first...
-        val uncorrected = rankSearchResultsBestMatch(listOf(typoOnly, other), "interstelar")
-        assertEquals("other", uncorrected.first().id)
-        // ...with the corrected query the exact title wins outright.
-        val corrected = rankSearchResultsBestMatch(
-            listOf(other, typoOnly), "interstelar", correctedQuery = "interstellar",
+        // A title spelled exactly like the typo is the exact match for the
+        // raw query; the correctly-spelled title only fuzzy-matches it.
+        val typoSpelled = item("typo_spelled", "Interstelar", year = 1990)
+        val correct = item("correct", "Interstellar", year = 2024, rating = "9.0", posterUrl = "p")
+        assertEquals(
+            listOf("typo_spelled", "correct"),
+            ids(rankSearchResultsBestMatch(listOf(correct, typoSpelled), "interstelar")),
         )
-        assertEquals("typo", corrected.first().id)
+        // With the corrected query both are exact (tier 6), so the
+        // poster+rating gate flips the order.
+        assertEquals(
+            listOf("correct", "typo_spelled"),
+            ids(
+                rankSearchResultsBestMatch(
+                    listOf(typoSpelled, correct), "interstelar",
+                    correctedQuery = "interstellar",
+                ),
+            ),
+        )
     }
 
     @Test
