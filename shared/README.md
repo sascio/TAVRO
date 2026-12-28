@@ -25,6 +25,18 @@ Tests in `commonTest` mirror the Android unit-test cases for trailer
 selection/policy, fuzzy matching, and search filters/ranking/groups, and
 run on both the iOS simulator and Android unit-test targets.
 
+## Player API design (`com.tavro.player`)
+
+`commonMain/kotlin/com/tavro/player/` holds the common player contract
+(`TavroPlayer`, request/state/event models, capabilities, the DRM support
+gate) plus a deterministic `FakeTavroPlayer`/`NoOpTavroPlayer` and contract
+tests. It is design-only: no engine implementation lives here yet, and the
+Android app does not consume it. The point is that home/details/player
+screens can later convert once against this API while the Android engine
+and the future iOS engine implement it behind platform surface bindings.
+A plain `jvm()` target exists so the common code compiles and tests on the
+JVM (`./gradlew :shared:jvmTest`) without an Android SDK or a Mac.
+
 ## What is deliberately not here
 
 Everything Android-bound stays out of the spike: Media3 player, OkHttp

@@ -28,6 +28,17 @@ kotlin {
     iosArm64()
     iosSimulatorArm64()
 
+    // Plain JVM target so common code (including the player API design in
+    // com.tavro.player) compiles and tests on the JVM without an Android
+    // SDK or a Mac: ./gradlew :shared:jvmTest
+    jvm {
+        compilations.all {
+            kotlinOptions {
+                jvmTarget = "17"
+            }
+        }
+    }
+
     sourceSets {
         commonMain.dependencies {
             implementation(libs.kotlinx.coroutines.core)
