@@ -578,7 +578,11 @@ fun HeroCarousel(
                         com.tavro.core.trailer.HeroTrailerSurface.Home
                     )
                 },
-                modifier = Modifier.align(Alignment.TopStart).padding(top = previewTopInset, start = 12.dp)
+                // Glass orb is 40dp inside a 48dp touch target; offset by 4dp so
+                // its centre stays where the previous 48dp button was centred.
+                modifier = Modifier.align(Alignment.TopStart)
+                    .padding(top = previewTopInset - 4.dp, start = 8.dp),
+                hazeState = heroHazeState
             )
         }
     }

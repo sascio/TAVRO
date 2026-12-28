@@ -8,14 +8,9 @@ import android.os.PowerManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.annotation.OptIn
@@ -25,7 +20,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.PlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import com.tavro.ui.details.HeroTrailerTextureContainer
-import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.details.LiquidMuteOrb
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -41,8 +36,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import com.tavro.R
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -65,6 +58,7 @@ import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
+import dev.chrisbanes.haze.HazeState
 
 /** Only the foreground, visible destination may own an autoplay player. */
 private object PreviewLease {
@@ -368,17 +362,27 @@ private fun NativeArtworkPreview(
     }
 }
 
+/**
+ * Hero trailer mute toggle. Delegates to [LiquidMuteOrb] so the mute button
+ * carries the exact same glass surface, 40dp footprint and press feel as the
+ * details back orb instead of a plain dark circle.
+ */
 @Composable
-internal fun NativeTrailerMuteButton(muted: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(
-        onClick = onToggle,
-        modifier = modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape)
-    ) {
-        Icon(
-            imageVector = if (muted) LucideIcons.VolumeMute else LucideIcons.VolumeUp,
-            contentDescription = stringResource(if (muted) R.string.details_unmute_trailer_desc else R.string.details_mute_trailer_desc),
-            tint = Color.White
-        )
-    }
+internal fun NativeTrailerMuteButton(
+    muted: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
+    isOverArtwork: Boolean = true,
+    scrollDockFraction: Float? = null
+) {
+    LiquidMuteOrb(
+        isMuted = muted,
+        onToggle = onToggle,
+        modifier = modifier,
+        hazeState = hazeState,
+        isOverArtwork = isOverArtwork,
+        scrollDockFraction = scrollDockFraction
+    )
 }
 

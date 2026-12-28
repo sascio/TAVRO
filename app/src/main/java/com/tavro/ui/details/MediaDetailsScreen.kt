@@ -1657,19 +1657,34 @@ fun MediaDetailsScreen(
                                 }
                             }
 
-                            if (previewSource != null && isTrailerPlaybackActive &&
-                                canPlayAmbientTrailer && !hasTrailerFailed) {
-                                NativeTrailerMuteButton(
-                                    muted = isAmbientMuted,
-                                    onToggle = { com.tavro.core.trailer.HeroTrailerAudioState.toggleMuted(com.tavro.core.trailer.HeroTrailerSurface.Details) },
-                                    modifier = Modifier.align(Alignment.TopStart).statusBarsPadding()
-                                        .padding(top = barContentHeight, start = 12.dp).zIndex(24f)
-                                )
-                            }
                             val dockedTopOffsetPx = with(density) {
                                 ((barContentHeight - Dimens.minTouchTarget).value * 0.5f).coerceAtLeast(0f).dp.toPx()
                             }
                             val floatLiftPx = with(density) { 4.dp.toPx() }
+                            if (previewSource != null && isTrailerPlaybackActive &&
+                                canPlayAmbientTrailer && !hasTrailerFailed) {
+                                // Mirror the back orb's exact vertical placement and
+                                // scroll scale so both orbs sit on the same line.
+                                NativeTrailerMuteButton(
+                                    muted = isAmbientMuted,
+                                    onToggle = { com.tavro.core.trailer.HeroTrailerAudioState.toggleMuted(com.tavro.core.trailer.HeroTrailerSurface.Details) },
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .statusBarsPadding()
+                                        .graphicsLayer {
+                                            val bp = backProgress
+                                            val s = 1f - (0.06f * bp)
+                                            translationY = dockedTopOffsetPx + floatLiftPx * (1f - bp)
+                                            scaleX = s
+                                            scaleY = s
+                                        }
+                                        .adaptiveHorizontalSafePadding(baseStart = 16.dp, includeRailClearance = false)
+                                        .zIndex(24f),
+                                    hazeState = detailsHazeState,
+                                    isOverArtwork = !isScrolled,
+                                    scrollDockFraction = topBarProgress
+                                )
+                            }
                             // Top-Right Persistent Back Orb -> Hold 0.32s Morphs to 4x (160dp) Liquid Search Pill
                             Row(
                                 modifier = Modifier
