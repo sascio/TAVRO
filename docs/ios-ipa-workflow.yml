@@ -4,23 +4,49 @@ name: TAVRO iOS IPA
 # and packages an unsigned IPA for sideloading (AltStore/SideStore re-sign
 # with the user's Apple ID). No Apple signing secrets are used or needed.
 #
-# IMPORTANT: this file lives in docs/ because the connected GitHub App has
-# no workflows permission and cannot write under .github/workflows/. It
-# does nothing here. Move it to .github/workflows/ios-ipa.yml (browser
-# session) to activate it; keep this copy in sync or delete it after the
-# move so the two cannot drift.
+# PREPARED COPY — the connected GitHub App has no workflows permission and
+# cannot write under .github/workflows/. This file is the reviewed source
+# for the next revision of .github/workflows/ios-ipa.yml: a browser
+# session copies it over that path, and this docs/ copy is then deleted in
+# the same change so the two cannot drift. Until that move happens, edits
+# land here first and are reported as "prepared, not live".
+#
+# What this revision changes versus the live workflow:
+#   - No push trigger on spike branches (a branch push plus its pull
+#     request used to start two macOS runs for one commit). Branch work
+#     reaches macOS through its PR; main pushes and v* tags run directly.
+#   - Tag runs are never cancelled by a later push (concurrency
+#     cancel-in-progress is off for refs/tags/*) and a publish job
+#     attaches the IPA to the GitHub Release the Android release workflow
+#     creates for the same tag.
+#   - The tag version is stamped into the IPA (scripts/build-ios-ipa.sh
+#     derives the build number with the Android versionCode formula), so
+#     Version.xcconfig no longer has to be bumped by hand before tagging.
+#   - DerivedData cache path follows the configuration (Debug runs used
+#     to restore/save the release path and never hit), and both native
+#     caches get prefix restore-keys so a small source change reuses the
+#     previous cache instead of going fully cold.
+#   - The Kotlin/Native cache key tracks the Kotlin version, not the
+#     whole version catalog, so an Android-only dependency bump no longer
+#     busts the native toolchain cache.
+#   - Cache hit/miss, cache sizes, and per-phase timings are written to
+#     the job summary on every run (see docs/RELEASE_PROCESS.md for the
+#     build-time budget these numbers are judged against).
+#   - One bounded retry when Maven rate-limits dependency resolution
+#     (HTTP 429), mirroring ci.yml; real compile errors still fail fast.
+#   - The simulator job no longer recompiles the device target the IPA
+#     job already links in the same run.
 #
 # Caching is baked in from day one, before the codebase grows:
 #   - Gradle user home + build cache via setup-gradle (the IPA job is the
 #     single writer; the simulator job restores read-only).
 #   - Kotlin/Native toolchain (~/.konan), keyed on runner OS/arch + exact
-#     Xcode version + version catalog hash. An Xcode bump intentionally
-#     misses: native outputs built against a different SDK are not reused.
-#   - DerivedData, exact-key only (no loose restore-keys; stale DerivedData
-#     causes stranger failures than a cold build).
+#     Xcode version + Kotlin version. An Xcode bump intentionally misses:
+#     native outputs built against a different SDK are not reused.
+#   - DerivedData per configuration, exact primary key with a same-Xcode,
+#     same-configuration prefix restore-key.
 #   - kotlin.incremental.native=true in gradle.properties.
-# Path filters keep Android-only pushes off macOS runners, and the
-# concurrency group cancels superseded runs.
+# Path filters keep Android-only pushes off macOS runners.
 
 on:
   workflow_dispatch:
@@ -33,45 +59,90 @@ on:
           - Release
           - Debug
         default: Release
+  # No paths: filter here. A paths: filter combined with a tag push can
+  # silently skip a release run (the tagged commit is usually already on
+  # main, so its "changed files" diff is empty). Path filtering lives in
+  # the ubuntu `changes` job below, which always lets tags and manual
+  # dispatches through.
   pull_request:
-    paths:
-      - "iosApp/**"
-      - "shared/**"
-      - "scripts/build-ios-ipa.sh"
-      - "gradle/**"
-      - "gradle.properties"
-      - "settings.gradle.kts"
-      - "docs/ios-ipa-workflow.yml"
-      - ".github/workflows/ios-ipa.yml"
   push:
-    branches: [main, spike/ios-kmp-shared]
-    paths:
-      - "iosApp/**"
-      - "shared/**"
-      - "scripts/build-ios-ipa.sh"
-      - "gradle/**"
-      - "gradle.properties"
-      - "settings.gradle.kts"
-      - ".github/workflows/ios-ipa.yml"
+    branches: [main]
+    tags: ["v*"]
 
 permissions:
   contents: read
 
 concurrency:
   group: tavro-ios-ipa-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A release tag run must finish and publish; only branch/PR runs are
+  # superseded by newer commits.
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  changes:
+    name: iOS-relevant changes?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ios_changed: ${{ steps.detect.outputs.ios_changed }}
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Detect iOS-relevant paths
+        id: detect
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ] || [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "ios_changed=true" >> "${GITHUB_OUTPUT}"
+            echo "Manual dispatch or release tag: macOS jobs always run."
+            exit 0
+          fi
+          if [ "${EVENT_NAME}" = "pull_request" ]; then
+            base="${PR_BASE_SHA}"; head="${PR_HEAD_SHA}"
+          else
+            base="${PUSH_BEFORE_SHA}"; head="${GITHUB_SHA}"
+          fi
+          if [ -z "${base}" ] || [ "${base}" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            echo "ios_changed=true" >> "${GITHUB_OUTPUT}"
+            echo "No usable diff base; running macOS jobs to be safe."
+            exit 0
+          fi
+          changed="$(git diff --name-only "${base}" "${head}")"
+          echo "Changed files:"; echo "${changed}"
+          if printf '%s\n' "${changed}" | grep -Eq '^(iosApp/|shared/|scripts/build-ios-ipa\.sh$|gradle/|gradle\.properties$|settings\.gradle\.kts$|build\.gradle\.kts$|\.github/workflows/ios-ipa\.yml$)'; then
+            echo "ios_changed=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "ios_changed=false" >> "${GITHUB_OUTPUT}"
+            echo "No iOS-relevant changes; macOS jobs will be skipped."
+          fi
+
   ipa:
     name: Unsigned IPA
+    needs: [changes]
+    if: needs.changes.outputs.ios_changed == 'true'
     runs-on: macos-latest
-    # Shell skeleton is small; 90 minutes is generous headroom, not a target.
-    # Raise only from measured timings in the job summary, never preemptively.
+    # Shell skeleton measured 6m33s end to end. 90 minutes is headroom for
+    # the real UI/player code, not a target; raise it only from measured
+    # p95 timings in the job summary, never preemptively.
     timeout-minutes: 90
     env:
       IOS_CONFIGURATION: ${{ github.event_name == 'workflow_dispatch' && inputs.configuration || 'Release' }}
+    outputs:
+      ipa_artifact_id: ${{ steps.ipa-artifact.outputs.artifact-id }}
 
     steps:
+      - name: Record job start
+        run: echo "JOB_STARTED_EPOCH=$(date +%s)" >> "${GITHUB_ENV}"
+
       - name: Checkout Repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -89,46 +160,64 @@ jobs:
           # Single writer for the shared Gradle cache.
           cache-read-only: false
 
-      - name: Record Xcode version
+      - name: Record toolchain versions
         id: toolchain
         run: |
           set -euo pipefail
           xcodebuild -version
           version_output="$(xcodebuild -version)"
           xcode_version="$(printf '%s\n' "${version_output}" | sed -nE 's/^Xcode[[:space:]]+//p' | head -n 1 | tr ' ' '-')"
+          kotlin_version="$(sed -nE 's/^kotlin[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' gradle/libs.versions.toml | head -n 1)"
+          if [ -z "${kotlin_version}" ]; then
+            echo "::error::Could not read the Kotlin version from gradle/libs.versions.toml"
+            exit 1
+          fi
+          configuration_slug="$(printf '%s' "${IOS_CONFIGURATION}" | tr '[:upper:]' '[:lower:]')"
           echo "xcode_version=${xcode_version}" >> "${GITHUB_OUTPUT}"
+          echo "kotlin_version=${kotlin_version}" >> "${GITHUB_OUTPUT}"
+          echo "configuration_slug=${configuration_slug}" >> "${GITHUB_OUTPUT}"
 
       - name: Cache Kotlin/Native toolchain
         id: konan_cache
         uses: actions/cache@v4
         with:
           path: ~/.konan
-          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-kotlin-${{ steps.toolchain.outputs.kotlin_version }}
+          restore-keys: |
+            konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-
 
       - name: Cache DerivedData
         id: derived_cache
         uses: actions/cache@v4
         with:
-          path: build/ios-derived-release
-          # Exact key only. Swift/project changes rebuild from scratch;
-          # Kotlin-only changes reuse DerivedData and relink.
-          key: deriveddata-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('iosApp/**', 'shared/build.gradle.kts') }}
+          path: build/ios-derived-${{ steps.toolchain.outputs.configuration_slug }}
+          key: deriveddata-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.configuration_slug }}-${{ hashFiles('iosApp/**', 'shared/build.gradle.kts') }}
+          restore-keys: |
+            deriveddata-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ steps.toolchain.outputs.configuration_slug }}-
 
       - name: Report runner and cache baseline
         env:
           KONAN_CACHE_HIT: ${{ steps.konan_cache.outputs.cache-hit }}
+          KONAN_CACHE_MATCHED: ${{ steps.konan_cache.outputs.cache-matched-key }}
           DERIVED_CACHE_HIT: ${{ steps.derived_cache.outputs.cache-hit }}
+          DERIVED_CACHE_MATCHED: ${{ steps.derived_cache.outputs.cache-matched-key }}
           SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
+          cache_state() {
+            if [ "$1" = "true" ]; then echo "exact hit"; elif [ -n "$2" ]; then echo "prefix restore ($2)"; else echo "miss (cold)"; fi
+          }
           {
             echo "## iOS runner and cache"
             echo
             echo "- Source commit: ${SOURCE_SHA}"
             echo "- Runner: ${RUNNER_OS}/${RUNNER_ARCH}"
             echo "- Xcode: $(xcodebuild -version | tr '\n' ' ')"
-            echo "- Kotlin/Native cache: ${KONAN_CACHE_HIT:-miss}"
-            echo "- DerivedData cache: ${DERIVED_CACHE_HIT:-miss}"
+            echo "- Configuration: ${IOS_CONFIGURATION}"
+            echo "- Kotlin/Native cache: $(cache_state "${KONAN_CACHE_HIT:-}" "${KONAN_CACHE_MATCHED:-}")"
+            echo "- DerivedData cache: $(cache_state "${DERIVED_CACHE_HIT:-}" "${DERIVED_CACHE_MATCHED:-}")"
+            echo "- ~/.konan size: $(du -sh "${HOME}/.konan" 2>/dev/null | awk '{print $1}' || echo absent)"
+            echo "- Gradle caches size: $(du -sh "${HOME}/.gradle/caches" 2>/dev/null | awk '{print $1}' || echo absent)"
             echo "- Free disk: $(df -h . | awk 'NR==2 {print $4}')"
           } | tee -a "${GITHUB_STEP_SUMMARY}"
 
@@ -136,9 +225,40 @@ jobs:
         run: chmod +x gradlew scripts/build-ios-ipa.sh
 
       - name: Build unsigned IPA
-        run: bash scripts/build-ios-ipa.sh
+        env:
+          # On a v* tag the IPA carries the tag version, exactly like the
+          # Android APK; other runs keep the Version.xcconfig lineage.
+          IPA_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+        run: |
+          set -o pipefail
+          version_arg="${IPA_VERSION#v}"
+          build_started=$(date +%s)
+          set +e
+          if [ -n "${version_arg}" ]; then
+            bash scripts/build-ios-ipa.sh "${version_arg}" 2>&1 | tee ipa-build.log
+          else
+            bash scripts/build-ios-ipa.sh 2>&1 | tee ipa-build.log
+          fi
+          rc=$?
+          if [ "${rc}" -ne 0 ] && grep -Eiq '429 (Too Many Requests|from server)|HTTP (status )?429|status code 429|response code: 429' ipa-build.log; then
+            # Respect rate limiting: one bounded retry after a quiet
+            # period, reusing everything already downloaded. Compile
+            # errors never reach this branch.
+            echo "::warning::Maven rate limited dependency resolution; waiting 120 seconds before one retry."
+            sleep 120
+            if [ -n "${version_arg}" ]; then
+              bash scripts/build-ios-ipa.sh "${version_arg}" 2>&1 | tee ipa-build.log
+            else
+              bash scripts/build-ios-ipa.sh 2>&1 | tee ipa-build.log
+            fi
+            rc=$?
+          fi
+          set -e
+          echo "IPA build step: $(( $(date +%s) - build_started ))s (exit ${rc})" >> "${GITHUB_STEP_SUMMARY}"
+          exit "${rc}"
 
       - name: Upload unsigned IPA
+        id: ipa-artifact
         uses: actions/upload-artifact@v4
         with:
           name: TAVRO-iOS-unsigned-IPA
@@ -148,8 +268,10 @@ jobs:
 
   simulator-tests:
     name: Shared iOS simulator tests
+    needs: [changes]
+    if: needs.changes.outputs.ios_changed == 'true'
     runs-on: macos-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
 
     steps:
       - name: Checkout Repository
@@ -169,35 +291,118 @@ jobs:
           # Read-only: the IPA job is the single cache writer.
           cache-read-only: true
 
-      - name: Record Xcode version
+      - name: Record toolchain versions
         id: toolchain
         run: |
           set -euo pipefail
           version_output="$(xcodebuild -version)"
           xcode_version="$(printf '%s\n' "${version_output}" | sed -nE 's/^Xcode[[:space:]]+//p' | head -n 1 | tr ' ' '-')"
+          kotlin_version="$(sed -nE 's/^kotlin[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' gradle/libs.versions.toml | head -n 1)"
           echo "xcode_version=${xcode_version}" >> "${GITHUB_OUTPUT}"
+          echo "kotlin_version=${kotlin_version}" >> "${GITHUB_OUTPUT}"
 
       - name: Restore Kotlin/Native toolchain cache
         uses: actions/cache/restore@v4
         with:
           path: ~/.konan
-          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-kotlin-${{ steps.toolchain.outputs.kotlin_version }}
+          restore-keys: |
+            konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-
 
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew
 
-      - name: Compile shared for iOS device (arm64)
-        run: ./gradlew :shared:compileKotlinIosArm64 --stacktrace
-
+      # The IPA job in this same run already links the device (arm64)
+      # framework; this job only proves the simulator test target.
       - name: Run shared common tests on iOS simulator (arm64)
-        run: ./gradlew :shared:iosSimulatorArm64Test --stacktrace
+        run: |
+          set -o pipefail
+          set +e
+          ./gradlew :shared:iosSimulatorArm64Test --stacktrace 2>&1 | tee simulator-test.log
+          rc=$?
+          if [ "${rc}" -ne 0 ] && grep -Eiq '429 (Too Many Requests|from server)|HTTP (status )?429|status code 429|response code: 429' simulator-test.log; then
+            echo "::warning::Maven rate limited dependency resolution; waiting 120 seconds before one retry."
+            sleep 120
+            ./gradlew :shared:iosSimulatorArm64Test --stacktrace 2>&1 | tee simulator-test.log
+            rc=$?
+          fi
+          exit "${rc}"
 
   gate:
     name: iOS IPA gate
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    needs: [ipa, simulator-tests]
+    timeout-minutes: 5
+    needs: [changes, ipa, simulator-tests]
+    # Skipped macOS jobs (no iOS-relevant change) are a pass, not a
+    # failure; a failed or cancelled macOS job is not.
+    if: >-
+      always() &&
+      needs.changes.result == 'success' &&
+      (needs.ipa.result == 'success' || needs.ipa.result == 'skipped') &&
+      (needs.simulator-tests.result == 'success' || needs.simulator-tests.result == 'skipped')
 
     steps:
       - name: All iOS jobs passed
-        run: echo "Unsigned IPA built and shared iOS tests passed."
+        run: echo "Unsigned IPA built and shared iOS tests passed (or no iOS-relevant change)."
+
+  publish-ipa:
+    name: Attach IPA to tagged release
+    # Only a v* tag publishes, and only after the gate. The Android
+    # release workflow creates the GitHub Release for the same tag; this
+    # job waits for it instead of racing to create a notes-less release.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ipa, gate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: read
+
+    steps:
+      - name: Download the verified IPA artifact from this run
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          artifact-ids: ${{ needs.ipa.outputs.ipa_artifact_id }}
+          path: build/ios-ipa
+          merge-multiple: true
+
+      - name: Attach IPA to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(build/ios-ipa/*.ipa)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error title=Refusing upload::Expected exactly one IPA, found ${#files[@]}"
+            exit 1
+          fi
+          expected="TAVRO-${GITHUB_REF_NAME#v}-iOS-unsigned.ipa"
+          if [ "$(basename "${files[0]}")" != "${expected}" ]; then
+            echo "::error title=Refusing upload::IPA name $(basename "${files[0]}") does not match tag ${GITHUB_REF_NAME}"
+            exit 1
+          fi
+          # The Android release workflow owns release creation (title and
+          # notes). Poll for it; if it never appears, fail loudly and
+          # keep the artifact for a manual attach — never create a
+          # second, notes-less release from here.
+          for attempt in $(seq 1 30); do
+            if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+              break
+            fi
+            if [ "${attempt}" -eq 30 ]; then
+              echo "::error title=Release not found::No GitHub Release for ${GITHUB_REF_NAME} after 30 minutes. The IPA stays in this run's artifacts; attach it manually once the release exists."
+              exit 1
+            fi
+            echo "Release ${GITHUB_REF_NAME} not created yet (attempt ${attempt}/30); waiting 60s."
+            sleep 60
+          done
+          gh release upload "${GITHUB_REF_NAME}" "${files[0]}" --clobber
+          {
+            echo "## IPA published"
+            echo
+            echo "- Asset: \`${expected}\`"
+            echo "- Size: $(stat -c%s "${files[0]}") bytes"
+            echo "- Next step: update store.json on main (docs/RELEASE_PROCESS.md)."
+          } >> "${GITHUB_STEP_SUMMARY}"
