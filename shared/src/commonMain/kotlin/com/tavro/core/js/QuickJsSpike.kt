@@ -10,6 +10,9 @@ import kotlinx.coroutines.Dispatchers
  * simulator test) for iosArm64/iosSimulatorArm64 with the project's current
  * Kotlin version, before any toolchain upgrade? This is not the plugin
  * engine port; that stays post-MVP.
+ *
+ * Note: the Android unit-test job runs commonTest on a desktop JVM, where
+ * the Android native library cannot load; the iOS job is the proof here.
  */
 suspend fun evaluateQuickJsSpikeExpression(): String =
     quickJs(Dispatchers.Default) {
