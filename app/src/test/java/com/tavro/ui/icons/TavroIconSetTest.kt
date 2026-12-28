@@ -12,7 +12,9 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.VectorGroup
 import androidx.compose.ui.graphics.vector.VectorNode
+import androidx.compose.ui.graphics.vector.VectorPath
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -62,11 +64,11 @@ class TavroIconSetTest {
     }
 
     private fun describe(node: VectorNode): String = when (node) {
-        is ImageVector.Group -> node.children.joinToString(
+        is VectorGroup -> node.children.joinToString(
             prefix = "group(${node.name})[",
             postfix = "]",
         ) { describe(it) }
-        is ImageVector.Path -> buildString {
+        is VectorPath -> buildString {
             append("path(fill=").append(node.fill)
             append(",fillAlpha=").append(node.fillAlpha)
             append(",stroke=").append(node.stroke)
