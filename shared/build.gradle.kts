@@ -9,6 +9,13 @@
 //
 // Toolchain: same Kotlin as the rest of the project (libs.versions.toml),
 // no version bump for the spike.
+//
+// iOS shell skeleton: the iOS targets also produce a static framework
+// (TavroShared) that the SwiftUI shell in iosApp/ embeds. Static keeps
+// sideload re-signing simple (no nested dynamic framework to re-sign).
+// The framework bundle id deliberately differs from the app bundle id
+// (com.tavro.app): identical nested bundle ids are rejected at install
+// time (ITMS-90685 class of failure).
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -25,8 +32,13 @@ kotlin {
         }
     }
 
-    iosArm64()
-    iosSimulatorArm64()
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { iosTarget ->
+        iosTarget.binaries.framework {
+            baseName = "TavroShared"
+            isStatic = true
+            binaryOption("bundleId", "com.tavro.app.shared")
+        }
+    }
 
     sourceSets {
         commonMain.dependencies {
