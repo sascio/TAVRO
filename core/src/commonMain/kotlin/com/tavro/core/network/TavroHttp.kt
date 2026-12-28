@@ -119,6 +119,17 @@ object TavroHttpProfiles {
         connectTimeoutMs = 8_000,
         socketTimeoutMs = 12_000,
     )
+
+    /**
+     * SupabaseGiftClient's plain OkHttpClient: connect 15s, read 20s
+     * (its separate 15s write timeout has no Ktor equivalent; the socket
+     * timeout covers write inactivity at 20s instead). Deliberately not
+     * the DohDns/metadata profile — the gift client never used DoH.
+     */
+    val gift = TavroHttpProfile(
+        connectTimeoutMs = 15_000,
+        socketTimeoutMs = 20_000,
+    )
 }
 
 /** Ktor-backed [TavroHttp]. The engine is chosen by the platform factory. */
