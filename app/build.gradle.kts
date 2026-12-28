@@ -107,7 +107,9 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
-        freeCompilerArgs = listOf("-Xskip-metadata-version-check", "-nowarn")
+        // -nowarn removed in toolchain PR-2 so Kotlin 2.2 deprecation
+        // warnings surface in CI logs; fixing them is a later PR.
+        freeCompilerArgs = listOf("-Xskip-metadata-version-check")
     }
 
     buildFeatures {
@@ -118,6 +120,18 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("robolectric.sqliteMode", "NATIVE")
+            // Robolectric downloads its android-all-instrumented framework
+            // jars at test runtime from repo1.maven.org, bypassing Gradle's
+            // cache/repositories. That host rate-limits the full-size jars
+            // (HTTP 429, seen in CI on 2026-12-28/29: every Robolectric test
+            // failed in MavenArtifactFetcher while compilation was fine).
+            // Point the runtime fetcher at Google's Maven Central mirror
+            // instead; same artifacts, no rate limit. Test-only setting.
+            it.systemProperty(
+                "robolectric.dependency.repo.url",
+                "https://maven-central.storage-download.googleapis.com/maven2"
+            )
+            it.systemProperty("robolectric.dependency.repo.id", "mavenCentralMirror")
             it.maxHeapSize = "2048m"
             // Robolectric reuses Android framework state inside a test worker.
             // Isolate each class to prevent AppOpsManager initialization failures
