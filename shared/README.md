@@ -25,6 +25,17 @@ Tests in `commonTest` mirror the Android unit-test cases for trailer
 selection/policy, fuzzy matching, and search filters/ranking/groups, and
 run on both the iOS simulator and Android unit-test targets.
 
+Theme design tokens also live here, under `ui/theme/tokens/`: colours,
+colour-scheme roles, AMOLED/UI-blur surface resolution, spacing/radii,
+adaptive breakpoints, the type scale with built-in font mappings, and the
+frosted/liquid glass material values plus the glass render-mode decision
+(live refraction, backdrop blur, or tint-only fallback). They are pure
+Kotlin values with no Compose types, transcribed value-for-value from the
+Android theme; the Android UI does not consume them yet. A composable
+theme waits for the Compose Multiplatform toolchain — these tokens are
+the contract it will be built against, and `ThemeTokensTest` pins them to
+the Android values.
+
 ## What is deliberately not here
 
 Everything Android-bound stays out of the spike: Media3 player, OkHttp
