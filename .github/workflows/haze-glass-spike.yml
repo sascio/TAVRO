@@ -1,0 +1,80 @@
+name: TAVRO Haze Glass Spike
+
+# iOS haze-glass spike build (spike/haze-video-ios). Proves the shared
+# GLSL haze-glass shader (see glass-spike/README.md) on device.
+#
+# IMPORTANT: this file lives in docs/ because the connected GitHub App has
+# no workflows permission and cannot write under .github/workflows/. It
+# does nothing here. Move it to .github/workflows/haze-glass-spike.yml
+# (browser session) to activate it; keep this copy in sync or delete it
+# after the move so the two cannot drift.
+#
+# The spike app is standalone Swift + UIKit + OpenGL ES — no Gradle, no
+# Kotlin. The workflow just runs scripts/build-haze-glass-spike.sh, which
+# stages the shared shader, compiles, fake-signs, and packages an unsigned
+# IPA for AltStore/SideStore re-signing. No Apple signing secrets.
+# Path filters keep unrelated pushes off macOS runners; the concurrency
+# group cancels superseded runs.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "glass-spike/**"
+      - "scripts/build-haze-glass-spike.sh"
+      - "docs/haze-glass-spike-workflow.yml"
+      - ".github/workflows/haze-glass-spike.yml"
+  push:
+    branches: [spike/haze-video-ios]
+    paths:
+      - "glass-spike/**"
+      - "scripts/build-haze-glass-spike.sh"
+      - ".github/workflows/haze-glass-spike.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tavro-haze-glass-spike-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spike-ipa:
+    name: Haze glass spike unsigned IPA
+    runs-on: macos-latest
+    # Pure Swift compile of a handful of files; 30 minutes is generous.
+    # Raise only from measured timings, never preemptively.
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Report runner
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Haze glass spike runner"
+            echo
+            echo "- Source commit: ${SOURCE_SHA}"
+            echo "- Runner: ${RUNNER_OS}/${RUNNER_ARCH}"
+            echo "- Xcode: $(xcodebuild -version | tr '\n' ' ')"
+          } | tee -a "${GITHUB_STEP_SUMMARY}"
+
+      - name: Grant execute permission
+        run: chmod +x scripts/build-haze-glass-spike.sh
+
+      - name: Build spike unsigned IPA
+        run: bash scripts/build-haze-glass-spike.sh
+
+      - name: Upload spike unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: TAVRO-HazeGlassSpike-unsigned-IPA
+          path: build/haze-glass-spike/*.ipa
+          if-no-files-found: error
+          retention-days: 14
