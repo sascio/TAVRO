@@ -45,3 +45,10 @@ commit, code-vs-infra classification, owning role) and updates it every
 cycle. A green cycle is recorded too, so silence never means "unchecked".
 Device behaviour is never called fixed from CI alone; that needs the
 owner's device confirmation.
+
+## Cycle log (summary)
+
+- Cycle 1 (2026-12-29 IST): Android Build & Test, shared Android unit
+  tests, Supabase suite and CodeQL passed. The shared iOS simulator job
+  was cancelled while still queued on a macOS runner (never started), so
+  it was retriggered; that is an infra/queue event, not a code error.
