@@ -60,7 +60,7 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
             val url = rest.substringBefore('|')
             val sha256 = rest.substringAfter('|')
             if (name.contains("GPL") || name == "Libsmbclient") {
-                throw org.gradle.api.GradleException("GPL MPVKit targets must never be fetched for TAVRO")
+                throw GradleException("GPL MPVKit targets must never be fetched for TAVRO")
             }
             names.add(name)
             urls.add(url)
@@ -84,7 +84,7 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
                 HttpResponse.BodyHandlers.ofFile(zip.toPath())
             )
             if (response.statusCode() != 200) {
-                throw org.gradle.api.GradleException(
+                throw GradleException(
                     "MPVKit download failed for " + name + ": HTTP " + response.statusCode()
                 )
             }
@@ -103,7 +103,7 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
                 hex.append(String.format("%02x", byte))
             }
             if (hex.toString() != checksums[index]) {
-                throw org.gradle.api.GradleException(
+                throw GradleException(
                     "MPVKit checksum mismatch for " + name +
                         ": expected " + checksums[index] + ", got " + hex.toString()
                 )
@@ -114,7 +114,7 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
             while (entry != null) {
                 val outFile = File(xcDir, entry.name).normalize()
                 if (!outFile.path.startsWith(xcDir.normalize().path)) {
-                    throw org.gradle.api.GradleException("Unsafe zip entry in " + name + ": " + entry.name)
+                    throw GradleException("Unsafe zip entry in " + name + ": " + entry.name)
                 }
                 if (entry.isDirectory) {
                     outFile.mkdirs()
@@ -151,7 +151,7 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
                     }
                 }
                 if (slice == null) {
-                    throw org.gradle.api.GradleException("No " + targetName + " slice in " + name + ".xcframework")
+                    throw GradleException("No " + targetName + " slice in " + name + ".xcframework")
                 }
                 var framework: File? = null
                 val sliceChildren = slice.listFiles()
@@ -172,7 +172,7 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
                     }
                 }
                 if (framework == null) {
-                    throw org.gradle.api.GradleException(
+                    throw GradleException(
                         "No .framework or .a in " + name + " slice " + slice.name
                     )
                 }
@@ -221,7 +221,7 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
             }
         }
         if (clientHeader == null) {
-            throw org.gradle.api.GradleException("mpv/client.h not found in Libmpv.xcframework")
+            throw GradleException("mpv/client.h not found in Libmpv.xcframework")
         }
         val headerFiles = clientHeader.parentFile.listFiles()
         if (headerFiles != null) {
@@ -232,7 +232,7 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
             }
         }
         if (!File(headersDir, "client.h").exists()) {
-            throw org.gradle.api.GradleException("mpv/client.h was not staged")
+            throw GradleException("mpv/client.h was not staged")
         }
       } catch (e: Throwable) {
         throw e
