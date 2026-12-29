@@ -409,8 +409,11 @@ class MainActivity : ComponentActivity() {
         } == true
         val isCustomGiftUri = isGiftScheme &&
             uri.host.equals("gift", ignoreCase = true)
+        // Exact gift-worker host only (same host as the autoVerify intent
+        // filter): a suffix match would let any other tenant of the shared
+        // workers.dev domain redeem a code through an explicit intent.
         val isWebGiftUri = uri.scheme?.equals("https", ignoreCase = true) == true &&
-            uri.host?.endsWith("workers.dev", ignoreCase = true) == true &&
+            uri.host?.equals("euthopiar-gifts.sehgalvansh716.workers.dev", ignoreCase = true) == true &&
             (uri.path == "/gift" || uri.path?.startsWith("/gift/") == true)
         if (isCustomGiftUri || isWebGiftUri) {
             val rawSeg = uri.pathSegments

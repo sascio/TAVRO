@@ -53,6 +53,24 @@ class BackupRulesTest {
         "database" to "tavro_database-wal",
         "sharedpref" to "trakt_auth_prefs.xml",
         "sharedpref" to "simkl_auth_prefs.xml",
+        // Third-party plugin code + repository list must not silently
+        // return on restore; re-adding repositories is the fresh
+        // install decision. Configuration export/import (user-initiated,
+        // inspect-then-confirm) is the consent-based path for repo URLs.
+        // Download records carry signed stream URLs + request headers in
+        // plain JSON; the media files are not backed up, so the record
+        // must not travel either (AtomicFile .bak included).
+        "file" to "download_metadata.json",
+        "file" to "download_metadata.json.bak",
+        // Telemetry state stays on the device that produced it: the
+        // anonymous install hash must not link a restored install to
+        // the old device, crash consent must not carry over silently,
+        // and queued crash reports (sanitized stack, device model,
+        // breadcrumbs, install hash) never travel in a backup.
+        "sharedpref" to "tavro_telemetry.xml",
+        "file" to "tavro_pending_crashes/",
+        "file" to "plugins/",
+        "file" to "js_plugins/",
     )
 
     @Test

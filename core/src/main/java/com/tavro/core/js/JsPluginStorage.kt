@@ -21,6 +21,29 @@ class JsPluginStorage(private val context: Context) {
     private val mutex = Mutex()
     private val noCacheHeaders = mapOf("Cache-Control" to "no-cache, no-store, must-revalidate", "Pragma" to "no-cache")
 
+    /**
+     * SHA-256 pin gate for downloaded scripts: a manifest pin, when
+     * present, must match the exact downloaded bytes or the script is
+     * rejected (any installed version stays untouched). Pin
+     * continuity: when the installed plugin already carries a pin
+     * ([installedPin]), a manifest that drops the pin is rejected
+     * too, so a silent auto-update can never downgrade a verified
+     * install to unverified code.
+     */
+    private fun pinAccepted(
+        bytes: ByteArray,
+        pin: String?,
+        pluginName: String,
+        installedPin: String? = null,
+    ): Boolean {
+        val result = PluginScriptPin.verifyUpdate(bytes, pin, installedPin)
+        if (result is PluginScriptPin.Result.Reject) {
+            android.util.Log.w("JsPluginStorage", "Rejected plugin $pluginName: ${result.reason}")
+            return false
+        }
+        return true
+    }
+
     private fun writeTextAtomically(targetFile: File, content: String) {
         targetFile.parentFile?.mkdirs()
         val tempFile = File(targetFile.parentFile, "${targetFile.name}.tmp")
@@ -182,7 +205,14 @@ class JsPluginStorage(private val context: Context) {
                             "GET", scriptUrl, noCacheHeaders, "",
                             followRedirects = true, httpsOnly = true,
                         )
-                        if (scriptResponse.status in 200..299 && scriptResponse.body.isNotBlank() && isValidJsPluginCode(scriptResponse.body)) {
+                        val cleanMetaId = scraperMeta.id.substringAfter(":")
+                        val installedPin = _scrapersFlow.value.firstOrNull {
+                            it.canonicalRepoId == repoId &&
+                                (it.id == cleanMetaId || it.id.substringAfter(":") == cleanMetaId)
+                        }?.sha256
+                        if (scriptResponse.status in 200..299 && scriptResponse.body.isNotBlank() && isValidJsPluginCode(scriptResponse.body) &&
+                            pinAccepted(scriptResponse.bodyBytes, scraperMeta.sha256, scraperMeta.name, installedPin)
+                        ) {
                             Pair(scraperMeta, scriptResponse.body)
                         } else null
                     } catch (e: Exception) {
@@ -226,7 +256,8 @@ class JsPluginStorage(private val context: Context) {
                     hasSettings = scraperMeta.hasSettings,
                     logo = scraperMeta.logo,
                     formats = scraperMeta.formats,
-                    code = code
+                    code = code,
+                    sha256 = scraperMeta.sha256
                 )
 
                 if (existingIndex >= 0) {
@@ -291,7 +322,8 @@ class JsPluginStorage(private val context: Context) {
         filename: String,
         supportedTypes: List<String>,
         logo: String?,
-        code: String
+        code: String,
+        sha256: String? = null
     ): PluginScraper = withContext(Dispatchers.IO) {
         if (!isValidJsPluginCode(code)) {
             throw IllegalArgumentException("Invalid JavaScript plugin code for $name")
@@ -320,7 +352,8 @@ class JsPluginStorage(private val context: Context) {
                 enabled = preservedEnabled,
                 hasSettings = false,
                 logo = logo,
-                code = code
+                code = code,
+                sha256 = sha256
             )
 
             val updated = (_scrapersFlow.value.filterNot {
@@ -484,7 +517,9 @@ class JsPluginStorage(private val context: Context) {
                                 "GET", scriptUrl, noCacheHeaders, "",
                                 followRedirects = true, httpsOnly = true,
                             )
-                            if (scriptResponse.status in 200..299 && scriptResponse.body.isNotBlank() && isValidJsPluginCode(scriptResponse.body)) {
+                            if (scriptResponse.status in 200..299 && scriptResponse.body.isNotBlank() && isValidJsPluginCode(scriptResponse.body) &&
+                                pinAccepted(scriptResponse.bodyBytes, meta.sha256, meta.name, existing?.sha256)
+                            ) {
                                 Triple(meta, existing, scriptResponse.body)
                             } else null
                         } catch (e: Exception) {
@@ -524,7 +559,8 @@ class JsPluginStorage(private val context: Context) {
                         hasSettings = meta.hasSettings,
                         logo = meta.logo,
                         formats = meta.formats,
-                        code = code
+                        code = code,
+                        sha256 = meta.sha256
                     )
 
                     if (existingIndex >= 0) {

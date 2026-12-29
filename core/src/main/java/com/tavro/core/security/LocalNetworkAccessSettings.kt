@@ -10,9 +10,11 @@ import kotlinx.coroutines.flow.asStateFlow
  * Owner opt-in for local-network access (SSRF/LAN block, MEDIUM-2).
  *
  * Safe default: OFF. While off, plugin fetch, the headless browser,
- * and trailer segment requests cannot reach private/local hosts (see
- * [PrivateHostPolicy]). Turning it on is for owners who deliberately
- * run a local catalog/addon/media server on their LAN; it re-opens
+ * trailer segment requests, and main playback/download/probe requests
+ * cannot reach private/local hosts (see [PrivateHostPolicy]; the
+ * app's own loopback P2P daemon is always reachable). Turning it on
+ * is for owners who deliberately run a local catalog/addon/media
+ * server on their LAN; it re-opens
  * the SSRF surface to plugins, so the settings copy says so plainly.
  *
  * Core-level (like P2pSettingsRepository) because the network seams

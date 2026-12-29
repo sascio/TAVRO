@@ -18,10 +18,10 @@ Single operational guide; no credentials belong in Git. Configuration resolves e
 | `TRAKT_CLIENT_ID`, `SIMKL_CLIENT_ID` | Official tracking |
 | `TMDB_API_KEY`, optional `TMDB_API_BASE_URL` | Metadata |
 | `GIFT_RECEIPT_PUBLIC_KEY` | Receipt validation (public SPKI base64 key) |
-| `SUBDL_API_KEY`, `FREEKZ_KEY_TOKEN` | Optional providers |
+| `SUBDL_API_KEY` | Optional provider |
 | `STATIC_CATALOG_BASE_URL` | Optional owned mirror |
 
-`GIFT_WORKER_BASE_URL` is legacy compatibility only. Private SMTP, Supabase service-role, signing and receipt-signing private keys must never be committed or put in APKs.
+Private SMTP, Supabase service-role, signing and receipt-signing private keys must never be committed or put in APKs.
 
 ## Release gates
 1. Run Android unit tests, lint and assemble; run Supabase migrations/RLS/RPC and edge-function tests. Use [release signing](RELEASE_SIGNING.md) to make a signed no-publish test artifact.

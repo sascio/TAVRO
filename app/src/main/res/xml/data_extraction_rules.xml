@@ -10,6 +10,16 @@
                                   download_auth_context.headersJson
     trakt_auth_prefs.xml          Trakt OAuth code verifier
     simkl_auth_prefs.xml          Simkl OAuth code verifier
+    download_metadata.json        download records with signed stream
+                                  URLs + request headers (see
+                                  backup_rules.xml)
+    tavro_telemetry.xml           crash-reporting sync flag + anonymous
+                                  install hash (no cross-device linking,
+                                  no silent consent carry-over)
+    tavro_pending_crashes/        queued crash reports (see
+                                  backup_rules.xml)
+    plugins/ + js_plugins/        third-party plugin scripts and the
+                                  repository list (see backup_rules.xml)
 
   Everything else stays eligible for backup (files/**, remaining shared_prefs).
   Directory excludes are primary; explicit file entries are a fallback for
@@ -27,6 +37,12 @@
         <exclude domain="database" path="tavro_database-wal" />
         <exclude domain="sharedpref" path="trakt_auth_prefs.xml" />
         <exclude domain="sharedpref" path="simkl_auth_prefs.xml" />
+        <exclude domain="sharedpref" path="tavro_telemetry.xml" />
+        <exclude domain="file" path="tavro_pending_crashes/" />
+        <exclude domain="file" path="plugins/" />
+        <exclude domain="file" path="js_plugins/" />
+    <exclude domain="file" path="download_metadata.json" />
+    <exclude domain="file" path="download_metadata.json.bak" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="datastore/" />
@@ -39,5 +55,11 @@
         <exclude domain="database" path="tavro_database-wal" />
         <exclude domain="sharedpref" path="trakt_auth_prefs.xml" />
         <exclude domain="sharedpref" path="simkl_auth_prefs.xml" />
+        <exclude domain="sharedpref" path="tavro_telemetry.xml" />
+        <exclude domain="file" path="tavro_pending_crashes/" />
+        <exclude domain="file" path="plugins/" />
+        <exclude domain="file" path="js_plugins/" />
+    <exclude domain="file" path="download_metadata.json" />
+    <exclude domain="file" path="download_metadata.json.bak" />
     </device-transfer>
 </data-extraction-rules>

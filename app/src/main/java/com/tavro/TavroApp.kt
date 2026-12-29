@@ -247,6 +247,19 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
                 }
             )
             .addInterceptor { chain ->
+                // Artwork URLs are catalog/plugin supplied: refuse
+                // private/local hosts while the owner local-network
+                // opt-in is OFF (DohDns filters private DNS answers;
+                // this covers host-as-written LAN literals).
+                if (com.tavro.core.security.PrivateHostPolicy.shouldBlockPlaybackRequest(
+                        chain.request().url.toString(),
+                        com.tavro.core.security.LocalNetworkAccessSettings.isAllowed(),
+                    )
+                ) {
+                    throw java.io.IOException(
+                        "Blocked artwork request to local/private network URL (local-network access is off)"
+                    )
+                }
                 val orig = chain.request()
                 val req = if (orig.header("User-Agent") == null) {
                     orig.newBuilder()
@@ -270,6 +283,19 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
                     if (chain.call().isCanceled()) throw e
                     chain.proceed(req)
                 }
+            }
+            .addNetworkInterceptor { chain ->
+                // Redirect hops re-check the same host policy.
+                if (com.tavro.core.security.PrivateHostPolicy.shouldBlockPlaybackRequest(
+                        chain.request().url.toString(),
+                        com.tavro.core.security.LocalNetworkAccessSettings.isAllowed(),
+                    )
+                ) {
+                    throw java.io.IOException(
+                        "Blocked artwork request to local/private network URL (local-network access is off)"
+                    )
+                }
+                chain.proceed(chain.request())
             }
             .build()
     }

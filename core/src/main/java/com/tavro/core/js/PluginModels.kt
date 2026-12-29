@@ -29,7 +29,9 @@ data class JsScraperMeta(
     val hasSettings: Boolean = false,
     val logo: String? = null,
     @SerialName("contentLanguage") val contentLanguage: List<String>? = null,
-    val formats: List<String>? = null
+    val formats: List<String>? = null,
+    /** Optional SHA-256 pin (hex) of the script bytes; enforced when present. */
+    @SerialName("sha256") val sha256: String? = null
 )
 
 fun computeCanonicalRepoId(repoUrl: String): String {
@@ -72,7 +74,9 @@ data class PluginScraper(
     val logo: String? = null,
     val formats: List<String>? = null,
     val code: String = "",
-    val repoId: String = ""
+    val repoId: String = "",
+    /** Manifest SHA-256 pin this installed script was verified against, if any. */
+    val sha256: String? = null
 ) {
     val canonicalRepoId: String
         get() = if (repoId.isNotBlank()) repoId else computeCanonicalRepoId(repositoryUrl)
@@ -151,6 +155,7 @@ fun PluginScraper.toPluginManifest(): PluginManifest {
         downloadUrl = filename,
         isBuiltIn = false,
         isEnabled = enabled,
+        sha256 = sha256,
         supportedTypes = supportedTypes,
         isAdult = isAdult,
         isVault = false
@@ -175,6 +180,7 @@ fun JsScraperMeta.toPluginManifest(repoUrl: String): PluginManifest {
         downloadUrl = fullDownloadUrl,
         isBuiltIn = false,
         isEnabled = enabled,
+        sha256 = sha256,
         supportedTypes = supportedTypes,
         isAdult = isAdult,
         isVault = false

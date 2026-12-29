@@ -13,6 +13,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.tavro.core.security.LocalNetworkAccessSettings
+import com.tavro.core.security.PrivateHostPolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +25,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.ByteArrayInputStream
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.resume
 
@@ -49,6 +52,30 @@ private val BLOCKED_AD_HOSTS_REGEX = Regex(
     """popads|adsco|histats|doubleclick|google-analytics|adkeeper|exoclick|propellerads|juicyads|onclickads|bet365|1xbet""",
     RegexOption.IGNORE_CASE
 )
+
+/**
+ * SSRF/LAN block for every request a resolver WebView makes. A public
+ * page must not pull private/local subresources (script/img/fetch/
+ * media/iframe) into the LAN while the owner local-network opt-in is
+ * OFF; with the opt-in ON a deliberate LAN plugin page and its LAN
+ * subresources keep working. The setting is read per request, so
+ * toggling it takes effect immediately. Returns the 403 response to
+ * hand back to the WebView, or null when the request may proceed.
+ * Blocked requests are refused before any sniffing, so a blocked LAN
+ * URL (and its cookies) never reaches the caller either.
+ */
+private fun blockedPrivateHostResponse(url: String?): WebResourceResponse? {
+    if (!PrivateHostPolicy.shouldBlockWebViewRequest(url, LocalNetworkAccessSettings.isAllowed())) {
+        return null
+    }
+    return WebResourceResponse(
+        "text/plain", "utf-8", 403, "Forbidden",
+        emptyMap(), ByteArrayInputStream(ByteArray(0))
+    )
+}
+
+private fun isBlockedPrivateHostUrl(url: String?): Boolean =
+    PrivateHostPolicy.shouldBlockWebViewRequest(url, LocalNetworkAccessSettings.isAllowed())
 
 internal const val AUTO_CLICK_PLAY_JS = """
     (function() {
@@ -560,6 +587,21 @@ class HeadlessWebResolver(
 
     @SuppressLint("SetJavaScriptEnabled")
     override suspend fun resolve(request: BrowserResolveRequest): BrowserResolveResult {
+        // Entry URL obeys the same private-host policy as subresources
+        // below, so direct callers that skip the host-function check
+        // cannot load a LAN page while the opt-in is OFF.
+        if (isBlockedPrivateHostUrl(request.url)) {
+            return BrowserResolveResult(
+                finalUrl = request.url,
+                html = "",
+                cookies = emptyMap(),
+                cookieString = "",
+                userAgent = request.userAgent ?: DEFAULT_USER_AGENT,
+                sniffedUrls = emptyList(),
+                sniffedMedia = emptyList(),
+                sniffedSubtitles = emptyList()
+            )
+        }
         return mutex.withLock {
             withContext(Dispatchers.Main.immediate) {
                 val cookieManager = CookieManager.getInstance()
@@ -671,6 +713,7 @@ class HeadlessWebResolver(
                                 } else rawUrl
 
                                 if (!url.startsWith("http://") && !url.startsWith("https://")) return
+                                if (isBlockedPrivateHostUrl(url)) return
                                 val isSubtitle = isSub || SUBTITLE_SNIFF_REGEX.containsMatchIn(url)
                                 val matchesUserRegex = request.urlSniffRegex != null &&
                                         (request.urlSniffRegex.matches(url) || request.urlSniffRegex.containsMatchIn(url))
@@ -721,6 +764,7 @@ class HeadlessWebResolver(
                                 } else rawUrl
 
                                 if (!url.startsWith("http://") && !url.startsWith("https://")) return
+                                if (isBlockedPrivateHostUrl(url)) return
 
                                 val cleanLang = lang.ifBlank { "Unknown" }
                                 val cleanName = name.ifBlank { cleanLang }
@@ -781,6 +825,12 @@ class HeadlessWebResolver(
                                     if (BLOCKED_AD_HOSTS_REGEX.containsMatchIn(host)) {
                                         return true
                                     }
+                                    // Main-frame navigation into the LAN is
+                                    // refused while the opt-in is OFF; the
+                                    // intercept below covers subresources.
+                                    if (isBlockedPrivateHostUrl(reqUri.toString())) {
+                                        return true
+                                    }
                                     return false
                                 }
 
@@ -792,6 +842,7 @@ class HeadlessWebResolver(
                                     }
                                     if (!lower.startsWith("http://") && !lower.startsWith("https://")) return true
                                     if (BLOCKED_AD_HOSTS_REGEX.containsMatchIn(lower)) return true
+                                    if (isBlockedPrivateHostUrl(url)) return true
                                     return false
                                 }
 
@@ -811,6 +862,7 @@ class HeadlessWebResolver(
                                     resourceRequest: WebResourceRequest?
                                 ): WebResourceResponse? {
                                     val reqUrl = resourceRequest?.url?.toString()
+                                    blockedPrivateHostResponse(reqUrl)?.let { return it }
                                     if (reqUrl != null && !AD_FILTER_REGEX.containsMatchIn(reqUrl)) {
                                         val matchesUserRegex = request.urlSniffRegex != null &&
                                                 (request.urlSniffRegex.matches(reqUrl) || request.urlSniffRegex.containsMatchIn(reqUrl))
@@ -991,6 +1043,7 @@ class HeadlessWebResolver(
 
         @SuppressLint("SetJavaScriptEnabled")
         override suspend fun evaluateJavascript(url: String, script: String, timeoutMs: Long): String {
+            if (isBlockedPrivateHostUrl(url)) return ""
             return mutex.withLock {
                 withContext(Dispatchers.Main.immediate) {
                     var webView: WebView? = null
@@ -1003,6 +1056,18 @@ class HeadlessWebResolver(
                                 wv.settings.userAgentString = DEFAULT_USER_AGENT
 
                                 wv.webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView?,
+                                        resourceRequest: WebResourceRequest?
+                                    ): Boolean = isBlockedPrivateHostUrl(resourceRequest?.url?.toString())
+
+                                    override fun shouldInterceptRequest(
+                                        view: WebView?,
+                                        resourceRequest: WebResourceRequest?
+                                    ): WebResourceResponse? =
+                                        blockedPrivateHostResponse(resourceRequest?.url?.toString())
+                                            ?: super.shouldInterceptRequest(view, resourceRequest)
+
                                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                                         super.onPageStarted(view, url, favicon)
                                         view?.evaluateJavascript(UNIVERSAL_SNIFFER_INTERCEPTOR_JS, null)

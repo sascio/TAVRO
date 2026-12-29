@@ -139,7 +139,27 @@ class PluginRepositoryService(
                     "GET", dlUrl, noCacheHeaders, "",
                     followRedirects = true, httpsOnly = true,
                 )
-                if (res.status in 200..299 && res.body.isNotBlank() && com.tavro.core.js.isValidJsPluginCode(res.body)) {
+                // SHA-256 pin, when the manifest carries one, must match
+                // the exact downloaded bytes or the install is rejected.
+                // Pin continuity: replacing an installed plugin that
+                // carries a pin with a manifest that dropped it is
+                // rejected too (uninstall first for a deliberate
+                // unpinned reinstall).
+                val repoId = com.tavro.core.js.computeCanonicalRepoId(manifest.siteUrl)
+                val cleanId = manifest.id.substringAfter(":")
+                val installedPin = storage.scrapersFlow.value.firstOrNull {
+                    it.canonicalRepoId == repoId &&
+                        (it.id == cleanId || it.id.substringAfter(":") == cleanId)
+                }?.sha256
+                val pinResult = com.tavro.core.js.PluginScriptPin.verifyUpdate(
+                    res.bodyBytes, manifest.sha256, installedPin
+                )
+                if (pinResult is com.tavro.core.js.PluginScriptPin.Result.Reject) {
+                    android.util.Log.w("PluginRepositoryService", "Rejected plugin ${manifest.id}: ${pinResult.reason}")
+                }
+                if (res.status in 200..299 && res.body.isNotBlank() && com.tavro.core.js.isValidJsPluginCode(res.body) &&
+                    pinResult !is com.tavro.core.js.PluginScriptPin.Result.Reject
+                ) {
                     storage.installScraper(
                         id = manifest.id,
                         name = manifest.name,
@@ -149,7 +169,8 @@ class PluginRepositoryService(
                         filename = manifest.downloadUrl ?: "${manifest.id}.js",
                         supportedTypes = manifest.supportedTypes,
                         logo = manifest.iconUrl,
-                        code = res.body
+                        code = res.body,
+                        sha256 = manifest.sha256
                     )
                     return@withContext true
                 }

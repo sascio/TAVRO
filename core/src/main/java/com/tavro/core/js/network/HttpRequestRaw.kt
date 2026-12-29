@@ -46,15 +46,20 @@ private val noRedirectClient: okhttp3.OkHttpClient by lazy {
  * must not point at a private/local host ([PrivateHostPolicy]) — a
  * public URL redirecting into the LAN is blocked at that hop.
  *
- * When [httpsOnly] is set (plugin manifest/script downloads and
- * host-key-carrying TMDB requests) the initial URL and every redirect
- * must also be HTTPS — a redirect can never downgrade to cleartext —
- * and a redirect to a different host strips the `api_key` query
- * parameter and credential headers so host secrets cannot be carried
- * off-host.
- *
- * Either guard means redirects are followed manually (bounded) instead
- * of by OkHttp, whose own following would skip the per-hop checks.
+ * The opt-in lifts ONLY the private-host block. In both states
+ * redirects are followed manually (bounded by
+ * [PrivateHostPolicy.MAX_REDIRECTS]) instead of by OkHttp, whose own
+ * following would skip the per-hop policy hook
+ * ([PrivateHostPolicy.redirectBlockReason] /
+ * [PrivateHostPolicy.shouldStripCredentialsOnRedirect]): an
+ * HTTPS -> HTTP downgrade hop is always refused, and a cross-host
+ * hop always strips the `api_key` query parameter and credential
+ * headers so secrets cannot be carried off-host. When [httpsOnly]
+ * is set (plugin manifest/script downloads and host-key-carrying
+ * TMDB requests) the initial URL must also be HTTPS. An initial
+ * cleartext URL otherwise still goes through — public-cleartext
+ * plugin fetch is the owner's pending consent decision, not changed
+ * here.
  */
 suspend fun httpRequestRaw(
     method: String,
@@ -77,9 +82,6 @@ suspend fun httpRequestRaw(
             headers = emptyMap()
         )
     }
-    if (!httpsOnly && allowPrivateHosts) {
-        return httpRequestRawOnce(method, url, headers, body, followRedirects, maxResponseBodyBytes, bodyBytes)
-    }
     if (httpsOnly && url.toHttpUrlOrNull()?.scheme != "https") {
         return RawHttpResponse(
             status = 0,
@@ -99,7 +101,6 @@ suspend fun httpRequestRaw(
     while (true) {
         val response = httpRequestRawOnce(
             currentMethod, currentUrl, currentHeaders, currentBody,
-            followRedirects = false,
             maxResponseBodyBytes = maxResponseBodyBytes,
             bodyBytes = currentBodyBytes,
         )
@@ -107,7 +108,7 @@ suspend fun httpRequestRaw(
         if (!followRedirects || response.status !in REDIRECT_STATUSES || location.isNullOrBlank()) {
             return response
         }
-        if (++redirects > MAX_HTTPS_REDIRECTS) {
+        if (PrivateHostPolicy.exceedsRedirectLimit(++redirects)) {
             return response.copy(status = 0, statusText = "Too many redirects")
         }
         val blockReason = PrivateHostPolicy.redirectBlockReason(
@@ -120,8 +121,7 @@ suspend fun httpRequestRaw(
         if (next == null) {
             return response.copy(status = 0, statusText = "Blocked unparseable redirect")
         }
-        val currentHost = currentUrl.toHttpUrlOrNull()?.host
-        val crossHost = httpsOnly && currentHost != null && !next.host.equals(currentHost, ignoreCase = true)
+        val crossHost = PrivateHostPolicy.shouldStripCredentialsOnRedirect(currentUrl, location)
         currentUrl = if (crossHost) {
             next.newBuilder().removeAllQueryParameters("api_key").build().toString()
         } else {
@@ -148,14 +148,18 @@ suspend fun httpRequestRaw(
 }
 
 private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
-private const val MAX_HTTPS_REDIRECTS = 10 // manual-loop bound for both guards
 
+/**
+ * One hop only: redirects are never followed here, so no caller can
+ * bypass the per-hop policy hook in [httpRequestRaw] by flipping a
+ * flag. When plugin fetch moves to the `TavroHttp` seam, the seam
+ * must keep the same hook (see [PrivateHostPolicy.redirectBlockReason]).
+ */
 private suspend fun httpRequestRawOnce(
     method: String,
     url: String,
     headers: Map<String, String>,
     body: String,
-    followRedirects: Boolean,
     maxResponseBodyBytes: Int,
     bodyBytes: ByteArray?
 ): RawHttpResponse = withContext(Dispatchers.IO) {
@@ -178,11 +182,7 @@ private suspend fun httpRequestRawOnce(
         builder.method(normalizedMethod, null)
     }.build()
 
-    val client = if (followRedirects) {
-        baseRawClient
-    } else {
-        noRedirectClient
-    }
+    val client = noRedirectClient
 
     val call = client.newCall(request)
     val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->

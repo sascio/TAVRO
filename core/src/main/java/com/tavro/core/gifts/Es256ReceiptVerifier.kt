@@ -47,6 +47,14 @@ class Es256ReceiptVerifier(
         if (payloadB64.isEmpty() || sigB64.isEmpty()) {
             return ReceiptVerificationResult.Rejected("EMPTY_RECEIPT")
         }
+        // Bound decode/verify work before touching attacker-sized input
+        // (tampered on-disk receipt or a hostile mint response). A real
+        // ES256 signature is 64 raw bytes (~86 b64url chars) or a short
+        // DER sequence; a real payload is far below the payload cap even
+        // with many grants.
+        if (payloadB64.length > MAX_PAYLOAD_B64_CHARS || sigB64.length > MAX_SIGNATURE_B64_CHARS) {
+            return ReceiptVerificationResult.Rejected("RECEIPT_TOO_LARGE")
+        }
 
         val rawSig = runCatching { Base64.getUrlDecoder().decode(sigB64) }.getOrNull()
             ?: return ReceiptVerificationResult.Rejected("INVALID_SIGNATURE_ENCODING")
@@ -80,6 +88,16 @@ class Es256ReceiptVerifier(
         if (receipt.sub != expectedUserId) {
             return ReceiptVerificationResult.Rejected("USER_MISMATCH")
         }
+        // Envelope metadata must agree with the signed payload when both
+        // sides carry it (mint always sets both from the same values;
+        // legacy stored envelopes may lack kid/version and stay readable).
+        val envelopeKid = envelope.kid.trim()
+        if (envelopeKid.isNotEmpty() && receipt.kid.isNotEmpty() && envelopeKid != receipt.kid) {
+            return ReceiptVerificationResult.Rejected("KID_MISMATCH")
+        }
+        if (envelope.entitlementVersion != 0 && envelope.entitlementVersion != receipt.ver) {
+            return ReceiptVerificationResult.Rejected("VERSION_MISMATCH")
+        }
         if (receipt.iatMs > nowMs + clockSkewToleranceMs) {
             return ReceiptVerificationResult.Rejected("ISSUED_IN_FUTURE")
         }
@@ -92,6 +110,8 @@ class Es256ReceiptVerifier(
 
     companion object {
         const val MAX_CLOCK_SKEW_MS = 5 * 60 * 1000L
+        const val MAX_PAYLOAD_B64_CHARS = 512_000
+        const val MAX_SIGNATURE_B64_CHARS = 256
 
         /**
          * Converts WebCrypto / JWS IEEE P1363 raw 64-byte (r || s) ECDSA P-256 signature

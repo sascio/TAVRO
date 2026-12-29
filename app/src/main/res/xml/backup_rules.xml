@@ -18,6 +18,26 @@
                                   (request headers carrying Authorization)
     trakt_auth_prefs.xml          Trakt OAuth code verifier
     simkl_auth_prefs.xml          Simkl OAuth code verifier
+    download_metadata.json        download records: stream URLs (often
+                                  signed) and request headers in plain
+                                  JSON; the media files themselves are
+                                  not backed up, so the record would be
+                                  dangling as well as credential-bearing
+    tavro_telemetry.xml           crash-reporting sync flag + anonymous
+                                  install hash: the hash must not link a
+                                  restored install to the old device, and
+                                  consent must not carry over silently
+    tavro_pending_crashes/        queued crash reports (sanitized stack,
+                                  device model, breadcrumbs, install
+                                  hash): diagnostics stay on the device
+                                  that produced them
+    plugins/ + js_plugins/        third-party plugin scripts and the
+                                  repository list: executable code must
+                                  not silently return on restore without
+                                  a fresh install decision; the user
+                                  re-adds repositories explicitly
+                                  (configuration export/import remains
+                                  the consent-based path for repo URLs)
 
   The directory-level excludes are the primary defense; the explicit file
   entries remain as a belt-and-braces fallback for platforms that only match
@@ -34,4 +54,10 @@
     <exclude domain="database" path="tavro_database-wal" />
     <exclude domain="sharedpref" path="trakt_auth_prefs.xml" />
     <exclude domain="sharedpref" path="simkl_auth_prefs.xml" />
+    <exclude domain="sharedpref" path="tavro_telemetry.xml" />
+    <exclude domain="file" path="tavro_pending_crashes/" />
+    <exclude domain="file" path="plugins/" />
+    <exclude domain="file" path="js_plugins/" />
+    <exclude domain="file" path="download_metadata.json" />
+    <exclude domain="file" path="download_metadata.json.bak" />
 </full-backup-content>

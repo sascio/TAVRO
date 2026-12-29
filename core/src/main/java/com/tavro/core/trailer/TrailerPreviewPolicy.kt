@@ -1,5 +1,6 @@
 package com.tavro.core.trailer
 
+import com.tavro.core.security.PrivateHostPolicy
 import java.util.Locale
 
 /** Independent device-local settings per trailer preview surface. */
@@ -41,6 +42,14 @@ data class TrailerPreviewCandidate(val url: String?, val type: String? = null, v
  * :core itself becomes the KMP module.
  */
 object TrailerPreviewPolicy {
+    /**
+     * Catalog-supplied trailer URLs longer than this are refused. 8192 is
+     * the common proxy/server request-line limit and far beyond any real
+     * signed CDN trailer URL; anything longer is abuse or corruption, and
+     * refusing it here keeps unbounded strings out of the player seams.
+     */
+    private const val MAX_URL_LENGTH = 8192
+
     private val videoId = Regex("^[A-Za-z0-9_-]{11}$")
     private val youtubeHosts = setOf("youtube.com", "www.youtube.com", "m.youtube.com")
 
@@ -71,17 +80,16 @@ object TrailerPreviewPolicy {
         val host = uri.host
         val blocked = listOf("youtube.com", "youtu.be", "youtube-nocookie.com", "googlevideo.com", "ytimg.com")
         if (blocked.any { host == it || host.endsWith(".$it") }) return null
-        // Local/private-only suffixes. The parser already guarantees a
+        // Local/private-only names: the parser already guarantees a
         // public FQDN shape (no IP literals, no numeric IP forms, no
-        // single-label or trailing-dot hosts), so this only has to stop
-        // names that resolve locally by convention: mDNS (.local),
-        // loopback (.localhost), the reserved .internal/.arpa trees, and
-        // common router/LAN suffixes. A public media CDN never uses these.
-        val localOnlySuffixes = setOf(
-            "localhost", "local", "internal", "arpa",
-            "lan", "home", "corp", "intranet", "localdomain",
-        )
-        if (host.substringAfterLast('.') in localOnlySuffixes) return null
+        // single-label or trailing-dot hosts), so this stops names that
+        // resolve locally by convention or are reserved (mDNS .local,
+        // .localhost, .internal/.arpa, router/LAN suffixes, .onion,
+        // RFC 2606 .example/.test/.invalid, ...). The decision is
+        // PrivateHostPolicy's, shared with every other network seam, so
+        // the suffix list cannot drift between trailer and playback.
+        // A public media CDN never uses these suffixes.
+        if (PrivateHostPolicy.isPrivateOrLocalHost(host)) return null
         val extension = uri.path.substringAfterLast('.').lowercase(Locale.US)
         return raw.takeIf { extension in setOf("mp4", "webm", "m3u8", "mpd") }
     }
@@ -165,6 +173,7 @@ object TrailerPreviewPolicy {
      * DNS answers point at a private address.
      */
     private fun parseHttpsUrl(raw: String): HttpsUrl? {
+        if (raw.length > MAX_URL_LENGTH) return null
         if (raw.any { it.code <= 0x20 || it.code == 0x7F || it == '\\' }) return null
         val schemeEnd = raw.indexOf("://")
         if (schemeEnd <= 0) return null

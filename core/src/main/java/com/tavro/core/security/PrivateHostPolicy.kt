@@ -8,15 +8,21 @@ import java.util.Locale
  * Pure and testable so every network seam can reuse the same decision:
  * plugin fetch ([com.tavro.core.js.network.httpRequestRaw], including
  * every redirect hop), the headless-browser entry URL and its sniffed
- * media, and trailer segment requests. When the Ktor seam
+ * media, trailer segment requests, and main playback/download/probe
+ * requests ([shouldBlockPlaybackRequest]). When the Ktor seam
  * (`TavroHttp`) lands, the same check belongs in its request
  * interceptor/plugin so no caller can bypass it by choosing a
  * different client.
  *
- * This validates the host as written. It cannot stop DNS rebinding
- * (a public name whose answers point at a private address); filtering
- * DoH answers is the next slice and the residual risk stays noted
- * until then.
+ * Host-as-written checks cannot stop DNS rebinding (a public name
+ * whose answers point at a private address), so the resolver seams
+ * ([com.tavro.core.network.DohDns] and the playback split-horizon
+ * DNS) also filter resolved answers through [isPrivateAddress].
+ * Residual risk: clients that resolve outside those seams (the
+ * WebView, native socket engines, a Cast receiver fetching on its
+ * own, an external player app handed a stream URL) are only covered
+ * by the host-as-written checks at their own seams — a public name
+ * whose system-DNS answer is a LAN address is not caught there.
  */
 object PrivateHostPolicy {
 
@@ -77,8 +83,91 @@ object PrivateHostPolicy {
     }
 
     /**
-     * Redirect-hop decision shared by the manual redirect loops:
-     * returns the block reason, or null when the hop may proceed.
+     * WebView request decision: true when a request the headless
+     * resolver is about to make (subresource, iframe, fetch/XHR,
+     * media, or a main-frame navigation) must be refused because its
+     * host is private/local and the owner has not opted in to
+     * local-network access. Without this, a public page could pull
+     * `http://192.168.x.x/...` subresources into the LAN even with
+     * the opt-in OFF: the entry/final/sniffed URL checks never see
+     * subresources, and the mixed-content mode does not stop an
+     * HTTP page (or an HTTPS page under ALWAYS_ALLOW) reaching a
+     * LAN host.
+     *
+     * Only network schemes are judged (http/https/ws/wss);
+     * page-internal schemes (data:, blob:, about:) never leave the
+     * page and pass in both opt-in states. An unparseable network
+     * URL fails closed while the opt-in is OFF. The opt-in lifts
+     * the block entirely, so a deliberate LAN plugin page and its
+     * LAN subresources keep working when the owner turned it on.
+     */
+    fun shouldBlockWebViewRequest(url: String?, allowLocalNetwork: Boolean): Boolean {
+        if (allowLocalNetwork) return false
+        val scheme = schemeOf(url.orEmpty()) ?: return false
+        if (scheme != "http" && scheme != "https" && scheme != "ws" && scheme != "wss") {
+            return false
+        }
+        return isBlockedUrl(url, allowLocalNetwork = false)
+    }
+
+    /**
+     * True only for the app's own loopback endpoints (the local P2P
+     * streaming daemon): exactly `127.0.0.1`, `localhost`, or `::1`,
+     * brackets/trailing dot tolerated. The wider loopback range
+     * (`127.0.0.2`, `foo.localhost`, numeric forms) is NOT the app's
+     * daemon and stays private by [isPrivateOrLocalHost].
+     */
+    fun isAppLoopbackHost(rawHost: String?): Boolean {
+        var host = rawHost?.trim()?.lowercase(Locale.US).orEmpty()
+        if (host.startsWith("[") && host.endsWith("]")) {
+            host = host.substring(1, host.length - 1)
+        }
+        host = host.substringBefore('%').trimEnd('.')
+        return host == "127.0.0.1" || host == "localhost" || host == "::1"
+    }
+
+    /**
+     * Main playback decision: true when a playback/download/probe
+     * request must be refused because its host is private/local and
+     * the owner has not opted in to local-network access. Stream URLs
+     * and manifest segment URLs come from plugins/addons, so without
+     * this a public manifest could point segments (or a redirect) at
+     * `http://192.168.x.x/...` and the player would read from the LAN
+     * even with the opt-in OFF — the trailer guard never covered the
+     * main player.
+     *
+     * Two deliberate exceptions: the app's own loopback daemon
+     * ([isAppLoopbackHost]) always passes, opt-in or not, because P2P
+     * playback is served from it; and public cleartext passes in both
+     * states — base cleartext is the owner's pending product decision,
+     * this hook only judges the host. An unparseable HTTP(S) URL fails
+     * closed while the opt-in is OFF.
+     */
+    fun shouldBlockPlaybackRequest(url: String?, allowLocalNetwork: Boolean): Boolean {
+        if (allowLocalNetwork) return false
+        val scheme = schemeOf(url.orEmpty()) ?: return false
+        if (scheme != "http" && scheme != "https") return false
+        val host = hostOf(url) ?: return true
+        if (isAppLoopbackHost(host)) return false
+        return isPrivateOrLocalHost(host)
+    }
+
+    /**
+     * Redirect policy hook: the per-hop decision every redirect loop
+     * must apply, transport-independent so the `TavroHttp` seam can
+     * reuse it verbatim when plugin fetch migrates (a bare
+     * `followRedirects` flag there would silently drop these checks).
+     *
+     * The owner local-network opt-in ([allowLocalNetwork]) lifts ONLY
+     * the private-host block. Everything else holds in both states:
+     * an HTTPS -> HTTP downgrade hop is always refused (even when the
+     * initial cleartext URL was allowed, and even into the LAN), a
+     * non-HTTP(S) hop is refused, [httpsOnly] hops must stay HTTPS,
+     * and cross-host hops strip credentials
+     * ([shouldStripCredentialsOnRedirect]). Hop count is bounded by
+     * [MAX_REDIRECTS] in both states.
+     *
+     * Returns the block reason, or null when the hop may proceed.
      * [location] is resolved against [currentUrl] first, so a relative
      * hop keeps the current (already checked) host.
      */
@@ -89,13 +178,93 @@ object PrivateHostPolicy {
         allowLocalNetwork: Boolean,
     ): String? {
         val next = resolveLocation(currentUrl, location) ?: return "Blocked unparseable redirect"
-        if (httpsOnly && !next.startsWith("https://", ignoreCase = true)) {
+        val currentScheme = schemeOf(currentUrl)
+        val nextScheme = schemeOf(next)
+        if (nextScheme != "http" && nextScheme != "https") {
+            return "Blocked redirect to non-HTTP URL"
+        }
+        if (currentScheme == "https" && nextScheme == "http") {
+            return "Blocked HTTPS-to-HTTP redirect downgrade"
+        }
+        if (httpsOnly && nextScheme != "https") {
             return "Blocked redirect to non-HTTPS URL"
         }
         if (isBlockedUrl(next, allowLocalNetwork)) {
             return "Blocked redirect to local/private network URL"
         }
         return null
+    }
+
+    /**
+     * True when a redirect hop crosses to a different host and the
+     * caller must strip credential headers (`Authorization`, `Cookie`)
+     * and the `api_key` query parameter before following it. Applies
+     * in both local-network opt-in states and whether or not the
+     * request is [redirectBlockReason]'s httpsOnly kind: credentials
+     * must not ride to a host they were not addressed to. Same-host
+     * hops (relative locations included) keep them. Unparseable hosts
+     * fail closed (strip).
+     */
+    fun shouldStripCredentialsOnRedirect(currentUrl: String, location: String): Boolean {
+        val next = resolveLocation(currentUrl, location) ?: return true
+        val currentHost = hostOf(currentUrl)?.lowercase(Locale.US)?.trimEnd('.')
+        val nextHost = hostOf(next)?.lowercase(Locale.US)?.trimEnd('.')
+        if (currentHost.isNullOrEmpty() || nextHost.isNullOrEmpty()) return true
+        return currentHost != nextHost
+    }
+
+    /** Manual redirect loops follow at most this many hops, opt-in or not. */
+    const val MAX_REDIRECTS = 10
+
+    /** True when [redirectsFollowed] has passed [MAX_REDIRECTS]. */
+    fun exceedsRedirectLimit(redirectsFollowed: Int): Boolean =
+        redirectsFollowed > MAX_REDIRECTS
+
+    private fun schemeOf(url: String): String? {
+        val raw = url.trim()
+        val idx = raw.indexOf("://")
+        if (idx <= 0) return null
+        return raw.substring(0, idx).lowercase(Locale.US)
+    }
+
+    /**
+     * True when a resolved address (raw bytes, 4 for IPv4 / 16 for
+     * IPv6, as from `InetAddress.address`) is private/local by the
+     * same ranges as [isPrivateOrLocalHost]. This is the DNS-answer
+     * half of the policy: a public name must not resolve into the
+     * LAN (DNS rebinding). Unrecognised lengths fail closed.
+     */
+    fun isPrivateAddress(bytes: ByteArray): Boolean = when (bytes.size) {
+        4 -> isPrivateIpv4(
+            ((bytes[0].toLong() and 0xFF) shl 24) or
+                ((bytes[1].toLong() and 0xFF) shl 16) or
+                ((bytes[2].toLong() and 0xFF) shl 8) or
+                (bytes[3].toLong() and 0xFF)
+        )
+        16 -> isPrivateIpv6(
+            IntArray(8) { i ->
+                ((bytes[2 * i].toInt() and 0xFF) shl 8) or (bytes[2 * i + 1].toInt() and 0xFF)
+            }
+        )
+        else -> true
+    }
+
+    /**
+     * True when [host] is an IP literal as written (numeric IPv4 in
+     * any inet_aton form, or an IPv6 literal). Literals are judged by
+     * the host-as-written checks at each seam; the DNS-answer filter
+     * leaves them alone so an explicitly configured literal address
+     * keeps working where a seam allows it.
+     */
+    fun isIpLiteralHost(rawHost: String?): Boolean {
+        var host = rawHost?.trim()?.lowercase(Locale.US).orEmpty()
+        if (host.startsWith("[") && host.endsWith("]")) {
+            host = host.substring(1, host.length - 1)
+        }
+        host = host.substringBefore('%').trimEnd('.')
+        if (host.isEmpty()) return false
+        if (':' in host) return parseIpv6(host) != null
+        return parseNumericIpv4(host) != null
     }
 
     /** Host as written in [url]'s authority, or null when there is none. */

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext policy, first safe step.
+
+  The host list below mirrors docs/security/credential-hosts.txt, the
+  canonical list (owner: Security) shared with the iOS ATS exception
+  domains. scripts/check-credential-hosts.py fails CI on any drift
+  between the three; never edit this file's hosts alone.
+
+  Base stays open on purpose: plugin/addon streams, external subtitles and
+  artwork legitimately arrive over plain HTTP from arbitrary hosts that
+  cannot be listed ahead of time. Closing the base would break HTTP-only
+  sources; that is a product decision for the owner, not taken here.
+
+  The domain-config below closes cleartext only on hosts this app itself
+  always contacts over HTTPS (own backends and credential-bearing APIs),
+  so a forgotten code path or a plugin fetch can no longer be downgraded
+  to HTTP on those hosts. Every host here was verified against a hardcoded
+  https:// base URL or exact-host allowlist in the source tree, and none
+  of them is ever contacted over http:// by the app.
+
+  Limits, honestly: this file is static. It cannot express "any LAN IP
+  while the local-network opt-in is ON" — that stays enforced by the
+  app-level private-host policy. Only the fixed loopback names get an
+  explicit exception below, so the local P2P server and localhost OAuth
+  redirects keep working even if the base is closed later. Native socket
+  engines and a Cast receiver fetching a stream itself are outside this
+  config's reach; it binds the Android/Java network stack (OkHttp,
+  HttpURLConnection, WebView, ExoPlayer's Java data sources).
+-->
+<network-security-config>
+
+    <!-- Unchanged behaviour for everything not listed below. -->
+    <base-config cleartextTrafficPermitted="true" />
+
+    <domain-config cleartextTrafficPermitted="false">
+        <!-- TMDB metadata + image CDN -->
+        <domain includeSubdomains="false">api.themoviedb.org</domain>
+        <domain includeSubdomains="false">image.tmdb.org</domain>
+
+        <!-- Own vault / gift-link workers (exact hosts only: arbitrary
+             workers.dev subdomains are plugin territory and stay open) -->
+        <domain includeSubdomains="false">euthopiar-vault.sehgalvansh716.workers.dev</domain>
+        <domain includeSubdomains="false">euthopiar-gifts.sehgalvansh716.workers.dev</domain>
+
+        <!-- In-app update + plugin repository manifests -->
+        <domain includeSubdomains="false">api.github.com</domain>
+        <domain includeSubdomains="false">github.com</domain>
+        <domain includeSubdomains="false">raw.githubusercontent.com</domain>
+        <domain includeSubdomains="false">sascio.github.io</domain>
+
+        <!-- Cloud sync / auth (project host comes from build config;
+             the client refuses a non-HTTPS base URL) -->
+        <domain includeSubdomains="true">supabase.co</domain>
+
+        <!-- Account sync OAuth + APIs -->
+        <domain includeSubdomains="false">api.trakt.tv</domain>
+        <domain includeSubdomains="false">trakt.tv</domain>
+        <domain includeSubdomains="false">api.simkl.com</domain>
+        <domain includeSubdomains="false">simkl.com</domain>
+
+        <!-- AniList GraphQL + site links -->
+        <domain includeSubdomains="false">graphql.anilist.co</domain>
+        <domain includeSubdomains="false">anilist.co</domain>
+
+        <!-- Debrid APIs (API keys / bearer tokens) -->
+        <domain includeSubdomains="false">api.real-debrid.com</domain>
+        <domain includeSubdomains="false">api.alldebrid.com</domain>
+        <domain includeSubdomains="false">api.torbox.app</domain>
+
+        <!-- API-key bearing services -->
+        <domain includeSubdomains="false">generativelanguage.googleapis.com</domain>
+        <domain includeSubdomains="false">api.subdl.com</domain>
+        <domain includeSubdomains="false">rest.opensubtitles.org</domain>
+    </domain-config>
+
+    <!-- Fixed loopback names only. Arbitrary LAN IPs cannot be expressed
+         in this static file; the runtime opt-in policy governs those. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+
+    <!-- Debug builds only: lets a developer inspect traffic with a
+         user-installed CA. No effect on release builds. -->
+    <debug-overrides>
+        <trust-anchors>
+            <certificates src="user" />
+        </trust-anchors>
+    </debug-overrides>
+
+</network-security-config>

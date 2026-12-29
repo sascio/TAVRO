@@ -2080,9 +2080,9 @@ private fun LocalNetworkPreferenceCard(
     modifier: Modifier = Modifier
 ) {
     val subtitle = if (allowed) {
-        "Plugins, browser resolve, and trailer segments may reach devices on your local network. Only turn this on for a local server you run yourself."
+        "Plugins, browser resolve, playback, downloads, and trailer segments may reach devices on your local network. Only turn this on for a local server you run yourself."
     } else {
-        "Plugins, browser resolve, and trailer segments cannot reach your local network (router, NAS, other devices). Recommended."
+        "Plugins, browser resolve, playback, downloads, and trailer segments cannot reach your local network (router, NAS, other devices). Recommended."
     }
     Row(
         modifier = modifier

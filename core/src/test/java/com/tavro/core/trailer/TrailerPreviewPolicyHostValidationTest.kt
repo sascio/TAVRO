@@ -27,7 +27,7 @@ class TrailerPreviewPolicyHostValidationTest {
             "a.b.example.co.uk",
             "123.example.com", // numeric subdomain label is fine
             "0x7f000001.example.com", // hex-looking label under a real domain is DNS, not an IP
-            "xn--mnchen-3ya.example", // punycode IDN
+            "xn--mnchen-3ya.de", // punycode IDN
             "cdn.example.xn--p1ai", // punycode TLD
             "CDN.Example.COM", // host case does not matter
         ).forEach { assertEquals("expected accept for $it", direct(it), TrailerPreviewPolicy.directMediaUrl(direct(it))) }
@@ -72,6 +72,17 @@ class TrailerPreviewPolicyHostValidationTest {
             "server.corp",
             "server.intranet",
             "server.localdomain",
+            // Reserved/local suffixes PrivateHostPolicy also blocks at
+            // every other seam; trailer must not be the one gap.
+            "nas.private",
+            "gateway.router",
+            "host.gateway",
+            "host.invalid",
+            "hidden.onion",
+            "host.alt",
+            "host.broadcasthost",
+            "cdn.example", // RFC 2606 reserved TLD, never a real CDN
+            "cdn.test",
             // Blocked platform hosts must not slip past with a trailing dot.
             "youtube.com.",
             "www.youtube.com.",
@@ -137,5 +148,20 @@ class TrailerPreviewPolicyHostValidationTest {
         assertEquals(id, TrailerPreviewPolicy.youtubeId("HTTPS://WWW.YOUTUBE.COM/watch?v=$id"))
         assertNull(TrailerPreviewPolicy.youtubeId("https://www.youtube.com./watch?v=$id"))
         assertNull(TrailerPreviewPolicy.youtubeId("https://münchen.youtube.com/watch?v=$id"))
+    }
+
+    @Test
+    fun overlongUrlsRejected() {
+        val base = "https://cdn.example.com/trailer.mp4?sig="
+        val atCap = base + "a".repeat(8192 - base.length)
+        assertEquals(8192, atCap.length)
+        assertEquals(atCap, TrailerPreviewPolicy.directMediaUrl(atCap))
+        assertNull(TrailerPreviewPolicy.directMediaUrl(atCap + "a"))
+        // The cap covers the YouTube form too, not only direct media.
+        val id = "dQw4w9WgXcQ"
+        val ytBase = "https://www.youtube.com/watch?v=$id&pad="
+        val ytAtCap = ytBase + "a".repeat(8192 - ytBase.length)
+        assertEquals(id, TrailerPreviewPolicy.youtubeId(ytAtCap))
+        assertNull(TrailerPreviewPolicy.youtubeId(ytAtCap + "a"))
     }
 }

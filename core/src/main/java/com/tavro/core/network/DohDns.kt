@@ -1,5 +1,7 @@
 package com.tavro.core.network
 
+import com.tavro.core.security.LocalNetworkAccessSettings
+import com.tavro.core.security.PrivateHostPolicy
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
@@ -38,9 +40,14 @@ import java.util.regex.Pattern
  * - Single-flight in-flight lookup coalescing (eliminates cold-start DNS thundering herds)
  * - In-memory TTL caching (15 min) with stale-entry fallback
  * - Parallel host prefetching and graceful fallback to system DNS
+ * - DNS-rebinding answer filter: a name must not resolve into the
+ *   local/private ranges (see [PrivateHostPolicy]) unless the owner
+ *   opted in to local-network access. Explicit IP literals and
+ *   `localhost` are left to the host-as-written checks at each seam.
  */
 class DohDns(
-    private val timeoutSeconds: Long = 3
+    private val timeoutSeconds: Long = 3,
+    private val allowLocalNetwork: () -> Boolean = { LocalNetworkAccessSettings.isAllowed() }
 ) : Dns {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -64,7 +71,38 @@ class DohDns(
 
     private val ipv4Pattern = Pattern.compile("""^(\d{1,3}\.){3}\d{1,3}$""")
 
-    override fun lookup(hostname: String): List<InetAddress> {
+    override fun lookup(hostname: String): List<InetAddress> =
+        filterAnswers(hostname.trim(), lookupInternal(hostname))
+
+    /**
+     * Drops private/local answers for a resolved name (DNS rebinding:
+     * public name, private answer). Applied on every exit path —
+     * DoH, system-DNS fallback, cache hit, stale fallback, shared
+     * single-flight result — so toggling the owner opt-in takes
+     * effect immediately even for cached answers. Mixed answers keep
+     * only the public addresses; all-private answers fail closed.
+     * IP literals and `localhost` pass through: they were written
+     * explicitly and each seam judges them as written.
+     */
+    internal fun filterAnswers(hostname: String, addresses: List<InetAddress>): List<InetAddress> {
+        if (addresses.isEmpty() || allowLocalNetwork()) return addresses
+        if (hostname.equals("localhost", ignoreCase = true) ||
+            PrivateHostPolicy.isIpLiteralHost(hostname)
+        ) {
+            return addresses
+        }
+        val public = addresses.filterNot { PrivateHostPolicy.isPrivateAddress(it.address) }
+        if (public.isEmpty()) {
+            throw UnknownHostException(
+                "Blocked DNS answer for '$hostname': it resolves only to local/private " +
+                    "addresses (possible DNS rebinding). If this is your own local server, " +
+                    "enable local network access in Settings > Plugins."
+            )
+        }
+        return public
+    }
+
+    private fun lookupInternal(hostname: String): List<InetAddress> {
         val trimmed = hostname.trim()
 
         // 0. Loopback / localhost bypass
@@ -258,6 +296,14 @@ class DohDns(
                     if (ipv4Pattern.matcher(ipStr).matches()) {
                         try {
                             val raw = InetAddress.getByName(ipStr).address
+                            // Rebinding filter at parse time too, so an
+                            // all-private answer from one DoH provider
+                            // does not win the race over a public answer
+                            // from another. filterAnswers re-checks on
+                            // every lookup exit regardless.
+                            if (!allowLocalNetwork() && PrivateHostPolicy.isPrivateAddress(raw)) {
+                                continue
+                            }
                             list.add(InetAddress.getByAddress(hostname, raw))
                         } catch (_: Exception) {}
                     }

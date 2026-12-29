@@ -978,16 +978,40 @@ class PreferencesRepository private constructor(
         }
     }
 
+    // Credential fields (OAuth tokens, PKCE verifiers, debrid API keys) are
+    // encrypted at rest with the same Keystore-backed cipher as the Supabase
+    // session. Reads pass legacy pre-encryption plaintext through unchanged
+    // (see TokenCipher) and surface a corrupt/unreadable blob as absent ("")
+    // instead of leaking bytes; writes never fall back to plaintext — when
+    // encryption fails nothing is written and the previous value stays.
+    private fun credentialFlow(key: Preferences.Key<String>): Flow<String> =
+        context.preferencesDataStore.data
+            .map { prefs -> prefs[key]?.let { tokenCipher.decrypt(it) } ?: "" }
+            .distinctUntilChanged()
+
+    /** Encrypted form to persist, or null when [value] must not be written. */
+    private fun encryptCredential(value: String): String? =
+        if (value.isBlank()) null else tokenCipher.encrypt(value)
+
     // Trakt Preferences
-    val traktAccessToken: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.TRAKT_ACCESS_TOKEN] ?: "" }.distinctUntilChanged()
-    val traktRefreshToken: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.TRAKT_REFRESH_TOKEN] ?: "" }.distinctUntilChanged()
+    val traktAccessToken: Flow<String> = credentialFlow(PreferencesKeys.TRAKT_ACCESS_TOKEN)
+    val traktRefreshToken: Flow<String> = credentialFlow(PreferencesKeys.TRAKT_REFRESH_TOKEN)
     val traktUsername: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.TRAKT_USERNAME] ?: "" }.distinctUntilChanged()
     val traktScrobbleEnabled: Flow<Boolean> = context.preferencesDataStore.data.map { it[PreferencesKeys.TRAKT_SCROBBLE_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setTraktAuth(accessToken: String, refreshToken: String, username: String) {
+        val encryptedAccess = encryptCredential(accessToken)
+        val encryptedRefresh = encryptCredential(refreshToken)
+        // A non-blank credential that cannot be encrypted is never written
+        // as plaintext; leave the previous auth untouched instead.
+        if ((accessToken.isNotBlank() && encryptedAccess == null) ||
+            (refreshToken.isNotBlank() && encryptedRefresh == null)
+        ) return
         context.preferencesDataStore.edit { prefs ->
-            prefs[PreferencesKeys.TRAKT_ACCESS_TOKEN] = accessToken
-            prefs[PreferencesKeys.TRAKT_REFRESH_TOKEN] = refreshToken
+            if (encryptedAccess != null) prefs[PreferencesKeys.TRAKT_ACCESS_TOKEN] = encryptedAccess
+            else prefs.remove(PreferencesKeys.TRAKT_ACCESS_TOKEN)
+            if (encryptedRefresh != null) prefs[PreferencesKeys.TRAKT_REFRESH_TOKEN] = encryptedRefresh
+            else prefs.remove(PreferencesKeys.TRAKT_REFRESH_TOKEN)
             prefs[PreferencesKeys.TRAKT_USERNAME] = username
         }
     }
@@ -997,6 +1021,9 @@ class PreferencesRepository private constructor(
             prefs.remove(PreferencesKeys.TRAKT_ACCESS_TOKEN)
             prefs.remove(PreferencesKeys.TRAKT_REFRESH_TOKEN)
             prefs.remove(PreferencesKeys.TRAKT_USERNAME)
+            // Disconnect also drops any pending PKCE verifier: it only
+            // belongs to an in-flight connect attempt for this account.
+            prefs.remove(PreferencesKeys.TRAKT_CODE_VERIFIER)
             prefs[PreferencesKeys.TRAKT_LAST_SYNC_TIMESTAMP] = 0L
         }
     }
@@ -1006,10 +1033,11 @@ class PreferencesRepository private constructor(
     }
 
 
-    val traktCodeVerifier: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.TRAKT_CODE_VERIFIER] ?: "" }.distinctUntilChanged()
+    val traktCodeVerifier: Flow<String> = credentialFlow(PreferencesKeys.TRAKT_CODE_VERIFIER)
 
     suspend fun setTraktCodeVerifier(verifier: String) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.TRAKT_CODE_VERIFIER] = verifier }
+        val encrypted = encryptCredential(verifier) ?: return
+        context.preferencesDataStore.edit { it[PreferencesKeys.TRAKT_CODE_VERIFIER] = encrypted }
     }
 
     suspend fun clearTraktCodeVerifier() {
@@ -1017,16 +1045,22 @@ class PreferencesRepository private constructor(
     }
 
     // Simkl Preferences
-    val simklAccessToken: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.SIMKL_ACCESS_TOKEN] ?: "" }.distinctUntilChanged()
+    val simklAccessToken: Flow<String> = credentialFlow(PreferencesKeys.SIMKL_ACCESS_TOKEN)
     val simklScrobbleEnabled: Flow<Boolean> = context.preferencesDataStore.data.map { it[PreferencesKeys.SIMKL_SCROBBLE_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setSimklAuth(token: String) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.SIMKL_ACCESS_TOKEN] = token }
+        val encrypted = encryptCredential(token)
+        if (token.isNotBlank() && encrypted == null) return
+        context.preferencesDataStore.edit { prefs ->
+            if (encrypted != null) prefs[PreferencesKeys.SIMKL_ACCESS_TOKEN] = encrypted
+            else prefs.remove(PreferencesKeys.SIMKL_ACCESS_TOKEN)
+        }
     }
 
     suspend fun clearSimklAuth() {
         context.preferencesDataStore.edit { prefs ->
             prefs.remove(PreferencesKeys.SIMKL_ACCESS_TOKEN)
+            prefs.remove(PreferencesKeys.SIMKL_CODE_VERIFIER)
             prefs[PreferencesKeys.SIMKL_LAST_SYNC_TIMESTAMP] = 0L
         }
     }
@@ -1035,10 +1069,11 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit { it[PreferencesKeys.SIMKL_SCROBBLE_ENABLED] = enabled }
     }
 
-    val simklCodeVerifier: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.SIMKL_CODE_VERIFIER] ?: "" }.distinctUntilChanged()
+    val simklCodeVerifier: Flow<String> = credentialFlow(PreferencesKeys.SIMKL_CODE_VERIFIER)
 
     suspend fun setSimklCodeVerifier(verifier: String) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.SIMKL_CODE_VERIFIER] = verifier }
+        val encrypted = encryptCredential(verifier) ?: return
+        context.preferencesDataStore.edit { it[PreferencesKeys.SIMKL_CODE_VERIFIER] = encrypted }
     }
 
     suspend fun clearSimklCodeVerifier() {
@@ -1119,22 +1154,37 @@ class PreferencesRepository private constructor(
     }
 
     // Debrid Preferences
-    val realDebridApiKey: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.REAL_DEBRID_API_KEY] ?: "" }.distinctUntilChanged()
-    val allDebridApiKey: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.ALL_DEBRID_API_KEY] ?: "" }.distinctUntilChanged()
-    val torBoxApiKey: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.TORBOX_API_KEY] ?: "" }.distinctUntilChanged()
+    val realDebridApiKey: Flow<String> = credentialFlow(PreferencesKeys.REAL_DEBRID_API_KEY)
+    val allDebridApiKey: Flow<String> = credentialFlow(PreferencesKeys.ALL_DEBRID_API_KEY)
+    val torBoxApiKey: Flow<String> = credentialFlow(PreferencesKeys.TORBOX_API_KEY)
     val activeDebridProvider: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.ACTIVE_DEBRID_PROVIDER] ?: "NONE" }.distinctUntilChanged()
     val debridEnabled: Flow<Boolean> = context.preferencesDataStore.data.map { it[PreferencesKeys.DEBRID_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setRealDebridApiKey(key: String) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.REAL_DEBRID_API_KEY] = key }
+        val encrypted = encryptCredential(key)
+        if (key.isNotBlank() && encrypted == null) return
+        context.preferencesDataStore.edit { prefs ->
+            if (encrypted != null) prefs[PreferencesKeys.REAL_DEBRID_API_KEY] = encrypted
+            else prefs.remove(PreferencesKeys.REAL_DEBRID_API_KEY)
+        }
     }
 
     suspend fun setAllDebridApiKey(key: String) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.ALL_DEBRID_API_KEY] = key }
+        val encrypted = encryptCredential(key)
+        if (key.isNotBlank() && encrypted == null) return
+        context.preferencesDataStore.edit { prefs ->
+            if (encrypted != null) prefs[PreferencesKeys.ALL_DEBRID_API_KEY] = encrypted
+            else prefs.remove(PreferencesKeys.ALL_DEBRID_API_KEY)
+        }
     }
 
     suspend fun setTorBoxApiKey(key: String) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.TORBOX_API_KEY] = key }
+        val encrypted = encryptCredential(key)
+        if (key.isNotBlank() && encrypted == null) return
+        context.preferencesDataStore.edit { prefs ->
+            if (encrypted != null) prefs[PreferencesKeys.TORBOX_API_KEY] = encrypted
+            else prefs.remove(PreferencesKeys.TORBOX_API_KEY)
+        }
     }
 
     suspend fun setActiveDebridProvider(provider: String) {
@@ -1882,7 +1932,45 @@ class PreferencesRepository private constructor(
         // `v1.` prefix) and failure-safe: when encryption is unavailable the
         // existing value is left untouched for a later retry — plaintext is
         // never rewritten and the session stays readable in the meantime.
-        CoroutineScope(Dispatchers.IO).launch { migrateLegacySupabaseSession() }
+        CoroutineScope(Dispatchers.IO).launch {
+            migrateLegacySupabaseSession()
+            migrateLegacyCredentials()
+        }
+    }
+
+    /**
+     * One-shot, best-effort migration of legacy plaintext credential fields
+     * (Trakt/Simkl tokens + PKCE verifiers, debrid API keys) to Keystore
+     * encryption. Idempotent and failure-safe like the Supabase migration:
+     * a value that cannot be encrypted is left untouched for a later retry
+     * and stays readable through the legacy pass-through in the meantime.
+     * The edit re-checks each field so a credential written after the read
+     * is never overwritten by the older migrated value.
+     */
+    internal suspend fun migrateLegacyCredentials() {
+        val keys = listOf(
+            PreferencesKeys.TRAKT_ACCESS_TOKEN,
+            PreferencesKeys.TRAKT_REFRESH_TOKEN,
+            PreferencesKeys.TRAKT_CODE_VERIFIER,
+            PreferencesKeys.SIMKL_ACCESS_TOKEN,
+            PreferencesKeys.SIMKL_CODE_VERIFIER,
+            PreferencesKeys.REAL_DEBRID_API_KEY,
+            PreferencesKeys.ALL_DEBRID_API_KEY,
+            PreferencesKeys.TORBOX_API_KEY,
+        )
+        val preferences = context.preferencesDataStore.data.first()
+        val rewrites = keys.mapNotNull { key ->
+            val stored = preferences[key] ?: return@mapNotNull null
+            if (stored.isBlank() || !TokenBlob.isLegacyPlaintext(stored)) return@mapNotNull null
+            val encrypted = tokenCipher.encrypt(stored) ?: return@mapNotNull null
+            Triple(key, stored, encrypted)
+        }
+        if (rewrites.isEmpty()) return
+        context.preferencesDataStore.edit { prefs ->
+            for ((key, legacyValue, encrypted) in rewrites) {
+                if (prefs[key] == legacyValue) prefs[key] = encrypted
+            }
+        }
     }
 
     internal suspend fun migrateLegacySupabaseSession() {

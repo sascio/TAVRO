@@ -16,6 +16,39 @@ internal object ApkUpdateTrustPolicy {
             uri.path.endsWith(".apk", ignoreCase = true)
     }.getOrDefault(false)
 
+    /**
+     * Release page URLs come from the release JSON and end up in an
+     * ACTION_VIEW intent, so only the official repo's releases pages may
+     * pass: HTTPS, exact github.com host, no user-info, default port, and
+     * a /sascio/TAVRO/releases path with no traversal (raw or encoded).
+     */
+    fun isOfficialReleasePageUrl(raw: String?): Boolean = runCatching {
+        if (raw.isNullOrBlank()) return false
+        val uri = URI(raw.trim())
+        val rawPath = uri.rawPath ?: return false
+        val lowerRawPath = rawPath.lowercase()
+        if (lowerRawPath.contains("%2e") || lowerRawPath.contains("%2f") ||
+            lowerRawPath.contains("%5c") || rawPath.contains('\\')) return false
+        if (rawPath.split('/').any { it == ".." || it == "." }) return false
+        uri.scheme?.equals("https", ignoreCase = true) == true &&
+            uri.host?.equals("github.com", ignoreCase = true) == true && uri.userInfo == null &&
+            (uri.port == -1 || uri.port == 443) &&
+            (rawPath.equals("/sascio/TAVRO/releases", ignoreCase = true) ||
+                rawPath.startsWith("/sascio/TAVRO/releases/", ignoreCase = true))
+    }.getOrDefault(false)
+
+    /** Official release page as-is; anything else becomes the fallback page. */
+    fun sanitizeReleasePageUrl(raw: String?, fallback: String): String =
+        raw?.trim()?.takeIf { isOfficialReleasePageUrl(it) } ?: fallback
+
+    /**
+     * A downloaded archive must be a strict upgrade. Equal versionCode is
+     * rejected too: reinstalling the same build has no legitimate reason in
+     * the update flow, and a republished old release must not roll users back.
+     */
+    fun isVersionUpgrade(installedVersionCode: Long, archiveVersionCode: Long): Boolean =
+        archiveVersionCode > installedVersionCode
+
     fun matchesInstalledIdentity(expectedPackage: String, archivePackage: String?,
                                  installedSigners: Set<String>, archiveSigners: Set<String>): Boolean =
         archivePackage == expectedPackage && installedSigners.isNotEmpty() &&

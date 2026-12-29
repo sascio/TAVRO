@@ -114,8 +114,9 @@ class HostFunctions(
             // SSRF/LAN block: the browser entry URL obeys the same
             // private-host policy as plugin fetch unless the owner
             // opted in to local-network access. Subresources inside a
-            // public page cannot be filtered at WebView level here, so
-            // sniffed URLs/media are filtered on the way out below.
+            // public page are refused at WebView level in the resolver
+            // (shouldInterceptRequest), and sniffed URLs/media are
+            // filtered on the way out below as a second layer.
             val allowLocal = com.tavro.core.security.LocalNetworkAccessSettings.isAllowed()
             if (com.tavro.core.security.PrivateHostPolicy.isBlockedUrl(request.url, allowLocal)) {
                 return@asyncFunction "{\"error\":\"Blocked local/private network URL\",\"finalUrl\":\"\",\"html\":\"\",\"cookies\":{},\"cookieString\":\"\",\"userAgent\":\"\",\"sniffedUrls\":[],\"sniffedMedia\":[],\"sniffedSubtitles\":[]}"
