@@ -1,5 +1,7 @@
 package com.tavro.core.util
 
+import com.tavro.core.network.asTavroHttp
+
 import com.tavro.core.model.MediaType
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
@@ -82,7 +84,7 @@ class TmdbBridgeAnimeTest {
                     .build()
             }
             .build()
-        val items = TmdbBridge.fetchAnimeTopTen(client = mockClient, apiKey = "test_key")
+        val items = TmdbBridge.fetchAnimeTopTen(client = mockClient.asTavroHttp(), apiKey = "test_key")
         assertEquals(1, items.size)
         assertEquals(MediaType.ANIME, items[0].type)
         assertTrue(requestedUrl.contains("/discover/tv"))

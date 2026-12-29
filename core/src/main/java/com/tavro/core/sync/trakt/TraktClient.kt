@@ -1,15 +1,16 @@
 package com.tavro.core.sync.trakt
 
-import com.tavro.core.BuildConfig
+import com.tavro.core.config.TavroConfig
 import com.tavro.core.network.DohDns
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.network.TavroHttpProfiles
+import com.tavro.core.network.TavroHttpRequest
+import com.tavro.core.network.createAndroidTavroHttp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.security.SecureRandom
 import java.security.MessageDigest
@@ -24,14 +25,22 @@ import java.net.URLEncoder
 class TraktClient(
     private val clientId: String = DEFAULT_CLIENT_ID,
     private val clientSecret: String = DEFAULT_CLIENT_SECRET,
-    private val httpClient: OkHttpClient = DohDns.createOkHttpClient()
+    // Networking Wave 2: transport via the TavroHttp seam, still over the
+    // same DohDns-configured OkHttpClient on Android (connect 30s / read
+    // 45s via TavroHttpProfiles.metadata), so behaviour is unchanged. The
+    // class stays in androidMain until its java.* PKCE helpers
+    // (SecureRandom/MessageDigest/Base64/URLEncoder) get common
+    // equivalents; BuildConfig already moved behind TavroConfig.
+    private val http: TavroHttp = createAndroidTavroHttp(
+        TavroHttpProfiles.metadata,
+        DohDns.createOkHttpClient(),
+    )
 ) {
 
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     private val omitDefaultsJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
-    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     /**
      * Initiates OAuth 2.0 Device Flow. User visits verificationUrl and enters userCode.
@@ -39,20 +48,25 @@ class TraktClient(
     suspend fun generateDeviceCode(): Result<TraktDeviceCodeResponse> = withContext(Dispatchers.IO) {
         try {
             val body = mapOf("client_id" to clientId)
-            val request = Request.Builder()
-                .url("$BASE_URL/oauth/device/code")
-                .header("Content-Type", "application/json")
-                .post(json.encodeToString(body).toRequestBody(jsonMediaType))
-                .build()
+            val request = TavroHttpRequest(
+                method = "POST",
+                url = "$BASE_URL/oauth/device/code",
+                body = json.encodeToString(body).encodeToByteArray(),
+                contentType = "application/json; charset=utf-8",
+            )
 
-            httpClient.newCall(request).execute().use { response ->
+            http.execute(request).let { response ->
                 if (!response.isSuccessful) {
-                    return@withContext Result.failure(IOException("Failed to get device code: HTTP ${response.code}"))
+                    return@withContext Result.failure(IOException("Failed to get device code: HTTP ${response.statusCode}"))
                 }
-                val raw = response.body?.string() ?: ""
+                val raw = response.bodyText()
                 val parsed = json.decodeFromString<TraktDeviceCodeResponse>(raw)
                 Result.success(parsed)
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -68,16 +82,17 @@ class TraktClient(
                 "client_id" to clientId,
                 "client_secret" to clientSecret
             )
-            val request = Request.Builder()
-                .url("$BASE_URL/oauth/device/token")
-                .header("Content-Type", "application/json")
-                .post(json.encodeToString(body).toRequestBody(jsonMediaType))
-                .build()
+            val request = TavroHttpRequest(
+                method = "POST",
+                url = "$BASE_URL/oauth/device/token",
+                body = json.encodeToString(body).encodeToByteArray(),
+                contentType = "application/json; charset=utf-8",
+            )
 
-            httpClient.newCall(request).execute().use { response ->
-                when (response.code) {
+            http.execute(request).let { response ->
+                when (response.statusCode) {
                     200 -> {
-                        val raw = response.body?.string() ?: ""
+                        val raw = response.bodyText()
                         val token = json.decodeFromString<TraktTokenResponse>(raw)
                         Result.success(token)
                     }
@@ -87,9 +102,13 @@ class TraktClient(
                     410 -> Result.failure(IOException("Token already retrieved"))
                     418 -> Result.failure(IOException("User denied authorization"))
                     429 -> Result.failure(PendingAuthException("Polling too fast, slow down"))
-                    else -> Result.failure(IOException("HTTP error ${response.code}"))
+                    else -> Result.failure(IOException("HTTP error ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -106,24 +125,27 @@ class TraktClient(
     ): Result<TraktScrobbleResponse> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("No access token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/scrobble/$action")
-                .header("Content-Type", "application/json")
-                .header("trakt-api-version", "2")
-                .header("trakt-api-key", clientId)
-                .header("Authorization", "Bearer $accessToken")
-                .post(json.encodeToString(body).toRequestBody(jsonMediaType))
-                .build()
+            val request = TavroHttpRequest(
+                method = "POST",
+                url = "$BASE_URL/scrobble/$action",
+                headers = mapOf("trakt-api-version" to "2", "trakt-api-key" to clientId, "Authorization" to "Bearer $accessToken"),
+                body = json.encodeToString(body).encodeToByteArray(),
+                contentType = "application/json; charset=utf-8",
+            )
 
-            httpClient.newCall(request).execute().use { response ->
-                if (response.code == 201 || response.code == 200) {
-                    val raw = response.body?.string() ?: ""
+            http.execute(request).let { response ->
+                if (response.statusCode == 201 || response.statusCode == 200) {
+                    val raw = response.bodyText()
                     val parsed = json.decodeFromString<TraktScrobbleResponse>(raw)
                     Result.success(parsed)
                 } else {
-                    Result.failure(IOException("Scrobble $action failed with HTTP ${response.code}"))
+                    Result.failure(IOException("Scrobble $action failed with HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -135,23 +157,25 @@ class TraktClient(
     suspend fun getUserProfile(accessToken: String): Result<TraktUser> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("No access token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/users/me")
-                .header("trakt-api-version", "2")
-                .header("trakt-api-key", clientId)
-                .header("Authorization", "Bearer $accessToken")
-                .get()
-                .build()
+            val request = TavroHttpRequest(
+                method = "GET",
+                url = "$BASE_URL/users/me",
+                headers = mapOf("trakt-api-version" to "2", "trakt-api-key" to clientId, "Authorization" to "Bearer $accessToken"),
+            )
 
-            httpClient.newCall(request).execute().use { response ->
+            http.execute(request).let { response ->
                 if (response.isSuccessful) {
-                    val raw = response.body?.string() ?: ""
+                    val raw = response.bodyText()
                     val user = json.decodeFromString<TraktUser>(raw)
                     Result.success(user)
                 } else {
-                    Result.failure(IOException("Failed to fetch user profile: HTTP ${response.code}"))
+                    Result.failure(IOException("Failed to fetch user profile: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -164,24 +188,25 @@ class TraktClient(
     suspend fun getWatchlist(accessToken: String): Result<List<TraktWatchlistItem>> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("No access token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/sync/watchlist")
-                .header("Content-Type", "application/json")
-                .header("trakt-api-version", "2")
-                .header("trakt-api-key", clientId)
-                .header("Authorization", "Bearer $accessToken")
-                .get()
-                .build()
+            val request = TavroHttpRequest(
+                method = "GET",
+                url = "$BASE_URL/sync/watchlist",
+                headers = mapOf("Content-Type" to "application/json", "trakt-api-version" to "2", "trakt-api-key" to clientId, "Authorization" to "Bearer $accessToken"),
+            )
 
-            httpClient.newCall(request).execute().use { response ->
+            http.execute(request).let { response ->
                 if (response.isSuccessful) {
-                    val raw = response.body?.string() ?: ""
+                    val raw = response.bodyText()
                     val items = json.decodeFromString<List<TraktWatchlistItem>>(raw)
                     Result.success(items)
                 } else {
-                    Result.failure(IOException("Failed to fetch Trakt watchlist: HTTP ${response.code}"))
+                    Result.failure(IOException("Failed to fetch Trakt watchlist: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -194,24 +219,27 @@ class TraktClient(
     suspend fun addToWatchlist(accessToken: String, payload: TraktSyncItemsPayload): Result<TraktSyncResponse> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("No access token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/sync/watchlist")
-                .header("Content-Type", "application/json")
-                .header("trakt-api-version", "2")
-                .header("trakt-api-key", clientId)
-                .header("Authorization", "Bearer $accessToken")
-                .post(json.encodeToString(payload).toRequestBody(jsonMediaType))
-                .build()
+            val request = TavroHttpRequest(
+                method = "POST",
+                url = "$BASE_URL/sync/watchlist",
+                headers = mapOf("trakt-api-version" to "2", "trakt-api-key" to clientId, "Authorization" to "Bearer $accessToken"),
+                body = json.encodeToString(payload).encodeToByteArray(),
+                contentType = "application/json; charset=utf-8",
+            )
 
-            httpClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful || response.code == 201) {
-                    val raw = response.body?.string() ?: ""
+            http.execute(request).let { response ->
+                if (response.isSuccessful || response.statusCode == 201) {
+                    val raw = response.bodyText()
                     val res = json.decodeFromString<TraktSyncResponse>(raw)
                     Result.success(res)
                 } else {
-                    Result.failure(IOException("Failed to add to Trakt watchlist: HTTP ${response.code}"))
+                    Result.failure(IOException("Failed to add to Trakt watchlist: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -224,24 +252,27 @@ class TraktClient(
     suspend fun removeFromWatchlist(accessToken: String, payload: TraktSyncItemsPayload): Result<TraktSyncResponse> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("No access token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/sync/watchlist/remove")
-                .header("Content-Type", "application/json")
-                .header("trakt-api-version", "2")
-                .header("trakt-api-key", clientId)
-                .header("Authorization", "Bearer $accessToken")
-                .post(json.encodeToString(payload).toRequestBody(jsonMediaType))
-                .build()
+            val request = TavroHttpRequest(
+                method = "POST",
+                url = "$BASE_URL/sync/watchlist/remove",
+                headers = mapOf("trakt-api-version" to "2", "trakt-api-key" to clientId, "Authorization" to "Bearer $accessToken"),
+                body = json.encodeToString(payload).encodeToByteArray(),
+                contentType = "application/json; charset=utf-8",
+            )
 
-            httpClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful || response.code == 200) {
-                    val raw = response.body?.string() ?: ""
+            http.execute(request).let { response ->
+                if (response.isSuccessful || response.statusCode == 200) {
+                    val raw = response.bodyText()
                     val res = json.decodeFromString<TraktSyncResponse>(raw)
                     Result.success(res)
                 } else {
-                    Result.failure(IOException("Failed to remove from Trakt watchlist: HTTP ${response.code}"))
+                    Result.failure(IOException("Failed to remove from Trakt watchlist: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -254,24 +285,25 @@ class TraktClient(
     suspend fun getPlayback(accessToken: String): Result<List<TraktPlaybackProgressItem>> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("No access token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/sync/playback")
-                .header("Content-Type", "application/json")
-                .header("trakt-api-version", "2")
-                .header("trakt-api-key", clientId)
-                .header("Authorization", "Bearer $accessToken")
-                .get()
-                .build()
+            val request = TavroHttpRequest(
+                method = "GET",
+                url = "$BASE_URL/sync/playback",
+                headers = mapOf("Content-Type" to "application/json", "trakt-api-version" to "2", "trakt-api-key" to clientId, "Authorization" to "Bearer $accessToken"),
+            )
 
-            httpClient.newCall(request).execute().use { response ->
+            http.execute(request).let { response ->
                 if (response.isSuccessful) {
-                    val raw = response.body?.string() ?: ""
+                    val raw = response.bodyText()
                     val items = json.decodeFromString<List<TraktPlaybackProgressItem>>(raw)
                     Result.success(items)
                 } else {
-                    Result.failure(IOException("Failed to fetch Trakt playback progress: HTTP ${response.code}"))
+                    Result.failure(IOException("Failed to fetch Trakt playback progress: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -284,21 +316,23 @@ class TraktClient(
     suspend fun removePlayback(accessToken: String, playbackId: Long): Result<Boolean> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("No access token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/sync/playback/$playbackId")
-                .header("trakt-api-version", "2")
-                .header("trakt-api-key", clientId)
-                .header("Authorization", "Bearer $accessToken")
-                .delete()
-                .build()
+            val request = TavroHttpRequest(
+                method = "DELETE",
+                url = "$BASE_URL/sync/playback/$playbackId",
+                headers = mapOf("trakt-api-version" to "2", "trakt-api-key" to clientId, "Authorization" to "Bearer $accessToken"),
+            )
 
-            httpClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful || response.code == 204) {
+            http.execute(request).let { response ->
+                if (response.isSuccessful || response.statusCode == 204) {
                     Result.success(true)
                 } else {
-                    Result.failure(IOException("Failed to delete Trakt playback item: HTTP ${response.code}"))
+                    Result.failure(IOException("Failed to delete Trakt playback item: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -311,24 +345,25 @@ class TraktClient(
     suspend fun getHistory(accessToken: String, page: Int = 1, limit: Int = 100): Result<List<TraktHistoryItem>> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("No access token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/sync/history?page=$page&limit=$limit")
-                .header("Content-Type", "application/json")
-                .header("trakt-api-version", "2")
-                .header("trakt-api-key", clientId)
-                .header("Authorization", "Bearer $accessToken")
-                .get()
-                .build()
+            val request = TavroHttpRequest(
+                method = "GET",
+                url = "$BASE_URL/sync/history?page=$page&limit=$limit",
+                headers = mapOf("Content-Type" to "application/json", "trakt-api-version" to "2", "trakt-api-key" to clientId, "Authorization" to "Bearer $accessToken"),
+            )
 
-            httpClient.newCall(request).execute().use { response ->
+            http.execute(request).let { response ->
                 if (response.isSuccessful) {
-                    val raw = response.body?.string() ?: ""
+                    val raw = response.bodyText()
                     val items = json.decodeFromString<List<TraktHistoryItem>>(raw)
                     Result.success(items)
                 } else {
-                    Result.failure(IOException("Failed to fetch Trakt watch history: HTTP ${response.code}"))
+                    Result.failure(IOException("Failed to fetch Trakt watch history: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -341,24 +376,27 @@ class TraktClient(
     suspend fun addToHistory(accessToken: String, payload: TraktSyncItemsPayload): Result<TraktSyncResponse> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("No access token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/sync/history")
-                .header("Content-Type", "application/json")
-                .header("trakt-api-version", "2")
-                .header("trakt-api-key", clientId)
-                .header("Authorization", "Bearer $accessToken")
-                .post(json.encodeToString(payload).toRequestBody(jsonMediaType))
-                .build()
+            val request = TavroHttpRequest(
+                method = "POST",
+                url = "$BASE_URL/sync/history",
+                headers = mapOf("trakt-api-version" to "2", "trakt-api-key" to clientId, "Authorization" to "Bearer $accessToken"),
+                body = json.encodeToString(payload).encodeToByteArray(),
+                contentType = "application/json; charset=utf-8",
+            )
 
-            httpClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful || response.code == 201) {
-                    val raw = response.body?.string() ?: ""
+            http.execute(request).let { response ->
+                if (response.isSuccessful || response.statusCode == 201) {
+                    val raw = response.bodyText()
                     val res = json.decodeFromString<TraktSyncResponse>(raw)
                     Result.success(res)
                 } else {
-                    Result.failure(IOException("Failed to add to Trakt history: HTTP ${response.code}"))
+                    Result.failure(IOException("Failed to add to Trakt history: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -372,24 +410,27 @@ class TraktClient(
         if (accessToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("No access token"))
         try {
             val encoded = omitDefaultsJson.encodeToString(payload)
-            val request = Request.Builder()
-                .url("$BASE_URL/sync/history")
-                .header("Content-Type", "application/json")
-                .header("trakt-api-version", "2")
-                .header("trakt-api-key", clientId)
-                .header("Authorization", "Bearer $accessToken")
-                .post(encoded.toRequestBody(jsonMediaType))
-                .build()
+            val request = TavroHttpRequest(
+                method = "POST",
+                url = "$BASE_URL/sync/history",
+                headers = mapOf("trakt-api-version" to "2", "trakt-api-key" to clientId, "Authorization" to "Bearer $accessToken"),
+                body = encoded.encodeToByteArray(),
+                contentType = "application/json; charset=utf-8",
+            )
 
-            httpClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful || response.code == 201) {
-                    val raw = response.body?.string() ?: ""
+            http.execute(request).let { response ->
+                if (response.isSuccessful || response.statusCode == 201) {
+                    val raw = response.bodyText()
                     val res = json.decodeFromString<TraktSyncResponse>(raw)
                     Result.success(res)
                 } else {
-                    Result.failure(IOException("Failed to add to Trakt history: HTTP ${response.code}"))
+                    Result.failure(IOException("Failed to add to Trakt history: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -402,24 +443,27 @@ class TraktClient(
     suspend fun removeFromHistory(accessToken: String, payload: TraktSyncItemsPayload): Result<TraktSyncResponse> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("No access token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/sync/history/remove")
-                .header("Content-Type", "application/json")
-                .header("trakt-api-version", "2")
-                .header("trakt-api-key", clientId)
-                .header("Authorization", "Bearer $accessToken")
-                .post(json.encodeToString(payload).toRequestBody(jsonMediaType))
-                .build()
+            val request = TavroHttpRequest(
+                method = "POST",
+                url = "$BASE_URL/sync/history/remove",
+                headers = mapOf("trakt-api-version" to "2", "trakt-api-key" to clientId, "Authorization" to "Bearer $accessToken"),
+                body = json.encodeToString(payload).encodeToByteArray(),
+                contentType = "application/json; charset=utf-8",
+            )
 
-            httpClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful || response.code == 200) {
-                    val raw = response.body?.string() ?: ""
+            http.execute(request).let { response ->
+                if (response.isSuccessful || response.statusCode == 200) {
+                    val raw = response.bodyText()
                     val res = json.decodeFromString<TraktSyncResponse>(raw)
                     Result.success(res)
                 } else {
-                    Result.failure(IOException("Failed to remove from Trakt history: HTTP ${response.code}"))
+                    Result.failure(IOException("Failed to remove from Trakt history: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -432,24 +476,25 @@ class TraktClient(
     suspend fun getUserLists(accessToken: String): Result<List<TraktCustomList>> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("No access token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/users/me/lists")
-                .header("Content-Type", "application/json")
-                .header("trakt-api-version", "2")
-                .header("trakt-api-key", clientId)
-                .header("Authorization", "Bearer $accessToken")
-                .get()
-                .build()
+            val request = TavroHttpRequest(
+                method = "GET",
+                url = "$BASE_URL/users/me/lists",
+                headers = mapOf("Content-Type" to "application/json", "trakt-api-version" to "2", "trakt-api-key" to clientId, "Authorization" to "Bearer $accessToken"),
+            )
 
-            httpClient.newCall(request).execute().use { response ->
+            http.execute(request).let { response ->
                 if (response.isSuccessful) {
-                    val raw = response.body?.string() ?: ""
+                    val raw = response.bodyText()
                     val items = json.decodeFromString<List<TraktCustomList>>(raw)
                     Result.success(items)
                 } else {
-                    Result.failure(IOException("Failed to fetch Trakt custom lists: HTTP ${response.code}"))
+                    Result.failure(IOException("Failed to fetch Trakt custom lists: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -462,24 +507,25 @@ class TraktClient(
     suspend fun getListItems(accessToken: String, listSlug: String): Result<List<TraktListItem>> = withContext(Dispatchers.IO) {
         if (accessToken.isBlank()) return@withContext Result.failure(IllegalArgumentException("No access token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/users/me/lists/$listSlug/items")
-                .header("Content-Type", "application/json")
-                .header("trakt-api-version", "2")
-                .header("trakt-api-key", clientId)
-                .header("Authorization", "Bearer $accessToken")
-                .get()
-                .build()
+            val request = TavroHttpRequest(
+                method = "GET",
+                url = "$BASE_URL/users/me/lists/$listSlug/items",
+                headers = mapOf("Content-Type" to "application/json", "trakt-api-version" to "2", "trakt-api-key" to clientId, "Authorization" to "Bearer $accessToken"),
+            )
 
-            httpClient.newCall(request).execute().use { response ->
+            http.execute(request).let { response ->
                 if (response.isSuccessful) {
-                    val raw = response.body?.string() ?: ""
+                    val raw = response.bodyText()
                     val items = json.decodeFromString<List<TraktListItem>>(raw)
                     Result.success(items)
                 } else {
-                    Result.failure(IOException("Failed to fetch Trakt list items: HTTP ${response.code}"))
+                    Result.failure(IOException("Failed to fetch Trakt list items: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -559,21 +605,22 @@ class TraktClient(
 
             for (tryUri in urisToTry) {
                 body["redirect_uri"] = tryUri
-                val request = Request.Builder()
-                    .url("$BASE_URL/oauth/token")
-                    .header("Content-Type", "application/json")
-                    .post(json.encodeToString(body).toRequestBody(jsonMediaType))
-                    .build()
+                val request = TavroHttpRequest(
+                    method = "POST",
+                    url = "$BASE_URL/oauth/token",
+                    body = json.encodeToString(body).encodeToByteArray(),
+                    contentType = "application/json; charset=utf-8",
+                )
 
-                val callFailed = httpClient.newCall(request).execute().use { response ->
-                    val raw = response.body?.string() ?: ""
+                val callFailed = http.execute(request).let { response ->
+                    val raw = response.bodyText()
                     if (response.isSuccessful) {
                         token = json.decodeFromString<TraktTokenResponse>(raw)
                         pendingCodeVerifier = null
                         pendingState = null
                         null
                     } else {
-                        "HTTP ${response.code} ($raw)"
+                        "HTTP ${response.statusCode} ($raw)"
                     }
                 }
 
@@ -587,6 +634,10 @@ class TraktClient(
             }
 
             Result.failure(IOException("Trakt token exchange failed: $lastError"))
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -612,21 +663,26 @@ class TraktClient(
                 body["client_secret"] = clientSecret
             }
 
-            val request = Request.Builder()
-                .url("$BASE_URL/oauth/token")
-                .header("Content-Type", "application/json")
-                .post(json.encodeToString(body).toRequestBody(jsonMediaType))
-                .build()
+            val request = TavroHttpRequest(
+                method = "POST",
+                url = "$BASE_URL/oauth/token",
+                body = json.encodeToString(body).encodeToByteArray(),
+                contentType = "application/json; charset=utf-8",
+            )
 
-            httpClient.newCall(request).execute().use { response ->
-                val raw = response.body?.string() ?: ""
+            http.execute(request).let { response ->
+                val raw = response.bodyText()
                 if (response.isSuccessful) {
                     val token = json.decodeFromString<TraktTokenResponse>(raw)
                     Result.success(token)
                 } else {
-                    Result.failure(IOException("Trakt token refresh failed: HTTP ${response.code} ($raw)"))
+                    Result.failure(IOException("Trakt token refresh failed: HTTP ${response.statusCode} ($raw)"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -639,8 +695,8 @@ class TraktClient(
         const val OAUTH_AUTHORIZE_URL = "https://trakt.tv/oauth/authorize"
         const val REDIRECT_URI = "https://sascio.github.io/TAVRO/auth/trakt/"
         // Public open-source Trakt app client credentials
-        val DEFAULT_CLIENT_ID: String = BuildConfig.TRAKT_CLIENT_ID
-        val DEFAULT_CLIENT_SECRET: String = BuildConfig.TRAKT_CLIENT_SECRET
+        val DEFAULT_CLIENT_ID: String = TavroConfig.traktClientId
+        val DEFAULT_CLIENT_SECRET: String = TavroConfig.traktClientSecret
 
         @Volatile
         private var instance: TraktClient? = null
