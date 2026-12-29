@@ -228,9 +228,16 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
 }
 
 // Cinterop needs the fetched headers/frameworks; JVM/Android builds don't.
+val isMacOsHost = System.getProperty("os.name").lowercase().contains("mac")
 tasks.configureEach {
     if (name.startsWith("cinterop")) {
-        dependsOn(fetchMpvKit)
+        // Apple cinterop can only run on a Mac host; on Linux (JVM test
+        // job) the iOS targets are disabled and these tasks must not run
+        // or pull in the MPVKit fetch.
+        enabled = isMacOsHost
+        if (isMacOsHost) {
+            dependsOn(fetchMpvKit)
+        }
     }
 }
 
