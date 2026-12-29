@@ -1,0 +1,458 @@
+package com.tavro.player
+
+import com.tavro.player.mpv.MPV_EVENT_END_FILE
+import com.tavro.player.mpv.MPV_EVENT_FILE_LOADED
+import com.tavro.player.mpv.MPV_EVENT_PLAYBACK_RESTART
+import com.tavro.player.mpv.MPV_FORMAT_DOUBLE
+import com.tavro.player.mpv.MPV_FORMAT_FLAG
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.objcPtr
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import platform.QuartzCore.CAMetalLayer
+import kotlin.concurrent.Volatile
+
+/**
+ * iOS [TavroPlayer] backed by libmpv (MPVKit LGPL product only), Phase 2
+ * skeleton: load/play/pause/stop/release, DRM gate, state/events, surface
+ * attach/detach. Hero-trailer tuning, track/quality lists and error mapping
+ * detail land in later phases per the engine plan.
+ *
+ * Capabilities are declared honestly up front: no PiP, dialogue boost, night
+ * mode or subtitle styling in v1, no DRM of any scheme (Widevine/PlayReady/
+ * FairPlay/ClearKey sources are rejected synchronously in [load] so failover
+ * is instant), separate audio stream supported via mpv `audio-file`.
+ */
+@OptIn(ExperimentalForeignApi::class)
+class IosTavroPlayer(
+    override val mode: PlaybackMode,
+) : TavroPlayer {
+
+    override val capabilities: PlayerCapabilities = CAPABILITIES
+
+    private val _state = MutableStateFlow(PlayerState())
+    override val state: StateFlow<PlayerState> = _state.asStateFlow()
+
+    private val _events = MutableSharedFlow<PlayerEvent>(extraBufferCapacity = 64)
+    override val events: SharedFlow<PlayerEvent> = _events.asSharedFlow()
+
+    @Volatile
+    private var released: Boolean = false
+    private var currentRequest: PlaybackRequest? = null
+    private var previewCapFired: Boolean = false
+    private var firstFrameFired: Boolean = false
+    private var surfaceLayer: CAMetalLayer? = null
+
+    private val bridge = MpvBridge(
+        onProperty = { name, doubleValue, flagValue -> onMpvProperty(name, doubleValue, flagValue) },
+        onEvent = { eventId, endReason, endError -> onMpvEvent(eventId, endReason, endError) },
+    )
+
+    /**
+     * Surface binding (iosMain-only, not part of the common contract): the
+     * host hands over a Metal layer; mpv renders into it via `wid`.
+     * Device behaviour is unverified until the owner confirms on phone.
+     */
+    fun attachSurface(layer: CAMetalLayer) {
+        surfaceLayer = layer
+        if (bridge.isCreated) applySurface()
+    }
+
+    fun detachSurface() {
+        surfaceLayer = null
+        if (bridge.isCreated) bridge.setPropertyString("vo", "null")
+    }
+
+    override fun load(request: PlaybackRequest): PlayerLoadOutcome {
+        if (released) {
+            return PlayerLoadOutcome.Rejected(
+                PlayerError(PlayerErrorKind.UNKNOWN, "Player already released."),
+            )
+        }
+        when (val decision = PlayerDrmSupport.evaluate(capabilities.drm, request.drm, request.container)) {
+            is DrmSupportDecision.Unsupported -> {
+                currentRequest = null
+                _state.value = PlayerState(
+                    phase = PlaybackPhase.ERROR,
+                    muted = request.startMuted,
+                    isLive = request.isLive,
+                    error = decision.error,
+                )
+                _events.tryEmit(PlayerEvent.ErrorOccurred(decision.error))
+                return PlayerLoadOutcome.Rejected(decision.error)
+            }
+            DrmSupportDecision.Supported -> Unit
+        }
+
+        if (!ensureEngine(request)) {
+            val error = PlayerError(
+                PlayerErrorKind.DECODER_FAILED,
+                "libmpv failed to initialize.",
+                platformCode = "mpv_initialize_failed",
+            )
+            _state.value = PlayerState(phase = PlaybackPhase.ERROR, error = error)
+            _events.tryEmit(PlayerEvent.ErrorOccurred(error))
+            return PlayerLoadOutcome.Rejected(error)
+        }
+
+        currentRequest = request
+        previewCapFired = false
+        firstFrameFired = false
+
+        // Request mapping (skeleton): headers, separate audio, fast start,
+        // muted autoplay. Response-header / range-chunk hints are ignored on
+        // iOS, as the API allows.
+        if (request.headers.isNotEmpty()) {
+            val fields = request.headers.entries.joinToString(",") { (k, v) -> "$k: $v" }
+            bridge.setPropertyString("http-header-fields", fields)
+        }
+        bridge.setPropertyString(
+            "demuxer-max-bytes",
+            if (request.bufferingProfile == BufferingProfile.FAST_START) "8MiB" else "64MiB",
+        )
+        bridge.setPropertyFlag("mute", request.startMuted)
+        bridge.setPropertyFlag("pause", !request.autoPlay)
+        if (request.startPositionMs > 0) {
+            bridge.setPropertyString("start", (request.startPositionMs / 1000.0).toString())
+        } else {
+            bridge.setPropertyString("start", "none")
+        }
+        request.audioUrl?.let { bridge.setPropertyString("audio-file", it) }
+
+        _state.value = PlayerState(
+            phase = PlaybackPhase.LOADING,
+            playWhenReady = request.autoPlay,
+            positionMs = request.startPositionMs.coerceAtLeast(0L),
+            isLive = request.isLive,
+            isSeekable = !request.isLive,
+            muted = request.startMuted,
+            subtitleTracks = request.externalSubtitles.map { sub ->
+                PlayerSubtitleTrack(
+                    id = sub.id,
+                    label = sub.label ?: sub.language ?: sub.id,
+                    language = sub.language,
+                    origin = SubtitleOrigin.EXTERNAL,
+                )
+            },
+        )
+
+        val rc = bridge.command("loadfile", request.url, "replace")
+        if (rc < 0) {
+            val error = PlayerError(
+                PlayerErrorKind.UNKNOWN,
+                "mpv loadfile failed: ${bridge.errorString(rc)}",
+                platformCode = "mpv_loadfile:$rc",
+            )
+            _state.update { it.copy(phase = PlaybackPhase.ERROR, error = error) }
+            _events.tryEmit(PlayerEvent.ErrorOccurred(error))
+        }
+        request.externalSubtitles.forEach { sub ->
+            bridge.command("sub-add", sub.url, "auto", sub.label ?: sub.id, sub.language ?: "")
+        }
+        return PlayerLoadOutcome.Accepted
+    }
+
+    override fun play() {
+        if (released || currentRequest == null) return
+        bridge.setPropertyFlag("pause", false)
+        _state.update { it.copy(playWhenReady = true) }
+    }
+
+    override fun pause() {
+        if (released) return
+        bridge.setPropertyFlag("pause", true)
+        _state.update {
+            it.copy(
+                playWhenReady = false,
+                phase = if (it.phase == PlaybackPhase.PLAYING || it.phase == PlaybackPhase.BUFFERING) {
+                    PlaybackPhase.PAUSED
+                } else {
+                    it.phase
+                },
+            )
+        }
+    }
+
+    override fun seekTo(positionMs: Long) {
+        if (released || currentRequest == null) return
+        val max = _state.value.durationMs ?: Long.MAX_VALUE
+        val target = positionMs.coerceIn(0L, max)
+        bridge.command("seek", (target / 1000.0).toString(), "absolute")
+        _state.update { it.copy(positionMs = target) }
+    }
+
+    override fun seekBy(deltaMs: Long) = seekTo(_state.value.positionMs + deltaMs)
+
+    override fun setSpeed(speed: Float) {
+        if (released) return
+        val clamped = speed.coerceIn(MIN_SPEED, MAX_SPEED)
+        bridge.setPropertyDouble("speed", clamped.toDouble())
+        _state.update { it.copy(speed = clamped) }
+    }
+
+    override fun setMuted(muted: Boolean) {
+        if (released) return
+        bridge.setPropertyFlag("mute", muted)
+        _state.update { it.copy(muted = muted) }
+    }
+
+    override fun setVolume(volume: Float, fadeMs: Long) {
+        if (released) return
+        // Skeleton: fades land on the target value; ramping is Phase 3 polish.
+        val clamped = volume.coerceIn(0f, 1f)
+        bridge.setPropertyDouble("volume", clamped * 100.0)
+        _state.update { it.copy(volume = clamped) }
+    }
+
+    override fun setAspectRatioMode(mode: PlayerAspectRatioMode) {
+        if (released) return
+        when (mode) {
+            PlayerAspectRatioMode.FIT -> {
+                bridge.setPropertyString("video-aspect-override", "-1")
+                bridge.setPropertyDouble("panscan", 0.0)
+            }
+            PlayerAspectRatioMode.ZOOM -> bridge.setPropertyDouble("panscan", 1.0)
+            PlayerAspectRatioMode.FIXED_16_9 -> bridge.setPropertyString("video-aspect-override", "16:9")
+            PlayerAspectRatioMode.STRETCH -> bridge.setPropertyString("video-aspect-override", "no")
+        }
+        _state.update { it.copy(aspectRatioMode = mode) }
+    }
+
+    override fun selectAudioTrack(id: String) {
+        if (released) return
+        bridge.setPropertyString("aid", id)
+    }
+
+    override fun selectSubtitleTrack(id: String?) {
+        if (released) return
+        bridge.setPropertyString("sid", id ?: "no")
+        _state.update { it.copy(selectedSubtitleId = id) }
+    }
+
+    override fun addExternalSubtitle(subtitle: ExternalSubtitle, select: Boolean) {
+        if (released) return
+        bridge.command(
+            "sub-add",
+            subtitle.url,
+            if (select) "select" else "auto",
+            subtitle.label ?: subtitle.id,
+            subtitle.language ?: "",
+        )
+    }
+
+    override fun setSubtitleDelayMs(delayMs: Long) {
+        if (released) return
+        bridge.setPropertyDouble("sub-delay", delayMs / 1000.0)
+        _state.update { it.copy(subtitleDelayMs = delayMs) }
+    }
+
+    override fun setSubtitleStyle(style: SubtitleStyle) {
+        // Capability declared false in v1: no-op by contract.
+    }
+
+    override fun selectQuality(id: String) {
+        if (released) return
+        bridge.setPropertyString("vid", if (id == PlayerVideoQuality.AUTO_ID) "auto" else id)
+    }
+
+    override fun setDialogueBoost(level: DialogueBoostLevel) {
+        // Capability declared false in v1: no-op by contract.
+    }
+
+    override fun setNightModeDrc(enabled: Boolean) {
+        // Capability declared false in v1: no-op by contract.
+    }
+
+    override fun setDecoderMode(mode: PlayerDecoderMode) {
+        // Capability declared false until hwdec mapping is device-verified.
+    }
+
+    override fun requestPictureInPicture(): Boolean = false
+
+    override fun stop() {
+        if (released) return
+        bridge.command("stop")
+        currentRequest = null
+        previewCapFired = false
+        firstFrameFired = false
+        _state.value = PlayerState(muted = _state.value.muted, volume = _state.value.volume)
+    }
+
+    override fun release() {
+        if (released) return
+        released = true
+        currentRequest = null
+        bridge.destroy()
+        _state.value = PlayerState()
+    }
+
+    private fun ensureEngine(request: PlaybackRequest): Boolean {
+        if (bridge.isCreated) return true
+        val created = bridge.create {
+            setOption("vo", if (surfaceLayer != null) "gpu-next" else "null")
+            setOption("hwdec", "videotoolbox")
+            setOption("cache", "yes")
+            setOption(
+                "demuxer-max-bytes",
+                if (request.bufferingProfile == BufferingProfile.FAST_START) "8MiB" else "64MiB",
+            )
+            if (mode != PlaybackMode.MAIN) {
+                // Hero/ambient surfaces: small cache, never claim now-playing.
+                setOption("demuxer-max-back-bytes", "2MiB")
+            }
+        }
+        if (created) {
+            listOf(
+                "pause" to MPV_FORMAT_FLAG,
+                "paused-for-cache" to MPV_FORMAT_FLAG,
+                "mute" to MPV_FORMAT_FLAG,
+                "seekable" to MPV_FORMAT_FLAG,
+                "eof-reached" to MPV_FORMAT_FLAG,
+                "time-pos" to MPV_FORMAT_DOUBLE,
+                "duration" to MPV_FORMAT_DOUBLE,
+                "demuxer-cache-time" to MPV_FORMAT_DOUBLE,
+                "speed" to MPV_FORMAT_DOUBLE,
+                "volume" to MPV_FORMAT_DOUBLE,
+                "width" to MPV_FORMAT_DOUBLE,
+                "height" to MPV_FORMAT_DOUBLE,
+            ).forEach { (name, format) -> bridge.observe(name, format) }
+            applySurface()
+        }
+        return created
+    }
+
+    private fun applySurface() {
+        val layer = surfaceLayer ?: return
+        // mpv renders into the host Metal layer passed as wid (iOS gpu-next).
+        bridge.setPropertyString("vo", "gpu-next")
+        bridge.setOptionInt64("wid", layer.objcPtr().rawValue.toLong())
+    }
+
+    private fun onMpvProperty(name: String, doubleValue: Double?, flagValue: Boolean?) {
+        if (released) return
+        when (name) {
+            "pause" -> flagValue?.let { paused ->
+                _state.update {
+                    it.copy(
+                        playWhenReady = !paused,
+                        phase = when {
+                            it.phase == PlaybackPhase.ERROR || it.phase == PlaybackPhase.ENDED -> it.phase
+                            paused -> PlaybackPhase.PAUSED
+                            it.firstFrameRendered -> PlaybackPhase.PLAYING
+                            else -> PlaybackPhase.LOADING
+                        },
+                    )
+                }
+            }
+            "paused-for-cache" -> flagValue?.let { buffering ->
+                _state.update {
+                    it.copy(
+                        phase = when {
+                            it.phase == PlaybackPhase.ERROR || it.phase == PlaybackPhase.ENDED -> it.phase
+                            buffering -> PlaybackPhase.BUFFERING
+                            it.playWhenReady && it.firstFrameRendered -> PlaybackPhase.PLAYING
+                            else -> it.phase
+                        },
+                    )
+                }
+            }
+            "time-pos" -> doubleValue?.let { seconds ->
+                val positionMs = (seconds * 1000).toLong().coerceAtLeast(0L)
+                _state.update { it.copy(positionMs = positionMs) }
+                checkPreviewCap(positionMs)
+            }
+            "duration" -> doubleValue?.let { seconds ->
+                if (seconds > 0) _state.update { it.copy(durationMs = (seconds * 1000).toLong()) }
+            }
+            "demuxer-cache-time" -> doubleValue?.let { seconds ->
+                _state.update { it.copy(bufferedPositionMs = (seconds * 1000).toLong().coerceAtLeast(0L)) }
+            }
+            "mute" -> flagValue?.let { muted -> _state.update { it.copy(muted = muted) } }
+            "volume" -> doubleValue?.let { v -> _state.update { it.copy(volume = (v / 100.0).toFloat().coerceIn(0f, 1f)) } }
+            "speed" -> doubleValue?.let { s -> _state.update { it.copy(speed = s.toFloat()) } }
+            "seekable" -> flagValue?.let { seekable -> _state.update { it.copy(isSeekable = seekable) } }
+            "width" -> doubleValue?.let { w -> if (w > 0) _state.update { it.copy(videoWidth = w.toInt()) } }
+            "height" -> doubleValue?.let { h -> if (h > 0) _state.update { it.copy(videoHeight = h.toInt()) } }
+            "eof-reached" -> if (flagValue == true) onEnded()
+        }
+    }
+
+    private fun onMpvEvent(eventId: Int, endReason: Int, endError: Int) {
+        if (released) return
+        when (eventId) {
+            MPV_EVENT_FILE_LOADED.toInt() -> {
+                _events.tryEmit(PlayerEvent.TracksChanged)
+                _state.update {
+                    it.copy(
+                        phase = if (it.playWhenReady) PlaybackPhase.BUFFERING else PlaybackPhase.PAUSED,
+                    )
+                }
+            }
+            MPV_EVENT_PLAYBACK_RESTART.toInt() -> {
+                if (!firstFrameFired && currentRequest != null) {
+                    firstFrameFired = true
+                    _state.update {
+                        it.copy(
+                            firstFrameRendered = true,
+                            phase = if (it.playWhenReady) PlaybackPhase.PLAYING else PlaybackPhase.PAUSED,
+                        )
+                    }
+                    _events.tryEmit(PlayerEvent.FirstFrameRendered)
+                }
+            }
+            MPV_EVENT_END_FILE.toInt() -> when (endReason) {
+                MpvBridge.END_FILE_REASON_EOF -> onEnded()
+                MpvBridge.END_FILE_REASON_ERROR -> {
+                    val error = PlayerError(
+                        PlayerErrorKind.UNKNOWN,
+                        "Playback failed: ${bridge.errorString(endError)}",
+                        platformCode = "mpv_end_file:$endError",
+                    )
+                    _state.update { it.copy(phase = PlaybackPhase.ERROR, error = error) }
+                    _events.tryEmit(PlayerEvent.ErrorOccurred(error))
+                }
+                else -> Unit // stop/quit/redirect are our own doing.
+            }
+        }
+    }
+
+    private fun onEnded() {
+        if (_state.value.phase == PlaybackPhase.ENDED) return
+        _state.update { it.copy(phase = PlaybackPhase.ENDED, playWhenReady = false) }
+        _events.tryEmit(PlayerEvent.Ended)
+    }
+
+    private fun checkPreviewCap(positionMs: Long) {
+        val cap = currentRequest?.previewCapMs ?: return
+        if (!previewCapFired && positionMs >= cap) {
+            previewCapFired = true
+            pause()
+            _events.tryEmit(PlayerEvent.PreviewCapReached)
+        }
+    }
+
+    companion object {
+        private const val MIN_SPEED: Float = 0.25f
+        private const val MAX_SPEED: Float = 3.0f
+
+        val CAPABILITIES: PlayerCapabilities = PlayerCapabilities(
+            pictureInPicture = false,
+            dialogueBoost = false,
+            nightModeDrc = false,
+            decoderModeSelection = false,
+            subtitleStyling = false,
+            separateAudioStream = true,
+            drm = DrmCapabilities.NONE,
+        )
+    }
+}
+
+/** iOS factory: one libmpv-backed instance per surface. */
+class IosTavroPlayerFactory : TavroPlayerFactory {
+    override fun create(mode: PlaybackMode): TavroPlayer = IosTavroPlayer(mode)
+}
