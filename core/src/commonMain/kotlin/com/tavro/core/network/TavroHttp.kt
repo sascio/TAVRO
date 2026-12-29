@@ -7,6 +7,7 @@ import io.ktor.client.plugins.timeout
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsBytes
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.content.ByteArrayContent
@@ -45,6 +46,22 @@ data class TavroHttpRequest(
      * is what the pre-migration clients had.
      */
     val requestTimeoutMs: Long? = null,
+    /**
+     * Wave 6 (plugin fetch): cap on response body bytes read from the
+     * wire. The old raw client streamed at most 10MB and truncated
+     * silently; without this the seam would buffer an unbounded body
+     * (`bodyAsBytes`) before the caller could truncate. Null = read
+     * the whole body, as every pre-Wave-6 client expects.
+     */
+    val maxResponseBodyBytes: Int? = null,
+    /**
+     * Wave 6 (plugin fetch): evaluated on status + headers BEFORE the
+     * body is read; when it returns true the body is discarded unread
+     * (empty [TavroHttpResponse.body]). The raw client's binary-video
+     * guard needs this: a video stream or a >15MB payload must not be
+     * downloaded just to be thrown away. Null = always read.
+     */
+    val discardBodyIf: ((statusCode: Int, headers: Map<String, List<String>>) -> Boolean)? = null,
 )
 
 /** One HTTP response, transport-neutral. Non-2xx is data, not an exception. */
@@ -55,6 +72,12 @@ class TavroHttpResponse(
     val body: ByteArray,
     /** URL after redirects, when the engine reports it. */
     val finalUrl: String?,
+    /**
+     * Reason phrase (OkHttp `response.message` equivalent, Wave 6:
+     * the plugin fetch surface exposes it as `statusText`). Empty
+     * when the transport does not report one.
+     */
+    val statusText: String = "",
 ) {
     /** OkHttp's `isSuccessful` equivalent: 200..299. */
     val isSuccessful: Boolean get() = statusCode in 200..299
@@ -181,6 +204,25 @@ object TavroHttpProfiles {
         connectTimeoutMs = 10_000,
         socketTimeoutMs = 10_000,
     )
+
+    /**
+     * Plugin raw fetch (`httpRequestRaw`, Wave 6): the old derived
+     * DohDns shared-base client — connect 15s, read 28s, call cap
+     * 28s (its 15s write timeout has no Ktor equivalent; the socket
+     * timeout covers write inactivity). Redirects are NOT followed
+     * by the engine: the caller follows manually so the Security
+     * redirect policy hook runs on every hop (downgrade refusal,
+     * cross-host credential strip, private-host block, hop limit) —
+     * a bare followRedirects flag would silently drop those checks.
+     * The 28s cap is per hop, matching the manual loop the Security
+     * fix put in place.
+     */
+    val pluginRaw = TavroHttpProfile(
+        connectTimeoutMs = 15_000,
+        socketTimeoutMs = 28_000,
+        requestTimeoutMs = 28_000,
+        followRedirects = false,
+    )
 }
 
 /** Ktor-backed [TavroHttp]. The engine is chosen by the platform factory. */
@@ -203,11 +245,23 @@ class KtorTavroHttp(private val client: HttpClient) : TavroHttp {
                     )
                 }
             }
+            val headers = response.headers.entries().associate { it.key to it.value }
+            val discard = request.discardBodyIf?.invoke(response.status.value, headers) == true
+            val body = when {
+                discard -> {
+                    response.bodyAsChannel().cancel()
+                    ByteArray(0)
+                }
+                request.maxResponseBodyBytes != null ->
+                    readBodyCapped(response, request.maxResponseBodyBytes)
+                else -> response.bodyAsBytes()
+            }
             return TavroHttpResponse(
                 statusCode = response.status.value,
-                headers = response.headers.entries().associate { it.key to it.value },
-                body = response.bodyAsBytes(),
+                headers = headers,
+                body = body,
                 finalUrl = response.call.request.url.toString(),
+                statusText = response.status.description,
             )
         } catch (e: CancellationException) {
             // Ktor calls are cancellable (OkHttp execute() was not); never
@@ -221,11 +275,52 @@ class KtorTavroHttp(private val client: HttpClient) : TavroHttp {
         }
     }
 
+    /**
+     * Stream at most [maxBytes] of the body (Wave 6 plugin-fetch cap:
+     * the old raw client truncated at 10MB while reading instead of
+     * buffering the whole payload first). Truncation is silent, as
+     * before; the channel is cancelled once the cap is hit so the
+     * rest of the payload is not downloaded.
+     */
+    private suspend fun readBodyCapped(
+        response: io.ktor.client.statement.HttpResponse,
+        maxBytes: Int,
+    ): ByteArray {
+        val cap = maxBytes.coerceAtLeast(0)
+        val channel = response.bodyAsChannel()
+        if (cap == 0) {
+            channel.cancel()
+            return ByteArray(0)
+        }
+        val out = mutableListOf<ByteArray>()
+        var total = 0
+        val buffer = ByteArray(minOf(cap, 8 * 1024))
+        while (total < cap) {
+            val read = channel.readAvailable(buffer, 0, minOf(buffer.size, cap - total))
+            if (read < 0) break
+            if (read > 0) {
+                out += buffer.copyOf(read)
+                total += read
+            }
+        }
+        if (total >= cap) channel.cancel()
+        val result = ByteArray(total)
+        var offset = 0
+        for (chunk in out) {
+            chunk.copyInto(result, offset)
+            offset += chunk.size
+        }
+        return result
+    }
+
     /** Host only — never path/query, which may carry credentials. */
     private fun hostOf(url: String): String {
         val afterScheme = url.substringAfter("://", url)
+        // Wave 6: also drop any user-info — credentials embedded in
+        // the authority must not ride into the sanitized message.
         return afterScheme.substringBefore('/').substringBefore('?')
-            .substringBefore('#').ifBlank { "unknown host" }
+            .substringBefore('#').substringAfterLast('@')
+            .ifBlank { "unknown host" }
     }
 }
 

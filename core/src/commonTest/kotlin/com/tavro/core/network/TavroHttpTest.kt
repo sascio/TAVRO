@@ -174,4 +174,58 @@ class TavroHttpTest {
         assertTrue(!failure.message!!.contains("api_key"))
         assertNull(failure.cause)
     }
+
+    @Test
+    fun wave6PluginRawProfileMatchesPreMigrationClient() {
+        // httpRequestRaw derived DohDns client: connect 15s, read 28s,
+        // call cap 28s, engine redirects OFF (manual per-hop policy
+        // loop in the caller, Security hook on every hop).
+        assertEquals(15_000, TavroHttpProfiles.pluginRaw.connectTimeoutMs)
+        assertEquals(28_000, TavroHttpProfiles.pluginRaw.socketTimeoutMs)
+        assertEquals(28_000, TavroHttpProfiles.pluginRaw.requestTimeoutMs)
+        assertEquals(false, TavroHttpProfiles.pluginRaw.followRedirects)
+    }
+
+    @Test
+    fun wave6BodyCapTruncatesWhileReading() = runTest {
+        val engine = MockEngine {
+            respond(content = "0123456789abcdef", status = HttpStatusCode.OK)
+        }
+        val http = KtorTavroHttp(HttpClient(engine))
+        val response = http.execute(
+            TavroHttpRequest(
+                method = "GET",
+                url = "https://example.com/big",
+                maxResponseBodyBytes = 10,
+            ),
+        )
+        assertEquals("0123456789", response.bodyText())
+        assertEquals("OK", response.statusText)
+    }
+
+    @Test
+    fun wave6DiscardBodyPredicateSkipsBody() = runTest {
+        val engine = MockEngine {
+            respond(
+                content = "video-bytes",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "video/mp4"),
+            )
+        }
+        val http = KtorTavroHttp(HttpClient(engine))
+        val response = http.execute(
+            TavroHttpRequest(
+                method = "GET",
+                url = "https://example.com/stream",
+                discardBodyIf = { _, headers ->
+                    headers.entries.any {
+                        it.key.equals("Content-Type", ignoreCase = true) &&
+                            it.value.firstOrNull()?.startsWith("video/") == true
+                    }
+                },
+            ),
+        )
+        assertEquals(200, response.statusCode)
+        assertEquals(0, response.body.size)
+    }
 }
