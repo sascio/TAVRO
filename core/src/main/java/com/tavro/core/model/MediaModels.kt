@@ -168,7 +168,6 @@ data class MediaDetail(
      * through AniZip→TMDB (never a fabricated id).
      */
     val anilistRecommendations: List<AniListRecommendationEntry> = emptyList(),
-    val seasonPosters: Map<Int, String> = emptyMap(),
     val originalLanguage: String? = null,
     val originCountry: List<String> = emptyList(),
     val voteCount: Int? = null,

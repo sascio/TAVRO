@@ -3033,7 +3033,7 @@ object TmdbBridge {
         StaleDataTracker.mark("details")
         readDiskEnrichedSnapshot(endpointPrefix, numericTmdbId, nowMs, maxAgeMs = Long.MAX_VALUE)
             ?.let { stale ->
-                hydrateMemoryFromEnriched(endpointPrefix, endpointPrefix, numericTmdbId, cleanBase, stale)
+                hydrateMemoryFromEnriched(endpointPrefix, numericTmdbId, cleanBase, stale)
                 return@coalesceInFlight stale
             }
         null
