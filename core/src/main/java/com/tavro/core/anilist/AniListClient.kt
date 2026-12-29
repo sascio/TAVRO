@@ -1,8 +1,11 @@
 package com.tavro.core.anilist
 
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.network.TavroHttpRequest
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -18,10 +21,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * Official AniList GraphQL API client (https://graphql.anilist.co).
@@ -44,6 +43,16 @@ import okhttp3.RequestBody.Companion.toRequestBody
  *
  * Pure helpers (query documents, variables, parsing, retry math) are
  * internal so unit tests can verify them without network access.
+ *
+ * Wave 7 migration: transport goes through the [TavroHttp] seam. On
+ * Android the seam runs over the same DohDns metadata OkHttpClient
+ * TavroApp always injected (`aniListTavroHttp()`), under the metadata
+ * profile, so the real app path is unchanged. The old plain-OkHttpClient
+ * fallback (10s defaults, system DNS) is gone: without injection the
+ * default is the same metadata transport — a deliberate delta on the
+ * early/test path only. The per-attempt 10s cap, rate-limit spacing,
+ * 429/Retry-After retries, single-flight coalescing and
+ * stale-on-failure behaviour are unchanged and test-pinned.
  */
 object AniListClient {
 
@@ -265,7 +274,7 @@ object AniListClient {
      * failure (never throws to callers).
      */
     suspend fun search(
-        client: OkHttpClient,
+        client: TavroHttp,
         query: String,
         limit: Int = 10,
     ): List<AniListMedia> = withContext(Dispatchers.IO) {
@@ -283,11 +292,16 @@ object AniListClient {
             }
             val body = executeWithRetry(
                 requestBody(SEARCH_QUERY, searchVariablesJson(clean, perPage = limit.coerceIn(1, 20))),
-            ) ?: return@coalesceInFlight emptyList<AniListMedia>().also {
-                // Stale-on-failure: keep serving previously cached searches.
+                client,
+            ) ?: return@coalesceInFlight run {
+                // Stale-on-failure: keep serving previously cached
+                // searches (any age), as getByIds already did. Before
+                // Wave 7 this only warmed the memory cache and still
+                // returned empty, so the stale copy was never served.
                 readDisk(key, maxAgeMs = Long.MAX_VALUE)?.let { stale ->
                     memoryCache[key] = CachedEntry(stale.savedAtMs, stale.body)
-                }
+                    decodeList(stale.body)
+                } ?: emptyList()
             }
             val media = parseMediaList(body)
             if (media.isNotEmpty()) {
@@ -306,12 +320,12 @@ object AniListClient {
      * recommendations). Returns null on failure after exhausting stale
      * cache fallbacks.
      */
-    suspend fun getById(client: OkHttpClient, id: Int): AniListMedia? =
+    suspend fun getById(client: TavroHttp, id: Int): AniListMedia? =
         getByIds(client, anilistId = id, malId = null)
 
     /** Fetch by AniList ID and/or MAL ID (at least one required). */
     suspend fun getByIds(
-        client: OkHttpClient,
+        client: TavroHttp,
         anilistId: Int? = null,
         malId: Int? = null,
     ): AniListMedia? = withContext(Dispatchers.IO) {
@@ -327,7 +341,7 @@ object AniListClient {
                     memoryCache[key] = CachedEntry(diskFresh.savedAtMs, diskFresh.body)
                     return@coalesceInFlight decodeOne(diskFresh.body)
                 }
-                val body = executeWithRetry(requestBody(BY_ID_QUERY, byIdVariablesJson(anilistId, malId)))
+                val body = executeWithRetry(requestBody(BY_ID_QUERY, byIdVariablesJson(anilistId, malId)), client)
                     ?: return@coalesceInFlight run {
                         readDisk(key, maxAgeMs = Long.MAX_VALUE)?.let { stale ->
                             memoryCache[key] = CachedEntry(stale.savedAtMs, stale.body)
@@ -403,10 +417,10 @@ object AniListClient {
      * Executes the GraphQL POST with spacing, timeout, and bounded retries.
      * Returns the response body, or null when the request failed.
      */
-    private suspend fun executeWithRetry(bodyJson: String): String? {
+    private suspend fun executeWithRetry(bodyJson: String, client: TavroHttp): String? {
         for (attempt in 1..MAX_ATTEMPTS) {
             throttle()
-            val outcome = executeOnce(bodyJson)
+            val outcome = executeOnce(bodyJson, client)
             when {
                 outcome is Attempt.Success -> return outcome.body
                 outcome is Attempt.Retryable && attempt < MAX_ATTEMPTS -> {
@@ -424,33 +438,46 @@ object AniListClient {
         object Failed : Attempt
     }
 
-    private suspend fun executeOnce(bodyJson: String): Attempt {
+    private suspend fun executeOnce(bodyJson: String, client: TavroHttp): Attempt {
         return try {
-            val request = Request.Builder()
-                .url(ENDPOINT)
-                .header("Content-Type", "application/json")
-                .header("Accept", "application/json")
-                .header("User-Agent", USER_AGENT)
-                .post(bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .build()
-            val response = withTimeoutOrNull(REQUEST_TIMEOUT_MS) {
-                // Fresh client per call would defeat pooling; the shared
-                // metadata client already has sane timeouts, this bounds
-                // pathological stalls.
-                clientForAniList().newCall(request).execute()
-            } ?: return Attempt.Retryable(null)
-            response.use { resp ->
-                val respBody = resp.body?.string().orEmpty()
-                when {
-                    resp.isSuccessful && respBody.isNotBlank() -> Attempt.Success(respBody)
-                    resp.code == 429 -> Attempt.Retryable(
-                        resp.header("Retry-After")?.toLongOrNull(),
-                    )
-                    resp.code in 500..599 -> Attempt.Retryable(null)
-                    else -> Attempt.Failed // 4xx (bad query etc.) — do not retry
-                }
+            // Fresh client per call would defeat pooling; the shared
+            // metadata transport already has sane timeouts, and the
+            // per-request cap bounds pathological stalls per attempt,
+            // exactly as the old withTimeoutOrNull around execute() did.
+            // A cap expiry surfaces from the seam as a sanitized
+            // TavroHttpException (host only) and is retryable, matching
+            // the old timeout-returns-null path.
+            val response = clientForAniList(client).execute(
+                TavroHttpRequest(
+                    method = "POST",
+                    url = ENDPOINT,
+                    headers = mapOf(
+                        "Content-Type" to "application/json",
+                        "Accept" to "application/json",
+                        "User-Agent" to USER_AGENT,
+                    ),
+                    body = bodyJson.encodeToByteArray(),
+                    contentType = "application/json; charset=utf-8",
+                    requestTimeoutMs = REQUEST_TIMEOUT_MS,
+                ),
+            )
+            val respBody = response.bodyText()
+            when {
+                response.isSuccessful && respBody.isNotBlank() -> Attempt.Success(respBody)
+                response.statusCode == 429 -> Attempt.Retryable(
+                    response.header("Retry-After")?.toLongOrNull(),
+                )
+                response.statusCode in 500..599 -> Attempt.Retryable(null)
+                else -> Attempt.Failed // 4xx (bad query etc.) — do not retry
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a retryable failure.
+            throw e
         } catch (_: Exception) {
+            // Transport failure: the seam's exception is already
+            // sanitized (host only) and nothing here logs or surfaces
+            // it — the caller gets stale cache or empty/null.
             Attempt.Retryable(null)
         }
     }
@@ -466,16 +493,35 @@ object AniListClient {
         }
     }
 
-    private val fallbackClient: OkHttpClient by lazy { OkHttpClient() }
-
-    private fun clientForAniList(): OkHttpClient = sharedClient ?: fallbackClient
+    /**
+     * Transport precedence, preserving the pre-Wave-7 shape: the shared
+     * injected transport wins (TavroApp sets it at startup, so the real
+     * app path is exactly what it was); without injection the caller's
+     * transport is used (early call / test runtime — the caller passes
+     * the metadata seam, so no plain-client fallback exists any more).
+     * `aniListTavroHttp()` is what TavroApp injects.
+     */
+    private fun clientForAniList(callerClient: TavroHttp): TavroHttp =
+        sharedClient ?: callerClient
 
     @Volatile
-    private var sharedClient: OkHttpClient? = null
+    private var sharedClient: TavroHttp? = null
 
-    /** Injection point so tests/runtimes can supply the pooled metadata client. */
-    fun setSharedClient(client: OkHttpClient) {
+    /**
+     * Injection point so tests/runtimes can supply the pooled metadata
+     * transport. The type is the seam, never an OkHttp type.
+     */
+    fun setSharedClient(client: TavroHttp) {
         sharedClient = client
+    }
+
+    /** Test-only reset of singleton state (shared client, caches, throttle). */
+    internal fun resetForTest() {
+        sharedClient = null
+        memoryCache.clear()
+        inFlight.clear()
+        diskDir = null
+        lastRequestAtMs = 0L
     }
 
     private fun diskFile(key: String): File? {

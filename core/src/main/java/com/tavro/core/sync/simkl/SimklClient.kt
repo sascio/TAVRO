@@ -1,47 +1,58 @@
 package com.tavro.core.sync.simkl
 
-import com.tavro.core.BuildConfig
+import com.tavro.core.config.TavroConfig
 import com.tavro.core.network.DohDns
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.network.TavroHttpProfiles
+import com.tavro.core.network.TavroHttpRequest
+import com.tavro.core.network.createAndroidTavroHttp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 
 class SimklClient(
     private val clientId: String = DEFAULT_CLIENT_ID,
-    private val httpClient: OkHttpClient = DohDns.createOkHttpClient()
+    // Networking Wave 2: transport via the TavroHttp seam, still over the
+    // same DohDns-configured OkHttpClient on Android (connect 30s / read
+    // 45s via TavroHttpProfiles.metadata), so behaviour is unchanged. The
+    // class stays in androidMain until its java.* PKCE helpers get common
+    // equivalents; BuildConfig already moved behind TavroConfig.
+    private val http: TavroHttp = createAndroidTavroHttp(
+        TavroHttpProfiles.metadata,
+        DohDns.createOkHttpClient(),
+    )
 ) {
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     private val historyJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
-    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     suspend fun getUserProfile(token: String): Result<SimklUserDetails> = withContext(Dispatchers.IO) {
         if (token.isBlank()) return@withContext Result.failure(IllegalArgumentException("No token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/users/settings")
-                .header("simkl-api-key", clientId)
-                .header("Authorization", "Bearer $token")
-                .get()
-                .build()
+            val request = TavroHttpRequest(
+                method = "GET",
+                url = "$BASE_URL/users/settings",
+                headers = mapOf("simkl-api-key" to clientId, "Authorization" to "Bearer $token"),
+            )
 
-            httpClient.newCall(request).execute().use { response ->
+            http.execute(request).let { response ->
                 if (response.isSuccessful) {
-                    val raw = response.body?.string() ?: ""
+                    val raw = response.bodyText()
                     val parsed = json.decodeFromString<SimklUser>(raw)
                     val user = parsed.user ?: SimklUserDetails(name = "Simkl User")
                     Result.success(user)
                 } else {
-                    Result.failure(IOException("Failed to fetch Simkl profile: HTTP ${response.code}"))
+                    Result.failure(IOException("Failed to fetch Simkl profile: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -58,21 +69,25 @@ class SimklClient(
             else -> "stop"
         }
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/scrobble/$safeAction")
-                .header("Content-Type", "application/json")
-                .header("simkl-api-key", clientId)
-                .header("Authorization", "Bearer $token")
-                .post(json.encodeToString(payload).toRequestBody(jsonMediaType))
-                .build()
+            val request = TavroHttpRequest(
+                method = "POST",
+                url = "$BASE_URL/scrobble/$safeAction",
+                headers = mapOf("simkl-api-key" to clientId, "Authorization" to "Bearer $token"),
+                body = json.encodeToString(payload).encodeToByteArray(),
+                contentType = "application/json; charset=utf-8",
+            )
 
-            httpClient.newCall(request).execute().use { response ->
+            http.execute(request).let { response ->
                 if (response.isSuccessful) {
                     Result.success(true)
                 } else {
-                    Result.failure(IOException("Simkl scrobble $safeAction failed: HTTP ${response.code}"))
+                    Result.failure(IOException("Simkl scrobble $safeAction failed: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -91,21 +106,25 @@ class SimklClient(
         if (token.isBlank()) return@withContext Result.failure(IllegalArgumentException("No token"))
         try {
             val encoded = historyJson.encodeToString(payload)
-            val request = Request.Builder()
-                .url("$BASE_URL/sync/history")
-                .header("Content-Type", "application/json")
-                .header("simkl-api-key", clientId)
-                .header("Authorization", "Bearer $token")
-                .post(encoded.toRequestBody(jsonMediaType))
-                .build()
+            val request = TavroHttpRequest(
+                method = "POST",
+                url = "$BASE_URL/sync/history",
+                headers = mapOf("simkl-api-key" to clientId, "Authorization" to "Bearer $token"),
+                body = encoded.encodeToByteArray(),
+                contentType = "application/json; charset=utf-8",
+            )
 
-            httpClient.newCall(request).execute().use { response ->
+            http.execute(request).let { response ->
                 if (response.isSuccessful) {
                     Result.success(true)
                 } else {
-                    Result.failure(IOException("Simkl history update failed: HTTP ${response.code}"))
+                    Result.failure(IOException("Simkl history update failed: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -119,23 +138,25 @@ class SimklClient(
     suspend fun getAllItems(token: String, status: String = "plantowatch"): Result<SimklAllItemsResponse> = withContext(Dispatchers.IO) {
         if (token.isBlank()) return@withContext Result.failure(IllegalArgumentException("No token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/sync/all-items/all/$status")
-                .header("Content-Type", "application/json")
-                .header("simkl-api-key", clientId)
-                .header("Authorization", "Bearer $token")
-                .get()
-                .build()
+            val request = TavroHttpRequest(
+                method = "GET",
+                url = "$BASE_URL/sync/all-items/all/$status",
+                headers = mapOf("Content-Type" to "application/json", "simkl-api-key" to clientId, "Authorization" to "Bearer $token"),
+            )
 
-            httpClient.newCall(request).execute().use { response ->
+            http.execute(request).let { response ->
                 if (response.isSuccessful) {
-                    val raw = response.body?.string() ?: ""
+                    val raw = response.bodyText()
                     val parsed = json.decodeFromString<SimklAllItemsResponse>(raw)
                     Result.success(parsed)
                 } else {
-                    Result.failure(IOException("Failed to fetch Simkl items: HTTP ${response.code}"))
+                    Result.failure(IOException("Failed to fetch Simkl items: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -148,21 +169,25 @@ class SimklClient(
     suspend fun addToLibrary(token: String, payload: SimklSyncPayload): Result<Boolean> = withContext(Dispatchers.IO) {
         if (token.isBlank()) return@withContext Result.failure(IllegalArgumentException("No token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/sync/add-to-list")
-                .header("Content-Type", "application/json")
-                .header("simkl-api-key", clientId)
-                .header("Authorization", "Bearer $token")
-                .post(json.encodeToString(payload).toRequestBody(jsonMediaType))
-                .build()
+            val request = TavroHttpRequest(
+                method = "POST",
+                url = "$BASE_URL/sync/add-to-list",
+                headers = mapOf("simkl-api-key" to clientId, "Authorization" to "Bearer $token"),
+                body = json.encodeToString(payload).encodeToByteArray(),
+                contentType = "application/json; charset=utf-8",
+            )
 
-            httpClient.newCall(request).execute().use { response ->
+            http.execute(request).let { response ->
                 if (response.isSuccessful) {
                     Result.success(true)
                 } else {
-                    Result.failure(IOException("Simkl add to list failed: HTTP ${response.code}"))
+                    Result.failure(IOException("Simkl add to list failed: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -175,21 +200,25 @@ class SimklClient(
     suspend fun removeFromLibrary(token: String, payload: SimklSyncPayload): Result<Boolean> = withContext(Dispatchers.IO) {
         if (token.isBlank()) return@withContext Result.failure(IllegalArgumentException("No token"))
         try {
-            val request = Request.Builder()
-                .url("$BASE_URL/sync/delete")
-                .header("Content-Type", "application/json")
-                .header("simkl-api-key", clientId)
-                .header("Authorization", "Bearer $token")
-                .post(json.encodeToString(payload).toRequestBody(jsonMediaType))
-                .build()
+            val request = TavroHttpRequest(
+                method = "POST",
+                url = "$BASE_URL/sync/delete",
+                headers = mapOf("simkl-api-key" to clientId, "Authorization" to "Bearer $token"),
+                body = json.encodeToString(payload).encodeToByteArray(),
+                contentType = "application/json; charset=utf-8",
+            )
 
-            httpClient.newCall(request).execute().use { response ->
+            http.execute(request).let { response ->
                 if (response.isSuccessful) {
                     Result.success(true)
                 } else {
-                    Result.failure(IOException("Simkl remove failed: HTTP ${response.code}"))
+                    Result.failure(IOException("Simkl remove failed: HTTP ${response.statusCode}"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -254,24 +283,29 @@ class SimklClient(
                 body["code_verifier"] = verifier
             }
 
-            val request = Request.Builder()
-                .url("$BASE_URL/oauth2/token")
-                .header("Content-Type", "application/json")
-                .header("simkl-api-key", clientId)
-                .post(json.encodeToString(body).toRequestBody(jsonMediaType))
-                .build()
+            val request = TavroHttpRequest(
+                method = "POST",
+                url = "$BASE_URL/oauth2/token",
+                headers = mapOf("simkl-api-key" to clientId),
+                body = json.encodeToString(body).encodeToByteArray(),
+                contentType = "application/json; charset=utf-8",
+            )
 
-            httpClient.newCall(request).execute().use { response ->
-                val raw = response.body?.string() ?: ""
+            http.execute(request).let { response ->
+                val raw = response.bodyText()
                 if (response.isSuccessful) {
                     val token = json.decodeFromString<SimklTokenResponse>(raw)
                     pendingCodeVerifier = null
                     pendingState = null
                     Result.success(token)
                 } else {
-                    Result.failure(IOException("Simkl token exchange failed: HTTP ${response.code} ($raw)"))
+                    Result.failure(IOException("Simkl token exchange failed: HTTP ${response.statusCode} ($raw)"))
                 }
             }
+        } catch (e: CancellationException) {
+            // The seam is cancellable (OkHttp execute() was not); never
+            // convert cancellation into a failure result.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -281,7 +315,7 @@ class SimklClient(
         const val BASE_URL = "https://api.simkl.com"
         const val OAUTH_AUTHORIZE_URL = "https://simkl.com/oauth2/authorize"
         const val REDIRECT_URI = "Tavro://auth/simkl"
-        val DEFAULT_CLIENT_ID: String = BuildConfig.SIMKL_CLIENT_ID
+        val DEFAULT_CLIENT_ID: String = TavroConfig.simklClientId
 
         @Volatile
         private var instance: SimklClient? = null
