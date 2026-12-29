@@ -6,7 +6,6 @@ import android.view.TextureView
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
-import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -62,19 +61,14 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.common.VideoSize
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.exoplayer.source.MergingMediaSource
 import com.tavro.core.trailer.TrailerPlaybackResolver
 import com.tavro.core.trailer.TrailerPlaybackSource
 import com.tavro.core.trailer.TrailerPreviewPolicy
-import com.tavro.ui.details.YoutubeChunkedDataSourceFactory
+import com.tavro.player.BufferingProfile
+import com.tavro.player.PlaybackMode
+import com.tavro.player.PlaybackPhase
+import com.tavro.player.PlaybackRequest
+import com.tavro.player.android.ExoPlayerTavroPlayer
 import com.tavro.ui.longpress.ImageTopScrim
 import com.tavro.ui.theme.pressable
 import kotlinx.coroutines.Dispatchers
@@ -96,12 +90,15 @@ fun extractYouTubeVideoId(url: String): String? {
 }
 
 /**
- * Native hardware-accelerated Media3 ExoPlayer trailer player surface.
+ * Native hardware-accelerated trailer player surface.
  *
- * Uses InnerTube stream extraction and YoutubeChunkedDataSourceFactory to stream raw
- * video and audio directly with zero iframe chrome, zero webview overhead, and instant response.
+ * Uses InnerTube stream extraction to stream raw video and audio directly
+ * with zero iframe chrome, zero webview overhead, and instant response.
+ * The engine sits behind the common player contract
+ * ([ExoPlayerTavroPlayer], slice S1); this composable keeps every policy
+ * decision it had before — extraction, mute state, controls, lifecycle and
+ * artwork fallback — and only issues commands / reads state.
  */
-@OptIn(UnstableApi::class)
 @Composable
 fun TrailerPlayerSurface(
     trailerUrl: String,
@@ -177,33 +174,23 @@ fun TrailerPlayerSurface(
 
     val source = playbackSource
 
-    // Build ExoPlayer instance when playbackSource is resolved
-    val exoPlayer = remember(source, directUrl) {
+    // Build the player when playbackSource is resolved. The request carries
+    // exactly the setup this surface used inline: extracted streams get
+    // chunked range transfer, direct media does not; fast-start buffering;
+    // muted start and autoplay as before. Repeat stays off in the adapter.
+    val tavroPlayer = remember(source, directUrl) {
         if (source == null) null
-        else {
-            val mediaSourceFactory = if (directUrl != null) {
-                DefaultMediaSourceFactory(context)
-            } else {
-                DefaultMediaSourceFactory(DefaultDataSource.Factory(context, YoutubeChunkedDataSourceFactory()))
-            }
-            ExoPlayer.Builder(context)
-                .setMediaSourceFactory(mediaSourceFactory)
-                .setLoadControl(com.tavro.ui.details.fastStartLoadControl())
-                .build()
-                .apply {
-                    val audioUrl = source.audioUrl
-                    if (!audioUrl.isNullOrBlank()) {
-                        val videoSource = mediaSourceFactory.createMediaSource(MediaItem.fromUri(source.videoUrl))
-                        val audioSource = mediaSourceFactory.createMediaSource(MediaItem.fromUri(audioUrl))
-                        setMediaSource(MergingMediaSource(videoSource, audioSource))
-                    } else {
-                        setMediaItem(MediaItem.fromUri(source.videoUrl))
-                    }
-                    repeatMode = Player.REPEAT_MODE_OFF
-                    volume = if (isMuted) 0f else 1f
-                    playWhenReady = autoPlay
-                    prepare()
-                }
+        else ExoPlayerTavroPlayer(context, PlaybackMode.HERO_DETAILS).apply {
+            load(
+                PlaybackRequest(
+                    url = source.videoUrl,
+                    audioUrl = source.audioUrl?.takeIf { it.isNotBlank() },
+                    autoPlay = autoPlay,
+                    startMuted = isMuted,
+                    bufferingProfile = BufferingProfile.FAST_START,
+                    preferRangeChunkedTransfer = directUrl == null,
+                )
+            )
         }
     }
 
@@ -215,67 +202,79 @@ fun TrailerPlayerSurface(
         }
     }
 
-    // Attach ExoPlayer listeners and lifecycle observers
-    DisposableEffect(exoPlayer, lifecycleOwner) {
-        fun detachVideoSurface() {
-            exoPlayer?.let { playerContainer?.detachPlayer(it) }
-        }
-
-        val listener = object : Player.Listener {
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                playerContainer?.setVideoSize(videoSize)
+    // Engine state -> the same UI state the inline listener drove. State
+    // (not one-shot events) carries first-frame and error, so nothing is
+    // lost if the engine reports before this collector subscribes.
+    LaunchedEffect(tavroPlayer) {
+        val player = tavroPlayer ?: return@LaunchedEffect
+        var handledFirstFrame = false
+        var handledError = false
+        player.state.collect { playerState ->
+            when (playerState.phase) {
+                PlaybackPhase.BUFFERING, PlaybackPhase.LOADING -> {
+                    isBuffering = true
+                }
+                PlaybackPhase.PLAYING -> {
+                    isBuffering = false
+                    isPlayerReady = true
+                }
+                PlaybackPhase.PAUSED -> {
+                    isBuffering = false
+                    isPlayerReady = true
+                }
+                PlaybackPhase.ENDED -> {
+                    // The popup ends playback instead of looping.
+                    isBuffering = false
+                    controlsVisible = true
+                }
+                PlaybackPhase.IDLE, PlaybackPhase.ERROR -> Unit
             }
-
-            override fun onRenderedFirstFrame() {
+            isPlaying = playerState.isPlaying
+            if (playerState.isPlaying) {
+                isBuffering = false
+            }
+            if (playerState.firstFrameRendered && !handledFirstFrame) {
+                handledFirstFrame = true
                 hasRenderedFirstFrame = true
                 isBuffering = false
                 isPlayerReady = true
             }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                when (playbackState) {
-                    Player.STATE_BUFFERING -> {
-                        isBuffering = true
-                    }
-                    Player.STATE_READY -> {
-                        isBuffering = false
-                        isPlayerReady = true
-                    }
-                    Player.STATE_ENDED -> {
-                        // The popup ends playback instead of looping.
-                        isBuffering = false
-                        isPlaying = false
-                        controlsVisible = true
-                    }
-                    Player.STATE_IDLE -> Unit
-                }
-            }
-
-            override fun onIsPlayingChanged(playing: Boolean) {
-                isPlaying = playing
-                if (playing) {
-                    isBuffering = false
-                }
-            }
-
-            override fun onPlayerError(error: PlaybackException) {
-                android.util.Log.w("TavroTrailer", "Trailer error code=${error.errorCode} cause=${error.cause?.message}")
-                detachVideoSurface()
+            val playerError = playerState.error
+            if (playerState.phase == PlaybackPhase.ERROR &&
+                playerError != null && !handledError
+            ) {
+                handledError = true
+                android.util.Log.w(
+                    "TavroTrailer",
+                    "Trailer error code=${playerError.platformCode} cause=${playerError.message}"
+                )
+                playerContainer?.detachPlayer(player)
                 if (directUrl == null) TrailerPlaybackResolver.invalidateCache(trailerUrl)
                 isBuffering = false
                 isPlaying = false
                 latestOnPlaybackFailure.value?.invoke()
             }
         }
+    }
+
+    // Lifecycle observers and surface binding, as before.
+    DisposableEffect(tavroPlayer, lifecycleOwner) {
+        fun detachVideoSurface() {
+            tavroPlayer?.let { playerContainer?.detachPlayer(it) }
+        }
+
+        tavroPlayer?.onVideoSizeChanged = { width, height, pixelRatio ->
+            playerContainer?.setVideoSize(width, height, pixelRatio)
+        }
 
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
-                    exoPlayer?.pause()
+                    tavroPlayer?.pause()
                     detachVideoSurface()
                 }
                 Lifecycle.Event.ON_RESUME -> {
-                    exoPlayer?.let { player ->
+                    tavroPlayer?.let { player ->
                         playerContainer?.attachPlayer(player)
                         if (autoPlay && isPlaying) {
                             player.play()
@@ -286,22 +285,21 @@ fun TrailerPlayerSurface(
             }
         }
 
-        exoPlayer?.addListener(listener)
         lifecycleOwner.lifecycle.addObserver(observer)
 
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            exoPlayer?.removeListener(listener)
+            tavroPlayer?.onVideoSizeChanged = null
             detachVideoSurface()
-            exoPlayer?.stop()
-            exoPlayer?.release()
+            tavroPlayer?.stop()
+            tavroPlayer?.release()
             playerContainer = null
         }
     }
 
     // React to mute toggle
-    LaunchedEffect(exoPlayer, isMuted) {
-        exoPlayer?.volume = if (isMuted) 0f else 1f
+    LaunchedEffect(tavroPlayer, isMuted) {
+        tavroPlayer?.setMuted(isMuted)
     }
 
     val reduceMotion = LocalReduceMotion.current
@@ -332,7 +330,7 @@ fun TrailerPlayerSurface(
         }
 
         // 1. Native TextureView Video Surface
-        if (exoPlayer != null) {
+        if (tavroPlayer != null) {
             AndroidView(
                 modifier = Modifier
                     .fillMaxSize()
@@ -340,13 +338,13 @@ fun TrailerPlayerSurface(
                 factory = { viewContext ->
                     TrailerTextureContainer(viewContext).apply {
                         layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
-                        attachPlayer(exoPlayer)
+                        attachPlayer(tavroPlayer)
                         playerContainer = this
                     }
                 },
                 update = { container ->
                     playerContainer = container
-                    container.attachPlayer(exoPlayer)
+                    container.attachPlayer(tavroPlayer)
                 }
             )
         }
@@ -360,8 +358,8 @@ fun TrailerPlayerSurface(
                     indication = null,
                     onClick = {
                         if (showBuiltInTopChrome) {
-                            exoPlayer?.let { player ->
-                                if (player.isPlaying) {
+                            tavroPlayer?.let { player ->
+                                if (player.state.value.isPlaying) {
                                     player.pause()
                                 } else {
                                     player.play()
@@ -464,7 +462,7 @@ fun TrailerPlayerSurface(
                             .size(Dimens.minTouchTarget)
                             .clip(ShapeFull)
                             .clickable {
-                                exoPlayer?.pause()
+                                tavroPlayer?.pause()
                                 onCloseVideo()
                             }
                             .tvFocusable(shape = ShapeFull),
@@ -541,8 +539,8 @@ fun TrailerPlayerSurface(
                                         role = Role.Button,
                                         onClickLabel = if (isPlaying) "Pause" else "Play",
                                         onClick = {
-                                            exoPlayer?.let { player ->
-                                                if (player.isPlaying) {
+                                            tavroPlayer?.let { player ->
+                                                if (player.state.value.isPlaying) {
                                                     player.pause()
                                                 } else {
                                                     player.play()
@@ -650,7 +648,7 @@ private class TrailerTextureContainer(
     val textureView = TextureView(context)
     private val textureTransform = Matrix()
     private var videoAspectRatio = 16f / 9f
-    private var attachedPlayer: ExoPlayer? = null
+    private var attachedPlayer: ExoPlayerTavroPlayer? = null
 
     init {
         clipChildren = true
@@ -664,23 +662,23 @@ private class TrailerTextureContainer(
         textureView.isClickable = false
     }
 
-    fun attachPlayer(player: ExoPlayer) {
+    fun attachPlayer(player: ExoPlayerTavroPlayer) {
         if (attachedPlayer === player) return
-        attachedPlayer?.clearVideoTextureView(textureView)
+        attachedPlayer?.detachTextureView(textureView)
         attachedPlayer = player
-        player.setVideoTextureView(textureView)
+        player.attachTextureView(textureView)
     }
 
-    fun detachPlayer(player: ExoPlayer) {
+    fun detachPlayer(player: ExoPlayerTavroPlayer) {
         if (attachedPlayer === player) {
-            player.clearVideoTextureView(textureView)
+            player.detachTextureView(textureView)
             attachedPlayer = null
         }
     }
 
-    fun setVideoSize(videoSize: VideoSize) {
-        if (videoSize.width <= 0 || videoSize.height <= 0) return
-        videoAspectRatio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+    fun setVideoSize(width: Int, height: Int, pixelWidthHeightRatio: Float) {
+        if (width <= 0 || height <= 0) return
+        videoAspectRatio = width * pixelWidthHeightRatio / height
         updateTextureTransform()
     }
 

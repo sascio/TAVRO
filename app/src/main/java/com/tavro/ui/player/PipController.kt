@@ -20,7 +20,9 @@ object PipController {
     var onPipDismissed: (() -> Unit)? = null
     var seekIntervalMs: Long = 10000L
     var isPlaying: () -> Boolean = { false }
-    var onRequestPip: (() -> Unit)? = null
+    // Activity-owned request seam: returns the activity's honest
+    // enterPictureInPictureMode result, never an invented success.
+    var onRequestPip: (() -> Boolean)? = null
 
     fun isInPipMode(): Boolean = _isInPipMode.value
 
@@ -32,16 +34,28 @@ object PipController {
         _isPipSupported.value = supported
     }
 
-    fun requestPip() {
-        onRequestPip?.invoke()
-    }
+    /** False when no activity callback is registered. */
+    fun requestPip(): Boolean = onRequestPip?.invoke() ?: false
 
-    fun clearCallbacks() {
+    /**
+     * Player-screen callbacks only. The activity's request callback is
+     * deliberately not cleared here: the screen effect re-runs on every
+     * play/pause toggle, and clearing it there left the PiP button
+     * dependent on direct-activity fallbacks until the next resume.
+     * Auto-enter stays safe after dispose because [isPlaying] resets
+     * to false. The activity clears its own callback on destroy via
+     * [clearCallbacks].
+     */
+    fun clearPlayerCallbacks() {
         onTogglePlayPause = null
         onSeekRelative = null
         onPipDismissed = null
         seekIntervalMs = 10000L
         isPlaying = { false }
+    }
+
+    fun clearCallbacks() {
+        clearPlayerCallbacks()
         onRequestPip = null
     }
 }

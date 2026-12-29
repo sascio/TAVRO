@@ -92,6 +92,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.tavro.core.model.MediaType
+import com.tavro.player.android.mainSurfaceGateOpen
+import com.tavro.player.android.mainVideoSizeUpdate
 import com.tavro.ui.theme.*
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -130,29 +132,24 @@ fun PlayerScreen(
     var showRemainingTime by remember { mutableStateOf(true) }
     val playerFocusRequester = remember { FocusRequester() }
 
-    val exoPlayer = remember(uiState.playerInstanceVersion) { viewModel.getPlayer() }
+    // State-ownership slice: the screen holds no engine. Video size
+    // comes from contract PlayerState (keep-last across rebuilds, as
+    // the old engine listener behaved — see mainVideoSizeUpdate) and
+    // the surface mounts on the instance-version gate
+    // (mainSurfaceGateOpen), exactly where getPlayer() != null gated it.
+    val playerState by viewModel.playerState.collectAsState()
     var videoWidth by remember { mutableIntStateOf(0) }
     var videoHeight by remember { mutableIntStateOf(0) }
 
-    DisposableEffect(exoPlayer) {
-        if (exoPlayer == null) return@DisposableEffect onDispose {}
-        val listener = object : androidx.media3.common.Player.Listener {
-            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
-                if (videoSize.width > 0 && videoSize.height > 0) {
-                    videoWidth = videoSize.width
-                    videoHeight = videoSize.height
-                }
-            }
-        }
-        exoPlayer.addListener(listener)
-        val curSize = exoPlayer.videoSize
-        if (curSize.width > 0 && curSize.height > 0) {
-            videoWidth = curSize.width
-            videoHeight = curSize.height
-        }
-        onDispose {
-            exoPlayer.removeListener(listener)
-        }
+    LaunchedEffect(playerState.videoWidth, playerState.videoHeight) {
+        val (width, height) = mainVideoSizeUpdate(
+            currentWidth = videoWidth,
+            currentHeight = videoHeight,
+            stateWidth = playerState.videoWidth,
+            stateHeight = playerState.videoHeight,
+        )
+        videoWidth = width
+        videoHeight = height
     }
 
     val displayMetrics = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics
@@ -259,7 +256,9 @@ fun PlayerScreen(
         PipController.isPlaying = { uiState.isPlaying }
         (activity as? MainActivity)?.updatePipActions(uiState.isPlaying)
         onDispose {
-            PipController.clearCallbacks()
+            // Player callbacks only: the activity's request callback
+            // survives this effect re-running on play/pause toggles.
+            PipController.clearPlayerCallbacks()
         }
     }
 
@@ -582,12 +581,13 @@ fun PlayerScreen(
         }
 
         // Layer 1: ExoPlayer Video Surface (TextureView so Compose Haze & AGSL Liquid Glass capture video frames)
-        if (exoPlayer != null) {
+        if (mainSurfaceGateOpen(uiState.playerInstanceVersion)) {
             AndroidView(
                 factory = { ctx ->
                     (LayoutInflater.from(ctx)
                         .inflate(R.layout.tavro_player_view, FrameLayout(ctx), false) as PlayerView).apply {
-                        this.player = exoPlayer
+                        // S3a: surface binding behind the contract adapter.
+                        viewModel.bindMainSurface(this)
                         useController = false
                         subtitleView?.visibility = android.view.View.GONE
                         resizeMode = when (uiState.aspectRatioMode) {
@@ -599,9 +599,8 @@ fun PlayerScreen(
                     }
                 },
                 update = { view ->
-                    if (view.player !== exoPlayer) {
-                        view.player = exoPlayer
-                    }
+                    // Identity-checked inside the adapter; safe every pass.
+                    viewModel.bindMainSurface(view)
                     if (view.subtitleView?.visibility != android.view.View.GONE) {
                         view.subtitleView?.visibility = android.view.View.GONE
                     }
@@ -846,12 +845,7 @@ fun PlayerScreen(
                 onOverflowClick = { viewModel.openSidePanel(PlayerSidePanelType.SETTINGS) },
                 isPipSupported = isPipSupported,
                 onEnterPip = {
-                    val mainAct = activity as? MainActivity
-                    if (mainAct != null) {
-                        mainAct.enterPipMode()
-                    } else {
-                        PipController.requestPip()
-                    }
+                    viewModel.requestPictureInPicture()
                 },
                 onBack = {
                     handleBackNavigation()
@@ -977,7 +971,7 @@ fun PlayerScreen(
                 onEnterPip = {
                     if (isPipSupported) {
                         try {
-                            PipController.onRequestPip?.invoke() ?: (activity as? MainActivity)?.enterPipMode()
+                            viewModel.requestPictureInPicture()
                         } catch (_: Exception) {}
                     }
                 },
@@ -1102,7 +1096,7 @@ fun PlayerScreen(
                 onOpenSleepTimer = { viewModel.openSidePanel(PlayerSidePanelType.SLEEP_TIMER) },
                 isPipSupported = isPipSupported,
                 onEnterPip = {
-                    PipController.onRequestPip?.invoke() ?: (activity as? MainActivity)?.enterPipMode()
+                    viewModel.requestPictureInPicture()
                 },
                 onLockScreen = { viewModel.setScreenLocked(true) },
                 seekIntervalSeconds = uiState.seekIntervalSeconds,
