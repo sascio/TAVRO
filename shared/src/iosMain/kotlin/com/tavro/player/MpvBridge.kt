@@ -27,6 +27,7 @@ import com.tavro.player.mpv.mpv_set_option_string
 import com.tavro.player.mpv.mpv_set_property
 import com.tavro.player.mpv.mpv_set_property_string
 import com.tavro.player.mpv.mpv_terminate_destroy
+import com.tavro.player.mpv.mpv_wakeup
 import com.tavro.player.mpv.mpv_wait_event
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.DoubleVar
@@ -46,6 +47,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import platform.Foundation.NSRecursiveLock
+import platform.Foundation.NSThread
 import kotlin.concurrent.Volatile
 
 /**
@@ -72,33 +76,54 @@ internal class MpvBridge(
     private var destroyed: Boolean = false
     private var pumpJob: Job? = null
 
+    // Guards every handle use. destroy() flips [destroyed] under this lock,
+    // wakes + joins the pump, and only then frees the handle, so no op or
+    // pump iteration can touch a freed mpv_handle (use-after-free crash in
+    // create/load/release cycles). Recursive: create()'s configure block
+    // calls setOption() while create holds the lock.
+    private val lock = NSRecursiveLock()
+
+    @Volatile
+    private var pumpThread: NSThread? = null
+
+    private inline fun <T> locked(block: () -> T): T {
+        lock.lock()
+        try {
+            return block()
+        } finally {
+            lock.unlock()
+        }
+    }
+
     val isCreated: Boolean get() = initialized && !destroyed
 
     private fun activeHandle() = if (initialized && !destroyed) handle else null
 
     /** Create + initialize. Options must be set before initialize via [setOption]. */
-    fun create(configure: MpvBridge.() -> Unit): Boolean {
-        if (initialized) return true
-        val created = handle ?: return false
+    fun create(configure: MpvBridge.() -> Unit): Boolean = locked {
+        if (initialized && !destroyed) return@locked true
+        if (destroyed) return@locked false
+        val created = handle ?: return@locked false
         configure()
         mpv_request_log_messages(created, "warn")
         val rc = mpv_initialize(created)
         if (rc < 0) {
             mpv_terminate_destroy(created)
             handle = null
-            return false
+            destroyed = true
+            return@locked false
         }
         initialized = true
         startPump()
-        return true
+        true
     }
 
     fun setOption(name: String, value: String) {
-        handle?.let { mpv_set_option_string(it, name, value) }
+        locked { if (!destroyed) handle?.let { mpv_set_option_string(it, name, value) } }
     }
 
-    fun setOptionInt64(name: String, value: Long) {
-        val h = activeHandle() ?: return
+    fun setOptionInt64(name: String, value: Long) = locked {
+        val h = activeHandle() ?: return@locked
         memScoped {
             val v = alloc<LongVar>()
             v.value = value
@@ -106,20 +131,20 @@ internal class MpvBridge(
         }
     }
 
-    fun command(vararg args: String): Int {
-        val h = activeHandle() ?: return -1
-        return memScoped {
+    fun command(vararg args: String): Int = locked {
+        val h = activeHandle() ?: return@locked -1
+        memScoped {
             val argv = allocArrayOf(*args.map { it.cstr.getPointer(this) }.toTypedArray(), null)
             mpv_command(h, argv)
         }
     }
 
     fun setPropertyString(name: String, value: String) {
-        activeHandle()?.let { mpv_set_property_string(it, name, value) }
+        locked { activeHandle()?.let { mpv_set_property_string(it, name, value) } }
     }
 
-    fun setPropertyFlag(name: String, value: Boolean) {
-        val h = activeHandle() ?: return
+    fun setPropertyFlag(name: String, value: Boolean) = locked {
+        val h = activeHandle() ?: return@locked
         memScoped {
             val v = alloc<IntVar>()
             v.value = if (value) 1 else 0
@@ -127,8 +152,8 @@ internal class MpvBridge(
         }
     }
 
-    fun setPropertyDouble(name: String, value: Double) {
-        val h = activeHandle() ?: return
+    fun setPropertyDouble(name: String, value: Double) = locked {
+        val h = activeHandle() ?: return@locked
         memScoped {
             val v = alloc<DoubleVar>()
             v.value = value
@@ -136,43 +161,77 @@ internal class MpvBridge(
         }
     }
 
-    fun getPropertyDouble(name: String): Double? {
-        val h = activeHandle() ?: return null
-        return memScoped {
+    fun getPropertyDouble(name: String): Double? = locked {
+        val h = activeHandle() ?: return@locked null
+        memScoped {
             val v = alloc<DoubleVar>()
             if (mpv_get_property(h, name, MPV_FORMAT_DOUBLE, v.ptr) < 0) null else v.value
         }
     }
 
-    fun getPropertyString(name: String): String? {
-        val h = activeHandle() ?: return null
-        val raw = mpv_get_property_string(h, name) ?: return null
+    fun getPropertyString(name: String): String? = locked {
+        val h = activeHandle() ?: return@locked null
+        val raw = mpv_get_property_string(h, name) ?: return@locked null
         val value = raw.toKString()
         mpv_free(raw)
-        return value
+        value
+    }
+
+    /** Int64 properties (track-list/count, ids) do not reliably convert to double. */
+    fun getPropertyLong(name: String): Long? = locked {
+        val h = activeHandle() ?: return@locked null
+        memScoped {
+            val v = alloc<LongVar>()
+            if (mpv_get_property(h, name, MPV_FORMAT_INT64, v.ptr) < 0) null else v.value
+        }
     }
 
     fun observe(name: String, format: UInt) {
-        activeHandle()?.let { mpv_observe_property(it, 0uL, name, format) }
+        locked { activeHandle()?.let { mpv_observe_property(it, 0uL, name, format) } }
     }
 
     fun errorString(code: Int): String =
         mpv_error_string(code)?.toKString() ?: "mpv error $code"
 
     fun destroy() {
-        destroyed = true
-        initialized = false
-        pumpJob?.cancel()
-        pumpJob = null
-        handle?.let { mpv_terminate_destroy(it) }
-        handle = null
+        val job: Job?
+        locked {
+            if (destroyed && handle == null) return
+            // Flip first, under lock: in-flight ops finish, later ops no-op.
+            destroyed = true
+            initialized = false
+            job = pumpJob
+            pumpJob = null
+            handle?.let { mpv_wakeup(it) }
+        }
+        if (job != null && NSThread.currentThread() == pumpThread) {
+            // Called from a pump callback: joining ourselves would deadlock.
+            // Finish teardown once this callback unwinds and pump exits.
+            CoroutineScope(Dispatchers.Default).launch {
+                job.join()
+                locked {
+                    handle?.let { mpv_terminate_destroy(it) }
+                    handle = null
+                }
+            }
+            return
+        }
+        // Join WITHOUT holding the lock: pump callbacks may call bridge ops
+        // (they see destroyed=true and no-op) while we wait.
+        if (job != null) runBlocking { job.join() }
+        locked {
+            handle?.let { mpv_terminate_destroy(it) }
+            handle = null
+        }
     }
 
     private fun startPump() {
         val h = handle ?: return
         pumpJob = CoroutineScope(Dispatchers.Default).launch {
+            pumpThread = NSThread.currentThread()
             while (!destroyed) {
                 val event: CPointer<mpv_event> = mpv_wait_event(h, 0.25) ?: continue
+                if (destroyed) break
                 val pointed = event.pointed
                 when (pointed.event_id) {
                     MPV_EVENT_SHUTDOWN -> break

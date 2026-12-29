@@ -159,8 +159,8 @@ class IosTavroPlayerTest {
     @OptIn(ExperimentalForeignApi::class)
     @Test
     fun separateAudioPairSurfacesAsAudioTrack() {
-        val main = writeSilentWav("tavro-pair-main.wav")
-        val pair = writeSilentWav("tavro-pair-audio.wav")
+        val main = writeSilentWav("tavro-pair-main.wav", seconds = 30)
+        val pair = writeSilentWav("tavro-pair-audio.wav", seconds = 30)
         val player = IosTavroPlayer(PlaybackMode.HERO_DETAILS)
         val outcome = player.load(
             PlaybackRequest.heroTrailer(url = main, audioUrl = pair),
@@ -168,10 +168,12 @@ class IosTavroPlayerTest {
         assertIs<PlayerLoadOutcome.Accepted>(outcome)
         runBlocking {
             repeat(50) {
+                println("PAIR-TEST poll state=${player.state.value}")
                 if (player.state.value.audioTracks.size >= 2) return@runBlocking
                 delay(100)
             }
         }
+        println("PAIR-TEST final state=${player.state.value}")
         assertTrue(
             player.state.value.audioTracks.size >= 2,
             "expected paired audio track, state=${player.state.value}",
@@ -186,7 +188,7 @@ class IosTavroPlayerTest {
     /** Phase 5 hardening: repeated create/load/release must not leak or crash. */
     @Test
     fun createLoadReleaseCyclesAreStable() {
-        val wav = writeSilentWav("tavro-cycle.wav")
+        val wav = writeSilentWav("tavro-cycle.wav", seconds = 30)
         repeat(10) {
             val player = IosTavroPlayer(PlaybackMode.HERO_HOME)
             assertIs<PlayerLoadOutcome.Accepted>(
@@ -199,9 +201,9 @@ class IosTavroPlayerTest {
     }
 
     @OptIn(ExperimentalForeignApi::class)
-    private fun writeSilentWav(name: String): String {
+    private fun writeSilentWav(name: String, seconds: Int = 1): String {
         val sampleRate = 8000
-        val dataSize = sampleRate * 2 // 1s mono 16-bit silence
+        val dataSize = sampleRate * 2 * seconds // mono 16-bit silence
         val bytes = ByteArray(44 + dataSize)
         fun putAscii(offset: Int, text: String) {
             text.forEachIndexed { i, c -> bytes[offset + i] = c.code.toByte() }

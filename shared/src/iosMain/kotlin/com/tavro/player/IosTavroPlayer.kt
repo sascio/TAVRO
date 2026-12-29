@@ -5,6 +5,7 @@ import com.tavro.player.mpv.MPV_EVENT_FILE_LOADED
 import com.tavro.player.mpv.MPV_EVENT_PLAYBACK_RESTART
 import com.tavro.player.mpv.MPV_FORMAT_DOUBLE
 import com.tavro.player.mpv.MPV_FORMAT_FLAG
+import com.tavro.player.mpv.MPV_FORMAT_INT64
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.objcPtr
 import kotlinx.cinterop.toLong
@@ -396,7 +397,7 @@ class IosTavroPlayer(
                 "volume" to MPV_FORMAT_DOUBLE,
                 "width" to MPV_FORMAT_DOUBLE,
                 "height" to MPV_FORMAT_DOUBLE,
-                "track-list/count" to MPV_FORMAT_DOUBLE,
+                "track-list/count" to MPV_FORMAT_INT64,
             ).forEach { (name, format) -> bridge.observe(name, format) }
             applySurface()
         }
@@ -508,10 +509,10 @@ class IosTavroPlayer(
     /** Phase 4: read mpv track-list into state (audio/subtitle/quality). */
     private fun refreshTracks() {
         if (released || currentRequest == null) return
-        val count = bridge.getPropertyDouble("track-list/count")?.toInt() ?: return
+        val count = bridge.getPropertyLong("track-list/count")?.toInt() ?: return
         if (count <= 0) return
         val entries = (0 until count).mapNotNull { i ->
-            val id = bridge.getPropertyDouble("track-list/$i/id")?.toLong() ?: return@mapNotNull null
+            val id = bridge.getPropertyLong("track-list/$i/id") ?: return@mapNotNull null
             val type = bridge.getPropertyString("track-list/$i/type") ?: return@mapNotNull null
             MpvTrackEntry(
                 id = id,
@@ -520,8 +521,8 @@ class IosTavroPlayer(
                 lang = bridge.getPropertyString("track-list/$i/lang"),
                 selected = bridge.getPropertyString("track-list/$i/selected") == "yes",
                 external = bridge.getPropertyString("track-list/$i/external") == "yes",
-                demuxHeight = bridge.getPropertyDouble("track-list/$i/demux-h")?.toInt(),
-                demuxBitrate = bridge.getPropertyDouble("track-list/$i/demux-bitrate")?.toInt(),
+                demuxHeight = bridge.getPropertyLong("track-list/$i/demux-h")?.toInt(),
+                demuxBitrate = bridge.getPropertyLong("track-list/$i/demux-bitrate")?.toInt(),
             )
         }
         val mapped = MpvMapping.mapTracks(entries)
