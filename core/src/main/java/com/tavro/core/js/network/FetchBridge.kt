@@ -5,6 +5,8 @@ import android.util.Log
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.asyncFunction
 import com.tavro.core.js.host.HostModule
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.security.PrivateHostPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -14,7 +16,50 @@ import kotlinx.serialization.json.jsonPrimitive
 
 private const val MAX_FETCH_HEADER_VALUE_CHARS = 8 * 1024
 
-class FetchBridge : HostModule {
+/**
+ * Which plugin is fetching (Networking Wave 6, consent plumbing
+ * step 1). PluginRuntime knows the scraper/repo identity at runtime
+ * creation; until now it never reached FetchBridge, so a per-plugin
+ * cleartext-consent decision (the owner's pending product decision)
+ * had nothing to key on. This type carries the identity to the fetch
+ * seam only — no consent behaviour is attached yet.
+ */
+data class PluginFetchIdentity(
+    val pluginId: String = "",
+    val repoId: String = "",
+)
+
+/**
+ * Everything a future per-plugin consent check needs at fetch time,
+ * and nothing it must not see: identity, scheme, host and whether
+ * the request is httpsOnly. Deliberately no path/query — those can
+ * carry tokens and a consent prompt/record must never hold them.
+ */
+data class PluginFetchConsentContext(
+    val identity: PluginFetchIdentity,
+    val scheme: String,
+    val host: String,
+    val httpsOnly: Boolean,
+)
+
+class FetchBridge(
+    /** Identity of the plugin this bridge instance serves. */
+    internal val fetchIdentity: PluginFetchIdentity = PluginFetchIdentity(),
+    /**
+     * Record-only consent plumbing: invoked with the
+     * [PluginFetchConsentContext] before each real network fetch
+     * (cache hits do not fetch and do not invoke it). Default is a
+     * no-op and the fetch always proceeds exactly as before —
+     * allow/deny consent behaviour is the owner's decision and is
+     * not taken here. The check, when it lands, belongs at this
+     * level, never inside the TavroHttp seam.
+     */
+    private val onFetchContext: (PluginFetchConsentContext) -> Unit = {},
+    /** Local-network opt-in, read per fetch so a toggle applies at once. */
+    private val allowPrivateHosts: () -> Boolean = { false },
+    /** Test seam: fake transport instead of the default plugin-raw client. */
+    private val http: TavroHttp? = null,
+) : HostModule {
     private val json = Json { ignoreUnknownKeys = true }
 
     override fun register(runtime: QuickJs) {
@@ -30,13 +75,21 @@ class FetchBridge : HostModule {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (t: Throwable) {
-                Log.e("FetchBridge", "Fetch bridge error for $method $url", t)
+                // Sanitized: host only in the log, generic statusText to
+                // the plugin. Exception messages and URLs can carry
+                // tokens in the query string; neither may surface.
+                Log.e(
+                    "FetchBridge",
+                    "Fetch bridge error for $method " +
+                        (PrivateHostPolicy.hostOf(url) ?: "unknown host") +
+                        ": " + (t::class.simpleName ?: "error")
+                )
                 JsonObject(
                     mapOf(
                         "ok" to JsonPrimitive(false),
                         "status" to JsonPrimitive(0),
-                        "statusText" to JsonPrimitive(t.message ?: "Fetch failed"),
-                        "url" to JsonPrimitive(url),
+                        "statusText" to JsonPrimitive("Fetch failed"),
+                        "url" to JsonPrimitive(scrubApiKey(url)),
                         "body" to JsonPrimitive(""),
                         "bodyBase64" to JsonPrimitive(""),
                         "headers" to JsonObject(emptyMap())
@@ -127,7 +180,7 @@ class FetchBridge : HostModule {
                     mapOf(
                         "ok" to JsonPrimitive(true),
                         "status" to JsonPrimitive(200),
-                        "url" to JsonPrimitive(effectiveUrl),
+                        "url" to JsonPrimitive(scrubApiKey(effectiveUrl)),
                         "statusText" to JsonPrimitive("OK"),
                         "body" to JsonPrimitive(cachedJson),
                         "bodyBase64" to JsonPrimitive(encodeBase64(cachedJson.toByteArray(Charsets.UTF_8))),
@@ -145,13 +198,31 @@ class FetchBridge : HostModule {
             headers["X-Euth-Source"] = "js_plugin"
         }
 
+        // Consent plumbing (record-only, behaviour unchanged): the
+        // plugin identity reaches the fetch decision point here,
+        // above the transport seam, with scheme/host only.
+        onFetchContext(
+            PluginFetchConsentContext(
+                identity = fetchIdentity,
+                scheme = PrivateHostPolicy.schemeOf(effectiveUrl) ?: "",
+                host = PrivateHostPolicy.hostOf(effectiveUrl) ?: "unknown host",
+                httpsOnly = isTmdb,
+            )
+        )
         val response = httpRequestRaw(
             method = method,
             url = effectiveUrl,
             headers = headers,
             body = if (bodyKind == "text") body else "",
             followRedirects = followRedirects,
-            bodyBytes = decodeBinaryBody(bodyKind, body)
+            bodyBytes = decodeBinaryBody(bodyKind, body),
+            // Host-key-carrying TMDB requests stay HTTPS on the
+            // initial URL and every redirect hop (Security policy);
+            // other plugin fetch keeps its cleartext behaviour until
+            // the owner's consent decision.
+            httpsOnly = isTmdb,
+            allowPrivateHosts = allowPrivateHosts(),
+            http = http,
         )
 
         if (isTmdb && response.status in 200..299 && response.body.isNotBlank()) {
@@ -200,7 +271,9 @@ class FetchBridge : HostModule {
             mapOf(
                 "ok" to JsonPrimitive(response.status in 200..299),
                 "status" to JsonPrimitive(response.status),
-                "url" to JsonPrimitive(response.url),
+                // The host-injected api_key must not ride back to the
+                // plugin in the response URL.
+                "url" to JsonPrimitive(scrubApiKey(response.url)),
                 "statusText" to JsonPrimitive(response.statusText),
                 "body" to JsonPrimitive(response.body),
                 "bodyBase64" to JsonPrimitive(encodeBase64(response.bodyBytes)),
@@ -209,6 +282,13 @@ class FetchBridge : HostModule {
         )
         return result.toString()
     }
+
+    /** Replace any api_key value with REDACTED, keep the rest as written. */
+    private fun scrubApiKey(url: String): String =
+        url.replace(
+            Regex("([?&]api_key=)[^&#]*", RegexOption.IGNORE_CASE),
+            "$1REDACTED",
+        )
 
     private fun decodeBinaryBody(bodyKind: String, body: String): ByteArray? = when (bodyKind) {
         "base64" -> try {
