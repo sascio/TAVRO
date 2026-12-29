@@ -2,17 +2,26 @@ package com.tavro.core.extractor
 
 import com.tavro.core.model.AudioReleaseType
 import com.tavro.core.model.StreamSource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.network.TavroHttpProfiles
+import com.tavro.core.network.TavroHttpRequest
+import com.tavro.core.network.createAndroidTavroHttp
+import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 class StreamTapeExtractor(
-    private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .build()
+    // Networking Wave 5: TavroHttp seam over the same plain OkHttpClient
+    // (connect 10s / read 10s / redirects, deliberately no DohDns/DoH —
+    // embed hosts are fetched as-is, exactly as before). Tests inject a
+    // fake transport to pin the request shape.
+    private val http: TavroHttp = createAndroidTavroHttp(
+        TavroHttpProfiles.extractor,
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .build(),
+    )
 ) : ExtractorApi {
 
     override val name: String = "StreamTape"
@@ -32,21 +41,34 @@ class StreamTapeExtractor(
         embedUrl: String,
         referer: String?,
         headers: Map<String, String>
-    ): List<StreamSource> = withContext(Dispatchers.IO) {
-        try {
-            val reqBuilder = Request.Builder()
-                .url(embedUrl)
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
+    ): List<StreamSource> {
+        return try {
+            // Same header set and override order as the old Request.Builder
+            // chain: User-Agent, then Referer, then caller headers win.
+            val requestHeaders = linkedMapOf(
+                "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            )
             if (referer != null) {
-                reqBuilder.header("Referer", referer)
+                requestHeaders["Referer"] = referer
             }
-            headers.forEach { (k, v) -> reqBuilder.header(k, v) }
+            headers.forEach { (k, v) -> requestHeaders[k] = v }
 
-            val response = client.newCall(reqBuilder.build()).execute()
-            if (!response.isSuccessful) return@withContext emptyList()
-            val html = response.body?.string().orEmpty()
-            extractFromHtml(html, embedUrl)
+            val response = http.execute(
+                TavroHttpRequest(method = "GET", url = embedUrl, headers = requestHeaders)
+            )
+            if (!response.isSuccessful) return emptyList()
+            // UTF-8 decode (seam bodyText); the old OkHttp body.string()
+            // honoured the response charset. Extraction only regex-matches
+            // ASCII stream URLs, so a non-UTF-8 embed page cannot change
+            // the result — noted as a deliberate Wave 5 delta.
+            extractFromHtml(response.bodyText(), embedUrl)
+        } catch (e: CancellationException) {
+            // The seam is cancellable where OkHttp execute() was not;
+            // never fold cancellation into an empty result.
+            throw e
         } catch (_: Exception) {
+            // Transport failures arrive sanitized (host only) from the
+            // seam; embed URLs can carry tokens, so nothing is logged.
             emptyList()
         }
     }

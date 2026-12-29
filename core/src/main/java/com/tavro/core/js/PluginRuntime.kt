@@ -5,6 +5,7 @@ import com.tavro.core.js.dom.DomBridge
 import com.tavro.core.js.host.HostApiRegistry
 import com.tavro.core.js.host.HostFunctions
 import com.tavro.core.js.network.FetchBridge
+import com.tavro.core.js.network.PluginFetchIdentity
 import com.tavro.core.js.network.UrlBridge
 import com.tavro.core.js.wasm.WasmBridge
 import com.tavro.core.model.DrmConfig
@@ -239,7 +240,18 @@ object PluginRuntime {
                     onResult = { deferred.complete(it) }
                 )
             )
-            addModule(FetchBridge())
+            // Wave 6 consent plumbing: the plugin identity this
+            // runtime already knows now reaches FetchBridge, so a
+            // future per-plugin consent check has its key. No
+            // behaviour attached yet (owner decision pending).
+            addModule(
+                FetchBridge(
+                    fetchIdentity = PluginFetchIdentity(
+                        pluginId = scraperId,
+                        repoId = repoId,
+                    )
+                )
+            )
             addModule(UrlBridge())
             addModule(CryptoBridge())
             addModule(WasmBridge())
