@@ -69,7 +69,7 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
         com.tavro.core.anilist.AniListClient.setSharedClient(DohDns.metadataClient)
         com.tavro.core.anilist.AniListClient.initDiskCache(cacheDir)
         com.tavro.core.util.TmdbMediaExtrasClient.initDiskCache(cacheDir)
-        com.tavro.core.util.TmdbBridge.configureStaticCatalog(com.tavro.core.BuildConfig.STATIC_CATALOG_BASE_URL)
+        com.tavro.core.util.TmdbBridge.configureStaticCatalog(com.tavro.core.config.TavroConfig.staticCatalogBaseUrl)
 
         // Immediately warm DNS in parallel for all critical media, poster CDN, and metadata hosts
         // BEFORE any UI, catalog, or Coil image requests fire!
@@ -78,7 +78,7 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
         val prefetchHosts = linkedSetOf("image.tmdb.org", "graphql.anilist.co")
         runCatching { java.net.URI(com.tavro.core.util.TmdbBridge.BASE_URL).host }
             .getOrNull()?.takeIf { it.isNotBlank() }?.let { prefetchHosts.add(it) }
-        runCatching { java.net.URI(com.tavro.core.BuildConfig.STATIC_CATALOG_BASE_URL).host }
+        runCatching { java.net.URI(com.tavro.core.config.TavroConfig.staticCatalogBaseUrl).host }
             .getOrNull()?.takeIf { it.isNotBlank() }?.let { prefetchHosts.add(it) }
         DohDns.DEFAULT.prefetch(*prefetchHosts.toTypedArray())
 

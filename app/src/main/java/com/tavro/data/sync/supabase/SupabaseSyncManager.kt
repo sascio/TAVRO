@@ -24,7 +24,7 @@ import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.tavro.app.plugin.PluginRepositoryService
-import com.tavro.core.BuildConfig
+import com.tavro.core.config.TavroConfig
 import com.tavro.core.sync.supabase.*
 import com.tavro.data.local.AppDatabase
 import com.tavro.data.local.PlaybackHistoryEntity
@@ -255,9 +255,9 @@ class SupabaseSyncManager private constructor(
         tokenAuthenticator = tokenAuthenticator
     )
 
+    // Supabase URL/anon key come from TavroConfig constructor defaults
+    // (Networking Wave 3); values are the same BuildConfig fields.
     val giftClient = com.tavro.core.gifts.SupabaseGiftClient(
-        supabaseUrl = com.tavro.core.BuildConfig.SUPABASE_URL,
-        anonKey = com.tavro.core.BuildConfig.SUPABASE_ANON_KEY,
         tokenAuthenticator = tokenAuthenticator
     )
 
@@ -324,7 +324,7 @@ class SupabaseSyncManager private constructor(
      */
     suspend fun signInWithGoogle(activity: Activity): Result<SupabaseSession> = withContext(Dispatchers.IO) {
         try {
-            val serverClientId = BuildConfig.GOOGLE_WEB_CLIENT_ID
+            val serverClientId = TavroConfig.googleWebClientId
             if (serverClientId.isBlank()) {
                 return@withContext Result.failure(IllegalStateException("Google Web Client ID is not configured."))
             }
