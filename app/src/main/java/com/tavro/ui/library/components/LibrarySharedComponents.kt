@@ -70,9 +70,15 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.tavro.ui.components.AnchoredInWindowGlassPopup
 import com.tavro.ui.components.HeaderGlassActionButton
+import androidx.compose.ui.res.stringResource
+import com.tavro.R
+import com.tavro.data.repository.Playlist
 import com.tavro.ui.library.LibraryColors
 import com.tavro.ui.library.LibraryDimens
+import com.tavro.ui.library.LibraryTypography
+import com.tavro.ui.library.sanitizeTitle
 import com.tavro.ui.theme.AppFontFamily
+import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
 import com.tavro.ui.theme.TavroGlassTokens
@@ -83,11 +89,14 @@ import com.tavro.ui.theme.LocalAmoledMode
 import com.tavro.ui.theme.LocalReduceMotion
 import com.tavro.ui.theme.Motion
 import com.tavro.ui.theme.ShapeM
+import com.tavro.ui.theme.ShapeS
 import com.tavro.ui.theme.tavroGlassCard
 import com.tavro.ui.theme.liquidBackdropSource
 import com.tavro.ui.theme.liquidButtonIconMotion
 import com.tavro.ui.theme.pressable
 import com.tavro.ui.theme.rememberGpuToggleProgress
+import com.tavro.ui.theme.tabularNumbers
+import java.util.Locale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
@@ -243,62 +252,17 @@ fun LibraryGlassToggle(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    contentDescription: String? = null
 ) {
-    val reduceMotion = LocalReduceMotion.current
-    val density = LocalDensity.current
-    val toggleProgress by rememberGpuToggleProgress(checked)
-    val startPx = with(density) { 2.dp.toPx() }
-    val endPx = with(density) { 16.dp.toPx() }
-
-    val trackAlpha by animateFloatAsState(
-        targetValue = if (checked) 0.18f else 0.07f,
-        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationExit, easing = Motion.EaseOutQuint),
-        label = "trackAlpha"
+    com.tavro.ui.components.TavroSwitch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        size = com.tavro.ui.components.TavroSwitchSize.COMPACT,
+        contentDescription = contentDescription
     )
-
-    val borderAlpha by animateFloatAsState(
-        targetValue = if (checked) 0.32f else 0.16f,
-        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationExit, easing = Motion.EaseOutQuint),
-        label = "borderAlpha"
-    )
-
-    val knobColor = if (checked) Color.White else TavroColors.TextWhite54
-
-    Box(
-        modifier = modifier
-            .size(Dimens.minTouchTarget)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = Role.Switch,
-                enabled = enabled,
-                onClickLabel = "Offline only, switch, ${if (checked) "on" else "off"}"
-            ) {
-                onCheckedChange(!checked)
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = LibraryDimens.toggleWidth, height = LibraryDimens.toggleHeight)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = trackAlpha))
-                .border(TavroGlassTokens.HairlineWidth, Color.White.copy(alpha = borderAlpha), CircleShape)
-                .padding(vertical = Dimens.spacing2),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Box(
-                modifier = Modifier
-                    .graphicsLayer {
-                        translationX = startPx + (endPx - startPx) * toggleProgress
-                    }
-                    .size(LibraryDimens.toggleKnobSize)
-                    .clip(CircleShape)
-                    .background(knobColor)
-            )
-        }
-    }
 }
 
 /**
@@ -375,121 +339,165 @@ fun LibraryGlassDropdown(
             }
         }
 
-        var isPopupRendered by remember { mutableStateOf(false) }
-        val popupAnim = remember { Animatable(0f) }
+        val density = LocalDensity.current
+        AnchoredInWindowGlassPopup(
+            overlayKey = "library_sort_dropdown",
+            visible = isExpanded,
+            triggerBoundsInRoot = triggerBounds,
+            alignment = Alignment.TopStart,
+            gapPx = with(density) { 6.dp.roundToPx() },
+            onDismissRequest = onDismiss
+        ) { inWindowHaze ->
+            val isAmoled = LocalAmoledMode.current
+            val popoverShape = ShapeM
 
-        LaunchedEffect(isExpanded, reduceMotion) {
-            if (isExpanded) {
-                isPopupRendered = true
-                if (reduceMotion) {
-                    popupAnim.snapTo(1f)
-                } else {
-                    popupAnim.animateTo(1f, TavroMotionTokens.SpringDialogScale)
-                }
-            } else if (isPopupRendered) {
-                if (reduceMotion) {
-                    popupAnim.snapTo(0f)
-                    isPopupRendered = false
-                } else {
-                    popupAnim.animateTo(0f, tween(Motion.DurationPopoverExit, easing = Motion.EaseOutQuint))
-                    isPopupRendered = false
-                }
-            }
-        }
-
-        if (isPopupRendered) {
-            val density = LocalDensity.current
-            val t = popupAnim.value.coerceIn(0f, 1.15f)
-            val popoverScale = if (reduceMotion) 1f else TavroMotionTokens.PopoverInitialScale + (1f - TavroMotionTokens.PopoverInitialScale) * t
-            val popoverAlpha = popupAnim.value.coerceIn(0f, 1f)
-            val popoverOffsetY = if (reduceMotion) 0f else (1f - popupAnim.value) * with(density) { (-6).dp.toPx() }
-
-            AnchoredInWindowGlassPopup(
-                overlayKey = "library_sort_dropdown",
-                visible = true,
-                triggerBoundsInRoot = triggerBounds,
-                alignment = Alignment.TopStart,
-                verticalOffsetPx = with(density) { Dimens.spacing48.roundToPx() },
-                onDismissRequest = onDismiss
-            ) { inWindowHaze ->
-                val isAmoled = LocalAmoledMode.current
-                val popoverShape = ShapeM
-
-                Box(
+            Box(
+                modifier = Modifier
+                    .widthIn(min = 168.dp, max = 240.dp)
+                    .tavroGlassCard(
+                        shape = popoverShape,
+                        hazeState = inWindowHaze ?: hazeState,
+                        isAmoled = isAmoled,
+                        useSpecularBrush = true
+                    )
+                    .padding(vertical = Dimens.spacing4)
+            ) {
+                Column(
                     modifier = Modifier
-                        .widthIn(min = 168.dp, max = 240.dp)
-                        .graphicsLayer {
-                            scaleX = popoverScale
-                            scaleY = popoverScale
-                            alpha = popoverAlpha
-                            translationY = popoverOffsetY
-                            transformOrigin = TransformOrigin(0f, 0f)
-                        }
-                        .tavroGlassCard(
-                            shape = popoverShape,
-                            hazeState = inWindowHaze ?: hazeState,
-                            isAmoled = isAmoled,
-                            useSpecularBrush = true
-                        )
-                        .padding(vertical = Dimens.spacing4)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        options.forEachIndexed { index, option ->
-                            val isChosen = option.equals(selectedLabel, ignoreCase = true)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = Dimens.minTouchTarget)
-                                    .pressable(
-                                        scaleDown = 0.98f,
-                                        role = Role.Button,
-                                        onClick = {
-                                            onSelect(option)
-                                            onDismiss()
-                                        }
-                                    )
-                                    .padding(horizontal = Dimens.spacing16),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = option,
-                                    style = TextStyle(
-                                        fontFamily = AppFontFamily,
-                                        fontWeight = if (isChosen) FontWeight.Medium else FontWeight.Normal,
-                                        fontSize = 13.sp,
-                                        color = if (isChosen) Color.White else TavroColors.TextWhite54
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
+                    options.forEachIndexed { index, option ->
+                        val isChosen = option.equals(selectedLabel, ignoreCase = true)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = Dimens.minTouchTarget)
+                                .pressable(
+                                    scaleDown = 0.98f,
+                                    role = Role.Button,
+                                    onClick = {
+                                        onSelect(option)
+                                        onDismiss()
+                                    }
                                 )
+                                .padding(horizontal = Dimens.spacing16),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = option,
+                                style = TextStyle(
+                                    fontFamily = AppFontFamily,
+                                    fontWeight = if (isChosen) FontWeight.Medium else FontWeight.Normal,
+                                    fontSize = 13.sp,
+                                    color = if (isChosen) Color.White else TavroColors.TextWhite54
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
 
-                                if (isChosen) {
-                                    Spacer(modifier = Modifier.width(Dimens.spacing8))
-                                    Icon(
-                                        imageVector = Icons.Outlined.Check,
-                                        contentDescription = "Selected",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(Dimens.iconS)
-                                    )
-                                }
-                            }
-
-                            if (index < options.lastIndex) {
-                                LibraryHairlineDivider(
-                                    modifier = Modifier.padding(horizontal = Dimens.spacing12)
+                            if (isChosen) {
+                                Spacer(modifier = Modifier.width(Dimens.spacing8))
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = "Selected",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(Dimens.iconS)
                                 )
                             }
+                        }
+
+                        if (index < options.lastIndex) {
+                            LibraryHairlineDivider(
+                                modifier = Modifier.padding(horizontal = Dimens.spacing12)
+                            )
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * Hairline-bounded playlist preview row matching TavroDialogSingleItemRow geometry.
+ * Displays the playlist's real mosaic artwork, sanitized title, and tabular item count.
+ */
+@Composable
+fun LibraryDialogPlaylistPreviewRow(
+    playlist: Playlist,
+    modifier: Modifier = Modifier
+) {
+    val posters = remember(playlist.items) {
+        playlist.items.mapNotNull { it.posterUrl ?: it.backdropUrl }.take(4)
+    }
+    val itemCount = playlist.items.size
+    val countLabel = if (itemCount == 1) {
+        stringResource(R.string.library_titles_one)
+    } else {
+        stringResource(R.string.library_titles_many, itemCount)
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        LibraryHairlineDivider()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = Dimens.spacing12),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(ShapeS)
+                    .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, ShapeS)
+                    .background(LibraryColors.Surface)
+            ) {
+                PlaylistMosaic(
+                    posters = posters,
+                    cornerRadius = 0.dp,
+                    overlayAlpha = 0.22f,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            Spacer(modifier = Modifier.width(Dimens.spacing12))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = sanitizeTitle(playlist.title),
+                    style = LibraryTypography.title14,
+                    color = TavroColors.TextWhite96,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = countLabel,
+                    style = AppGlassTypography.caption.tabularNumbers(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        LibraryHairlineDivider()
+    }
+}
+
+/**
+ * Formats byte counts cleanly with tabular-ready US decimals (e.g. "1.2 GB", "420 MB").
+ */
+fun formatLibraryBytes(bytes: Long): String {
+    if (bytes <= 0L) return ""
+    val kb = 1024.0
+    val mb = kb * 1024.0
+    val gb = mb * 1024.0
+    return when {
+        bytes >= gb -> String.format(Locale.US, "%.1f GB", bytes / gb)
+        bytes >= mb -> String.format(Locale.US, "%.0f MB", bytes / mb)
+        else -> String.format(Locale.US, "%.0f KB", (bytes / kb).coerceAtLeast(1.0))
     }
 }
 

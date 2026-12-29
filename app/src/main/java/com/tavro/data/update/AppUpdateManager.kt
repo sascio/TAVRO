@@ -260,6 +260,7 @@ class AppUpdateManager private constructor(private val context: Context) {
 
                 if (isRemoteVersionNewer(currentVersion, release.tagName)) {
                     _updateState.value = UpdateCheckState.UpdateAvailable(release, currentVersion)
+                    if (!forceManual) runCatching { com.tavro.data.notifications.TavroNotifications.notifyUpdateAvailable(context, release) }
                 } else {
                     _updateState.value = UpdateCheckState.UpToDate(currentVersion, release)
                 }

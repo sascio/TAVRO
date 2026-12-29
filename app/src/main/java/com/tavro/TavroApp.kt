@@ -27,8 +27,15 @@ import okio.Path.Companion.toOkioPath
 import java.util.concurrent.TimeUnit
 
 class TavroApp : Application(), SingletonImageLoader.Factory {
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
     override fun onCreate() {
         super.onCreate()
+        // Disable Compose Foundation 1.10.0 experimental ToolbarRequester context-menu path
+        // to prevent IllegalStateException("ToolbarRequester is not initialized.") during
+        // BasicTextField gesture cancellation / disposal (uses stable legacy TextToolbar).
+        try {
+            androidx.compose.foundation.ComposeFoundationFlags.isNewContextMenuEnabled = false
+        } catch (_: Throwable) {}
         val isDebuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (isDebuggable) {
             com.tavro.core.network.VaultCallTelemetry.enabled = true
@@ -70,6 +77,7 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
         com.tavro.core.anilist.AniListClient.initDiskCache(cacheDir)
         com.tavro.core.util.TmdbMediaExtrasClient.initDiskCache(cacheDir)
         com.tavro.core.util.TmdbBridge.configureStaticCatalog(com.tavro.core.BuildConfig.STATIC_CATALOG_BASE_URL)
+        com.tavro.core.util.CatalogV2Client.configure(com.tavro.core.BuildConfig.STATIC_CATALOG_BASE_URL, cacheDir)
 
         // Immediately warm DNS in parallel for all critical media, poster CDN, and metadata hosts
         // BEFORE any UI, catalog, or Coil image requests fire!
@@ -112,11 +120,25 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
             } catch (_: Exception) {}
 
             try {
+                com.tavro.core.util.CatalogV2Client.prefetchImdbMappings()
+            } catch (_: Exception) {}
+
+            try {
                 com.tavro.core.p2p.P2pSettingsRepository.initialize(this@TavroApp)
             } catch (_: Exception) {}
 
             try {
                 com.tavro.data.tv.TvCompanionManager.getInstance(this@TavroApp)
+            } catch (_: Exception) {}
+
+            try {
+                com.tavro.data.badges.StreamBadgeManager.getInstance(this@TavroApp).warmUp()
+            } catch (_: Exception) {}
+
+            try {
+                // Eagerly hydrate gifts/entitlements on every cold start so cleared app data
+                // immediately resets any OS-persisted premium launcher <activity-alias>.
+                com.tavro.data.gifts.GiftManager.getInstance(this@TavroApp)
             } catch (_: Exception) {}
 
             try {

@@ -87,6 +87,7 @@ import com.tavro.ui.library.components.CreatePlaylistDialog
 import com.tavro.ui.library.components.LibraryAmbientHazeBackground
 import com.tavro.ui.library.components.LibraryGlassPill
 import com.tavro.ui.library.components.LibraryHairlineDivider
+import com.tavro.ui.library.components.formatLibraryBytes
 import com.tavro.ui.library.components.libraryGlassSurface
 import com.tavro.ui.library.tabs.DownloadsLedgerTab
 import com.tavro.ui.library.tabs.PlaylistDetailView
@@ -716,9 +717,20 @@ fun LibraryScreen(
     if (showConfirmDeleteDialog) {
         val isDownloadsTab = pagerState.currentPage == 0
         val count = selectedItemIds.size
+        val selectedDownloads = if (isDownloadsTab) {
+            downloads.filter { it.id in selectedItemIds }
+        } else {
+            emptyList()
+        }
+        val totalFreedBytes = remember(selectedDownloads) {
+            selectedDownloads.sumOf { dl -> if (dl.totalBytes > 0L) dl.totalBytes else dl.bytesDownloaded }
+        }
+        val formattedFreedSize = remember(totalFreedBytes) {
+            formatLibraryBytes(totalFreedBytes)
+        }
         val previewItems: List<Triple<String, String, String?>> = if (isDownloadsTab) {
-            downloads.filter { it.id in selectedItemIds }.map { dl ->
-                val meta = if (!dl.subtitle.isNullOrBlank()) {
+            selectedDownloads.map { dl ->
+                val baseMeta = if (!dl.subtitle.isNullOrBlank()) {
                     dl.subtitle
                 } else if (dl.seasonNumber != null && dl.episodeNumber != null) {
                     stringResource(R.string.library_season_episode_full, dl.seasonNumber, dl.episodeNumber)
@@ -727,6 +739,8 @@ fun LibraryScreen(
                 } else {
                     stringResource(R.string.library_type_movie)
                 }
+                val itemSize = formatLibraryBytes(if (dl.totalBytes > 0L) dl.totalBytes else dl.bytesDownloaded)
+                val meta = if (itemSize.isNotEmpty()) "$baseMeta · $itemSize" else baseMeta
                 Triple(dl.title, meta, dl.posterUrl)
             }
         } else {
@@ -779,11 +793,16 @@ fun LibraryScreen(
                         )
                     } else {
                         val posters = previewItems.mapNotNull { it.third }
-                        val label = stringResource(
+                        val baseLabel = stringResource(
                             R.string.library_multi_preview,
                             previewItems.first().first,
                             previewItems.size - 1
                         )
+                        val label = if (isDownloadsTab && formattedFreedSize.isNotEmpty()) {
+                            "$baseLabel · $formattedFreedSize"
+                        } else {
+                            baseLabel
+                        }
                         TavroDialogMultiItemRow(
                             posterUrls = posters,
                             label = label

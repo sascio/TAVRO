@@ -252,18 +252,15 @@ fun IntegrationsSettingsPage(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Active Debrid Provider Selector
-                OpenSettingsRow(
-                    title = "Active Debrid provider",
-                    subtitle = "Primary engine used to resolve cloud torrent streams",
-                    trailingContent = {
-                        FrostedGlassDropdown(
-                            options = debridOptions,
-                            selected = activeDebridProvider,
-                            onSelected = { viewModel.setActiveDebridProvider(it) },
-                            hazeState = hazeState,
-                            popoverWidth = 270.dp
-                        )
-                    }
+                com.tavro.ui.components.GlassDropdownRow(
+                    label = "Active Debrid provider",
+                    description = "Primary engine used to resolve cloud torrent streams",
+                    options = debridOptions.map {
+                        com.tavro.ui.components.DropdownOption(it.value, it.title, it.description)
+                    },
+                    selected = activeDebridProvider,
+                    onSelected = { viewModel.setActiveDebridProvider(it) },
+                    showTopDivider = false
                 )
 
                 // Real-Debrid API Key Row

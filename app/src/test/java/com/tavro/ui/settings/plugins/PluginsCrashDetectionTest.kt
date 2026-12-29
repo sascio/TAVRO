@@ -1,6 +1,8 @@
 package com.tavro.ui.settings.plugins
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -129,7 +131,11 @@ class PluginsCrashDetectionTest {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithText("Test Scraper").assertIsDisplayed()
+        // The full-screen detail now has both a navigation title and a provider heading.
+        val titles = composeTestRule.onAllNodesWithText("Test Scraper")
+        titles.assertCountEquals(2)
+        titles[0].assertIsDisplayed()
+        titles[1].assertIsDisplayed()
         composeTestRule.onNodeWithText("Uninstall provider").assertIsDisplayed()
     }
 

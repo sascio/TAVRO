@@ -31,7 +31,11 @@ object TrackerReconciliationPolicy {
     ): WatchlistPullAction {
         if (local == null) return WatchlistPullAction.INSERT_LOCAL
         if (local.isDeleted) {
-            return if (remoteAddedAtMs != null && remoteAddedAtMs > local.clientUpdatedAtMs + CLOCK_SKEW_GUARD_MS) {
+            if (remoteAddedAtMs == null) {
+                // Unknown remote timestamp: never delete remote data blindly.
+                return WatchlistPullAction.KEEP_LOCAL
+            }
+            return if (remoteAddedAtMs > local.clientUpdatedAtMs + CLOCK_SKEW_GUARD_MS) {
                 WatchlistPullAction.RESURRECT_REMOTE_NEWER
             } else {
                 WatchlistPullAction.SKIP_LOCAL_TOMBSTONE_AND_REMOVE_REMOTE

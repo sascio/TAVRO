@@ -57,6 +57,7 @@ import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
+import com.tavro.ui.theme.TavroDialogTokens
 import com.tavro.ui.theme.TavroGlassTokens
 import com.tavro.ui.theme.TavroLiquidGlassTokens
 import com.tavro.ui.theme.TavroMotionTokens
@@ -372,13 +373,17 @@ fun UpdateInfoDialog(
     val dialogProgress = remember { Animatable(if (reduceMotion) 1f else 0f) }
     var isDismissing by remember { mutableStateOf(false) }
 
+    val glassStyle = LocalGlassStyle.current
+    val motionSpec = TavroDialogTokens.motionFor(glassStyle)
+    val density = LocalDensity.current
+    val enterLiftPx = with(density) { motionSpec.enterLiftDp.toPx() }
     LaunchedEffect(Unit) {
         if (reduceMotion) {
             dialogProgress.snapTo(1f)
         } else {
             dialogProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = TavroMotionTokens.SpringDialogScale
+                animationSpec = motionSpec.enterSpring
             )
         }
         delay(60L)
@@ -396,7 +401,7 @@ fun UpdateInfoDialog(
                 } else {
                     dialogProgress.animateTo(
                         targetValue = 0f,
-                        animationSpec = tween(durationMillis = Motion.DurationExit, easing = HudExitEasing)
+                        animationSpec = tween(durationMillis = motionSpec.exitDurationMs, easing = TavroDialogTokens.ExitEasing)
                     )
                     onDismiss()
                 }
@@ -406,21 +411,19 @@ fun UpdateInfoDialog(
 
     BackHandler { dismissWithAnim() }
 
-    val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
+    val isLiquidGlass = glassStyle == GlassStyle.LIQUID
     val animValue = dialogProgress.value
-    val targetScrim = if (isLiquidGlass) TavroLiquidGlassTokens.DialogScrimAlpha else TavroGlassTokens.ScrimAlpha
-    val scrimTint = if (isLiquidGlass) TavroLiquidGlassTokens.DialogScrimTint else Color.Black
-    val scrimAlpha = if (reduceMotion) targetScrim else (targetScrim * animValue).coerceIn(0f, targetScrim)
-    val initialScale = if (isLiquidGlass) TavroMotionTokens.LiquidDialogInitialScale else TavroMotionTokens.DialogInitialScale
+    val overlayDepth = if (hazeState == null) 0 else LocalOverlayDepth.current
+    val initialScale = motionSpec.initialScale
     val cardScale = if (reduceMotion) 1f else initialScale + (1f - initialScale) * animValue
-    val cardTranslationY = if (reduceMotion) 0f else (1f - animValue) * (if (isLiquidGlass) 28f else 24f)
+    val cardTranslationY = if (reduceMotion) 0f else (1f - animValue).coerceIn(0f, 1f) * enterLiftPx
     val cardAlpha = if (reduceMotion) 1f else animValue.coerceIn(0f, 1f)
 
     val cardFill = TavroGlassTokens.cardFill(isAmoled)
     val isDownloading = downloadState is ApkDownloadState.Downloading
     val isReadyToInstall = downloadState is ApkDownloadState.ReadyToInstall
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .zIndex(100f)
@@ -431,11 +434,18 @@ fun UpdateInfoDialog(
             ),
         contentAlignment = Alignment.Center
     ) {
+        val spotlightRadiusPx = with(density) { maxOf(maxWidth, maxHeight).toPx() * 0.65f }
+        val spotlightBrush = remember(glassStyle, spotlightRadiusPx, overlayDepth) {
+            TavroDialogTokens.spotlightScrimBrush(glassStyle, spotlightRadiusPx, overlayDepth = overlayDepth)
+        }
         // Scrim backdrop
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(scrimTint.copy(alpha = scrimAlpha))
+                .graphicsLayer {
+                    alpha = if (reduceMotion) 1f else animValue.coerceIn(0f, 1f)
+                }
+                .background(spotlightBrush)
         )
 
         // Modal Dialog Card wrapped with full safeDrawing insets & outer margin
@@ -474,7 +484,8 @@ fun UpdateInfoDialog(
                         shape = ShapeDialog,
                         hazeState = hazeState,
                         isAmoled = isAmoled,
-                        useSpecularBrush = true
+                        useSpecularBrush = true,
+                        scrimBacked = true
                     )
             ) {
                 Column(
@@ -487,8 +498,28 @@ fun UpdateInfoDialog(
                             .padding(horizontal = Dimens.spacing20, vertical = Dimens.spacing16),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        if (isNewerUpdate && currentVersion.isNotBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(ShapeFull)
+                                    .background(Color(0xFF6EF2B7).copy(alpha = 0.12f))
+                                    .border(0.75.dp, Color(0xFF6EF2B7).copy(alpha = 0.28f), ShapeFull)
+                                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = "${currentVersion.removePrefix("v")} → ${release.versionName.removePrefix("v")}",
+                                    style = AppTypography.labelSmall.tabularNumbers().copy(
+                                        color = Color(0xFF6EF2B7),
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    maxLines = 1
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                        }
+
                         Text(
-                            text = "Software Update",
+                            text = if (isNewerUpdate) "Update available" else "Release notes",
                             style = AppGlassTypography.sheetTitle,
                             textAlign = TextAlign.Center,
                             maxLines = 2,
@@ -661,10 +692,7 @@ private fun UpdateInfoActionDock(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                if (isLiquidGlass) Color.Black.copy(alpha = 0.16f)
-                else cardFill.copy(alpha = 0.36f)
-            )
+            .background(TavroDialogTokens.footerDockTint(if (isLiquidGlass) GlassStyle.LIQUID else GlassStyle.FROSTED, LocalAmoledMode.current))
             .padding(horizontal = Dimens.spacing20, vertical = Dimens.spacing16),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

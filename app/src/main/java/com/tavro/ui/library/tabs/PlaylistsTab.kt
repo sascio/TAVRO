@@ -44,6 +44,7 @@ import com.tavro.data.repository.Playlist
 import com.tavro.ui.components.TavroGlassDialog
 import com.tavro.ui.library.LibraryColors
 import com.tavro.ui.library.LibraryTypography
+import com.tavro.ui.library.components.LibraryDialogPlaylistPreviewRow
 import com.tavro.ui.library.components.LibraryGlassIconTile
 import com.tavro.ui.library.components.LibraryGlassPill
 import com.tavro.ui.library.components.PlaylistMosaic
@@ -85,6 +86,9 @@ fun PlaylistsTab(
             icon = Icons.Outlined.DeleteOutline,
             isDestructive = true,
             hazeState = hazeState,
+            itemPreview = {
+                LibraryDialogPlaylistPreviewRow(playlist = target)
+            },
             onConfirm = {
                 val id = target.id
                 playlistToDelete = null

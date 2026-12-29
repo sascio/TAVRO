@@ -459,99 +459,32 @@ fun <T> OnboardingSegmentedControl(
     onOptionSelected: (T) -> Unit,
     labelProvider: (T) -> String,
     modifier: Modifier = Modifier,
-    hazeState: HazeState? = null,
+    @Suppress("UNUSED_PARAMETER") hazeState: HazeState? = null,
     isAmoled: Boolean = false,
 ) {
-    val reduceMotion = LocalReduceMotion.current
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val selectedIndex = options.indexOf(selectedOption).coerceAtLeast(0)
-    val segmentCount = options.size.coerceAtLeast(1)
-    val innerShape = TavroRadii.concentricShape(TavroRadii.m, Dimens.spacing4)
-
-    var trackWidthPx by remember { mutableIntStateOf(0) }
-    val thumbIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = if (reduceMotion) snap() else TavroMotionTokens.SpringSnappy,
-        label = "segmentedThumbIndex"
-    )
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .onboardingGlassSurface(
-                shape = ShapeM,
-                hazeState = hazeState,
-                isAmoled = isAmoled,
+    val mapped = remember(options) {
+        options.map { opt ->
+            com.tavro.ui.components.TavroSegmentOption(
+                value = opt,
+                label = labelProvider(opt)
             )
-            .padding(Dimens.spacing4),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .onSizeChanged { trackWidthPx = it.width }
-        ) {
-            // GPU-only sliding thumb indicator behind the options
-            if (trackWidthPx > 0) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(1f / segmentCount)
-                        .height(Dimens.minTouchTarget)
-                        .graphicsLayer {
-                            val segW = trackWidthPx.toFloat() / segmentCount
-                            val visualIdx = if (isRtl) (segmentCount - 1 - thumbIndex) else thumbIndex
-                            // In RTL, Box(TopStart) starts at right edge so translationX moves leftward (-).
-                            translationX = if (isRtl) -(thumbIndex * segW) else (visualIdx * segW)
-                        }
-                        .clip(innerShape)
-                        .background(Color.White)
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                options.forEach { option ->
-                    val isSelected = option == selectedOption
-                    val label = labelProvider(option)
-
-                    val textColor by animateColorAsState(
-                        targetValue = if (isSelected) TavroColors.TextDark else TavroColors.TextWhite72,
-                        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationMicro),
-                        label = "segmentText_${label}",
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(Dimens.minTouchTarget)
-                            .clip(innerShape)
-                            .pressable(
-                                scaleDown = TavroMotionTokens.PressScaleLarge,
-                                onClick = { onOptionSelected(option) }
-                            )
-                            .tvFocusable(shape = innerShape)
-                            .padding(horizontal = Dimens.spacing8),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = label,
-                            style = AppTypography.labelMedium.copy(
-                                fontSize = 13.sp,
-                                lineHeight = 16.sp,
-                                color = textColor,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
         }
     }
+    com.tavro.ui.components.TavroSegmentedControl(
+        options = mapped,
+        selectedValue = selectedOption,
+        onSelect = onOptionSelected,
+        modifier = modifier,
+        shape = com.tavro.ui.components.TavroSegmentShape.ROUNDED,
+        size = com.tavro.ui.components.TavroSegmentSize.PROMINENT,
+        equalWidth = true,
+        selectionRole = Role.RadioButton,
+        surface = if (isAmoled) {
+            com.tavro.ui.components.TavroControlSurface.AMOLED
+        } else {
+            com.tavro.ui.components.TavroControlSurface.AUTO
+        }
+    )
 }
 
 /**

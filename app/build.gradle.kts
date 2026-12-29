@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -48,6 +50,46 @@ val tavroTagVersionCode: Int? = tavroTagVersionName?.let { versionName ->
         "Release version '$versionName': minor and patch must stay below 1000 for versionCode derivation."
     }
     major * 1_000_000 + minor * 1_000 + patch
+}
+
+// Resolve the five SDKs exercised by the suite through Gradle before launching
+// Robolectric workers. Its independent Maven downloader can repeatedly hit HTTP
+// 429 across fresh workers. Each SDK needs a separate, non-transitive
+// configuration because they share one Maven artifact ID. The pinned versions
+// match Robolectric 4.14.1 DefaultSdkProvider (including the latest SDK used
+// for resource loading). The CI workflow already caches this public SDK path.
+val ciRobolectricSdkDir = file(
+    "${System.getProperty("user.home")}/.m2/repository/org/robolectric/android-all-instrumented/tavro-ci-4.14.1"
+)
+val ciRobolectricSdkVersions = listOf(
+    "8.0.0_r4-robolectric-r1-i7",
+    "10-robolectric-5803371-i7",
+    "13-robolectric-9030017-i7",
+    "14-robolectric-10818077-i7",
+    "15-robolectric-12650502-i7"
+)
+val ciRobolectricSdks = ciRobolectricSdkVersions.associateWith { version ->
+    configurations.detachedConfiguration(
+        dependencies.create("org.robolectric:android-all-instrumented:$version")
+    ).apply { isTransitive = false }
+}
+val prepareCiRobolectricSdks = tasks.register("prepareCiRobolectricSdks") {
+    inputs.property("sdkVersions", ciRobolectricSdkVersions)
+    outputs.dir(ciRobolectricSdkDir)
+    doLast {
+        ciRobolectricSdkDir.mkdirs()
+        ciRobolectricSdks.forEach { (version, configuration) ->
+            val target = ciRobolectricSdkDir.resolve("android-all-instrumented-$version.jar")
+            if (!target.isFile) {
+                val resolved = configuration.singleFile
+                val staged = ciRobolectricSdkDir.resolve(target.name + ".tmp")
+                resolved.copyTo(staged, overwrite = true)
+                ZipFile(staged).use { check(it.size() > 0) }
+                check(staged.renameTo(target)) { "Could not stage Robolectric SDK $version" }
+            }
+            ZipFile(target).use { check(it.size() > 0) }
+        }
+    }
 }
 
 android {
@@ -118,6 +160,11 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("robolectric.sqliteMode", "NATIVE")
+            if (System.getenv("GITHUB_ACTIONS") == "true") {
+                it.dependsOn(prepareCiRobolectricSdks)
+                it.inputs.dir(ciRobolectricSdkDir)
+                it.systemProperty("robolectric.dependency.dir", ciRobolectricSdkDir.absolutePath)
+            }
             it.maxHeapSize = "2048m"
             // Robolectric reuses Android framework state inside a test worker.
             // Isolate each class to prevent AppOpsManager initialization failures
@@ -200,7 +247,7 @@ dependencies {
     ksp("androidx.room:room-compiler:$roomVersion")
 
     // DataStore Preferences
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("androidx.datastore:datastore-preferences:1.1.7")
 
     // Palette
     implementation("androidx.palette:palette-ktx:1.0.0")

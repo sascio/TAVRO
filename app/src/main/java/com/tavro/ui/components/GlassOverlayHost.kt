@@ -25,11 +25,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -68,6 +70,7 @@ class GlassOverlayHostState {
 val LocalGlassOverlayHost = staticCompositionLocalOf<GlassOverlayHostState?> { null }
 val LocalActiveHazeState = staticCompositionLocalOf<HazeState?> { null }
 val LocalHazeMaxSourceZIndex = staticCompositionLocalOf<Float?> { null }
+val LocalOverlayDepth = staticCompositionLocalOf { 0 }
 
 /**
  * Returns the Activity-window [GlassOverlayHostState] when safe to render in-window, or `null`
@@ -192,7 +195,8 @@ fun GlassOverlayHostLayer(
                     ) {
                         CompositionLocalProvider(
                             LocalActiveHazeState provides hazeState,
-                            LocalHazeMaxSourceZIndex provides layerZIndex
+                            LocalHazeMaxSourceZIndex provides layerZIndex,
+                            LocalOverlayDepth provides idx
                         ) {
                             renderer(hazeState)
                         }
@@ -215,6 +219,7 @@ fun AnchoredInWindowGlassPopup(
     triggerBoundsInRoot: Rect?,
     alignment: Alignment = Alignment.TopStart,
     verticalOffsetPx: Int = 0,
+    gapPx: Int = 0,
     onDismissRequest: () -> Unit,
     popupContent: @Composable (inWindowHazeState: HazeState?) -> Unit
 ) {
@@ -229,9 +234,14 @@ fun AnchoredInWindowGlassPopup(
             if (reduceMotion) {
                 openProgress.snapTo(1f)
             } else {
+                // Only wait two settle frames on fresh open (never freeze mid-exit reopens)
+                if (openProgress.value <= 0.001f) {
+                    withFrameNanos { }
+                    withFrameNanos { }
+                }
                 openProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.66f, stiffness = 340f)
+                    animationSpec = spring(dampingRatio = 0.68f, stiffness = 350f)
                 )
             }
         } else if (keepMounted) {
@@ -272,6 +282,7 @@ fun AnchoredInWindowGlassPopup(
                         drawRect(Color.Black.copy(alpha = 0.20f * openProgress.value.coerceIn(0f, 1f)))
                     }
                     .clickable(
+                        enabled = visible,
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = onDismissRequest
@@ -286,11 +297,24 @@ fun AnchoredInWindowGlassPopup(
                         ((triggerBoundsInRoot.left + triggerBoundsInRoot.right) * 0.5f) - (menuSize.width * 0.5f)
                     else -> triggerBoundsInRoot.left
                 }
-                val rawY = triggerBoundsInRoot.top + verticalOffsetPx
+                val spaceBelow = maxH - triggerBoundsInRoot.bottom - edgeMarginPx
+                val spaceAbove = triggerBoundsInRoot.top - edgeMarginPx
+                val openAbove = menuSize.height > 0 &&
+                    triggerBoundsInRoot.center.y > (maxH * 0.55f) &&
+                    spaceAbove > spaceBelow
+                val rawY = if (openAbove) {
+                    triggerBoundsInRoot.top - menuSize.height - gapPx
+                } else if (gapPx > 0) {
+                    triggerBoundsInRoot.bottom + gapPx
+                } else {
+                    triggerBoundsInRoot.top + verticalOffsetPx
+                }
                 val maxX = (maxW - menuSize.width - edgeMarginPx).coerceAtLeast(edgeMarginPx)
                 val maxY = (maxH - menuSize.height - edgeMarginPx).coerceAtLeast(edgeMarginPx)
                 val clampedX = rawX.roundToInt().coerceIn(edgeMarginPx, maxX)
                 val clampedY = rawY.roundToInt().coerceIn(edgeMarginPx, maxY)
+                val pivotY = if (openAbove) 1f else 0f
+                val liftDir = if (openAbove) 1f else -1f
 
                 Box(
                     modifier = Modifier
@@ -300,13 +324,15 @@ fun AnchoredInWindowGlassPopup(
                             val p = openProgress.value
                             val clampedP = p.coerceIn(0f, 1f)
                             val jelly = (tanh(openProgress.velocity / 11.0) * 0.036).toFloat()
-                            transformOrigin = TransformOrigin(pivotX, 0f)
+                            // Keep default Auto compositing here so outer shadows (glassElevationShadow) are never clipped
+                            transformOrigin = TransformOrigin(pivotX, pivotY)
                             scaleX = (0.86f + 0.14f * p) + jelly
                             scaleY = (0.84f + 0.16f * p) - jelly
-                            translationY = -liftPx * (1f - p)
+                            translationY = liftDir * liftPx * (1f - p)
                             alpha = if (menuSize == IntSize.Zero) 0f else (clampedP * 1.18f).coerceIn(0f, 1f)
                         }
                         .clickable(
+                            enabled = visible,
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = { /* consume taps inside menu */ }
@@ -317,9 +343,15 @@ fun AnchoredInWindowGlassPopup(
             }
         }
     } else if (keepMounted) {
+        val fallbackOffsetY = when {
+            alignment == Alignment.BottomStart || alignment == Alignment.BottomCenter || alignment == Alignment.BottomEnd ->
+                if (gapPx > 0) -gapPx else -verticalOffsetPx
+            gapPx > 0 -> gapPx
+            else -> verticalOffsetPx
+        }
         Popup(
             alignment = alignment,
-            offset = IntOffset(0, verticalOffsetPx),
+            offset = IntOffset(0, fallbackOffsetY),
             onDismissRequest = onDismissRequest,
             properties = PopupProperties(focusable = true)
         ) {
@@ -331,10 +363,10 @@ fun AnchoredInWindowGlassPopup(
                         val p = openProgress.value
                         val clampedP = p.coerceIn(0f, 1f)
                         val jelly = (tanh(openProgress.velocity / 11.0) * 0.032).toFloat()
-                        transformOrigin = TransformOrigin(pivotX, 0f)
+                        transformOrigin = TransformOrigin(pivotX, if (fallbackOffsetY < 0) 1f else 0f)
                         scaleX = (0.88f + 0.12f * p) + jelly
                         scaleY = (0.86f + 0.14f * p) - jelly
-                        translationY = -liftPx * (1f - p)
+                        translationY = (if (fallbackOffsetY < 0) 1f else -1f) * liftPx * (1f - p)
                         alpha = (clampedP * 1.18f).coerceIn(0f, 1f)
                     }
                 ) {

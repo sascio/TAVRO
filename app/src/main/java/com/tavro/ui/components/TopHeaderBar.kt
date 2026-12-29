@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
+import com.tavro.ui.theme.pressable
+import com.tavro.ui.theme.tabularNumbers
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -93,9 +98,15 @@ import com.tavro.ui.theme.liquidButtonIconMotion
 import com.tavro.ui.theme.liquidGlassPressable
 import com.tavro.ui.theme.rememberLiquidPressState
 import com.tavro.ui.theme.rememberWindowDimensions
+import dev.chrisbanes.haze.HazeInputScale
+import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
+import androidx.compose.animation.core.EaseInOut
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 
 /**
  * Shared Top Header Bar surface implementing Tavro's canonical Home Header design tokens:
@@ -110,6 +121,7 @@ fun BoxScope.TavroHeaderBackdrop(
     liquidBackdropController: LiquidBackdropController? = null,
     showArtworkScrim: Boolean = false,
     pixelBannerKey: String? = null,
+    useProgressiveEdgeBlur: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -117,11 +129,14 @@ fun BoxScope.TavroHeaderBackdrop(
     val uiBlurEnabled = LocalUiBlurEnabled.current
     val reduceMotion = LocalReduceMotion.current
     val glassStyle = LocalGlassStyle.current
+    val glassPerfMode = com.tavro.ui.theme.LocalGlassPerformanceMode.current
     val isLiquidGlass = glassStyle == GlassStyle.LIQUID
     val isLowEnd = remember(context) { context.isLowEndHardware() }
     val fallbackColor = TavroHeaderHazeTokens.fallbackColor(isAmoled)
 
     val canUseHeaderLiquidGpu = isLiquidGlass &&
+        !useProgressiveEdgeBlur &&
+        !glassPerfMode &&
         uiBlurEnabled &&
         !isLowEnd &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -132,19 +147,26 @@ fun BoxScope.TavroHeaderBackdrop(
         derivedStateOf { glassFraction().coerceIn(0f, 1f) > TavroHeaderTokens.GlassActivationThreshold }
     }
 
-    if (showArtworkScrim) {
+    if (showArtworkScrim || useProgressiveEdgeBlur) {
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .drawBehind {
                     val currentFraction = glassFraction().coerceIn(0f, 1f)
-                    val topScrimAlpha = (1f - currentFraction).coerceIn(0f, 1f) * TavroHeaderTokens.ArtworkScrimMaxAlpha
+                    val artworkAlpha = if (showArtworkScrim) {
+                        (1f - currentFraction).coerceIn(0f, 1f) * TavroHeaderTokens.ArtworkScrimMaxAlpha
+                    } else {
+                        0f
+                    }
+                    // Retain gentle top contrast scrim when tintless progressive blur is active over bright posters
+                    val progressiveMinAlpha = if (useProgressiveEdgeBlur) currentFraction * 0.62f else 0f
+                    val topScrimAlpha = maxOf(artworkAlpha, progressiveMinAlpha)
                     if (topScrimAlpha > 0.002f) {
                         drawRect(
                             brush = Brush.verticalGradient(
                                 0.0f to Color.Black.copy(alpha = topScrimAlpha),
-                                TavroHeaderTokens.ArtworkScrimMidStop to Color.Black.copy(
-                                    alpha = topScrimAlpha * TavroHeaderTokens.ArtworkScrimMidAlphaFactor
+                                0.58f to Color.Black.copy(
+                                    alpha = topScrimAlpha * 0.56f
                                 ),
                                 1.0f to Color.Transparent
                             )
@@ -192,11 +214,47 @@ fun BoxScope.TavroHeaderBackdrop(
                         }
                         .clip(RectangleShape)
                         .then(
-                            if (isUsingHaze) {
+                            if (isUsingHaze && useProgressiveEdgeBlur) {
+                                // Tintless progressive scroll-edge blur (avoids API 36 Brush-tint bug)
+                                // feathered softly at the lower boundary with an offscreen DstIn mask.
+                                Modifier
+                                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                    .drawWithContent {
+                                        drawContent()
+                                        drawRect(
+                                            brush = Brush.verticalGradient(
+                                                0.00f to Color.Black,
+                                                0.62f to Color.Black,
+                                                0.78f to Color.Black.copy(alpha = 0.56f),
+                                                0.90f to Color.Black.copy(alpha = 0.18f),
+                                                1.00f to Color.Transparent
+                                            ),
+                                            blendMode = BlendMode.DstIn
+                                        )
+                                    }
+                                    .hazeEffect(state = hazeState!!) {
+                                        backgroundColor = TavroGlassTokens.backdropBaseColor(isAmoled)
+                                        blurRadius = TavroHeaderHazeTokens.BlurRadius
+                                        tints = emptyList()
+                                        progressive = HazeProgressive.verticalGradient(
+                                            easing = EaseInOut,
+                                            startIntensity = 1f,
+                                            endIntensity = 0f
+                                        )
+                                        inputScale = HazeInputScale.Fixed(
+                                            TavroGlassTokens.effectiveHazeInputScale(glassPerfMode)
+                                        )
+                                        noiseFactor = 0f
+                                        fallbackTint = HazeTint(fallbackColor)
+                                    }
+                            } else if (isUsingHaze) {
                                 Modifier.hazeEffect(state = hazeState!!) {
                                     backgroundColor = TavroGlassTokens.backdropBaseColor(isAmoled)
                                     blurRadius = TavroHeaderHazeTokens.BlurRadius
                                     tints = TavroHeaderHazeTokens.tints(isAmoled)
+                                    inputScale = HazeInputScale.Fixed(
+                                        TavroGlassTokens.effectiveHazeInputScale(glassPerfMode)
+                                    )
                                     noiseFactor = TavroHeaderHazeTokens.NoiseFactor
                                     fallbackTint = HazeTint(fallbackColor)
                                 }
@@ -212,13 +270,13 @@ fun BoxScope.TavroHeaderBackdrop(
                     topScrimAlpha = 0.56f,
                     bottomScrimAlpha = 0.36f,
                     horizontalLeftScrimAlpha = 0.78f,
-                    showBottomAccentHairline = true,
+                    showBottomAccentHairline = !useProgressiveEdgeBlur,
                     modifier = Modifier
                         .matchParentSize()
-                        .graphicsLayer { alpha = 0.46f }
+                        .graphicsLayer { alpha = if (useProgressiveEdgeBlur) 0.30f else 0.46f }
                 )
             }
-            if (!canUseHeaderLiquidGpu) {
+            if (!canUseHeaderLiquidGpu && !useProgressiveEdgeBlur) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
@@ -248,6 +306,7 @@ fun TavroStickyHeaderBar(
     liquidBackdropController: LiquidBackdropController? = null,
     showArtworkScrim: Boolean = false,
     pixelBannerKey: String? = null,
+    useProgressiveEdgeBlur: Boolean = com.tavro.ui.theme.LocalProgressiveTopBlur.current,
     horizontalBasePadding: Dp? = null,
     includeRailClearance: Boolean = true,
     maxContentWidth: Dp = Dp.Unspecified,
@@ -287,7 +346,8 @@ fun TavroStickyHeaderBar(
             hazeState = hazeState,
             liquidBackdropController = liquidBackdropController,
             showArtworkScrim = showArtworkScrim,
-            pixelBannerKey = pixelBannerKey
+            pixelBannerKey = pixelBannerKey,
+            useProgressiveEdgeBlur = useProgressiveEdgeBlur
         )
 
         Column(
@@ -342,6 +402,7 @@ fun TopHeaderBar(
     scrollFraction: () -> Float = { if (isScrolled) 1f else 0f },
     hazeState: HazeState? = null,
     hasUpdateAvailable: Boolean = false,
+    updateVersionLabel: String? = null,
     onUpdateBadgeClick: (() -> Unit)? = null,
     liquidBackdropController: LiquidBackdropController? = null
 ) {
@@ -430,35 +491,77 @@ fun TopHeaderBar(
                 }
             ) {
                 if (hasUpdateAvailable && onUpdateBadgeClick != null) {
-                    HeaderGlassActionButton(
-                        onClickLabel = "Update available",
-                        onClick = onUpdateBadgeClick,
-                        floatingOverArtwork = isButtonsFloatingOverArtwork,
-                        hazeState = hazeState,
-                        isAmoled = isAmoled,
-                        reduceMotion = reduceMotion
-                    ) { pressProgress ->
-                        Icon(
-                            imageVector = LucideIcons.Download,
-                            contentDescription = "Update available",
-                            tint = Color.White,
+                    val cleanVer = updateVersionLabel?.removePrefix("v")?.removePrefix("V")?.takeIf { it.isNotBlank() }
+                    if (cleanVer != null) {
+                        Row(
                             modifier = Modifier
-                                .size(Dimens.iconS)
-                                .liquidButtonIconMotion(
-                                    pressProgress = pressProgress,
-                                    nudgeY = 2.dp,
-                                    scaleBoost = 0.16f,
-                                    reduceMotion = reduceMotion
+                                .heightIn(min = 34.dp)
+                                .clip(ShapeFull)
+                                .background(
+                                    if (isButtonsFloatingOverArtwork) {
+                                        Color(0xFF101014).copy(alpha = 0.72f)
+                                    } else {
+                                        Color.White.copy(alpha = 0.12f)
+                                    }
                                 )
-                        )
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 6.dp, end = 6.dp)
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(Color.White)
-                        )
+                                .border(0.75.dp, Color.White.copy(alpha = 0.22f), ShapeFull)
+                                .pressable(
+                                    scaleDown = 0.94f,
+                                    role = Role.Button,
+                                    onClickLabel = "Update $cleanVer available",
+                                    onClick = onUpdateBadgeClick
+                                )
+                                .tvFocusable(shape = ShapeFull, focusedScale = 1.04f)
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF6EF2B7))
+                            )
+                            Text(
+                                text = cleanVer,
+                                style = AppTypography.labelSmall.tabularNumbers().copy(
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    } else {
+                        HeaderGlassActionButton(
+                            onClickLabel = "Update available",
+                            onClick = onUpdateBadgeClick,
+                            floatingOverArtwork = isButtonsFloatingOverArtwork,
+                            hazeState = hazeState,
+                            isAmoled = isAmoled,
+                            reduceMotion = reduceMotion
+                        ) { pressProgress ->
+                            Icon(
+                                imageVector = LucideIcons.Download,
+                                contentDescription = "Update available",
+                                tint = Color.White,
+                                modifier = Modifier
+                                    .size(Dimens.iconS)
+                                    .liquidButtonIconMotion(
+                                        pressProgress = pressProgress,
+                                        nudgeY = 2.dp,
+                                        scaleBoost = 0.16f,
+                                        reduceMotion = reduceMotion
+                                    )
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 6.dp, end = 6.dp)
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF6EF2B7))
+                            )
+                        }
                     }
                 }
             }

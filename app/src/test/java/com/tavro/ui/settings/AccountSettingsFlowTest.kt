@@ -1,6 +1,16 @@
 package com.tavro.ui.settings
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
@@ -25,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
@@ -36,14 +47,17 @@ class AccountSettingsFlowTest {
         assertTrue(getAllSettingsSearchEntries().any { it.page == SettingsPage.Account && "login" in it.keywords })
         val clicked = mutableStateOf(false)
         compose.setContent { TavroTheme { AccountSettingsEntry(onClick = { clicked.value = true }) } }
-        compose.onNodeWithText("Account").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Account", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("account_settings_entry").performTouchInput { click() }
         compose.runOnIdle { assertTrue(clicked.value) }
     }
 
     @Test fun guestConfirmationCanCancelAndContinueToAuth() {
         val auth = mutableStateOf(false)
+        var primaryLabel = Color.Unspecified
         compose.setContent {
             TavroTheme {
+                primaryLabel = MaterialTheme.colorScheme.onPrimary
                 if (auth.value) AccountSignInPage(onBack = { auth.value = false })
                 else AccountSettingsContent(signedIn = false, onBack = {}, onSignIn = { auth.value = true })
             }
@@ -54,7 +68,7 @@ class AccountSettingsFlowTest {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
                 val layouts = mutableListOf<TextLayoutResult>()
                 action(layouts)
-                assertEquals(Color.Black, layouts.single().layoutInput.style.color)
+                assertEquals(primaryLabel, layouts.single().layoutInput.style.color)
             }
         compose.onNodeWithTag("account_start_sign_in").performClick()
         compose.onNodeWithText("Sign In with an Account?").assertIsDisplayed()
@@ -85,4 +99,57 @@ class AccountSettingsFlowTest {
         compose.onNodeWithText("Sync controls").assertIsDisplayed()
         compose.onNodeWithTag("account_start_sign_in").assertDoesNotExist()
     }
+
+    // Native text measurement avoids the fake font metrics of legacy Robolectric graphics.
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun accountEntryKeepsFullTitleAndSubtitleInBothThemes() {
+        val amoled = mutableStateOf(true)
+        compose.setContent {
+            TavroTheme(amoled = amoled.value) {
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
+                    Box(Modifier.width(280.dp)) {
+                        AccountSettingsEntry(onClick = {})
+                    }
+                }
+            }
+        }
+        for (enabled in listOf(true, false)) {
+            compose.runOnIdle { amoled.value = enabled }
+            compose.waitForIdle()
+            val titleBounds = compose.onNodeWithText("Account", useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+            val subtitleBounds = compose.onNodeWithText("Account and sync status", useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue("Account title must be above subtitle", titleBounds.bottom <= subtitleBounds.top)
+            assertEquals(titleBounds.left, subtitleBounds.left, 1f)
+            for (label in listOf("Account", "Account and sync status")) {
+                compose.onNodeWithText(label, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                        val layouts = mutableListOf<TextLayoutResult>()
+                        action(layouts)
+                        val layout = layouts.single()
+                        val lines = 0 until layout.lineCount
+                        val ellipsized = lines.any { layout.isLineEllipsized(it) }
+                        val fullyVisible = layout.lineCount > 0 &&
+                            layout.getLineEnd(layout.lineCount - 1, visibleEnd = true) == layout.layoutInput.text.length
+                        // didOverflowWidth compares rounded Int size to the Float paragraph width.
+                        // Check actual line edges with a one-pixel rounding allowance instead.
+                        val boundsFit = lines.all {
+                            layout.getLineLeft(it) >= -1f &&
+                                layout.getLineRight(it) <= layout.size.width + 1f &&
+                                layout.getLineBottom(it) <= layout.size.height + 1f
+                        }
+                        assertTrue(
+                            "No truncation for $label, AMOLED=$enabled: size=${layout.size}, " +
+                                "constraints=${layout.layoutInput.constraints}, paragraphWidth=${layout.multiParagraph.width}, " +
+                                "fullText=$fullyVisible, boundsFit=$boundsFit, heightOverflow=${layout.didOverflowHeight}, " +
+                                "ellipsis=$ellipsized; lines=${lines.map { Triple(layout.getLineLeft(it), layout.getLineRight(it), layout.getLineBottom(it)) }}",
+                            fullyVisible && !ellipsized && !layout.didOverflowHeight && boundsFit,
+                        )
+                    }
+            }
+        }
+    }
+
 }

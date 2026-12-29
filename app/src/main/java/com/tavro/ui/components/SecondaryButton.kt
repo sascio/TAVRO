@@ -70,6 +70,7 @@ fun SecondaryButton(
     val uiBlurEnabled = LocalUiBlurEnabled.current
     val isAmoled = LocalAmoledMode.current
     val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
+    val glassPerfMode = com.tavro.ui.theme.LocalGlassPerformanceMode.current
     val isLowEnd = remember(context) { context.isLowEndHardware() }
     val pressState = rememberLiquidPressState()
     val pressProgress = animateLiquidPressProgress(
@@ -100,6 +101,9 @@ fun SecondaryButton(
                     )
                 }
                 fallbackTint = HazeTint(TavroGlassTokens.fallbackFill(isAmoled))
+                inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(
+                    TavroGlassTokens.effectiveHazeInputScale(glassPerfMode)
+                )
                 noiseFactor = if (isLiquidGlass) 0f else TavroGlassTokens.AppleFrostNoiseFactor
             }
         } else {

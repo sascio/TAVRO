@@ -73,7 +73,8 @@ fun DownloadHeroCard(
     isInitialEntrance: Boolean,
     onDownloadClick: () -> Unit,
     modifier: Modifier = Modifier,
-    fallbackEstimate: String = "2.00 GB"
+    fallbackEstimate: String = "2.00 GB",
+    matchedBadges: List<com.tavro.core.streams.MatchedStreamBadge> = emptyList(),
 ) {
     val reduceMotion = isReduceMotion()
     val density = LocalDensity.current
@@ -199,7 +200,14 @@ fun DownloadHeroCard(
                 )
             }
 
-            if (metadataPills.isNotEmpty()) {
+            if (matchedBadges.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(Dimens.spacing8))
+                com.tavro.ui.badges.MatchedStreamBadgesFlow(
+                    badges = matchedBadges,
+                    badgeHeight = 19.dp,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else if (metadataPills.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(Dimens.spacing8))
                 val pillShape = TavroRadii.concentricShape(DownloadTokens.heroCornerRadius, DownloadTokens.heroPaddingHorizontal)
                 FlowRow(

@@ -991,7 +991,8 @@ fun MediaDetailsScreen(
                                         recommendations = buildDetailRecommendations(detail),
                                         onNavigateToMedia = onNavigateToMedia?.let { nav -> { item -> safeNavigate { nav(item) } } },
                                         onAddToPlaylistMedia = { selectedRelatedMediaForPlaylist = it },
-                                        onOpenRecommender = onOpenRecommender
+                                        onOpenRecommender = onOpenRecommender,
+                                        isLoadingRecommendations = (uiState as? MediaDetailsUiState.Success)?.recsLoading == true
                                     )
                                 }
                             }
@@ -1597,7 +1598,8 @@ fun MediaDetailsScreen(
                                             recommendations = buildDetailRecommendations(detail),
                                             onNavigateToMedia = onNavigateToMedia?.let { nav -> { item -> safeNavigate { nav(item) } } },
                                             onAddToPlaylistMedia = { selectedRelatedMediaForPlaylist = it },
-                                            onOpenRecommender = onOpenRecommender
+                                            onOpenRecommender = onOpenRecommender,
+                                            isLoadingRecommendations = (uiState as? MediaDetailsUiState.Success)?.recsLoading == true
                                         )
                                     }
                                 }
@@ -2057,6 +2059,7 @@ fun MediaDetailsScreen(
 
                 val uiBlurEnabled = LocalUiBlurEnabled.current
                 val isLiquidTrailer = LocalGlassStyle.current == GlassStyle.LIQUID
+                val glassPerfMode = com.tavro.ui.theme.LocalGlassPerformanceMode.current
                 val canBlurTrailer = uiBlurEnabled &&
                     !context.isLowEndHardware() &&
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -2134,6 +2137,9 @@ fun MediaDetailsScreen(
                                             )
                                         }
                                         noiseFactor = if (isLiquidTrailer) 0f else TavroGlassTokens.AppleFrostNoiseFactor
+                                        inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(
+                                            TavroGlassTokens.effectiveHazeInputScale(glassPerfMode)
+                                        )
                                         fallbackTint = HazeTint(TavroGlassTokens.fallbackFill(isAmoled))
                                     }
                                 } else {
@@ -2365,6 +2371,7 @@ fun Modifier.mediaDetailsGlassSurface(
         hazeState != null
 
     val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
+    val glassPerfMode = com.tavro.ui.theme.LocalGlassPerformanceMode.current
 
     return this
         .clip(shape)
@@ -2389,6 +2396,9 @@ fun Modifier.mediaDetailsGlassSurface(
                         )
                     }
                     noiseFactor = if (isLiquidGlass) 0f else TavroGlassTokens.AppleFrostNoiseFactor
+                    inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(
+                                            TavroGlassTokens.effectiveHazeInputScale(glassPerfMode)
+                                        )
                     fallbackTint = HazeTint(TavroGlassTokens.fallbackFill(isAmoled))
                 }
             } else {
@@ -2467,8 +2477,8 @@ fun MediaDetailsGlassIconButton(
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 40.dp,
-    radius: Dp = 20.dp,
+    size: Dp = com.tavro.ui.components.TavroBackButtonTokens.VisualSize,
+    radius: Dp = com.tavro.ui.components.TavroBackButtonTokens.CornerRadius,
     iconSize: Dp = 20.dp,
     hazeState: HazeState? = null,
     isOverArtwork: Boolean = false,
@@ -2489,13 +2499,15 @@ fun MediaDetailsGlassIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = Color.White.copy(alpha = 0.96f),
+            tint = com.tavro.ui.components.TavroBackButtonTokens.IconTint,
             modifier = Modifier
                 .size(iconSize)
                 .liquidButtonIconMotion(
                     pressProgress = pressProgress,
-                    nudgeX = if (icon == Icons.AutoMirrored.Filled.ArrowBack) (-2).dp else 0.dp,
-                    scaleBoost = 0.16f,
+                    nudgeX = if (icon == Icons.AutoMirrored.Filled.ArrowBack) {
+                        com.tavro.ui.components.TavroBackButtonTokens.IconPressNudgeX
+                    } else 0.dp,
+                    scaleBoost = com.tavro.ui.components.TavroBackButtonTokens.IconPressScaleBoost,
                     reduceMotion = reduceMotion
                 )
         )
@@ -2882,13 +2894,13 @@ private fun MediaDetailsLoadingView(
             }
         }
 
-        // 3. Persistent escapable Back Button during slow metadata/provider loads
+        // 3. Persistent escapable Back Button during slow metadata/provider loads (matches loaded top-right orb)
         Box(
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .align(Alignment.TopEnd)
                 .statusBarsPadding()
                 .padding(top = Dimens.spacing8)
-                .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing16, includeRailClearance = false)
+                .adaptiveHorizontalSafePadding(baseEnd = Dimens.spacing16, includeRailClearance = false)
                 .zIndex(10f)
         ) {
             MediaDetailsGlassIconButton(

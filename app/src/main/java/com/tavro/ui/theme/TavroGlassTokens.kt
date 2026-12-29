@@ -97,6 +97,13 @@ object TavroGlassTokens {
     const val ScrimAlpha: Float = 0.65f
     const val NoiseFactor: Float = 0.045f
     const val AppleFrostNoiseFactor: Float = 0.022f
+    /** Downscaled Haze 1.7.2 input ratio (~9x fewer blurred pixels per scroll frame). */
+    const val ChromeHazeInputScale: Float = 0.33f
+    /** Ultra-light input ratio when Glass Performance Mode is enabled (~16x fewer pixels). */
+    const val PerformanceHazeInputScale: Float = 0.25f
+
+    fun effectiveHazeInputScale(performanceMode: Boolean): Float =
+        if (performanceMode) PerformanceHazeInputScale else ChromeHazeInputScale
 
     // Translucent frosted fills when blur material is enabled; opaque fallback when disabled
     val BaseDark: Color = TavroColors.GlassBaseDark
@@ -187,11 +194,15 @@ object TavroGlassTokens {
     fun resolveSheetContainerColor(
         isLiquidGlass: Boolean,
         isAmoled: Boolean,
-        blurEnabled: Boolean
-    ): Color = if (isLiquidGlass && blurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        TavroLiquidGlassTokens.sheetWindowFill(isAmoled = isAmoled, blurEnabled = true)
-    } else {
-        sheetWindowFill(isAmoled = isAmoled, blurEnabled = blurEnabled)
+        blurEnabled: Boolean,
+        isOverVideo: Boolean = false
+    ): Color = when {
+        isOverVideo -> TavroSlideUpTokens.overVideoFallbackFill(isAmoled)
+        isLiquidGlass && blurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            TavroLiquidGlassTokens.sheetWindowFill(isAmoled = isAmoled, blurEnabled = true)
+        blurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            TavroSlideUpTokens.frostedWindowFill(isAmoled)
+        else -> TavroSlideUpTokens.sheetFallbackFill(isAmoled)
     }
 
     fun sheetWindowFill(isAmoled: Boolean, blurEnabled: Boolean): Color =
@@ -234,8 +245,28 @@ internal fun resolveWindowBlurRadiusPx(
     return if (isLiquidGlass) (requestedBlurPx * 0.68f).toInt().coerceAtLeast(30) else requestedBlurPx
 }
 
-private fun applyWindowBlurAttributes(window: Window, targetBlurPx: Int) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+private fun applyWindowBlurAttributes(
+    window: Window,
+    targetBlurPx: Int,
+    adjustResizeOnLegacy: Boolean = false
+) {
+    // Prevent Android 10 (API 26-30) from stacking default 0.60 OS dim on top of our spotlight scrim.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+        runCatching {
+            window.setDimAmount(0f)
+            if (adjustResizeOnLegacy) {
+                @Suppress("DEPRECATION")
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val lp = window.attributes
+                    lp.layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    window.attributes = lp
+                }
+            }
+        }
+        return
+    }
     Api31WindowBlur.apply(window, targetBlurPx)
 }
 
@@ -285,7 +316,8 @@ fun rememberIsSheetDismissing(sheetState: SheetState): Boolean {
 fun ApplyWindowBlurEffect(
     enabled: Boolean = LocalUiBlurEnabled.current,
     blurRadiusPx: Int = 76,
-    dismissing: Boolean = false
+    dismissing: Boolean = false,
+    adjustResizeOnLegacy: Boolean = false
 ) {
     val view = LocalView.current
     val isLowEnd = LocalContext.current.isLowEndHardware()
@@ -296,13 +328,13 @@ fun ApplyWindowBlurEffect(
         requestedBlurPx = blurRadiusPx,
         isLiquidGlass = isLiquidGlass
     )
-    DisposableEffect(view, targetBlurPx) {
+    DisposableEffect(view, targetBlurPx, adjustResizeOnLegacy) {
         val window = (view.parent as? DialogWindowProvider)?.window
             ?: generateSequence(view.parent) { it.parent }
                 .filterIsInstance<DialogWindowProvider>()
                 .firstOrNull()?.window
         if (window != null) {
-            applyWindowBlurAttributes(window, targetBlurPx)
+            applyWindowBlurAttributes(window, targetBlurPx, adjustResizeOnLegacy)
         }
         onDispose {
             if (window != null) {
@@ -368,8 +400,10 @@ object TavroHeaderHazeTokens {
 }
 
 enum class GlassSurfaceRole {
-    /** Large modal dialogs, alert cards, bottom sheets, and popovers. */
+    /** Large modal dialogs, alert cards, and popovers. */
     MODAL_DIALOG,
+    /** Bottom slide-up modal sheets (opt-in scrim-first glass + curved top rim only). */
+    MODAL_SHEET,
     /** Compact floating pills, snackbars, and small interactive chips. */
     COMPACT_PILL
 }
@@ -386,17 +420,23 @@ fun Modifier.tavroGlassCard(
     useLiveRefraction: Boolean = false,
     pressProgress: Float = 0f,
     surfaceRole: GlassSurfaceRole = GlassSurfaceRole.MODAL_DIALOG,
-    useLocalActiveHaze: Boolean = true
+    useLocalActiveHaze: Boolean = true,
+    scrimBacked: Boolean = false,
+    drawTopRimOnly: Boolean = false,
+    isOverVideo: Boolean = false
 ): Modifier = composed {
     val uiBlurEnabled = LocalUiBlurEnabled.current
     val resolvedAmoled = isAmoled ?: LocalAmoledMode.current
     val isLiquidGlass = LocalGlassStyle.current == com.tavro.data.preferences.GlassStyle.LIQUID
+    val isSheetRole = surfaceRole == GlassSurfaceRole.MODAL_SHEET
     val isDialogRole = surfaceRole == GlassSurfaceRole.MODAL_DIALOG
+    val useModalScrimFirst = isSheetRole || (isDialogRole && scrimBacked)
     val inSeparateWindow = rememberIsHostedInSeparateWindow()
+    val overlayDepth = if (inSeparateWindow) 0 else com.tavro.ui.components.LocalOverlayDepth.current
     // Never sample Activity-window HazeState across separate OS Dialog/Popup windows (would block
     // ApplyWindowBlurEffect with opaque backdropBaseColor or draw stale/missing window pixels).
     val resolvedHazeState = when {
-        inSeparateWindow -> null
+        inSeparateWindow || isOverVideo -> null
         hazeState != null -> hazeState
         useLocalActiveHaze -> LocalActiveHazeState.current
         else -> null
@@ -408,9 +448,12 @@ fun Modifier.tavroGlassCard(
         }
     }
     val isLowEnd = LocalContext.current.isLowEndHardware()
+    val glassPerfMode = LocalGlassPerformanceMode.current
     val canUseLiveAgsl = isLiquidGlass &&
         useLiveRefraction &&
+        !glassPerfMode &&
         !inSeparateWindow &&
+        !isOverVideo &&
         uiBlurEnabled &&
         !isLowEnd &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -420,21 +463,33 @@ fun Modifier.tavroGlassCard(
         return@composed this.liquidGlassBackdrop(
             shape = shape,
             cornerRadius = cornerRadius,
-            preset = if (isDialogRole) LiquidGlassPreset.FLOATING_CHROME else LiquidGlassPreset.COMPACT_PILL,
+            preset = if (isDialogRole || isSheetRole) LiquidGlassPreset.FLOATING_CHROME else LiquidGlassPreset.COMPACT_PILL,
             pressProgress = pressProgress
         )
     }
 
-    val fallback = if (inSeparateWindow && uiBlurEnabled && !isLowEnd && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (isLiquidGlass && isDialogRole) {
-            TavroLiquidGlassTokens.dialogWindowFill(isAmoled = resolvedAmoled, blurEnabled = true)
-        } else {
-            TavroGlassTokens.sheetWindowFill(isAmoled = resolvedAmoled, blurEnabled = true)
+    val fallback = when {
+        isOverVideo -> TavroSlideUpTokens.overVideoFallbackFill(resolvedAmoled)
+        isSheetRole && inSeparateWindow && uiBlurEnabled && !isLowEnd && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            TavroGlassTokens.resolveSheetContainerColor(isLiquidGlass, resolvedAmoled, true)
+        isSheetRole -> TavroSlideUpTokens.sheetFallbackFill(resolvedAmoled)
+        useModalScrimFirst && inSeparateWindow && uiBlurEnabled && !isLowEnd && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (isLiquidGlass) TavroLiquidGlassTokens.dialogWindowFill(resolvedAmoled, true)
+            else TavroDialogTokens.FrostedDialogGlazeDark.let {
+                if (resolvedAmoled) TavroDialogTokens.FrostedDialogGlazeAmoled else it
+            }
         }
-    } else {
-        TavroGlassTokens.fallbackFill(resolvedAmoled)
+        useModalScrimFirst -> TavroDialogTokens.dialogFallbackFill(resolvedAmoled)
+        inSeparateWindow && uiBlurEnabled && !isLowEnd && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (isLiquidGlass && isDialogRole) {
+                TavroLiquidGlassTokens.dialogWindowFill(isAmoled = resolvedAmoled, blurEnabled = true)
+            } else {
+                TavroGlassTokens.sheetWindowFill(isAmoled = resolvedAmoled, blurEnabled = true)
+            }
+        }
+        else -> TavroGlassTokens.fallbackFill(resolvedAmoled)
     }
-    val canBlur = uiBlurEnabled && !isLowEnd && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && resolvedHazeState != null
+    val canBlur = uiBlurEnabled && !isLowEnd && !isOverVideo && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && resolvedHazeState != null
     val resolvedBorderWidth = if (useSpecularBrush && borderWidth <= TavroGlassTokens.HairlineWidth) {
         0.85.dp
     } else {
@@ -450,13 +505,22 @@ fun Modifier.tavroGlassCard(
                         canDrawArea = canDrawAreaFilter
                     }
                     backgroundColor = TavroGlassTokens.backdropBaseColor(resolvedAmoled)
-                    this.blurRadius = when {
-                        isLiquidGlass && isDialogRole -> TavroLiquidGlassTokens.DialogCrystalBlurRadius
+                    val baseBlur = when {
+                        isLiquidGlass && (isDialogRole || isSheetRole) -> TavroLiquidGlassTokens.DialogCrystalBlurRadius
                         isLiquidGlass -> TavroLiquidGlassTokens.OverlayCrystalBlurRadius
                         else -> blurRadius
                     }
+                    this.blurRadius = if (useModalScrimFirst && overlayDepth > 0) {
+                        minOf(baseBlur, TavroDialogTokens.NestedOverlayMaxBlurRadius)
+                    } else {
+                        baseBlur
+                    }
                     tints = when {
-                        isLiquidGlass && isDialogRole -> TavroLiquidGlassTokens.dialogHazeTints(resolvedAmoled)
+                        isSheetRole && isLiquidGlass -> TavroLiquidGlassTokens.sheetHazeTints(resolvedAmoled, overlayDepth)
+                        isSheetRole -> TavroSlideUpTokens.frostedSheetHazeTints(resolvedAmoled, overlayDepth)
+                        useModalScrimFirst && isLiquidGlass -> TavroLiquidGlassTokens.dialogHazeTints(resolvedAmoled, overlayDepth)
+                        useModalScrimFirst -> TavroDialogTokens.frostedDialogHazeTints(resolvedAmoled, overlayDepth)
+                        isLiquidGlass && isDialogRole -> TavroLiquidGlassTokens.dialogHazeTints(resolvedAmoled, overlayDepth = 0)
                         isLiquidGlass -> TavroLiquidGlassTokens.crystalHazeTints(
                             isAmoled = resolvedAmoled,
                             variant = LiquidGlassVariant.DARK_CRYSTAL,
@@ -468,10 +532,14 @@ fun Modifier.tavroGlassCard(
                         )
                     }
                     noiseFactor = when {
-                        isLiquidGlass && isDialogRole -> TavroLiquidGlassTokens.DialogCrystalNoiseFactor
+                        isLiquidGlass && (isDialogRole || isSheetRole) -> TavroLiquidGlassTokens.DialogCrystalNoiseFactor
                         isLiquidGlass -> TavroLiquidGlassTokens.CrystalNoiseFactor
+                        useModalScrimFirst -> TavroDialogTokens.DialogFrostNoiseFactor
                         else -> TavroGlassTokens.AppleFrostNoiseFactor
                     }
+                    inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(
+                        TavroGlassTokens.effectiveHazeInputScale(glassPerfMode)
+                    )
                     fallbackTint = HazeTint(fallback)
                 }
             } else {
@@ -480,15 +548,19 @@ fun Modifier.tavroGlassCard(
         )
         .then(
             if (isLiquidGlass) {
-                if (isDialogRole) {
-                    Modifier.liquidGlassDialogEdgeOverlay(
+                when {
+                    isSheetRole || drawTopRimOnly -> Modifier.liquidGlassSheetTopRim(
+                        isAmoled = resolvedAmoled,
+                        lightState = LocalLiquidLightState.current,
+                        shape = shape
+                    )
+                    isDialogRole -> Modifier.liquidGlassDialogEdgeOverlay(
                         shape = shape,
                         isAmoled = resolvedAmoled,
                         lightState = LocalLiquidLightState.current,
                         isSeparateWindow = inSeparateWindow
                     )
-                } else {
-                    Modifier.liquidGlassButtonEdgeOverlay(
+                    else -> Modifier.liquidGlassButtonEdgeOverlay(
                         shape = shape,
                         isAmoled = resolvedAmoled,
                         pressProgress = pressProgress,

@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -42,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -58,6 +62,7 @@ import com.tavro.data.preferences.GlassStyle
 import com.tavro.data.profile.ProfileRepository
 import com.tavro.data.profile.UserProfile
 import com.tavro.ui.components.IsolateSeparateWindowOverlayLocals
+import com.tavro.ui.components.LocalOverlayDepth
 import com.tavro.ui.components.RegisterInWindowGlassOverlay
 import com.tavro.ui.components.rememberWindowSafeGlassOverlayHost
 import com.tavro.ui.components.tvFocusable
@@ -66,18 +71,18 @@ import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.ApplyWindowBlurEffect
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
+import com.tavro.ui.theme.TavroDialogTokens
 import com.tavro.ui.theme.TavroGlassTokens
-import com.tavro.ui.theme.TavroLiquidGlassTokens
 import com.tavro.ui.theme.TavroMotionTokens
 import com.tavro.ui.theme.GoldAccent
 import com.tavro.ui.theme.LocalGlassStyle
 import com.tavro.ui.theme.LocalReduceMotion
-import com.tavro.ui.theme.Motion
 import com.tavro.ui.theme.ShapeDialog
 import com.tavro.ui.theme.ShapeFull
 import com.tavro.ui.theme.ShapeL
 import com.tavro.ui.theme.adaptiveGlassPressable
 import com.tavro.ui.theme.adaptiveHorizontalSafePadding
+import com.tavro.ui.theme.dialogContentMorph
 import com.tavro.ui.theme.tavroGlassCard
 import com.tavro.ui.theme.glassElevationShadow
 import com.tavro.ui.theme.pressable
@@ -100,7 +105,10 @@ fun QuickProfileSwitcherDialog(
 
     var pendingUnlockProfile by remember { mutableStateOf<UserProfile?>(null) }
     val reduceMotion = LocalReduceMotion.current
-    val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
+    val glassStyle = LocalGlassStyle.current
+    val isLiquidGlass = glassStyle == GlassStyle.LIQUID
+    val motionSpec = TavroDialogTokens.motionFor(glassStyle)
+    val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
     val dialogAnim = remember { Animatable(if (reduceMotion) 1f else 0f) }
     var isClosing by remember { mutableStateOf(false) }
@@ -109,11 +117,7 @@ fun QuickProfileSwitcherDialog(
         if (!reduceMotion) {
             dialogAnim.animateTo(
                 targetValue = 1f,
-                animationSpec = if (isLiquidGlass) {
-                    TavroMotionTokens.SpringLiquidDialogEnter
-                } else {
-                    TavroMotionTokens.SpringDialogScale
-                }
+                animationSpec = motionSpec.enterSpring
             )
         } else {
             dialogAnim.snapTo(1f)
@@ -125,47 +129,62 @@ fun QuickProfileSwitcherDialog(
         isClosing = true
         coroutineScope.launch {
             if (!reduceMotion) {
-                dialogAnim.animateTo(0f, tween(Motion.DurationExit, easing = Motion.EaseOutQuint))
+                dialogAnim.animateTo(
+                    0f,
+                    tween(motionSpec.exitDurationMs, easing = TavroDialogTokens.ExitEasing)
+                )
             }
             onFinished()
         }
     }
 
     val animVal = dialogAnim.value
-    val targetScrim = if (isLiquidGlass) TavroLiquidGlassTokens.DialogScrimAlpha else TavroGlassTokens.ScrimAlpha
-    val scrimTint = if (isLiquidGlass) TavroLiquidGlassTokens.DialogScrimTint else Color.Black
-    val scrimAlpha = if (reduceMotion) targetScrim else (targetScrim * animVal).coerceIn(0f, targetScrim)
-    val initialScale = if (isLiquidGlass) TavroMotionTokens.LiquidDialogInitialScale else TavroMotionTokens.DialogInitialScale
+    val enterLiftPx = with(density) { motionSpec.enterLiftDp.toPx() }
+    val initialScale = motionSpec.initialScale
     val cardScale = if (reduceMotion) 1f else initialScale + (1f - initialScale) * animVal
-    val cardTranslationY = if (reduceMotion) 0f else (1f - animVal) * (if (isLiquidGlass) 28f else 24f)
+    val cardTranslationY = if (reduceMotion) 0f else (1f - animVal).coerceIn(0f, 1f) * enterLiftPx
 
     val renderSwitcherBody: @Composable (HazeState?) -> Unit = { activeHaze ->
-        Box(
+        val bottomSlidePx = with(density) { 42.dp.toPx() }
+        val sheetTranslationY = if (reduceMotion) 0f else (1f - animVal).coerceIn(0f, 1f) * bottomSlidePx
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(scrimTint.copy(alpha = scrimAlpha))
+                .imePadding()
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = { animateDismiss { onDismissRequest() } }
                 ),
-            contentAlignment = Alignment.Center
+            contentAlignment = Alignment.BottomCenter
         ) {
+            val overlayDepth = if (activeHaze == null) 0 else LocalOverlayDepth.current
+            com.tavro.ui.components.TavroDialogSpotlightScrim(
+                alpha = if (reduceMotion) 1f else animVal.coerceIn(0f, 1f),
+                overlayDepth = overlayDepth,
+                blurActiveOverride = if (activeHaze != null) true else null,
+            )
             val windowDims = rememberWindowDimensions()
+            val resolvedMaxHeight = TavroDialogTokens.maxDialogHeight(
+                availableHeight = maxHeight,
+                isCuratedHero = false,
+                imeVisible = false
+            )
             Box(
                 modifier = Modifier
-                    .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing16, baseEnd = Dimens.spacing16, includeRailClearance = false)
+                    .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing12, baseEnd = Dimens.spacing12, includeRailClearance = false)
+                    .padding(bottom = Dimens.spacing16)
                     .widthIn(max = if (windowDims.isWideViewport) 480.dp else Dimens.maxDialogWidth)
                     .fillMaxWidth()
-                    .heightIn(max = windowDims.dialogMaxHeight())
+                    .heightIn(max = resolvedMaxHeight)
                     .graphicsLayer {
                         alpha = animVal.coerceIn(0f, 1f)
                         scaleX = cardScale
                         scaleY = cardScale
-                        translationY = cardTranslationY
+                        translationY = sheetTranslationY
                     }
                     .glassElevationShadow(
-                        cornerRadius = TavroGlassTokens.RadiusDialog,
+                        cornerRadius = TavroDialogTokens.RadiusModal,
                         elevationAlpha = if (isLiquidGlass) 0.36f else 0.22f,
                         ambientBlur = 20.dp,
                         ambientDrop = 10.dp
@@ -173,8 +192,10 @@ fun QuickProfileSwitcherDialog(
                     .tavroGlassCard(
                         shape = ShapeDialog,
                         hazeState = activeHaze ?: hazeState,
-                        useSpecularBrush = true
+                        useSpecularBrush = true,
+                        scrimBacked = true
                     )
+                    .dialogContentMorph(reduceMotion = reduceMotion)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -186,6 +207,19 @@ fun QuickProfileSwitcherDialog(
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, bottom = 2.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 36.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.24f))
+                        )
+                    }
                     QuickProfileSwitcherHeader(
                         onClose = { animateDismiss { onDismissRequest() } },
                     )
@@ -243,27 +277,16 @@ fun QuickProfileSwitcherDialog(
         }
     }
 
-    val overlayHost = rememberWindowSafeGlassOverlayHost()
-    val overlayKey = remember { Any() }
-
-    if (overlayHost != null) {
-        BackHandler { animateDismiss { onDismissRequest() } }
-        RegisterInWindowGlassOverlay(
-            host = overlayHost,
-            key = overlayKey,
-            visible = true
-        ) { hostHaze ->
-            renderSwitcherBody(hostHaze)
-        }
-    } else {
-        Dialog(
-            onDismissRequest = { animateDismiss { onDismissRequest() } },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            IsolateSeparateWindowOverlayLocals {
-                ApplyWindowBlurEffect(dismissing = isClosing)
-                renderSwitcherBody(null)
-            }
+    Dialog(
+        onDismissRequest = { animateDismiss { onDismissRequest() } },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        IsolateSeparateWindowOverlayLocals {
+            ApplyWindowBlurEffect(
+                blurRadiusPx = TavroDialogTokens.DefaultWindowBlurPx,
+                dismissing = isClosing,
+            )
+            renderSwitcherBody(null)
         }
     }
 
@@ -328,14 +351,14 @@ private fun QuickProfileSwitcherHeader(
                     .size(36.dp)
                     .aspectRatio(1f)
                     .clip(CircleShape)
-                    .background(TavroColors.SurfaceSubtle)
+                    .background(Color(0xFF0B0D14).copy(alpha = 0.48f))
                     .border(TavroGlassTokens.HairlineWidth, TavroGlassTokens.HairlineBorder, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
                     contentDescription = "Close",
-                    tint = TavroColors.TextWhite72,
+                    tint = TavroColors.TextWhite96,
                     modifier = Modifier.size(Dimens.iconM),
                 )
             }
@@ -405,19 +428,39 @@ private fun QuickProfileSwitcherRow(
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AvatarWithThinRing(
-                avatarId = item.avatarId,
-                avatarSize = 44.dp,
-                ringGap = 2.dp,
-                ringBorderWidth = if (isActive) 1.5.dp else TavroGlassTokens.HairlineWidth,
-                ringColor = if (item.avatarId.startsWith("gift:")) {
-                    GoldAccent.copy(alpha = 0.65f)
-                } else {
-                    Color.White.copy(alpha = 0.28f)
-                },
-                isSelected = isActive,
-                showSelectedCheck = false,
-            )
+            Box(contentAlignment = Alignment.Center) {
+                AvatarWithThinRing(
+                    avatarId = item.avatarId,
+                    avatarSize = 44.dp,
+                    ringGap = 2.dp,
+                    ringBorderWidth = if (isActive) 1.5.dp else TavroGlassTokens.HairlineWidth,
+                    ringColor = if (item.avatarId.startsWith("gift:")) {
+                        GoldAccent.copy(alpha = 0.65f)
+                    } else {
+                        Color.White.copy(alpha = 0.28f)
+                    },
+                    isSelected = isActive,
+                    showSelectedCheck = false,
+                )
+                if (isActive) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFF5F5F7))
+                            .border(1.5.dp, Color(0xFF101014), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = "Edit active profile",
+                            tint = Color(0xFF09090C),
+                            modifier = Modifier.size(10.dp),
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.width(12.dp))
 
@@ -434,33 +477,21 @@ private fun QuickProfileSwitcherRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(2.dp))
-                if (resolvedBanner != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(GoldAccent),
-                        )
-                        Text(
-                            text = resolvedBanner.title,
-                            style = AppGlassTypography.caption.copy(
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = TavroColors.TextWhite82,
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                if (item.isPinLocked) {
+                    Text(
+                        text = if (item.isKids) "Kids · PIN locked" else "${item.type.displayName} · PIN locked",
+                        style = AppGlassTypography.caption.copy(
+                            fontSize = 11.5.sp,
+                            color = TavroColors.TextWhite54,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 } else {
                     Text(
                         text = if (item.isKids) "Kids profile" else item.type.displayName,
                         style = AppGlassTypography.caption.copy(
-                            fontSize = 11.sp,
+                            fontSize = 11.5.sp,
                             color = TavroColors.TextWhite54,
                         ),
                         maxLines = 1,
@@ -559,7 +590,7 @@ private fun QuickProfileManageButton(
             )
             Spacer(modifier = Modifier.width(Dimens.spacing8))
             Text(
-                text = "Manage Profiles",
+                text = "Manage profiles",
                 style = AppGlassTypography.primaryButton,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

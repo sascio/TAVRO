@@ -40,7 +40,11 @@ data class MediaItem(
         * entry. Additive with a default — cached snapshots stay decodable.
         */
        val altTitles: List<String> = emptyList(),
-       val episodeCount: Int? = null
+    val episodeCount: Int? = null,
+    val voteCount: Int? = null,
+    val tmdbRating: String? = null,
+    val originalLanguage: String? = null,
+    val originCountry: List<String> = emptyList()
 ) {
     fun withEnrichment(
         logoUrl: String? = this.logoUrl,
@@ -53,7 +57,11 @@ data class MediaItem(
         genres: List<String> = this.genres,
         releaseDate: String? = this.releaseDate,
         releaseStatus: ReleaseStatus? = this.releaseStatus,
-        episodeCount: Int? = this.episodeCount
+        episodeCount: Int? = this.episodeCount,
+        voteCount: Int? = this.voteCount,
+        tmdbRating: String? = this.tmdbRating,
+        originalLanguage: String? = this.originalLanguage,
+        originCountry: List<String> = this.originCountry
     ): MediaItem {
         return this.copy(
             logoUrl = logoUrl ?: this.logoUrl,
@@ -66,7 +74,11 @@ data class MediaItem(
             genres = if (genres.isNotEmpty()) genres else this.genres,
             releaseDate = releaseDate ?: this.releaseDate,
             releaseStatus = releaseStatus ?: this.releaseStatus,
-            episodeCount = episodeCount ?: this.episodeCount
+            episodeCount = episodeCount ?: this.episodeCount,
+            voteCount = voteCount ?: this.voteCount,
+            tmdbRating = tmdbRating ?: this.tmdbRating,
+            originalLanguage = originalLanguage ?: this.originalLanguage,
+            originCountry = if (originCountry.isNotEmpty()) originCountry else this.originCountry
         )
     }
 }
@@ -155,7 +167,11 @@ data class MediaDetail(
      * carry their own AniList id; getDetails resolves `anilist:`/`mal:` ids
      * through AniZip→TMDB (never a fabricated id).
      */
-    val anilistRecommendations: List<AniListRecommendationEntry> = emptyList()
+    val anilistRecommendations: List<AniListRecommendationEntry> = emptyList(),
+    val originalLanguage: String? = null,
+    val originCountry: List<String> = emptyList(),
+    val voteCount: Int? = null,
+    val tmdbRating: String? = null
 )
 
 @Immutable
@@ -232,7 +248,10 @@ data class StreamSource(
     val sourceType: String? = null,
     val tags: List<String> = emptyList(),
     val language: String? = null,
-    val isOfficialProvider: Boolean = false
+    val isOfficialProvider: Boolean = false,
+    val isSequential: Boolean = false,
+    val audioLanguages: List<String> = emptyList(),
+    val isMultiAudio: Boolean = false
 ) {
     val server: String get() = serverName
     val isM3M8: Boolean get() = isM3u8

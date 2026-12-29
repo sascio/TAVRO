@@ -179,4 +179,19 @@ class HomeAnimeTabTest {
         assertFalse(allHero.any { it.id == "4" })
         assertTrue(allHero.size >= 4)
     }
+
+    @Test
+    fun providerTabsDoNotOfferAnimeWhenProviderRowsHaveNoAnime() {
+        val movie = MediaItem(id = "101", title = "Provider movie", url = "tmdb://101", posterUrl = null, type = MediaType.MOVIE)
+        val series = MediaItem(id = "102", title = "Provider series", url = "tmdb://102", posterUrl = null, type = MediaType.TV_SERIES)
+        val rows = listOf(
+            CatalogRow(title = "Trending Movies on Netflix", items = listOf(movie)),
+            CatalogRow(title = "Popular Series on Netflix", items = listOf(series))
+        )
+        val tabs = computeHomeTabs(rows, alwaysIncludeAnime = false)
+        assertTrue(HomeFilterTab.MOVIES in tabs)
+        assertTrue(HomeFilterTab.TV_SHOWS in tabs)
+        assertFalse(HomeFilterTab.ANIME in tabs)
+    }
+
 }

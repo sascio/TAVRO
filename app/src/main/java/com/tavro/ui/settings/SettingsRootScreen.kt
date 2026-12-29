@@ -152,6 +152,16 @@ fun SettingsRootScreen(
     )
 
     val backgroundColor = if (isAmoled) TavroColors.AmoledBackground else TavroColors.Background
+    val prefs = remember(context) { com.tavro.data.preferences.PreferencesRepository.getInstance(context) }
+    val ambienceSource by prefs.settingsAmbienceSource.collectAsState(initial = com.tavro.data.preferences.SettingsAmbienceSource.BANNER)
+    val ambientEntitlements = com.tavro.data.gifts.LocalEntitlements.current
+    val ambientBanner = activeProfile.equippedPixelBannerKey()
+    val ambientColor = remember(ambienceSource, ambientBanner, activeProfile.avatarId, ambientEntitlements) {
+        when (ambienceSource) {
+            com.tavro.data.preferences.SettingsAmbienceSource.PROFILE -> activeProfile.getAvatarColor()
+            com.tavro.data.preferences.SettingsAmbienceSource.BANNER -> ambientBanner?.takeIf { ambientEntitlements.hasCosmetic(com.tavro.core.gifts.CosmeticSlot.PIXEL_BANNER, it) }?.let { com.tavro.data.gifts.PixelArtCatalog.resolveBanner(it).accentColor }
+        }
+    }
 
     val navLayout = LocalNavigationLayout.current
     val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -166,15 +176,15 @@ fun SettingsRootScreen(
             .fillMaxSize()
             .background(backgroundColor)
             .then(
-                if (!isAmoled) {
+                if (ambientColor != null || !isAmoled) {
                     Modifier.drawBehind {
                         val maxDim = maxOf(size.width, size.height)
                         drawRect(
                             brush = Brush.radialGradient(
-                                0.00f to TavroColors.AmbientIndigo.copy(alpha = 0.14f),
-                                0.45f to TavroColors.AmbientIndigo.copy(alpha = 0.06f),
+                                0.00f to (ambientColor ?: TavroColors.AmbientIndigo).copy(alpha = if (isAmoled) 0.13f else 0.17f),
+                                0.45f to (ambientColor ?: TavroColors.AmbientIndigo).copy(alpha = 0.05f),
                                 0.80f to Color.Transparent,
-                                center = Offset(size.width * 0.90f, size.height * 0.15f),
+                                center = Offset(size.width * 0.10f, size.height * 0.08f),
                                 radius = maxDim * 0.90f
                             )
                         )
@@ -456,7 +466,6 @@ fun SettingsRootScreen(
                 item(key = "account_settings_entry") {
                     Box(
                         modifier = Modifier
-                            .padding(horizontal = Dimens.spacing20)
                             .padding(bottom = Dimens.spacing24)
                             .gpuStaggeredEntrance(
                                 key = "account_settings_entry",

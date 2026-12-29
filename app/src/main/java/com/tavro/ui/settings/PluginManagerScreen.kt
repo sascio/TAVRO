@@ -425,9 +425,8 @@ fun PluginManagerScreen(
                     .widthIn(max = Dimens.maxDialogWidth)
                     .fillMaxWidth()
                     .heightIn(max = windowDimensions.dialogMaxHeight())
-                    .pluginsGlassSurface(
-                        shape = RoundedCornerShape(PluginsGlassTokens.RadiusDialog),
-                        isSheetOrDialog = true
+                    .pluginsRowGlass(
+                        shape = RoundedCornerShape(PluginsGlassTokens.RadiusDialog)
                     )
                     .padding(Dimens.spacing24)
             ) {

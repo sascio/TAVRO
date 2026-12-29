@@ -198,7 +198,9 @@ class GiftCoreEngineTest {
         assertFalse(standardSnapshot.hasCreatorAllAccess)
         assertFalse(standardSnapshot.hasFeature("future_pro_perk"))
         assertTrue(standardSnapshot.unlockedAvatars().isEmpty())
-        assertTrue(standardSnapshot.unlockedPixelBanners().isEmpty())
+        assertEquals(listOf(EntitlementSnapshot.FREE_STARTER_BANNER_KEY), standardSnapshot.unlockedPixelBanners().map { it.key })
+        assertFalse(standardSnapshot.hasCosmetic(CosmeticSlot.PIXEL_BANNER, "pixel.midnight_tram"))
+        assertFalse(standardSnapshot.hasCosmetic(CosmeticSlot.AVATAR_PRESET, "gift:premium_avatar_1"))
 
         val vipReceipt = SignedGiftReceipt(
             sub = "user-creator-vip",

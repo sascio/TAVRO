@@ -9,11 +9,14 @@ import com.tavro.ui.theme.AppFontRuntime
 import com.tavro.ui.theme.InterFontFamily
 import com.tavro.ui.theme.JetBrainsSansFontFamily
 import com.tavro.ui.theme.OswaldFontFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 enum class AppFontPreset(
     val id: String,
@@ -26,7 +29,7 @@ enum class AppFontPreset(
         id = "cinema",
         label = "Cinema Mix",
         tag = "v1.9.5",
-        description = "JetBrains Sans with Oswald condensed metadata (v1.9.5)",
+        description = "JetBrains Sans paired with Oswald condensed metadata",
         defaultUseOswald = true
     ),
     INTER_CLASSIC(
@@ -239,6 +242,10 @@ object AppFontManager {
     private const val KEY_CUSTOM_FONTS = "custom_fonts"
     private const val KEY_NORMALIZE = "display_normalize"
     private const val FONTS_DIR = "fonts"
+    private val customFamilyCache = ConcurrentHashMap<String, FontFamily>()
+
+    private fun cacheKey(record: CustomFontRecord): String =
+        "${record.id}:${record.fileName}:${record.sizeBytes}"
 
     private fun fontsDir(context: Context): File =
         File(context.filesDir, FONTS_DIR).apply { if (!exists()) mkdirs() }
@@ -287,7 +294,7 @@ object AppFontManager {
     }
 
     fun readSyncState(context: Context): TypographyPreferencesState {
-        val prefs = context.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE)
+        val prefs = context.applicationContext.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE)
         return TypographyPreferencesState(
             selectedFontId = prefs.getString(KEY_FONT_ID, AppFontPreset.DEVICE_SYSTEM.id)
                 ?: AppFontPreset.DEVICE_SYSTEM.id,
@@ -299,8 +306,8 @@ object AppFontManager {
         )
     }
 
-    fun saveSyncState(context: Context, state: TypographyPreferencesState) {
-        context.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE)
+    private fun syncStateEditor(context: Context, state: TypographyPreferencesState) =
+        context.applicationContext.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_FONT_ID, state.selectedFontId)
             .putBoolean(KEY_USE_OSWALD, state.useCondensedMetadata)
@@ -308,7 +315,16 @@ object AppFontManager {
             .putString(KEY_SCOPE, state.customFontScope.id)
             .putString(KEY_CUSTOM_FONTS, encodeRecords(state.customFonts))
             .putBoolean(KEY_NORMALIZE, state.displayNormalizeEnabled)
-            .apply()
+
+    fun saveSyncState(context: Context, state: TypographyPreferencesState) {
+        syncStateEditor(context, state).apply()
+    }
+
+    /** Cloud restore waits until the startup mirror has actually been persisted. */
+    suspend fun persistSyncState(context: Context, state: TypographyPreferencesState): Unit = withContext(Dispatchers.IO) {
+        if (!syncStateEditor(context, state).commit()) {
+            throw java.io.IOException("Unable to persist restored typography preferences")
+        }
     }
 
     fun restoreSync(context: Context): TypographyPreferencesState {
@@ -318,23 +334,54 @@ object AppFontManager {
     }
 
     fun loadCustomFontFamily(context: Context, record: CustomFontRecord): FontFamily? {
+        val key = cacheKey(record)
+        customFamilyCache[key]?.let { return it }
         return runCatching {
             val file = File(fontsDir(context), record.fileName)
             if (!file.exists() || file.length() <= 12L) return null
             val typeface = Typeface.createFromFile(file) ?: return null
-            FontFamily(typeface)
+            FontFamily(typeface).also { customFamilyCache[key] = it }
         }.getOrNull()
     }
 
     /**
+     * Offloads custom `.ttf`/`.otf` disk checks and `Typeface.createFromFile` decoding to
+     * `Dispatchers.IO`, then swaps [AppFontRuntime] on the main thread to avoid API 29 jank.
+     */
+    suspend fun resolveAndApplyTypography(context: Context, state: TypographyPreferencesState): Boolean {
+        val customRecord = state.activeCustomFont
+        val resolvedCustom = if (customRecord != null) {
+            withContext(Dispatchers.IO) { loadCustomFontFamily(context, customRecord) }
+        } else {
+            null
+        }
+        return withContext(Dispatchers.Main.immediate) {
+            applyResolvedTypography(state, customRecord, resolvedCustom)
+        }
+    }
+
+    /**
      * Resolves and applies typography live to [AppFontRuntime] across all 470+ UI call sites.
-     * Returns true if fallback was triggered because a custom font file was unreadable.
+     * Prefer [resolveAndApplyTypography] from coroutines; this remains for synchronous cold start.
      */
     fun applyTypography(context: Context, state: TypographyPreferencesState): Boolean {
-        var fellBack = false
         val customRecord = state.activeCustomFont
+        val resolvedCustom = if (customRecord != null) {
+            loadCustomFontFamily(context, customRecord)
+        } else {
+            null
+        }
+        return applyResolvedTypography(state, customRecord, resolvedCustom)
+    }
+
+    private fun applyResolvedTypography(
+        state: TypographyPreferencesState,
+        customRecord: CustomFontRecord?,
+        resolvedCustom: FontFamily?
+    ): Boolean {
+        var fellBack = false
         val resolvedSelectedFamily = if (customRecord != null) {
-            loadCustomFontFamily(context, customRecord) ?: run {
+            resolvedCustom ?: run {
                 fellBack = true
                 AppFontPreset.DEVICE_SYSTEM.toFontFamily()
             }
@@ -447,10 +494,14 @@ object AppFontManager {
         }
     }
 
-    fun deleteCustomFontFile(context: Context, record: CustomFontRecord) {
-        runCatching {
+    fun deleteCustomFontFile(context: Context, record: CustomFontRecord): Boolean {
+        return runCatching {
             val file = File(fontsDir(context), record.fileName)
-            if (file.exists()) file.delete()
-        }
+            val removed = !file.exists() || file.delete()
+            if (removed) {
+                customFamilyCache.remove(cacheKey(record))
+            }
+            removed
+        }.getOrDefault(false)
     }
 }

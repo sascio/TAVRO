@@ -80,224 +80,76 @@ import dev.chrisbanes.haze.HazeState
 /**
  * Theme, typography, language, and app-wide visual effects.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppearanceSettingsPage(
     onBack: () -> Unit,
     onOpenTypography: () -> Unit = {},
+    onOpenAppLanguage: () -> Unit = {},
     viewModel: AppearanceSettingsViewModel = viewModel(),
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
-
+    val isAmoled = LocalAmoledMode.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val reduceMotion by viewModel.reduceMotion.collectAsState()
-    val hapticFeedbackEnabled by viewModel.hapticFeedbackEnabled.collectAsState()
-    val amoledMode by viewModel.amoledMode.collectAsState()
-    val uiBlurEnabled by viewModel.uiBlurEnabled.collectAsState()
-    val glassStyle by viewModel.glassStyle.collectAsState()
-    val appLanguageTag by viewModel.appLanguageTag.collectAsState()
-
-    var showResetDialog by remember { mutableStateOf(false) }
-    var showLanguageDialog by remember { mutableStateOf(false) }
-
-    val activeLanguage = AppLanguage.fromTag(appLanguageTag)
-    val languageSummary = if (activeLanguage == AppLanguage.SYSTEM) {
-        stringResource(R.string.language_system_default)
-    } else {
-        activeLanguage.nativeName
-    }
-
-    SettingsScaffold(
-        title = stringResource(R.string.settings_appearance_title),
-        onBack = onBack,
-        modifier = modifier
-    ) { hazeState ->
-        OpenSettingsSectionHeader(title = stringResource(R.string.settings_appearance_language_fonts))
-        OpenSettingsRow(
-            title = stringResource(R.string.settings_app_language_title),
-            subtitle = stringResource(R.string.settings_app_language_subtitle),
-            onClick = { showLanguageDialog = true },
-            trailingContent = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = languageSummary,
-                        style = TextStyle(
-                            fontFamily = AppFontFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp,
-                            color = SettingsTokens.TextWhite72
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 148.dp)
-                    )
-                    Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
-                        contentDescription = null,
-                        tint = SettingsTokens.TextWhite42,
-                        modifier = Modifier.size(18.dp)
-                    )
+    val haptics by viewModel.hapticFeedbackEnabled.collectAsState()
+    val amoled by viewModel.amoledMode.collectAsState()
+    val blur by viewModel.uiBlurEnabled.collectAsState()
+    val material by viewModel.glassStyle.collectAsState()
+    val performance by viewModel.glassPerformanceMode.collectAsState()
+    val progressive by viewModel.progressiveTopBlur.collectAsState()
+    val ambience by viewModel.settingsAmbienceSource.collectAsState()
+    val lang by viewModel.appLanguageTag.collectAsState()
+    val typography by viewModel.typographyState.collectAsState()
+    val selectedIcon by viewModel.appIconId.collectAsState()
+    val icons = remember(context) { com.tavro.data.icons.AppIconManager.availableIcons(context) }
+    val entitlements = com.tavro.data.gifts.LocalEntitlements.current
+    var reset by remember { mutableStateOf(false) }
+    var blurExpanded by remember { mutableStateOf(false) }
+    var iconsExpanded by remember { mutableStateOf(false) }
+    SettingsScaffold(title = stringResource(R.string.settings_appearance_title), onBack = onBack, modifier = modifier) { _ ->
+        SettingsV3SectionLabel("Theme & glass")
+        SettingsV3Slab(isAmoled) {
+            SettingsV3ToggleRow("AMOLED mode", "Pure black OLED surface", amoled, viewModel::setAmoledMode)
+            SettingsV3Divider()
+            PlaybackV3SegmentedRow(title = "Glass material", subtitle = material.description, options = GlassStyle.entries, selected = material, onSelected = viewModel::setGlassStyle, labelProvider = { it.label })
+            SettingsV3Divider()
+            PlaybackV3SegmentedRow(title = "Settings ambience", subtitle = ambience.description, options = com.tavro.data.preferences.SettingsAmbienceSource.entries, selected = ambience, onSelected = viewModel::setSettingsAmbienceSource, labelProvider = { it.label })
+            SettingsV3Divider()
+            SettingsV3DrawerHeaderRow(title = "Blur & effects", subtitle = if (blur) "Blur enabled" else "Blur disabled", expanded = blurExpanded, onToggleExpand = { blurExpanded = !blurExpanded })
+            SettingsV3DrawerWell(isAmoled = isAmoled, expanded = blurExpanded) {
+                SettingsV3ToggleRow("Glass blur", "Blur behind menus and dialogs", blur, viewModel::setUiBlurEnabled)
+                SettingsV3Divider()
+                SettingsV3ToggleRow("Glass performance mode", "Lighter blur for smoother scrolling", performance, viewModel::setGlassPerformanceMode)
+                SettingsV3Divider()
+                SettingsV3ToggleRow("Progressive header blur", "Feather the top edge as you scroll", progressive, viewModel::setProgressiveTopBlur)
+            }
+        }
+        SettingsV3SectionLabel("App icon")
+        SettingsV3Slab(isAmoled) {
+            SettingsV3DrawerHeaderRow(title = "App icon", subtitle = icons.firstOrNull { it.id == selectedIcon }?.label ?: "TAVRO Crimson", expanded = iconsExpanded, onToggleExpand = { iconsExpanded = !iconsExpanded })
+            SettingsV3DrawerWell(isAmoled = isAmoled, expanded = iconsExpanded) {
+                icons.forEachIndexed { index, option ->
+                    if (index > 0) SettingsV3Divider()
+                    SettingsV3NavRow(title = option.label, value = if (selectedIcon == option.id) "Selected" else "Free", onClick = { viewModel.selectAppIcon(option.id, entitlements) }, leadingGlyph = {
+                        com.tavro.ui.icons.AppIconArtwork(icon = option, contentDescription = option.label, usePreviewTeaser = false, modifier = Modifier.size(36.dp))
+                    })
                 }
             }
-        )
-
-        val typoContext = androidx.compose.ui.platform.LocalContext.current
-        val typoPrefs = remember(typoContext) { com.tavro.data.preferences.PreferencesRepository.getInstance(typoContext) }
-        val typoSync = remember(typoContext) { com.tavro.data.preferences.AppFontManager.readSyncState(typoContext) }
-        val typoState by typoPrefs.typographyState.collectAsState(initial = typoSync)
-
-        OpenSettingsRow(
-            title = stringResource(R.string.settings_typography_title),
-            subtitle = stringResource(R.string.settings_typography_row_subtitle),
-            onClick = onOpenTypography,
-            trailingContent = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = typoState.activeSummaryLabel(),
-                        style = TextStyle(
-                            fontFamily = AppFontFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp,
-                            color = SettingsTokens.TextWhite72
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 148.dp)
-                    )
-                    Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
-                        contentDescription = null,
-                        tint = SettingsTokens.TextWhite42,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        )
-
-        OpenSettingsSectionHeader(title = stringResource(R.string.settings_appearance_visual_effects))
-        // Glass material selector: Classic Frosted vs Apple Liquid Glass
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    drawLine(
-                        color = SettingsTokens.HairlineDivider,
-                        start = Offset(0f, size.height),
-                        end = Offset(size.width, size.height),
-                        strokeWidth = SettingsTokens.HairlineWidth.toPx()
-                    )
-                }
-                .padding(vertical = 15.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.settings_glass_material_title),
-                    style = TextStyle(
-                        fontFamily = AppFontFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 15.sp,
-                        lineHeight = 19.sp,
-                        color = SettingsTokens.TextWhite96
-                    )
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = if (!uiBlurEnabled) {
-                        stringResource(R.string.settings_glass_blur_off_hint)
-                    } else {
-                        glassStyle.description
-                    },
-                    style = TextStyle(
-                        fontFamily = AppFontFamily,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        color = SettingsTokens.TextWhite54
-                    )
-                )
-            }
-
-            MonochromeSegmentedPillRow(
-                options = GlassStyle.entries,
-                selected = glassStyle,
-                onSelected = { viewModel.setGlassStyle(it) },
-                hazeState = hazeState,
-                labelProvider = { it.label }
-            )
         }
-
-        OpenSettingsToggleRow(
-            title = stringResource(R.string.settings_reduce_motion_title),
-            subtitle = stringResource(R.string.settings_reduce_motion_appearance_subtitle),
-            checked = reduceMotion,
-            onCheckedChange = { viewModel.setReduceMotion(it) },
-            hazeState = hazeState
-        )
-
-        OpenSettingsToggleRow(
-            title = stringResource(R.string.settings_haptic_feedback_title),
-            subtitle = stringResource(R.string.settings_haptic_feedback_subtitle),
-            checked = hapticFeedbackEnabled,
-            onCheckedChange = { viewModel.setHapticFeedbackEnabled(it) },
-            hazeState = hazeState
-        )
-
-        OpenSettingsToggleRow(
-            title = stringResource(R.string.settings_glass_blur_title),
-            subtitle = stringResource(R.string.settings_glass_blur_subtitle),
-            checked = uiBlurEnabled,
-            onCheckedChange = { viewModel.setUiBlurEnabled(it) },
-            hazeState = hazeState
-        )
-
-        OpenSettingsToggleRow(
-            title = stringResource(R.string.settings_amoled_title),
-            subtitle = stringResource(R.string.settings_amoled_subtitle),
-            checked = amoledMode,
-            onCheckedChange = { viewModel.setAmoledMode(it) },
-            hazeState = hazeState
-        )
-
-        // Bottom "Reset interface defaults" pill
-        SettingsResetPill(
-            text = stringResource(R.string.settings_appearance_only_reset_pill),
-            onClick = { showResetDialog = true },
-            hazeState = hazeState
-        )
-
-        if (showLanguageDialog) {
-            AppLanguagePickerDialog(
-                selectedTag = appLanguageTag,
-                onSelect = { chosen ->
-                    viewModel.setAppLanguageTag(chosen.tag)
-                    showLanguageDialog = false
-                },
-                onDismiss = { showLanguageDialog = false },
-                hazeState = hazeState
-            )
+        SettingsV3SectionLabel("Language & typography")
+        SettingsV3Slab(isAmoled) {
+            SettingsV3NavRow(title = stringResource(R.string.settings_app_language_title), value = AppLanguage.fromTag(lang).nativeName, onClick = onOpenAppLanguage)
+            SettingsV3Divider()
+            SettingsV3NavRow(title = stringResource(R.string.settings_typography_title), value = typography.activeSummaryLabel(), onClick = onOpenTypography)
         }
-
-        // Shared Glass Confirmation Dialog
-        if (showResetDialog) {
-            TavroGlassDialog(
-                title = stringResource(R.string.settings_appearance_only_reset_title),
-                message = stringResource(R.string.settings_appearance_only_reset_message),
-                confirmText = stringResource(R.string.settings_appearance_reset_confirm),
-                dismissText = stringResource(R.string.action_cancel),
-                onConfirm = {
-                    try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {}
-                    viewModel.resetAppearanceDefaults()
-                    showResetDialog = false
-                },
-                onDismiss = { showResetDialog = false }
-            )
+        SettingsV3SectionLabel("Motion & display")
+        SettingsV3Slab(isAmoled) {
+            SettingsV3ToggleRow("Reduce motion", "Disables spring animations", reduceMotion, viewModel::setReduceMotion)
+            SettingsV3Divider()
+            SettingsV3ToggleRow("Haptic feedback", "Vibration on taps and toggles", haptics, viewModel::setHapticFeedbackEnabled)
         }
+        SettingsV3ResetPill(text = stringResource(R.string.settings_appearance_only_reset_pill), isAmoled = isAmoled, onClick = { reset = true })
+        if (reset) TavroGlassDialog(title = stringResource(R.string.settings_appearance_only_reset_title), message = stringResource(R.string.settings_appearance_only_reset_message), confirmText = stringResource(R.string.settings_appearance_reset_confirm), dismissText = stringResource(R.string.action_cancel), onConfirm = { viewModel.resetAppearanceDefaults(); reset = false }, onDismiss = { reset = false })
     }
 }
 
@@ -335,6 +187,8 @@ fun LayoutSettingsPage(
                 LayoutNavigationRow(SettingsPage.LayoutCards, onOpenPage)
                 OpenSettingsSectionHeader(title = stringResource(R.string.settings_trailer_detail_page))
                 LayoutNavigationRow(SettingsPage.LayoutDetails, onOpenPage)
+                SettingsV3SectionLabel("Streams")
+                StreamBadgesSettingsSection()
                 SettingsResetPill(
                     text = stringResource(R.string.settings_layout_reset_pill),
                     onClick = { showResetDialog = true },

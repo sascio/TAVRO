@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -80,6 +81,7 @@ import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.ApplyWindowBlurEffect
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
+import com.tavro.ui.theme.TavroDialogTokens
 import com.tavro.ui.theme.TavroGlassTokens
 import com.tavro.ui.theme.TavroMotionTokens
 import com.tavro.ui.theme.LocalAmoledMode
@@ -93,6 +95,7 @@ import com.tavro.ui.theme.ShapeS
 import com.tavro.ui.theme.adaptiveGlassPressable
 import com.tavro.ui.theme.adaptiveHorizontalSafePadding
 import com.tavro.ui.theme.animateLiquidPressProgress
+import com.tavro.ui.theme.destructiveDialogPill
 import com.tavro.ui.theme.tavroGlassCard
 import com.tavro.ui.theme.liquidGlassButtonEdgeOverlay
 import com.tavro.ui.theme.pressable
@@ -210,7 +213,8 @@ fun ProfileGlassPill(
     visualHeight: Dp = 36.dp,
     horizontalPadding: Dp = Dimens.spacing16,
     enabled: Boolean = true,
-    fontSize: Int = 13
+    fontSize: Int = 13,
+    debounceIntervalMs: Long = 300L,
 ) {
     val isAmoled = LocalAmoledMode.current
     val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
@@ -240,6 +244,7 @@ fun ProfileGlassPill(
                 frostedScaleDown = TavroMotionTokens.PressScaleLarge,
                 interactionSource = interactionSource,
                 role = Role.Button,
+                debounceIntervalMs = debounceIntervalMs,
                 onClick = onClick
             )
             .tvFocusable(shape = CircleShape),
@@ -356,56 +361,13 @@ fun ProfileGlassToggle(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    val reduceMotion = LocalReduceMotion.current
-    val density = LocalDensity.current
-    val toggleProgress by rememberGpuToggleProgress(checked)
-    val startPx = with(density) { 4.dp.toPx() }
-    val endPx = with(density) { 20.dp.toPx() }
-
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) Color.White else ProfileGlassTokens.GlassFill,
-        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationExit, easing = Motion.EaseOutQuint),
-        label = "trackColor"
+    com.tavro.ui.components.TavroSwitch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        size = com.tavro.ui.components.TavroSwitchSize.STANDARD
     )
-
-    val knobColor = if (checked) ProfileGlassTokens.TextDarkButton else TavroColors.TextWhite45
-
-    Box(
-        modifier = modifier
-            .size(width = 56.dp, height = Dimens.minTouchTarget)
-            .toggleable(
-                value = checked,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                role = Role.Switch,
-                enabled = enabled,
-                onValueChange = onCheckedChange
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = 46.dp, height = 28.dp)
-                .clip(CircleShape)
-                .background(trackColor)
-                .then(
-                    if (!checked) {
-                        Modifier.border(ProfileGlassTokens.HairlineWidthDp, ProfileGlassTokens.HairlineBorder, CircleShape)
-                    } else Modifier
-                ),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Box(
-                modifier = Modifier
-                    .graphicsLayer {
-                        translationX = startPx + (endPx - startPx) * toggleProgress
-                    }
-                    .size(Dimens.spacing20)
-                    .clip(CircleShape)
-                    .background(knobColor)
-            )
-        }
-    }
 }
 
 /**
@@ -419,7 +381,9 @@ fun SettingsHairlineRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = Dimens.spacing20, vertical = Dimens.spacing12),
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    titleMaxLines: Int = 1,
+    subtitleMaxLines: Int = 2,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -472,7 +436,7 @@ fun SettingsHairlineRow(
                     lineHeight = 20.sp,
                     color = Color.White
                 ),
-                maxLines = 1,
+                maxLines = titleMaxLines,
                 overflow = TextOverflow.Ellipsis
             )
 
@@ -481,7 +445,7 @@ fun SettingsHairlineRow(
             Text(
                 text = subtitle,
                 style = AppGlassTypography.caption,
-                maxLines = 2,
+                maxLines = subtitleMaxLines,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -667,145 +631,15 @@ fun GlassConfirmDialog(
     onCancelAction: (() -> Unit)? = null,
     hazeState: HazeState? = null
 ) {
-    val reduceMotion = LocalReduceMotion.current
-    val coroutineScope = rememberCoroutineScope()
-    val dialogAnim = remember { Animatable(if (reduceMotion) 1f else 0f) }
-    var isClosing by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        if (!reduceMotion) {
-            dialogAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = TavroMotionTokens.SpringDialogScale
-            )
-        } else {
-            dialogAnim.snapTo(1f)
-        }
-    }
-
-    fun animateDismiss(action: () -> Unit) {
-        if (isClosing) return
-        isClosing = true
-        coroutineScope.launch {
-            if (!reduceMotion) {
-                dialogAnim.animateTo(0f, tween(Motion.DurationExit, easing = Motion.EaseOutQuint))
-            }
-            action()
-        }
-    }
-
-    val animVal = dialogAnim.value
-    val scrimAlpha = if (reduceMotion) TavroGlassTokens.ScrimAlpha else (TavroGlassTokens.ScrimAlpha * animVal).coerceIn(0f, TavroGlassTokens.ScrimAlpha)
-    val cardScale = if (reduceMotion) 1f else TavroMotionTokens.DialogInitialScale + (1f - TavroMotionTokens.DialogInitialScale) * animVal
-    val cardTranslationY = if (reduceMotion) 0f else (1f - animVal) * 24f
-
-    Dialog(
-        onDismissRequest = { animateDismiss(onDismiss) },
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        com.tavro.ui.components.IsolateSeparateWindowOverlayLocals {
-            ApplyWindowBlurEffect(dismissing = isClosing)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = scrimAlpha))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { animateDismiss(onDismiss) }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing16, baseEnd = Dimens.spacing16, includeRailClearance = false)
-                        .widthIn(max = Dimens.maxDialogWidth)
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            alpha = animVal.coerceIn(0f, 1f)
-                            scaleX = cardScale
-                            scaleY = cardScale
-                            translationY = cardTranslationY
-                        }
-                        .tavroGlassCard(
-                            shape = ShapeDialog,
-                            hazeState = null
-                        )
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        )
-                        .padding(Dimens.spacing24)
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = title,
-                            style = AppGlassTypography.sheetTitle,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(modifier = Modifier.height(Dimens.spacing8))
-
-                        Text(
-                            text = message,
-                            style = AppGlassTypography.body,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(modifier = Modifier.height(Dimens.spacing24))
-
-                        if (isDestructive) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(Dimens.buttonHeight)
-                                    .pressable(
-                                        scaleDown = TavroMotionTokens.PressScaleLarge,
-                                        role = Role.Button,
-                                        onClick = { animateDismiss(onConfirm) }
-                                    )
-                                    .clip(CircleShape)
-                                    .background(TavroColors.DestructiveSurface)
-                                    .border(
-                                        TavroGlassTokens.HairlineWidth,
-                                        TavroColors.Error.copy(alpha = 0.40f),
-                                        CircleShape
-                                    )
-                                    .tvFocusable(shape = CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = confirmText,
-                                    style = AppGlassTypography.primaryButton.copy(
-                                        fontSize = 15.sp,
-                                        color = TavroColors.DestructiveText
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        } else {
-                            ProfileWhitePillButton(
-                                text = confirmText,
-                                onClick = { animateDismiss(onConfirm) }
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(Dimens.spacing8))
-
-                        ProfileGlassPill(
-                            text = cancelText,
-                            onClick = { animateDismiss(onCancelAction ?: onDismiss) },
-                            visualHeight = Dimens.spacing40,
-                            fontSize = 14
-                        )
-                    }
-                }
-            }
-        }
-    }
+    com.tavro.ui.components.TavroGlassDialog(
+        title = title,
+        message = message,
+        confirmText = confirmText,
+        dismissText = cancelText,
+        isDestructive = isDestructive,
+        hazeState = hazeState,
+        onConfirm = onConfirm,
+        onDismiss = onCancelAction ?: onDismiss,
+        onDismissRequest = onDismiss
+    )
 }

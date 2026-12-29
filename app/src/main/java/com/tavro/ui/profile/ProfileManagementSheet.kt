@@ -1,25 +1,16 @@
 package com.tavro.ui.profile
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,13 +20,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,21 +45,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,20 +62,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.tavro.R
 import com.tavro.data.profile.ProfileManager
 import com.tavro.data.profile.ProfileType
 import com.tavro.data.profile.UserProfile
 import com.tavro.ui.components.tvFocusable
-import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
-import com.tavro.ui.theme.TavroGlassTokens
+import com.tavro.ui.theme.pressable
 import com.tavro.ui.theme.GoldAccent
 import com.tavro.ui.theme.LocalAmoledMode
 import com.tavro.ui.theme.LocalReduceMotion
 import com.tavro.ui.theme.Motion
-import com.tavro.ui.theme.adaptiveHorizontalSafePadding
-import com.tavro.ui.theme.tavroGlassCard
 import com.tavro.ui.theme.rememberWindowDimensions
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -99,14 +88,13 @@ import kotlinx.coroutines.launch
 @Composable
 fun ProfileManagementSheet(
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialManageMode: Boolean = false,
 ) {
     val context = LocalContext.current
-    val density = LocalDensity.current
     val profileManager = remember { ProfileManager.getInstance(context) }
     val profiles by profileManager.profiles.collectAsState()
     val activeProfile by profileManager.activeProfile.collectAsState()
-    val haptic = LocalHapticFeedback.current
 
     val isAmoled = LocalAmoledMode.current
     val reduceMotion = LocalReduceMotion.current
@@ -114,6 +102,8 @@ fun ProfileManagementSheet(
     var editingProfile by remember { mutableStateOf<UserProfile?>(null) }
     var isCreatingNew by remember { mutableStateOf(false) }
     var pendingUnlockProfile by remember { mutableStateOf<UserProfile?>(null) }
+    var pendingEditAfterUnlock by remember { mutableStateOf(false) }
+    var managing by remember { mutableStateOf(initialManageMode) }
     var profileToDelete by remember { mutableStateOf<UserProfile?>(null) }
 
     var enterTriggered by remember { mutableStateOf(false) }
@@ -135,9 +125,32 @@ fun ProfileManagementSheet(
         }
     }
 
-    BackHandler {
-        animateDismiss()
+    fun backOrDone() {
+        if (managing && !initialManageMode) managing = false
+        else animateDismiss()
     }
+
+    fun selectProfile(profile: UserProfile) {
+        if (isDismissing) return
+        if (profileManager.switchProfile(profile.id)) animateDismiss()
+    }
+
+    fun openProfile(profile: UserProfile) {
+        if (isDismissing || editingProfile != null || isCreatingNew || pendingUnlockProfile != null) return
+        when (profileGridAction(managing, profile.isPinLocked, profileManager.isProfileUnlocked(profile.id))) {
+            ProfileGridAction.PIN_FOR_SELECT, ProfileGridAction.PIN_FOR_EDIT -> {
+                pendingEditAfterUnlock = managing
+                pendingUnlockProfile = profile
+            }
+            ProfileGridAction.EDIT -> {
+                editingProfile = profile
+                isCreatingNew = false
+            }
+            ProfileGridAction.SELECT -> selectProfile(profile)
+        }
+    }
+
+    BackHandler { backOrDone() }
 
     val exitAlpha by animateFloatAsState(
         targetValue = if (isDismissing) 0f else 1f,
@@ -151,25 +164,11 @@ fun ProfileManagementSheet(
         label = "headlineAlpha"
     )
 
-    val heroProgress by animateFloatAsState(
-        targetValue = if (enterTriggered || reduceMotion) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else tween(durationMillis = Motion.DurationEnter, delayMillis = 40, easing = Motion.EaseOutQuint),
-        label = "heroProgress"
-    )
-    val heroScale = if (reduceMotion) 1f else (0.96f + 0.04f * heroProgress)
-
-    val dockProgress by animateFloatAsState(
-        targetValue = if (enterTriggered || reduceMotion) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else tween(durationMillis = Motion.DurationEnter, delayMillis = 80, easing = Motion.EaseOutQuint),
-        label = "dockProgress"
-    )
-    val dockSlidePx = with(density) { Dimens.spacing16.toPx() }
-
     val backgroundColor = if (isAmoled) ProfileGlassTokens.AmoledBackground else ProfileGlassTokens.BaseDarkBackground
     val sheetHazeState = rememberHazeState()
 
     Dialog(
-        onDismissRequest = ::animateDismiss,
+        onDismissRequest = ::backOrDone,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false
@@ -238,233 +237,21 @@ fun ProfileManagementSheet(
                     }
                 }
             }
-            val windowDims = rememberWindowDimensions()
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-            ) {
-                // 1. Top Area: Centered headline "Who's watching?"
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing24, baseEnd = Dimens.spacing24, includeRailClearance = false)
-                        .padding(top = if (windowDims.isCompactHeight) Dimens.spacing12 else Dimens.spacing20),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .widthIn(max = Dimens.maxContentWidth)
-                            .fillMaxWidth()
-                            .graphicsLayer { alpha = headlineAlpha },
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "Who's watching?",
-                            style = TextStyle(
-                                fontFamily = AppFontFamily,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = if (windowDims.isCompactHeight) 26.sp else 32.sp,
-                                lineHeight = if (windowDims.isCompactHeight) 28.sp else 36.sp,
-                                letterSpacing = (-0.02).sp,
-                                color = Color.White,
-                                textAlign = TextAlign.Center
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                // 2. Center Focus Area
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing24, baseEnd = Dimens.spacing24, includeRailClearance = false),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AnimatedContent(
-                        targetState = activeProfile,
-                        transitionSpec = {
-                            if (reduceMotion) {
-                                EnterTransition.None.togetherWith(ExitTransition.None)
-                            } else {
-                                (fadeIn(tween(Motion.DurationEnter, easing = Motion.EaseOutQuint)) +
-                                    scaleIn(tween(Motion.DurationEnter, easing = Motion.EaseOutQuint), initialScale = 0.96f))
-                                    .togetherWith(fadeOut(tween(Motion.DurationExit, easing = Motion.EaseOutQuint)))
-                            }
-                        },
-                        label = "HeroProfileCrossfade"
-                    ) { currentProfile ->
-                        if (windowDims.isCompactHeight) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(Dimens.spacing24),
-                                modifier = Modifier.graphicsLayer {
-                                    alpha = heroProgress
-                                    scaleX = heroScale
-                                    scaleY = heroScale
-                                }
-                            ) {
-                                val sheetEntitlements = com.tavro.data.gifts.LocalEntitlements.current
-                                val hasCompactCollectorStyle = (currentProfile.avatarId.startsWith("gift:") &&
-                                    sheetEntitlements.hasCosmetic(com.tavro.core.gifts.CosmeticSlot.AVATAR_PRESET, currentProfile.avatarId)) ||
-                                    (currentProfile.equippedPixelBannerKey()?.let { key ->
-                                        sheetEntitlements.hasCosmetic(com.tavro.core.gifts.CosmeticSlot.PIXEL_BANNER, key)
-                                    } == true)
-                                AvatarWithThinRing(
-                                    avatarId = currentProfile.avatarId,
-                                    avatarSize = 104.dp,
-                                    ringGap = Dimens.spacing8,
-                                    ringBorderWidth = if (hasCompactCollectorStyle) 1.dp else TavroGlassTokens.HairlineWidth,
-                                    ringColor = if (hasCompactCollectorStyle) GoldAccent.copy(alpha = 0.55f) else TavroGlassTokens.HairlineBorder,
-                                    onClick = {
-                                        editingProfile = currentProfile
-                                        isCreatingNew = false
-                                    }
-                                )
-
-                                Column(
-                                    horizontalAlignment = Alignment.Start,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Text(
-                                        text = currentProfile.name,
-                                        style = TextStyle(
-                                            fontFamily = AppFontFamily,
-                                            fontWeight = FontWeight.Medium,
-                                            fontSize = 24.sp,
-                                            lineHeight = 28.sp,
-                                            letterSpacing = (-0.02).sp,
-                                            color = Color.White
-                                        ),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-
-                                    Spacer(modifier = Modifier.height(Dimens.spacing8))
-
-                                    ProfileGlassChip(
-                                        text = if (currentProfile.isKids) "Kids" else currentProfile.type.displayName,
-                                        showLockIcon = currentProfile.isPinLocked
-                                    )
-
-                                    Spacer(modifier = Modifier.height(Dimens.spacing12))
-
-                                    ProfileGlassPill(
-                                        text = "Edit profile",
-                                        icon = Icons.Outlined.Edit,
-                                        visualHeight = Dimens.spacing40,
-                                        horizontalPadding = Dimens.spacing20,
-                                        fontSize = 13,
-                                        onClick = {
-                                            try {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            } catch (_: Exception) {}
-                                            editingProfile = currentProfile
-                                            isCreatingNew = false
-                                        }
-                                    )
-                                }
-                            }
-                        } else {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.graphicsLayer {
-                                    alpha = heroProgress
-                                    scaleX = heroScale
-                                    scaleY = heroScale
-                                }
-                            ) {
-                                val sheetEntitlements = com.tavro.data.gifts.LocalEntitlements.current
-                                val hasHeroCollectorStyle = (currentProfile.avatarId.startsWith("gift:") &&
-                                    sheetEntitlements.hasCosmetic(com.tavro.core.gifts.CosmeticSlot.AVATAR_PRESET, currentProfile.avatarId)) ||
-                                    (currentProfile.equippedPixelBannerKey()?.let { key ->
-                                        sheetEntitlements.hasCosmetic(com.tavro.core.gifts.CosmeticSlot.PIXEL_BANNER, key)
-                                    } == true)
-                                AvatarWithThinRing(
-                                    avatarId = currentProfile.avatarId,
-                                    avatarSize = 150.dp,
-                                    ringGap = Dimens.spacing12,
-                                    ringBorderWidth = if (hasHeroCollectorStyle) 1.dp else TavroGlassTokens.HairlineWidth,
-                                    ringColor = if (hasHeroCollectorStyle) GoldAccent.copy(alpha = 0.55f) else TavroGlassTokens.HairlineBorder,
-                                    onClick = {
-                                        editingProfile = currentProfile
-                                        isCreatingNew = false
-                                    }
-                                )
-
-                                Spacer(modifier = Modifier.height(Dimens.spacing24))
-
-                                Text(
-                                    text = currentProfile.name,
-                                    style = TextStyle(
-                                        fontFamily = AppFontFamily,
-                                        fontWeight = FontWeight.Medium,
-                                        fontSize = 30.sp,
-                                        lineHeight = 34.sp,
-                                        letterSpacing = (-0.02).sp,
-                                        color = Color.White
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-
-                                Spacer(modifier = Modifier.height(Dimens.spacing8))
-
-                                ProfileGlassChip(
-                                    text = if (currentProfile.isKids) "Kids" else currentProfile.type.displayName,
-                                    showLockIcon = currentProfile.isPinLocked
-                                )
-
-                                Spacer(modifier = Modifier.height(Dimens.spacing20))
-
-                                ProfileGlassPill(
-                                    text = "Edit profile",
-                                    icon = Icons.Outlined.Edit,
-                                    visualHeight = 44.dp,
-                                    horizontalPadding = Dimens.spacing24,
-                                    fontSize = 14,
-                                    onClick = {
-                                        try {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        } catch (_: Exception) {}
-                                        editingProfile = currentProfile
-                                        isCreatingNew = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 3. Bottom Switcher Dock
-                ProfileManagementBottomDock(
-                    profiles = profiles,
-                    activeProfile = activeProfile,
-                    isAmoled = isAmoled,
-                    reduceMotion = reduceMotion,
-                    isCompactHeight = windowDims.isCompactHeight,
-                    sheetHazeState = sheetHazeState,
-                    dockProgress = dockProgress,
-                    dockSlidePx = dockSlidePx,
-                    onSelectProfile = { profile ->
-                        if (profile.isPinLocked) {
-                            pendingUnlockProfile = profile
-                        } else {
-                            profileManager.unlockProfile(profile.id)
-                            profileManager.switchProfile(profile.id)
-                        }
-                    },
-                    onAddProfile = {
-                        editingProfile = null
-                        isCreatingNew = true
-                    },
-                )
-            }
+            ProfileSelectionGrid(
+                profiles = profiles,
+                activeProfileId = activeProfile.id,
+                managing = managing,
+                onProfileClick = ::openProfile,
+                onToggleManage = {
+                    if (managing) backOrDone() else managing = true
+                },
+                onBack = ::backOrDone,
+                onAddProfile = {
+                    editingProfile = null
+                    isCreatingNew = true
+                },
+                modifier = Modifier.graphicsLayer { alpha = headlineAlpha },
+            )
         }
     }
 
@@ -526,11 +313,23 @@ fun ProfileManagementSheet(
     pendingUnlockProfile?.let { targetProfile ->
         PinChallengeDialog(
             profile = targetProfile,
-            onDismissRequest = { pendingUnlockProfile = null },
-            onSuccess = {
-                profileManager.unlockProfile(targetProfile.id)
-                profileManager.switchProfile(targetProfile.id)
+            onDismissRequest = {
                 pendingUnlockProfile = null
+                pendingEditAfterUnlock = false
+            },
+            onSuccess = {
+                val shouldEdit = pendingEditAfterUnlock
+                pendingUnlockProfile = null
+                pendingEditAfterUnlock = false
+                if (shouldEdit) {
+                    // PIN verification grants access to this edit only; it
+                    // must not switch or unlock an unrelated profile session.
+                    editingProfile = targetProfile
+                    isCreatingNew = false
+                } else {
+                    profileManager.unlockProfile(targetProfile.id)
+                    selectProfile(targetProfile)
+                }
             }
         )
     }
@@ -551,172 +350,159 @@ fun ProfileManagementSheet(
     }
 }
 
-@Composable
-private fun ProfileManagementBottomDock(
-    profiles: List<UserProfile>,
-    activeProfile: UserProfile,
-    isAmoled: Boolean,
-    reduceMotion: Boolean,
-    isCompactHeight: Boolean,
-    sheetHazeState: dev.chrisbanes.haze.HazeState,
-    dockProgress: Float,
-    dockSlidePx: Float,
-    onSelectProfile: (UserProfile) -> Unit,
-    onAddProfile: () -> Unit,
-) {
-    val density = LocalDensity.current
-    val haptic = LocalHapticFeedback.current
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing16, baseEnd = Dimens.spacing16, includeRailClearance = false)
-            .padding(bottom = if (isCompactHeight) Dimens.spacing12 else Dimens.spacing40)
-            .graphicsLayer {
-                translationY = (1f - dockProgress) * dockSlidePx
-                alpha = dockProgress
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        val dockScrollState = rememberScrollState()
+internal enum class ProfileGridAction { SELECT, EDIT, PIN_FOR_SELECT, PIN_FOR_EDIT }
 
-        LaunchedEffect(activeProfile.id, profiles) {
-            val selectedIndex = profiles.indexOfFirst { it.id == activeProfile.id }
-            if (selectedIndex >= 0 && dockScrollState.maxValue > 0) {
-                val itemPx = with(density) { 70.dp.toPx() }
-                val targetScroll = (selectedIndex * itemPx - itemPx).coerceIn(0f, dockScrollState.maxValue.toFloat()).toInt()
-                if (reduceMotion) {
-                    dockScrollState.scrollTo(targetScroll)
-                } else {
-                    dockScrollState.animateScrollTo(targetScroll)
+internal fun profileGridAction(managing: Boolean, pinLocked: Boolean, sessionUnlocked: Boolean): ProfileGridAction =
+    when {
+        pinLocked && !sessionUnlocked && managing -> ProfileGridAction.PIN_FOR_EDIT
+        pinLocked && !sessionUnlocked -> ProfileGridAction.PIN_FOR_SELECT
+        managing -> ProfileGridAction.EDIT
+        else -> ProfileGridAction.SELECT
+    }
+
+/** Shared touch grid: selection and editing are deliberately separate modes. */
+@Composable
+internal fun ProfileSelectionGrid(
+    profiles: List<UserProfile>,
+    activeProfileId: String,
+    managing: Boolean,
+    onProfileClick: (UserProfile) -> Unit,
+    onToggleManage: () -> Unit,
+    onBack: () -> Unit,
+    onAddProfile: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dimensions = rememberWindowDimensions()
+    val colors = MaterialTheme.colorScheme
+    val entitlements = com.tavro.data.gifts.LocalEntitlements.current
+    val columns = if (dimensions.isWideViewport) 4 else 2
+    Box(
+        modifier = modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = if (columns == 2) 540.dp else 920.dp)
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.size(46.dp).clip(CircleShape)
+                        .background(colors.surfaceVariant),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = stringResource(R.string.settings_account_back),
+                        tint = colors.onSurface,
+                    )
                 }
             }
-        }
 
-        val fadeBgColor = if (isAmoled) ProfileGlassTokens.AmoledBackground else ProfileGlassTokens.BaseDarkBackground
-        Box(
-            modifier = Modifier
-                .height(76.dp)
-                .tavroGlassCard(
-                    shape = RoundedCornerShape(38.dp),
-                    hazeState = sheetHazeState,
-                    useSpecularBrush = true
-                )
-                .drawWithContent {
-                    drawContent()
-                    if (dockScrollState.maxValue > 0) {
-                        val fadeW = Dimens.spacing20.toPx()
-                        if (dockScrollState.value > 0) {
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    0f to fadeBgColor.copy(alpha = 0.80f),
-                                    1f to Color.Transparent,
-                                    startX = 0f,
-                                    endX = fadeW
-                                )
-                            )
-                        }
-                        if (dockScrollState.value < dockScrollState.maxValue) {
-                            drawRect(
-                                brush = Brush.horizontalGradient(
-                                    0f to Color.Transparent,
-                                    1f to fadeBgColor.copy(alpha = 0.80f),
-                                    startX = size.width - fadeW,
-                                    endX = size.width
-                                )
-                            )
-                        }
-                    }
-                }
-                .padding(horizontal = Dimens.spacing16),
-            contentAlignment = Alignment.Center
-        ) {
-            Row(
-                modifier = Modifier.horizontalScroll(dockScrollState),
-                horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12),
-                verticalAlignment = Alignment.CenterVertically
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                modifier = Modifier.fillMaxWidth().weight(1f)
+                    .testTag("profile_selection_grid"),
+                contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (dimensions.isCompactHeight) 20.dp else 32.dp),
             ) {
-                profiles.forEach { profile ->
-                    val isSelected = profile.id == activeProfile.id
-
-                    val avatarOpacity by animateFloatAsState(
-                        targetValue = if (isSelected) 1.0f else 0.70f,
-                        animationSpec = if (reduceMotion) snap() else tween(durationMillis = Motion.DurationExit, easing = Motion.EaseOutQuint),
-                        label = "dockAvatarOpacity_${profile.id}"
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .size(Dimens.spacing56)
-                            .semantics {
-                                this.role = Role.Tab
-                                this.selected = isSelected
-                                this.contentDescription = "${profile.name}, ${if (isSelected) "selected" else "not selected"}"
-                            }
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                role = Role.Tab,
-                                onClick = {
-                                    if (!isSelected) {
-                                        try {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        } catch (_: Exception) {}
-                                        onSelectProfile(profile)
+                items(profiles, key = { it.id }) { profile ->
+                    val collector = (profile.avatarId.startsWith("gift:") &&
+                        entitlements.hasCosmetic(com.tavro.core.gifts.CosmeticSlot.AVATAR_PRESET, profile.avatarId)) ||
+                        (profile.equippedPixelBannerKey()?.let { key ->
+                            entitlements.hasCosmetic(com.tavro.core.gifts.CosmeticSlot.PIXEL_BANNER, key)
+                        } == true)
+                    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        val avatarSize = (maxWidth - 22.dp).coerceIn(70.dp, if (dimensions.isCompactHeight) 100.dp else 132.dp)
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .testTag("profile_grid_" + profile.id)
+                                .semantics { selected = !managing && profile.id == activeProfileId }
+                                .pressable(role = Role.Button, onClick = { onProfileClick(profile) })
+                                .tvFocusable(shape = RoundedCornerShape(18.dp))
+                                .padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(contentAlignment = Alignment.BottomEnd) {
+                                AvatarWithThinRing(
+                                    avatarId = profile.avatarId,
+                                    avatarSize = avatarSize,
+                                    ringGap = 3.dp,
+                                    ringBorderWidth = 3.dp,
+                                    ringColor = if (collector) GoldAccent.copy(alpha = 0.70f)
+                                        else profile.getAvatarColor().copy(alpha = 0.68f),
+                                )
+                                if (managing || profile.isPinLocked) {
+                                    Box(
+                                        modifier = Modifier.align(Alignment.BottomEnd)
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(if (managing) colors.primary else colors.surfaceVariant)
+                                            .border(2.dp, colors.background, CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = if (managing) Icons.Outlined.Edit else Icons.Outlined.Lock,
+                                            contentDescription = if (managing) stringResource(R.string.profile_grid_edit)
+                                                else stringResource(R.string.post_auth_profile_locked),
+                                            tint = if (managing) colors.onPrimary else colors.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
                                     }
                                 }
-                            )
-                            .tvFocusable(shape = CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier.graphicsLayer { alpha = avatarOpacity },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AvatarWithThinRing(
-                                avatarId = profile.avatarId,
-                                avatarSize = Dimens.spacing48,
-                                ringGap = Dimens.spacing2,
-                                ringBorderWidth = TavroGlassTokens.HairlineWidth,
-                                ringColor = Color.Transparent,
-                                isSelected = isSelected
-                            )
-
-                            if (profile.isPinLocked) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .size(Dimens.spacing16)
-                                        .clip(CircleShape)
-                                        .background(ProfileGlassTokens.BaseDarkBackground)
-                                        .border(ProfileGlassTokens.HairlineWidthDp, Color.White.copy(alpha = 0.25f), CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Lock,
-                                        contentDescription = "Locked",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(10.dp)
-                                    )
-                                }
                             }
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                profile.name,
+                                color = colors.onBackground,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 17.sp,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
                 }
 
-                if (profiles.size < 5) {
-                    DashedCircleButton(
-                        size = Dimens.spacing56,
-                        iconSize = Dimens.iconM,
-                        contentDescription = "Add Profile",
-                        onClick = {
-                            try {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            } catch (_: Exception) {}
-                            onAddProfile()
+                if (managing && profiles.size < 5) {
+                    item(key = "add_profile") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth()
+                                .testTag("profile_grid_add")
+                                .pressable(role = Role.Button, onClick = onAddProfile)
+                                .padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            DashedCircleButton(
+                                size = if (dimensions.isCompactHeight) 88.dp else 120.dp,
+                                iconSize = 28.dp,
+                                contentDescription = stringResource(R.string.profile_grid_add),
+                                onClick = onAddProfile,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(stringResource(R.string.profile_grid_add), color = colors.onBackground,
+                                fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
                         }
-                    )
+                    }
                 }
             }
+
+            ProfileGlassPill(
+                text = stringResource(if (managing) R.string.action_done else R.string.profile_grid_manage),
+                onClick = onToggleManage,
+                visualHeight = 42.dp,
+                horizontalPadding = 28.dp,
+                fontSize = 16,
+                // Manage/Done only toggles local mode; it must respond to immediate taps.
+                debounceIntervalMs = 0L,
+                modifier = Modifier.padding(vertical = 14.dp)
+                    .testTag("profile_grid_manage_toggle"),
+            )
         }
     }
 }

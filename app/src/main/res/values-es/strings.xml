@@ -307,9 +307,21 @@
 
     <!-- Settings Root & Categories -->
     <string name="settings_search_placeholder">Buscar ajustes</string>
+    <string name="settings_search_short_placeholder">Buscar</string>
+    <string name="settings_search_cancel">Cancelar</string>
+    <string name="settings_search_recent">Recientes</string>
+    <string name="settings_search_suggestions">Sugerencias</string>
+    <string name="settings_search_clear_recent">Borrar</string>
+    <string name="settings_search_quick_jump">Acceso rápido</string>
     <string name="settings_search_clear_desc">Borrar búsqueda</string>
-    <string name="settings_search_empty_title">No hay ajustes coincidentes</string>
-    <string name="settings_search_empty_hint">Prueba buscar reproducción, pósteres o plugins</string>
+    <string name="settings_search_empty_title">No hay ajustes para \"%1$s\"</string>
+    <string name="settings_search_empty_hint">Prueba por página, función o códec</string>
+    <string name="settings_google_cloud_title">Google Cloud</string>
+    <string name="settings_section_community">Comunidad</string>
+    <string name="settings_section_system">Sistema</string>
+    <string name="settings_profile_kids_locked">Infantil · PIN bloqueado</string>
+    <string name="settings_account_unlock">Desbloquear</string>
+    <string name="settings_version_footer">Tavro %1$s</string>
     <string name="settings_search_result_subtitle">%1$s: %2$s</string>
     <string name="settings_account_manage_hint">Cambiar o administrar cuentas</string>
     <string name="settings_profile_kids">Infantil</string>
@@ -775,7 +787,9 @@
     <string name="support_provider_razorpay_subtitle">India · UPI, GPay, PhonePe, Paytm y tarjetas</string>
     <string name="support_provider_razorpay_soon">Próximamente — UPI y tarjetas de India</string>
     <string name="support_copy_email_hint">Correo de sesión: %1$s</string>
-    <string name="support_claim_id_hint">ID de apoyo, tx de Ko-fi o Razorpay (pay_...)</string>
+    <string name="support_provider_patreon_title">Patreon</string>
+    <string name="support_provider_patreon_subtitle">Global · Tarjetas, PayPal y membresías</string>
+    <string name="support_claim_id_hint">ID de tx de Ko-fi, Patreon o usuario de GitHub</string>
 
     <!-- Home Screen Catalog & Widget Localization (Issue #52) -->
     <string name="action_see_all">Ver todo</string>
@@ -1038,4 +1052,31 @@
     <string name="settings_layout_reset_pill">Restablecer diseño</string>
     <string name="settings_layout_reset_title">¿Restablecer diseño?</string>
     <string name="settings_layout_reset_message">Restaura el catálogo, los pósteres, los detalles, los episodios y las vistas previas sin cambiar la apariencia.</string>
+
+    <string name="home_all_loaded">Los %1$d cargados</string>
+    <string name="home_browse_by_provider">Explorar por proveedor</string>
+    <string name="home_load_more">Cargar más</string>
+    <string name="home_loading_more">Cargando…</string>
+    <string name="home_movies_on">Películas en</string>
+    <string name="home_provider_clear">Limpiar</string>
+    <string name="home_provider_loading">Cargando %1$s…</string>
+    <string name="home_provider_showing">Mostrando %1$s en Inicio</string>
+    <string name="home_series_on">Series en</string>
+    <string name="home_show_less">Mostrar menos</string>
+    <string name="home_view_more">Ver más</string>
+    <string name="player_orientation_landscape_badge">Horizontal</string>
+    <string name="player_orientation_portrait_badge">Vertical</string>
+    <string name="player_rotate_to_landscape_desc">Cambiar a horizontal</string>
+    <string name="player_rotate_to_portrait_desc">Cambiar a vertical</string>
+    <string name="settings_glass_perf_subtitle">Desenfoque más ligero sin refracción de lente para un desplazamiento y batería óptimos</string>
+    <string name="settings_glass_perf_title">Modo de rendimiento del cristal</string>
+    <string name="settings_progressive_blur_subtitle">Difumina suavemente el borde superior al desplazarse</string>
+    <string name="settings_progressive_blur_title">Desenfoque progresivo del encabezado</string>
+    <string name="settings_refresh_rate_auto">Auto</string>
+    <string name="settings_refresh_rate_auto_desc">Sigue la tasa de refresco adaptable del sistema</string>
+    <string name="settings_refresh_rate_fixed_desc">Prefiere %1$d Hz cuando sea compatible</string>
+    <string name="settings_refresh_rate_title">Tasa de refresco de pantalla</string>
+    <string name="profile_grid_manage">Administrar perfiles</string>
+    <string name="profile_grid_edit">Editar perfil</string>
+    <string name="profile_grid_add">Añadir perfil</string>
 </resources>

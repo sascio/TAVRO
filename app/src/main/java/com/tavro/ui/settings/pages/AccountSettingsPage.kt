@@ -12,13 +12,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -48,14 +48,17 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun AccountSettingsEntry(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    // Account is a root navigation destination, not a single-line value
+    // setting. Reuse the theme-aware root row and its two-line subtitle layout.
     SettingsHairlineRow(
         title = stringResource(SettingsPage.Account.titleRes),
         subtitle = stringResource(SettingsPage.Account.subtitleRes),
         icon = SettingsPage.Account.icon,
+        modifier = modifier.testTag("account_settings_entry"),
+        // Account navigation remains readable at narrow widths and larger text sizes.
+        titleMaxLines = 2,
+        subtitleMaxLines = Int.MAX_VALUE,
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().clip(ShapeCard)
-            .background(TavroColors.SurfaceLow)
-            .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, ShapeCard),
     )
 }
 
@@ -102,9 +105,9 @@ internal fun AccountSettingsContent(
     val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottom = if (navLayout.hasBottomNav) navLayout.bottomNavClearance + 24.dp else bottomInset + 24.dp
     val padding = rememberCenteredContentPadding(maxContentWidth = Dimens.maxContentWidth, bottom = bottom)
-    val amoled = LocalAmoledMode.current
+    val colors = MaterialTheme.colorScheme
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(if (amoled) TavroColors.AmoledBackground else TavroColors.Background),
+        modifier = modifier.fillMaxSize().background(colors.background),
         contentPadding = padding,
     ) {
         item {
@@ -113,22 +116,23 @@ internal fun AccountSettingsContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.settings_account_back), tint = Color.White)
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.settings_account_back), tint = colors.onBackground)
                 }
                 Spacer(Modifier.width(10.dp))
-                Text(stringResource(R.string.settings_page_account_title), style = AppTypography.titleLarge.copy(fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, color = Color.White), modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.settings_page_account_title), style = AppTypography.titleLarge.copy(fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold, color = colors.onBackground), modifier = Modifier.semantics { heading() })
             }
         }
         item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
                 Column(
-                    Modifier.fillMaxWidth().clip(ShapeCard).background(TavroColors.SurfaceLow).padding(20.dp),
+                    Modifier.fillMaxWidth().clip(ShapeCard).background(colors.surface)
+                        .border(1.dp, colors.onSurface.copy(alpha = 0.10f), ShapeCard).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Text(stringResource(R.string.settings_page_account_title), style = AppTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold, color = Color.White))
+                    Text(stringResource(R.string.settings_page_account_title), style = AppTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold, color = colors.onSurface))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(R.string.settings_account_status), color = TavroColors.TextWhite72, modifier = Modifier.weight(1f))
-                        Text(stringResource(if (signedIn) R.string.settings_account_signed_in else R.string.settings_account_anonymous), color = Color.White, textAlign = TextAlign.End)
+                        Text(stringResource(R.string.settings_account_status), color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        Text(stringResource(if (signedIn) R.string.settings_account_signed_in else R.string.settings_account_anonymous), color = colors.onSurface, textAlign = TextAlign.End)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -150,17 +154,18 @@ internal fun AccountSettingsContent(
 
 @Composable
 private fun AccountSignInConfirmation(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 12.dp),
             shape = RoundedCornerShape(28.dp),
-            color = Color(0xFF1B1B1B),
-            contentColor = Color.White,
-            border = BorderStroke(1.dp, Color(0xFF373737)),
+            color = colors.surface,
+            contentColor = colors.onSurface,
+            border = BorderStroke(1.dp, colors.onSurface.copy(alpha = 0.14f)),
         ) {
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(stringResource(R.string.settings_account_sign_in_confirm_title), fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(R.string.settings_account_sign_in_confirm_message), color = TavroColors.TextWhite72, fontSize = 16.sp, lineHeight = 24.sp)
+                Text(stringResource(R.string.settings_account_sign_in_confirm_message), color = colors.onSurfaceVariant, fontSize = 16.sp, lineHeight = 24.sp)
                 AccountAction(stringResource(R.string.settings_account_sign_in), onClick = onConfirm, modifier = Modifier.testTag("account_confirm_sign_in"))
                 AccountAction(stringResource(android.R.string.cancel), onClick = onDismiss, primary = false)
             }
@@ -170,14 +175,21 @@ private fun AccountSignInConfirmation(onDismiss: () -> Unit, onConfirm: () -> Un
 
 @Composable
 private fun AccountAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = true, enabled: Boolean = true) {
+    val colors = MaterialTheme.colorScheme
+    val labelColor = if (!enabled) colors.onSurface.copy(alpha = 0.38f) else if (primary) colors.onPrimary else colors.onSurface
     Button(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.fillMaxWidth().defaultMinSize(minHeight = 60.dp),
         shape = RoundedCornerShape(18.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = if (primary) Color.White else Color(0xFF2A2A2A), contentColor = if (primary) Color.Black else Color.White, disabledContainerColor = Color(0xFF3B383D), disabledContentColor = Color(0xFFB1AFB5)),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (primary) colors.primary else colors.surfaceVariant,
+            contentColor = if (primary) colors.onPrimary else colors.onSurface,
+            disabledContainerColor = colors.onSurface.copy(alpha = 0.12f),
+            disabledContentColor = colors.onSurface.copy(alpha = 0.38f),
+        ),
     ) {
-        Text(text, color = if (!enabled) Color(0xFFB1AFB5) else if (primary) Color.Black else Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(text, color = labelColor, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 

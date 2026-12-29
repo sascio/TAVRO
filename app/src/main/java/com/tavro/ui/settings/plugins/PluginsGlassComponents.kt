@@ -1,9 +1,7 @@
 package com.tavro.ui.settings.plugins
 
 import android.content.Context
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -12,7 +10,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,6 +24,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -50,61 +49,60 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.tavro.ui.components.TavroGlassDialog
+import com.tavro.ui.theme.glassElevationShadow
+import com.tavro.ui.components.TavroSwitch
+import com.tavro.ui.components.TavroSwitchSize
+import com.tavro.ui.settings.components.SettingsV3Tokens
 import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.ApplyWindowBlurEffect
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
-import com.tavro.data.preferences.GlassStyle
+import com.tavro.ui.theme.TavroDialogTokens
 import com.tavro.ui.theme.TavroGlassTokens
-import com.tavro.ui.theme.TavroLiquidGlassTokens
 import com.tavro.ui.theme.TavroMotionTokens
 import com.tavro.ui.theme.TavroRadii
-import com.tavro.ui.theme.LiquidGlassVariant
 import com.tavro.ui.theme.LocalAmoledMode
 import com.tavro.ui.theme.LocalGlassStyle
 import com.tavro.ui.theme.LocalReduceMotion
 import com.tavro.ui.theme.LocalUiBlurEnabled
-import com.tavro.ui.theme.liquidGlassButtonEdgeOverlay
 import com.tavro.ui.theme.Motion
-import com.tavro.ui.theme.ShapeM
 import com.tavro.ui.theme.adaptiveHorizontalSafePadding
 import com.tavro.ui.theme.tavroGlassCard
 import com.tavro.ui.theme.isLowEndHardware
 import com.tavro.ui.theme.pressable
-import com.tavro.ui.theme.rememberGpuToggleProgress
 import com.tavro.ui.theme.rememberWindowDimensions
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.launch
 
 /**
  * Standard Design Tokens for the Plugins & Addons subsystem.
- * Delegates internally to canonical `ui/theme/` tokens while preserving public tested API fields.
+ * Unified onto Settings V3 calm monochrome surfaces (#1C1C1E slabs, #121214 wells, 12dp/10dp radii, #FFFFFF icons).
  */
 object PluginsGlassTokens {
-    val BaseDarkBackground = TavroColors.Background
-    val AmoledBackground = TavroColors.AmoledBackground
+    val BaseDarkBackground = SettingsV3Tokens.CanvasObsidian
+    val AmoledBackground = SettingsV3Tokens.CanvasAmoled
 
-    val GlassFill = Color.White.copy(alpha = 0.07f)
-    val GlassFillPressed = TavroColors.SurfaceElevated
-    val GlassFillDisabled = TavroColors.SurfaceDisabled
+    val GlassFill = SettingsV3Tokens.SlabObsidian
+    val GlassFillPressed = Color(0xFF262629)
+    val GlassFillDisabled = SettingsV3Tokens.WellObsidian
 
-    val HairlineBorder = TavroColors.HairlineBorder
-    val HairlineDivider = TavroColors.HairlineDivider
+    val HairlineBorder = SettingsV3Tokens.Hairline
+    val HairlineDivider = SettingsV3Tokens.Divider
 
     val SheetGlassFill = TavroColors.GlassBaseDark.copy(alpha = 0.60f)
     val SheetGlassFallback = TavroColors.GlassFallbackDark
@@ -114,18 +112,18 @@ object PluginsGlassTokens {
     val DialogGlassFallback = TavroColors.GlassFallbackDark
     val DialogGlassAmoledFill = TavroColors.GlassAmoledBase.copy(alpha = 0.66f)
 
-    val TextPrimary = Color.White
-    val TextSecondary = Color.White.copy(alpha = 0.55f)
-    val TextTertiary = TavroColors.TextWhite45
-    val TextSheetBody = Color.White.copy(alpha = 0.62f)
-    val TextDark = TavroColors.TextDark
+    val TextPrimary = SettingsV3Tokens.TextPrimary
+    val TextSecondary = SettingsV3Tokens.TextSecondary
+    val TextTertiary = SettingsV3Tokens.TextMuted
+    val TextSheetBody = SettingsV3Tokens.TextSecondary
+    val TextDark = SettingsV3Tokens.DarkInk
 
-    val HairlineWidth = Dimens.HairlineWidth
+    val HairlineWidth = 0.75.dp
 
-    val RadiusTiny = TavroRadii.s
-    val RadiusInput = TavroRadii.m
-    val RadiusIcon = 13.dp
-    val RadiusProviderIcon = TavroRadii.card
+    val RadiusTiny = 8.dp
+    val RadiusInput = 10.dp
+    val RadiusIcon = 12.dp
+    val RadiusProviderIcon = 12.dp
     val RadiusSheet = TavroRadii.sheet
     val RadiusDialog = TavroRadii.dialog
     val RadiusPill = 999.dp
@@ -137,98 +135,16 @@ object PluginsGlassTokens {
 fun Context.isLowEndDevice(): Boolean = isLowEndHardware()
 
 /**
- * Large-surface glass modifier (compact top bar, bottom sheets, dialogs).
- * Supports Haze background blur where supported, with AMOLED and low-end fallbacks.
- * Never double-paints an opaque fill on top of [hazeEffect].
- */
-fun Modifier.pluginsGlassSurface(
-    shape: Shape = RoundedCornerShape(PluginsGlassTokens.RadiusSheet),
-    border: Boolean = true,
-    hazeState: HazeState? = null,
-    isSheetOrDialog: Boolean = false
-): Modifier = composed {
-    val isAmoled = LocalAmoledMode.current
-    val uiBlurEnabled = LocalUiBlurEnabled.current
-    val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
-    val isLowEnd = LocalContext.current.isLowEndHardware()
-    val canBlur = uiBlurEnabled && !isLowEnd && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
-
-    val tintColor = when {
-        isSheetOrDialog && !isLowEnd && uiBlurEnabled && isLiquidGlass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (isAmoled) TavroLiquidGlassTokens.GlazeAmoled.copy(alpha = 0.56f)
-            else TavroLiquidGlassTokens.GlazeDark.copy(alpha = 0.48f)
-        }
-        isSheetOrDialog -> TavroGlassTokens.sheetWindowFill(
-            isAmoled = isAmoled,
-            blurEnabled = uiBlurEnabled && !isLowEnd && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        )
-        isAmoled -> TavroColors.SurfaceSubtle
-        else -> PluginsGlassTokens.GlassFill
-    }
-    val fallback = if (isSheetOrDialog) {
-        TavroGlassTokens.sheetWindowFill(
-            isAmoled = isAmoled,
-            blurEnabled = uiBlurEnabled && !isLowEnd && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        )
-    } else if (isAmoled) {
-        TavroColors.GlassFallbackAmoled
-    } else {
-        TavroColors.GlassFallbackDark
-    }
-
-    this
-        .clip(shape)
-        .then(
-            if (canBlur) {
-                Modifier.hazeEffect(state = hazeState) {
-                    backgroundColor = TavroGlassTokens.backdropBaseColor(isAmoled)
-                    blurRadius = if (isLiquidGlass) {
-                        TavroLiquidGlassTokens.CrystalBlurRadius
-                    } else {
-                        TavroGlassTokens.AppleFrostBlurRadius
-                    }
-                    tints = if (isLiquidGlass) {
-                        TavroLiquidGlassTokens.crystalHazeTints(
-                            isAmoled = isAmoled,
-                            variant = LiquidGlassVariant.DARK_CRYSTAL
-                        )
-                    } else {
-                        TavroGlassTokens.appleDarkTints(
-                            material = if (isSheetOrDialog) {
-                                TavroGlassTokens.AppleHazeMaterial.REGULAR
-                            } else {
-                                TavroGlassTokens.AppleHazeMaterial.THIN
-                            },
-                            isAmoled = isAmoled
-                        )
-                    }
-                    noiseFactor = if (isLiquidGlass) 0f else TavroGlassTokens.AppleFrostNoiseFactor
-                    fallbackTint = HazeTint(fallback)
-                }
-            } else {
-                Modifier.background(if (!uiBlurEnabled || isLowEnd || isSheetOrDialog) fallback else tintColor, shape)
-            }
-        )
-        .then(
-            when {
-                isLiquidGlass && border -> Modifier.liquidGlassButtonEdgeOverlay(shape = shape, isAmoled = isAmoled)
-                border -> Modifier.border(PluginsGlassTokens.HairlineWidth, PluginsGlassTokens.HairlineBorder, shape)
-                else -> Modifier
-            }
-        )
-}
-
-/**
- * Standard glass row modifier without blur (for list rows, chips, toggles).
+ * Standard V3 surface modifier without blur (for list rows, tiles, previews).
  */
 fun Modifier.pluginsRowGlass(
     shape: Shape = RoundedCornerShape(PluginsGlassTokens.RadiusIcon),
     border: Boolean = true
 ): Modifier = this
     .clip(shape)
-    .background(PluginsGlassTokens.GlassFill, shape)
+    .background(SettingsV3Tokens.SlabObsidian, shape)
     .then(
-        if (border) Modifier.border(PluginsGlassTokens.HairlineWidth, PluginsGlassTokens.HairlineBorder, shape)
+        if (border) Modifier.border(1.dp, SettingsV3Tokens.Hairline, shape)
         else Modifier
     )
 
@@ -265,7 +181,7 @@ fun PluginsHairlineDivider(
 }
 
 /**
- * 48x28dp Custom Glass Toggle Switch driven purely by GPU `graphicsLayer { translationX }`.
+ * Shared Tavro Switch wrapper preserving the PluginsGlassToggle API.
  */
 @Composable
 fun PluginsGlassToggle(
@@ -274,60 +190,13 @@ fun PluginsGlassToggle(
     enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val reduceMotion = LocalReduceMotion.current
-    val density = LocalDensity.current
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val colorSpec = if (reduceMotion) snap<Color>() else tween<Color>(Motion.DurationPopoverEnter, easing = Motion.EaseOutQuint)
-
-    val trackBg by animateColorAsState(
-        targetValue = if (checked) Color.White else PluginsGlassTokens.GlassFill,
-        animationSpec = colorSpec,
-        label = "pluginsToggleTrackBg"
-    )
-    val knobColor by animateColorAsState(
-        targetValue = if (checked) PluginsGlassTokens.TextDark else Color.White.copy(alpha = 0.60f),
-        animationSpec = colorSpec,
-        label = "pluginsToggleKnobColor"
-    )
-
-    val knobProgress by rememberGpuToggleProgress(checked)
-    val knobTravelPx = with(density) { Dimens.spacing20.toPx() }
-
-    Box(
+    TavroSwitch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+        size = TavroSwitchSize.STANDARD,
         modifier = modifier
-            .defaultMinSize(minWidth = Dimens.minTouchTarget, minHeight = Dimens.minTouchTarget)
-            .pluginsPressable(enabled = enabled, scaleDown = 1f, role = Role.Switch) {
-                onCheckedChange(!checked)
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = Dimens.spacing48, height = 28.dp)
-                .clip(CircleShape)
-                .background(trackBg)
-                .then(
-                    if (!checked) Modifier.border(
-                        PluginsGlassTokens.HairlineWidth,
-                        PluginsGlassTokens.HairlineBorder,
-                        CircleShape
-                    ) else Modifier
-                )
-                .padding(horizontal = Dimens.spacing4),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Box(
-                modifier = Modifier
-                    .graphicsLayer {
-                        val sign = if (isRtl) -1f else 1f
-                        translationX = sign * knobProgress * knobTravelPx
-                    }
-                    .size(Dimens.spacing20)
-                    .clip(CircleShape)
-                    .background(knobColor)
-            )
-        }
-    }
+    )
 }
 
 /**
@@ -459,8 +328,8 @@ fun PluginsGlassCircleButton(
     size: Dp = Dimens.spacing40,
     modifier: Modifier = Modifier
 ) {
-    val bg = if (isWhite) Color.White else PluginsGlassTokens.GlassFill
-    val iconTint = if (isWhite) PluginsGlassTokens.TextDark else Color.White
+    val bg = if (isWhite) SettingsV3Tokens.ActiveWhite else SettingsV3Tokens.SlabObsidian
+    val iconTint = if (isWhite) SettingsV3Tokens.DarkInk else SettingsV3Tokens.IconTint
 
     Box(
         modifier = modifier
@@ -479,8 +348,8 @@ fun PluginsGlassCircleButton(
                 .background(bg)
                 .then(
                     if (!isWhite) Modifier.border(
-                        PluginsGlassTokens.HairlineWidth,
-                        PluginsGlassTokens.HairlineBorder,
+                        1.dp,
+                        SettingsV3Tokens.Hairline,
                         CircleShape
                     ) else Modifier
                 ),
@@ -505,7 +374,7 @@ fun PluginsGlassCircleButton(
 }
 
 /**
- * 48dp Glass Input Field with 12dp radius, Paste glass pill, and Clear button (48dp touch targets).
+ * 48dp V3 recessed Input Field (#121214, 10dp radius) with Paste pill, Clear button, and IME support.
  */
 @Composable
 fun PluginsGlassInputField(
@@ -514,17 +383,28 @@ fun PluginsGlassInputField(
     placeholder: String,
     onPaste: (() -> Unit)? = null,
     onClear: (() -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions(
+        keyboardType = KeyboardType.Uri,
+        imeAction = ImeAction.Done
+    ),
+    onImeAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val handleIme: () -> Unit = {
+        keyboardController?.hide()
+        onImeAction?.invoke()
+    }
+
     Box(
         modifier = modifier
             .height(Dimens.spacing48)
-            .clip(ShapeM)
-            .background(PluginsGlassTokens.GlassFill)
+            .clip(SettingsV3Tokens.SearchShape)
+            .background(SettingsV3Tokens.ControlFill)
             .border(
-                PluginsGlassTokens.HairlineWidth,
-                PluginsGlassTokens.HairlineBorder,
-                ShapeM
+                1.dp,
+                SettingsV3Tokens.Hairline,
+                SettingsV3Tokens.SearchShape
             )
             .padding(start = Dimens.spacing16, end = Dimens.spacing4),
         contentAlignment = Alignment.CenterStart
@@ -538,7 +418,7 @@ fun PluginsGlassInputField(
                 if (value.isEmpty()) {
                     Text(
                         text = placeholder,
-                        style = AppTypography.bodyMedium.copy(color = PluginsGlassTokens.TextTertiary),
+                        style = AppTypography.bodyMedium.copy(color = SettingsV3Tokens.TextMuted),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -547,8 +427,14 @@ fun PluginsGlassInputField(
                     value = value,
                     onValueChange = onValueChange,
                     singleLine = true,
-                    textStyle = AppTypography.bodyMedium.copy(color = Color.White),
-                    cursorBrush = SolidColor(Color.White),
+                    textStyle = AppTypography.bodyMedium.copy(color = SettingsV3Tokens.TextPrimary),
+                    cursorBrush = SolidColor(SettingsV3Tokens.ActiveWhite),
+                    keyboardOptions = keyboardOptions,
+                    keyboardActions = KeyboardActions(
+                        onDone = { handleIme() },
+                        onSearch = { handleIme() },
+                        onGo = { handleIme() }
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -563,7 +449,7 @@ fun PluginsGlassInputField(
                     Icon(
                         imageVector = Icons.Outlined.Close,
                         contentDescription = "Clear",
-                        tint = PluginsGlassTokens.TextSecondary,
+                        tint = SettingsV3Tokens.IconTint,
                         modifier = Modifier.size(Dimens.iconS)
                     )
                 }
@@ -578,17 +464,17 @@ fun PluginsGlassInputField(
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(PluginsGlassTokens.GlassFill)
+                            .background(SettingsV3Tokens.SlabObsidian)
                             .border(
-                                PluginsGlassTokens.HairlineWidth,
-                                PluginsGlassTokens.HairlineBorder,
+                                1.dp,
+                                SettingsV3Tokens.HairlineStrong,
                                 CircleShape
                             )
                             .padding(horizontal = Dimens.spacing12, vertical = Dimens.spacing4)
                     ) {
                         Text(
                             text = "Paste",
-                            style = AppTypography.labelSmall.copy(color = Color.White),
+                            style = AppTypography.labelSmall.copy(color = SettingsV3Tokens.TextPrimary),
                             maxLines = 1
                         )
                     }
@@ -700,7 +586,7 @@ fun PluginsInstallButton(
 }
 
 /**
- * Unified Glass Confirmation Dialog (centered at max 360dp, 28dp corners, 65% scrim).
+ * Unified Glass Confirmation Dialog backed by [TavroGlassDialog].
  */
 @Composable
 fun PluginsSharedGlassDialog(
@@ -708,19 +594,70 @@ fun PluginsSharedGlassDialog(
     message: String,
     confirmText: String,
     dismissText: String = "Cancel",
+    isDestructive: Boolean = true,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     itemPreview: (@Composable () -> Unit)? = null
 ) {
-    com.tavro.ui.components.TavroGlassDialog(
+    TavroGlassDialog(
         title = title,
         message = message,
         confirmText = confirmText,
         dismissText = dismissText,
+        isDestructive = isDestructive,
         itemPreview = itemPreview,
         onConfirm = onConfirm,
         onDismiss = onDismiss
     )
+}
+
+/**
+ * Shared item preview well used across repository, addon, and scraper removal dialogs.
+ */
+@Composable
+fun PluginsConfirmItemPreview(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(SettingsV3Tokens.SlabShape)
+            .background(SettingsV3Tokens.ControlFill)
+            .border(1.dp, SettingsV3Tokens.Hairline, SettingsV3Tokens.SlabShape)
+            .padding(Dimens.spacing12),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = SettingsV3Tokens.IconTint,
+            modifier = Modifier.size(Dimens.iconM)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = SettingsV3Tokens.TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = SettingsV3Tokens.TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
 }
 
 sealed class StatusDialogState {
@@ -731,12 +668,13 @@ sealed class StatusDialogState {
 
 /**
  * In-place Installation Status Dialog honoring `LocalReduceMotion`, `LocalUiBlurEnabled`,
- * `LocalAmoledMode`, and 48dp touch targets.
+ * `LocalAmoledMode`, and real job cancellation via [onCancel].
  */
 @Composable
 fun PluginsInstallStatusDialog(
     state: StatusDialogState,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onCancel: (() -> Unit)? = null
 ) {
     val isBusy = state is StatusDialogState.Installing
     val reduceMotion = LocalReduceMotion.current
@@ -744,6 +682,13 @@ fun PluginsInstallStatusDialog(
     val uiBlurEnabled = LocalUiBlurEnabled.current
     var dialogVisible by remember { mutableStateOf(reduceMotion) }
     LaunchedEffect(Unit) { dialogVisible = true }
+
+    val handleCancelOrDismiss: () -> Unit = {
+        if (isBusy) {
+            onCancel?.invoke()
+        }
+        onDismiss()
+    }
 
     val scrimAlpha by animateFloatAsState(
         targetValue = if (dialogVisible) TavroGlassTokens.ScrimAlpha else 0f,
@@ -761,19 +706,27 @@ fun PluginsInstallStatusDialog(
         label = "statusCardAlpha"
     )
 
+    val glassStyle = LocalGlassStyle.current
+    val isLiquidGlass = glassStyle == com.tavro.data.preferences.GlassStyle.LIQUID
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Dialog(
-        onDismissRequest = { onDismiss() },
+        onDismissRequest = handleCancelOrDismiss,
         properties = DialogProperties(
             dismissOnBackPress = true,
             dismissOnClickOutside = !isBusy,
-            usePlatformDefaultWidth = false
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
         )
     ) {
-        ApplyWindowBlurEffect(enabled = uiBlurEnabled, blurRadiusPx = 48, dismissing = !dialogVisible)
-        Box(
+        com.tavro.ui.components.IsolateSeparateWindowOverlayLocals {
+        ApplyWindowBlurEffect(
+            enabled = uiBlurEnabled,
+            blurRadiusPx = TavroDialogTokens.DefaultWindowBlurPx,
+            dismissing = !dialogVisible
+        )
+        androidx.compose.foundation.layout.BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -781,13 +734,30 @@ fun PluginsInstallStatusDialog(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            val windowDims = rememberWindowDimensions()
+            val dialogContext = androidx.compose.ui.platform.LocalContext.current
+            val isLowEnd = remember(dialogContext) { dialogContext.isLowEndHardware() }
+            val blurActive = TavroDialogTokens.isWindowBlurActive(uiBlurEnabled, isLowEnd)
+            val spotlightRadiusPx = with(density) { maxOf(maxWidth, maxHeight).toPx() * 0.65f }
+            val spotlightBrush = remember(glassStyle, spotlightRadiusPx, blurActive) {
+                TavroDialogTokens.spotlightScrimBrush(glassStyle, spotlightRadiusPx, overlayDepth = 0, blurActive = blurActive)
+            }
             Box(
                 modifier = Modifier
-                    .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing24, baseEnd = Dimens.spacing24, includeRailClearance = false)
-                    .widthIn(max = 360.dp)
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = if (reduceMotion) 1f else cardAlpha }
+                    .background(spotlightBrush)
+            )
+            val resolvedMaxHeight = TavroDialogTokens.maxDialogHeight(
+                availableHeight = maxHeight,
+                isCuratedHero = false,
+                imeVisible = false
+            )
+            Box(
+                modifier = Modifier
+                    .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing16, baseEnd = Dimens.spacing16, includeRailClearance = false)
+                    .widthIn(max = Dimens.maxDialogWidth)
                     .fillMaxWidth()
-                    .heightIn(max = windowDims.dialogMaxHeight())
+                    .heightIn(max = resolvedMaxHeight)
                     .graphicsLayer {
                         scaleX = cardScale
                         scaleY = cardScale
@@ -798,10 +768,18 @@ fun PluginsInstallStatusDialog(
                         indication = null,
                         onClick = {}
                     )
+                    .glassElevationShadow(
+                        cornerRadius = TavroDialogTokens.RadiusModal,
+                        elevationAlpha = if (isLiquidGlass) 0.36f else 0.24f,
+                        ambientBlur = 22.dp,
+                        ambientDrop = 10.dp
+                    )
                     .tavroGlassCard(
-                        shape = RoundedCornerShape(PluginsGlassTokens.RadiusDialog),
+                        shape = TavroDialogTokens.ShapeModal,
                         hazeState = null,
-                        isAmoled = isAmoled
+                        isAmoled = isAmoled,
+                        useSpecularBrush = isLiquidGlass,
+                        scrimBacked = true
                     )
                     .padding(Dimens.spacing24)
             ) {
@@ -837,18 +815,18 @@ fun PluginsInstallStatusDialog(
                                     .fillMaxWidth()
                                     .height(Dimens.buttonHeight)
                                     .clip(CircleShape)
-                                    .background(PluginsGlassTokens.GlassFill)
+                                    .background(SettingsV3Tokens.ControlFill)
                                     .border(
-                                        PluginsGlassTokens.HairlineWidth,
-                                        PluginsGlassTokens.HairlineBorder,
+                                        1.dp,
+                                        SettingsV3Tokens.HairlineStrong,
                                         CircleShape
                                     )
-                                    .pluginsPressable(scaleDown = TavroMotionTokens.PressScaleCard, onClick = onDismiss),
+                                    .pluginsPressable(scaleDown = TavroMotionTokens.PressScaleCard, onClick = handleCancelOrDismiss),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = "Cancel",
-                                    style = AppGlassTypography.secondaryButton.copy(color = Color.White),
+                                    style = AppGlassTypography.secondaryButton.copy(color = SettingsV3Tokens.TextPrimary),
                                     maxLines = 1
                                 )
                             }
@@ -915,24 +893,6 @@ fun PluginsInstallStatusDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
                             ) {
-                                if (state.onRetry != null) {
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(Dimens.buttonHeight)
-                                            .clip(CircleShape)
-                                            .background(Color.White)
-                                            .pluginsPressable(scaleDown = TavroMotionTokens.PressScaleCard, onClick = state.onRetry),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "Retry",
-                                            style = AppGlassTypography.primaryButton,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
@@ -953,11 +913,30 @@ fun PluginsInstallStatusDialog(
                                         maxLines = 1
                                     )
                                 }
+
+                                if (state.onRetry != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(Dimens.buttonHeight)
+                                            .clip(CircleShape)
+                                            .background(Color.White)
+                                            .pluginsPressable(scaleDown = TavroMotionTokens.PressScaleCard, onClick = state.onRetry),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Retry",
+                                            style = AppGlassTypography.primaryButton,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
+        }
         }
     }
 }

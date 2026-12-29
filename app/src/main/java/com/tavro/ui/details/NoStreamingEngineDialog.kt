@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import com.tavro.data.preferences.GlassStyle
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
+import com.tavro.ui.theme.TavroDialogTokens
 import com.tavro.ui.theme.TavroGlassTokens
 import com.tavro.ui.theme.TavroLiquidGlassTokens
 import com.tavro.ui.theme.TavroMotionTokens
@@ -95,7 +96,7 @@ fun NoStreamingEngineDialog(
                 } else {
                     dialogProgress.animateTo(
                         targetValue = 0f,
-                        animationSpec = tween(durationMillis = Motion.DurationExit, easing = Motion.EaseOutQuint)
+                        animationSpec = tween(durationMillis = Motion.DurationExit, easing = TavroDialogTokens.ExitEasing)
                     )
                     onDismiss()
                 }
@@ -105,15 +106,16 @@ fun NoStreamingEngineDialog(
 
     BackHandler { dismissWithAnim() }
 
+    val glassStyle = LocalGlassStyle.current
+    val motionSpec = TavroDialogTokens.motionFor(glassStyle)
     val density = LocalDensity.current
-    val targetScrim = if (isLiquidGlass) TavroLiquidGlassTokens.DialogScrimAlpha else TavroGlassTokens.ScrimAlpha
-    val scrimTint = if (isLiquidGlass) TavroLiquidGlassTokens.DialogScrimTint else Color.Black
-    val initialScale = if (isLiquidGlass) TavroMotionTokens.LiquidDialogInitialScale else TavroMotionTokens.DialogInitialScale
-    val liftPx = with(density) { (if (isLiquidGlass) 28.dp else 24.dp).toPx() }
+    val overlayDepth = if (hazeState == null) 0 else com.tavro.ui.components.LocalOverlayDepth.current
+    val initialScale = motionSpec.initialScale
+    val liftPx = with(density) { motionSpec.enterLiftDp.toPx() }
 
     val cardShape = RoundedCornerShape(TavroGlassTokens.RadiusDialog)
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .zIndex(200f)
@@ -124,18 +126,18 @@ fun NoStreamingEngineDialog(
             ),
         contentAlignment = Alignment.Center
     ) {
+        val spotlightRadiusPx = with(density) { maxOf(maxWidth, maxHeight).toPx() * 0.65f }
+        val spotlightBrush = remember(glassStyle, spotlightRadiusPx, overlayDepth) {
+            TavroDialogTokens.spotlightScrimBrush(glassStyle, spotlightRadiusPx, overlayDepth = overlayDepth)
+        }
         // Scrim backdrop
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .drawBehind {
-                    val scrimAlpha = if (reduceMotion) {
-                        targetScrim
-                    } else {
-                        (targetScrim * dialogProgress.value).coerceIn(0f, targetScrim)
-                    }
-                    drawRect(scrimTint.copy(alpha = scrimAlpha))
+                .graphicsLayer {
+                    alpha = if (reduceMotion) 1f else dialogProgress.value.coerceIn(0f, 1f)
                 }
+                .background(spotlightBrush)
         )
 
         // Modal Dialog Card
@@ -169,7 +171,8 @@ fun NoStreamingEngineDialog(
                     shape = cardShape,
                     hazeState = hazeState,
                     isAmoled = isAmoled,
-                    useSpecularBrush = true
+                    useSpecularBrush = true,
+                    scrimBacked = true
                 )
         ) {
             Column(
