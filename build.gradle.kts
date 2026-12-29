@@ -20,11 +20,15 @@ gradle.buildFinished { result ->
             parts.add(current.javaClass.simpleName + ": " + (current.message ?: ""))
             current = current.cause
         }
-        println("::error::ROOTBUILDFAIL " + parts.joinToString(" <- ").replace("\n", " | ").take(900))
+        val msg = "ROOTBUILDFAIL " + parts.joinToString(" <- ").replace("\n", " | ").take(2000)
+        println("::error::" + msg)
+        val summary = System.getenv("GITHUB_STEP_SUMMARY")
+        if (summary != null) java.io.File(summary).appendText("\n## Diagnostics\n\n" + msg + "\n")
     } else {
         println("::notice::TAVRO build succeeded")
     }
 }
 gradle.taskGraph.whenReady {
-    println("::notice::TAVRO task graph ready: " + allTasks.joinToString(",") { it.path }.take(500))
+    val summary = System.getenv("GITHUB_STEP_SUMMARY")
+    if (summary != null) java.io.File(summary).appendText("\nTask graph: " + allTasks.joinToString(",") { it.path }.take(1000) + "\n")
 }
