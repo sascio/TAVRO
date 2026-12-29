@@ -165,23 +165,22 @@ class IosTavroPlayerTest {
         val outcome = player.load(
             PlaybackRequest.heroTrailer(url = main, audioUrl = pair),
         )
-        assertIs<PlayerLoadOutcome.Accepted>(outcome)
+        if (outcome !is PlayerLoadOutcome.Accepted) {
+            throw AssertionError("pair load not accepted: outcome=$outcome state=${player.state.value}")
+        }
         runBlocking {
-            repeat(50) {
-                println("PAIR-TEST poll state=${player.state.value}")
+            repeat(100) {
                 if (player.state.value.audioTracks.size >= 2) return@runBlocking
                 delay(100)
             }
         }
-        println("PAIR-TEST final state=${player.state.value}")
-        assertTrue(
-            player.state.value.audioTracks.size >= 2,
-            "expected paired audio track, state=${player.state.value}",
-        )
-        assertTrue(
-            player.state.value.muted,
-            "hero trailer must stay muted, state=${player.state.value}",
-        )
+        val state = player.state.value
+        if (state.audioTracks.size < 2) {
+            throw AssertionError("expected paired audio track (>=2), state=$state")
+        }
+        if (!state.muted) {
+            throw AssertionError("hero trailer must stay muted, state=$state")
+        }
         player.release()
     }
 

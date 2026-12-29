@@ -65,6 +65,7 @@ class IosTavroPlayer(
     private var loadMark: TimeSource.Monotonic.ValueTimeMark? = null
     @Volatile
     private var pendingSubtitles: List<ExternalSubtitle> = emptyList()
+    private var pendingAudioUrl: String? = null
 
     // Last mute value we asked mpv for. The observer's initial event
     // (mute=false at engine creation) is delivered asynchronously and can
@@ -113,6 +114,7 @@ class IosTavroPlayer(
             is DrmSupportDecision.Unsupported -> {
                 currentRequest = null
                 pendingSubtitles = emptyList()
+                pendingAudioUrl = null
                 if (bridge.isCreated) bridge.command("stop")
                 _state.value = PlayerState(
                     phase = PlaybackPhase.ERROR,
@@ -167,9 +169,11 @@ class IosTavroPlayer(
         } else {
             bridge.setPropertyString("start", "none")
         }
-        // Separate-audio pairing; clear any previous pair explicitly so a
-        // muxed source never inherits a stale external audio track.
-        bridge.setPropertyString("audio-file", request.audioUrl ?: "")
+        // Separate-audio pairing via audio-add on FILE_LOADED (below):
+        // --audio-file is a list option (alias of --audio-files-append),
+        // so mpv_set_property_string("audio-file", ...) does not attach
+        // anything. audio-add is the runtime API for external audio and
+        // the previous file's external track dies with that file.
 
         _state.value = PlayerState(
             phase = PlaybackPhase.LOADING,
@@ -200,6 +204,7 @@ class IosTavroPlayer(
         // sub-add deferred to FILE_LOADED: issued now it could apply to the
         // previous file or fail silently; on loadfile failure skip entirely.
         pendingSubtitles = if (rc < 0) emptyList() else request.externalSubtitles
+        pendingAudioUrl = if (rc < 0) null else request.audioUrl
         return PlayerLoadOutcome.Accepted
     }
 
@@ -491,6 +496,10 @@ class IosTavroPlayer(
             MPV_EVENT_FILE_LOADED.toInt() -> {
                 val subs = pendingSubtitles
                 pendingSubtitles = emptyList()
+                pendingAudioUrl?.let { audio ->
+                    pendingAudioUrl = null
+                    bridge.command("audio-add", audio, "select")
+                }
                 subs.forEach { sub ->
                     bridge.command("sub-add", sub.url, "auto", sub.label ?: sub.id, sub.language ?: "")
                 }
