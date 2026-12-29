@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -66,6 +67,18 @@ object TmdbBridge {
         if (apiKey.isBlank()) return url
         val sep = if (url.contains("?")) "&" else "?"
         return "$url${sep}api_key=$apiKey"
+    }
+
+    // Home discovery and expanded rails pass uncredentialed URL templates.
+    // Only attach the configured key to the configured TMDB origin, never to
+    // an arbitrary catalog URL, and preserve callers' explicit nonblank keys.
+    internal fun authorizeCatalogUrl(url: String, apiKey: String): String {
+        if (apiKey.isBlank()) return url
+        val target = url.toHttpUrlOrNull() ?: return url
+        val base = BASE_URL.toHttpUrlOrNull() ?: return url
+        if (target.scheme != base.scheme || target.host != base.host || target.port != base.port) return url
+        if (target.queryParameterValues("api_key").any { !it.isNullOrBlank() }) return url
+        return target.newBuilder().setQueryParameter("api_key", apiKey).build().toString()
     }
 
     private const val NO_LOGO_SENTINEL = "__NONE__"
@@ -3200,7 +3213,7 @@ object TmdbBridge {
             else -> null
         }
         try {
-            val req = Request.Builder().url(url).header("User-Agent", DEFAULT_USER_AGENT).build()
+            val req = Request.Builder().url(authorizeCatalogUrl(url, apiKey)).header("User-Agent", DEFAULT_USER_AGENT).build()
             client.newCall(req).execute().use { resp ->
                 val body = resp.body?.string() ?: ""
                 if (!resp.isSuccessful) {

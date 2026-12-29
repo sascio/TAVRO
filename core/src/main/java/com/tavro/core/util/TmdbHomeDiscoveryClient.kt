@@ -28,6 +28,7 @@ import okhttp3.OkHttpClient
 object TmdbHomeDiscoveryClient {
 
     private const val CACHE_TTL_MS = 6L * 60L * 60L * 1000L
+    private const val PROVIDER_CACHE_TTL_MS = 15L * 60L * 1000L
     const val MAX_EXPANDED_PAGES = 10
     private const val MAX_DISK_FILES = 160
     private const val MAX_MEMORY_ENTRIES = 80
@@ -142,7 +143,7 @@ object TmdbHomeDiscoveryClient {
             val file = File(File(root, "providers"), "${safeToken(key, 96)}.json")
             if (!file.exists()) return null
             val snap = json.decodeFromString(DiskRowsSnapshot.serializer(), file.readText())
-            if (nowMs - snap.savedAtMs < CACHE_TTL_MS && snap.rows.isNotEmpty()) snap.rows else null
+            if (nowMs - snap.savedAtMs < PROVIDER_CACHE_TTL_MS && snap.rows.isNotEmpty()) snap.rows else null
         }.getOrNull()
     }
 
@@ -186,14 +187,14 @@ object TmdbHomeDiscoveryClient {
             ProviderRowSpec(
                 title = "Trending Movies on $name",
                 eyebrow = name.uppercase(Locale.US),
-                subtitle = "Popular films streaming now",
+                subtitle = "Popular films · TMDB",
                 url = "$base/discover/movie?$common&sort_by=popularity.desc",
                 forcedType = MediaType.MOVIE
             ),
             ProviderRowSpec(
                 title = "Popular Series on $name",
                 eyebrow = name.uppercase(Locale.US),
-                subtitle = "Top shows to binge right now",
+                subtitle = "Popular series · TMDB",
                 url = "$base/discover/tv?$common&without_genres=10766,10767,10763,10764&sort_by=popularity.desc",
                 forcedType = MediaType.TV_SERIES
             ),
@@ -230,12 +231,14 @@ object TmdbHomeDiscoveryClient {
 
     /**
      * Fetches curated Home rails for a specific streaming provider in the active region.
-     * Cached in memory + disk for 6 hours so switching between providers is instant.
+     * Brief region-scoped cache so provider listings stay fresh without requesting
+     * the same catalog repeatedly during navigation.
      */
     suspend fun fetchProviderHomeRows(
         provider: StreamingProvider,
         presets: List<ContentRegionPreset>,
-        client: OkHttpClient = defaultClient
+        client: OkHttpClient = defaultClient,
+        apiKey: String = TmdbBridge.DEFAULT_API_KEY
     ): List<CatalogRow> = withContext(Dispatchers.IO) {
         if (provider == StreamingProvider.ALL) return@withContext emptyList()
         val region = StreamingProvider.resolveWatchRegion(presets)
@@ -243,21 +246,18 @@ object TmdbHomeDiscoveryClient {
         val now = System.currentTimeMillis()
 
         providerRowsCache[cacheKey]?.let { (ts, cached) ->
-            if (now - ts < CACHE_TTL_MS && cached.isNotEmpty()) return@withContext cached
+            if (now - ts < PROVIDER_CACHE_TTL_MS && cached.isNotEmpty()) return@withContext cached
         }
         readProviderRowsFromDisk(cacheKey, now)?.let { disk ->
             providerRowsCache[cacheKey] = now to disk
             return@withContext disk
         }
 
-        // Phase B: try zero-Worker Catalogs v2 static provider shard (includes pre-baked Hero ClearLogos).
-        CatalogV2Client.fetchProviderHomeRows(provider, region, client, now)?.let { staticRows ->
-            providerRowsCache[cacheKey] = now to staticRows
-            trimMemoryOldest(providerRowsCache)
-            return@withContext staticRows
+        // Live official discovery is authoritative for provider/region availability.
+        // A configured first-party static catalog is a fallback only.
+        if (TmdbBridge.isQuotaLimited()) {
+            return@withContext CatalogV2Client.fetchProviderHomeRows(provider, region, client, now).orEmpty()
         }
-
-        if (TmdbBridge.isQuotaLimited()) return@withContext emptyList()
 
         coalesce("prov:$cacheKey") {
             val specs = buildProviderRowSpecs(provider, region)
@@ -271,6 +271,7 @@ object TmdbHomeDiscoveryClient {
                                 url = spec.url,
                                 providerName = "TMDB",
                                 resolveLogos = false,
+                                apiKey = apiKey,
                                 eyebrow = spec.eyebrow,
                                 subtitle = spec.subtitle,
                                 forceItemType = spec.forcedType
@@ -279,7 +280,7 @@ object TmdbHomeDiscoveryClient {
                             val cleanItems = row.items
                                 .filter { !it.posterUrl.isNullOrBlank() }
                                 .distinctBy { "${it.type.name}|${it.id}" }
-                            if (cleanItems.size >= 3) row.copy(items = cleanItems) else null
+                            if (cleanItems.isNotEmpty()) row.copy(items = cleanItems) else null
                         }
                     }
                 }.awaitAll().filterNotNull()
@@ -293,7 +294,8 @@ object TmdbHomeDiscoveryClient {
                     json.encodeToString(DiskRowsSnapshot.serializer(), DiskRowsSnapshot(now, rows))
                 )
             }
-            rows
+            if (rows.isNotEmpty()) rows
+            else CatalogV2Client.fetchProviderHomeRows(provider, region, client, now).orEmpty()
         }
     }
 
@@ -455,7 +457,8 @@ object TmdbHomeDiscoveryClient {
         provider: StreamingProvider,
         presets: List<ContentRegionPreset>,
         page: Int,
-        client: OkHttpClient = defaultClient
+        client: OkHttpClient = defaultClient,
+        apiKey: String = TmdbBridge.DEFAULT_API_KEY
     ): List<MediaItem> = withContext(Dispatchers.IO) {
         if (page !in 1..MAX_EXPANDED_PAGES) return@withContext emptyList()
         val (baseUrl, forcedType) = resolveDiscoverUrlForRow(rowTitle, provider, presets)
@@ -494,6 +497,7 @@ object TmdbHomeDiscoveryClient {
                     url = pagedUrl,
                     providerName = "TMDB",
                     resolveLogos = false,
+                    apiKey = apiKey,
                     forceItemType = forcedType
                 )
             }.getOrNull()

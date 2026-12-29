@@ -20,6 +20,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -327,7 +328,11 @@ class HomeViewModel(
         rowsMap: Map<HomeFilterTab, List<CatalogRow>>,
         allHeroes: List<MediaItem> = rawHeroItems
     ): Map<HomeFilterTab, List<MediaItem>> {
-        val topTenFallback = universalTopTen.value
+        val topTenFallback = if (_selectedStreamingProvider.value == com.tavro.core.model.StreamingProvider.ALL) {
+            universalTopTen.value
+        } else {
+            emptyList()
+        }
         return tabs.associateWith { tab ->
             val baseList = if (tab == HomeFilterTab.ALL && allHeroes.isNotEmpty()) {
                 allHeroes.filter { isHeroEligible(it) }.takeIf { it.isNotEmpty() }
@@ -382,7 +387,7 @@ class HomeViewModel(
         }
 
     private fun activeSourceHeroes(): List<MediaItem> =
-        if (_selectedStreamingProvider.value != com.tavro.core.model.StreamingProvider.ALL && providerHeroItems.isNotEmpty()) {
+        if (_selectedStreamingProvider.value != com.tavro.core.model.StreamingProvider.ALL) {
             providerHeroItems
         } else {
             rawHeroItems
@@ -393,7 +398,7 @@ class HomeViewModel(
         persist: Boolean = true,
         onError: ((String) -> Unit)? = null
     ) {
-        if (provider == _selectedStreamingProvider.value &&
+        if (!_isProviderLoading.value && provider == _selectedStreamingProvider.value &&
             (provider == com.tavro.core.model.StreamingProvider.ALL || providerCatalogRows.isNotEmpty())
         ) {
             return
@@ -426,6 +431,7 @@ class HomeViewModel(
                     provider = provider,
                     presets = targetPresets
                 )
+                coroutineContext.ensureActive()
                 if (activeRegionPresetsList != targetPresets) return@launch
                 if (rows.isEmpty()) {
                     _isProviderLoading.value = false
@@ -471,6 +477,7 @@ class HomeViewModel(
                     alreadyHasLogo + fetchedMissing
                 }
 
+                coroutineContext.ensureActive()
                 if (activeRegionPresetsList != targetPresets) return@launch
 
                 val withLogos = resolvedCandidates.filter { !it.logoUrl.isNullOrBlank() }
@@ -501,7 +508,7 @@ class HomeViewModel(
                         runCatching { preferencesRepository.setSelectedStreamingProviderId(provider.id) }
                     }
                 }
-                computedTabs = computeHomeTabs(providerCatalogRows)
+                computedTabs = computeHomeTabs(providerCatalogRows, alwaysIncludeAnime = false)
                 if (_selectedTab.value !in computedTabs) _selectedTab.value = HomeFilterTab.ALL
                 _isProviderLoading.value = false
                 updateSuccessState()
@@ -570,14 +577,14 @@ class HomeViewModel(
                     val matching = row.items.filter { classifyItem(it, row.title) == HomeFilterTab.MOVIES }
                     if (matching.isNotEmpty()) row.copy(items = matching) else null
                 }
-                if (filtered.isNotEmpty()) filtered else rows
+                if (filtered.isNotEmpty() || _selectedStreamingProvider.value != com.tavro.core.model.StreamingProvider.ALL) filtered else rows
             }
             HomeFilterTab.TV_SHOWS -> {
                 val filtered = rows.mapNotNull { row ->
                     val matching = row.items.filter { classifyItem(it, row.title) == HomeFilterTab.TV_SHOWS }
                     if (matching.isNotEmpty()) row.copy(items = matching) else null
                 }
-                if (filtered.isNotEmpty()) filtered else rows
+                if (filtered.isNotEmpty() || _selectedStreamingProvider.value != com.tavro.core.model.StreamingProvider.ALL) filtered else rows
             }
             HomeFilterTab.ANIME -> {
                 val existingAnimeRows = rows.mapNotNull { row ->
@@ -585,8 +592,7 @@ class HomeViewModel(
                     if (matching.isNotEmpty()) row.copy(items = matching) else null
                 }
                 if (_selectedStreamingProvider.value != com.tavro.core.model.StreamingProvider.ALL) {
-                    val merged = deduplicateCatalogRows(existingAnimeRows)
-                    if (merged.isNotEmpty()) merged else animeCatalogRows
+                    deduplicateCatalogRows(existingAnimeRows)
                 } else {
                     deduplicateCatalogRows(animeCatalogRows + existingAnimeRows)
                 }
@@ -603,34 +609,40 @@ class HomeViewModel(
             preferencesRepository.contentRegionPresets
                 .distinctUntilChanged()
                 .collect { presets ->
+                    val regionChanged = activeRegionPresetsList != presets
+                    val previousProvider = _selectedStreamingProvider.value
                     activeRegionPresetsList = presets
                     providerLoadJob?.cancel()
                     _isProviderLoading.value = false
                     val providers = com.tavro.core.model.StreamingProvider.forPresets(presets)
                     _availableStreamingProviders.value = providers
+                    var wantedProvider = previousProvider
                     if (!savedProviderRestored) {
                         savedProviderRestored = true
                         val savedId = runCatching {
                             preferencesRepository.selectedStreamingProviderId.first()
                         }.getOrNull().orEmpty()
-                        val savedProvider = providers.firstOrNull { it.id == savedId }
-                        if (savedProvider != null && savedProvider != com.tavro.core.model.StreamingProvider.ALL) {
-                            _selectedStreamingProvider.value = savedProvider
-                            com.tavro.core.util.TmdbBridge.activeRegionPresets = presets
-                            com.tavro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
-                                appLanguageTag = com.tavro.data.preferences.AppLocaleManager.readSavedTagSync(getApplication()),
-                                regionPresets = presets
-                            )
-                            loadCatalog()
-                            selectStreamingProvider(savedProvider, persist = false)
-                            return@collect
-                        }
+                        wantedProvider = providers.firstOrNull { it.id == savedId } ?: previousProvider
                     }
-                    if (_selectedStreamingProvider.value !in providers) {
+                    if (wantedProvider !in providers) {
+                        wantedProvider = com.tavro.core.model.StreamingProvider.ALL
+                        runCatching { preferencesRepository.setSelectedStreamingProviderId("all") }
+                    }
+
+                    // Rows from the previous watch region are not valid for
+                    // this one, even if the same OTT is available in both.
+                    // Reset the active feed while the replacement loads.
+                    if (regionChanged || wantedProvider != com.tavro.core.model.StreamingProvider.ALL) {
                         _selectedStreamingProvider.value = com.tavro.core.model.StreamingProvider.ALL
                         providerCatalogRows = emptyList()
                         providerHeroItems = emptyList()
-                        runCatching { preferencesRepository.setSelectedStreamingProviderId("all") }
+                        if (regionChanged) {
+                            rawCatalogRows = emptyList()
+                            rawHeroItems = emptyList()
+                            animeLoadJob?.cancel()
+                            animeCatalogRows = emptyList()
+                            _uiState.value = HomeUiState.Loading
+                        }
                     }
                     com.tavro.core.util.TmdbBridge.activeRegionPresets = presets
                     com.tavro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
@@ -638,6 +650,9 @@ class HomeViewModel(
                         regionPresets = presets
                     )
                     loadCatalog()
+                    if (wantedProvider != com.tavro.core.model.StreamingProvider.ALL) {
+                        selectStreamingProvider(wantedProvider, persist = false)
+                    }
                 }
         }
         viewModelScope.launch {
@@ -972,7 +987,7 @@ class HomeViewModel(
                             .distinctBy { it.id }
                             .filter { isHeroEligible(it) }
                             .take(6)
-                        computedTabs = computeHomeTabs(providerCatalogRows)
+                        computedTabs = computeHomeTabs(providerCatalogRows, alwaysIncludeAnime = false)
                     } else {
                         _selectedStreamingProvider.value = com.tavro.core.model.StreamingProvider.ALL
                         providerCatalogRows = emptyList()
@@ -1049,7 +1064,7 @@ class HomeViewModel(
         isPullToRefresh: Boolean,
         emitUiState: Boolean = true
     ) {
-        if (!isPullToRefresh && rawCatalogRows.isEmpty()) {
+        if (!isPullToRefresh && rawCatalogRows.isEmpty() && providerCatalogRows.isEmpty()) {
             _uiState.value = HomeUiState.Loading
         }
         progressiveOffset = if (com.tavro.core.util.TmdbBridge.activeRegionPresets == listOf(com.tavro.core.model.ContentRegionPreset.GLOBAL)) {
@@ -1073,7 +1088,7 @@ class HomeViewModel(
 
             if (rows.isEmpty()) {
                 android.util.Log.w("HomeViewModel", "No content available for current provider after $attempts attempts")
-                if (rawCatalogRows.isEmpty()) {
+                if (rawCatalogRows.isEmpty() && providerCatalogRows.isEmpty()) {
                     _uiState.value = HomeUiState.Error(
                         error = UserError.NoSources,
                         message = "No sources yet"
@@ -1461,7 +1476,7 @@ internal fun buildHeroItemsForTab(
     }
 }
 
-internal fun computeHomeTabs(rows: List<CatalogRow>): List<HomeFilterTab> {
+internal fun computeHomeTabs(rows: List<CatalogRow>, alwaysIncludeAnime: Boolean = true): List<HomeFilterTab> {
     val hasMovies = rows.any { row -> row.items.any { classifyCatalogItem(it, row.title) == HomeFilterTab.MOVIES } }
     val hasTv = rows.any { row -> row.items.any { classifyCatalogItem(it, row.title) == HomeFilterTab.TV_SHOWS } }
     val hasTrending = rows.any {
@@ -1473,7 +1488,9 @@ internal fun computeHomeTabs(rows: List<CatalogRow>): List<HomeFilterTab> {
 
     val tabs = mutableListOf<HomeFilterTab>()
     if (hasTrending) tabs.add(HomeFilterTab.TRENDING)
-    tabs.add(HomeFilterTab.ANIME)
+    if (alwaysIncludeAnime || rows.any { row ->
+        row.items.any { classifyCatalogItem(it, row.title) == HomeFilterTab.ANIME }
+    }) tabs.add(HomeFilterTab.ANIME)
     tabs.add(HomeFilterTab.ALL)
     if (hasMovies) tabs.add(HomeFilterTab.MOVIES)
     if (hasTv) tabs.add(HomeFilterTab.TV_SHOWS)

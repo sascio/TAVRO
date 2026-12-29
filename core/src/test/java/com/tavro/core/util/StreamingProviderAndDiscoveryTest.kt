@@ -8,6 +8,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import java.util.concurrent.CopyOnWriteArrayList
 
 class StreamingProviderAndDiscoveryTest {
 
@@ -95,4 +104,93 @@ class StreamingProviderAndDiscoveryTest {
         assertTrue(netflixHit!!.first.contains("with_watch_providers=8"))
         assertEquals(MediaType.MOVIE, netflixHit.second)
     }
+
+    @Test
+    fun indianProviderCatalogAndExpandedPageSendKeyAndPreserveFilters() = runBlocking {
+        TmdbBridge.clearCachesForTesting()
+        TmdbHomeDiscoveryClient.clearAllCaches()
+        CatalogV2Client.resetForTesting()
+        val key = "fixture-not-a-real-key"
+        val requests = CopyOnWriteArrayList<HttpUrl>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            requests.add(request.url)
+            val authenticated = request.url.queryParameter("api_key") == key
+            // Simulate the official API: unauthenticated discover requests fail.
+            val body = if (authenticated) {
+                val region = request.url.queryParameter("watch_region")
+                val id = if (region == "US") 99102 else 99101
+                """{"results":[{"id":$id,"title":"Fixture $region","name":"Fixture $region","poster_path":"/fixture.jpg","release_date":"2020-01-01","first_air_date":"2020-01-01"}]}"""
+            } else {
+                """{"status_code":7,"status_message":"Invalid API key"}"""
+            }
+            Response.Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(if (authenticated) 200 else 401)
+                .message(if (authenticated) "OK" else "Unauthorized")
+                .body(body.toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+        val presets = listOf(ContentRegionPreset.INDIA_ALL)
+        try {
+            for (provider in StreamingProvider.forPresets(presets).filter { it != StreamingProvider.ALL }) {
+                requests.clear()
+                val rows = TmdbHomeDiscoveryClient.fetchProviderHomeRows(provider, presets, client, key)
+                assertEquals("All six nonempty rails for ${provider.displayName}", 6, rows.size)
+                assertTrue(rows.all { it.title.contains(provider.displayName) && it.items.isNotEmpty() })
+                assertEquals(6, requests.size)
+                assertTrue(requests.all {
+                    it.queryParameterValues("api_key") == listOf(key) &&
+                        it.queryParameter("watch_region") == "IN" &&
+                        it.queryParameter("with_watch_providers") == provider.tmdbProviderIdsFor("IN")
+                })
+            }
+            requests.clear()
+            val usPrime = TmdbHomeDiscoveryClient.fetchProviderHomeRows(
+                StreamingProvider.PRIME_VIDEO, listOf(ContentRegionPreset.UNITED_STATES), client, key
+            )
+            assertEquals(6, usPrime.size)
+            assertTrue(usPrime.flatMap { it.items }.all { it.id == "99102" })
+            assertEquals(6, requests.size)
+            assertTrue(requests.all {
+                it.queryParameter("watch_region") == "US" && it.queryParameter("with_watch_providers") == "9"
+            })
+            requests.clear()
+            val indiaPrime = TmdbHomeDiscoveryClient.fetchProviderHomeRows(
+                StreamingProvider.PRIME_VIDEO, presets, client, key
+            )
+            assertTrue(indiaPrime.flatMap { it.items }.all { it.id == "99101" })
+            assertTrue(requests.isEmpty())
+            val expanded = TmdbHomeDiscoveryClient.fetchMoreItemsForRow(
+                "Trending Movies on Netflix", StreamingProvider.NETFLIX, presets, 2, client, key
+            )
+            assertEquals(1, expanded.size)
+            assertEquals(1, requests.size)
+            val page = requests.single()
+            assertEquals("2", page.queryParameter("page"))
+            assertEquals("IN", page.queryParameter("watch_region"))
+            assertEquals("8", page.queryParameter("with_watch_providers"))
+            assertEquals(listOf(key), page.queryParameterValues("api_key"))
+        } finally {
+            TmdbHomeDiscoveryClient.clearAllCaches()
+            TmdbBridge.clearCachesForTesting()
+            CatalogV2Client.resetForTesting()
+        }
+    }
+
+    @Test
+    fun catalogAuthenticationDoesNotLeakKeyOrDuplicateAnExplicitKey() {
+        val base = TmdbBridge.BASE_URL.trimEnd('/')
+        val route = "$base/discover/movie?with_watch_providers=8"
+        val authorized = TmdbBridge.authorizeCatalogUrl(route, "fixture key").toHttpUrl()
+        assertEquals(listOf("fixture key"), authorized.queryParameterValues("api_key"))
+        assertEquals("8", authorized.queryParameter("with_watch_providers"))
+        val explicit = "$route&api_key=explicit"
+        assertEquals(explicit, TmdbBridge.authorizeCatalogUrl(explicit, "fixture"))
+        val unrelated = "https://unrelated.invalid/catalog"
+        assertEquals(unrelated, TmdbBridge.authorizeCatalogUrl(unrelated, "fixture"))
+        assertEquals(route, TmdbBridge.authorizeCatalogUrl(route, ""))
+    }
+
 }
