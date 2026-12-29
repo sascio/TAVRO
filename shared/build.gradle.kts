@@ -100,7 +100,7 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
             zipInput.close()
             val hex = StringBuilder()
             for (byte in digest.digest()) {
-                hex.append(String.format("%02x", byte))
+                hex.append("%02x".format(byte))
             }
             if (hex.toString() != checksums[index]) {
                 throw GradleException(
