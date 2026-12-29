@@ -112,10 +112,12 @@ class IosTavroPlayer(
             val fields = request.headers.entries.joinToString(",") { (k, v) -> "$k: $v" }
             bridge.setPropertyString("http-header-fields", fields)
         }
-        bridge.setPropertyString(
-            "demuxer-max-bytes",
-            if (request.bufferingProfile == BufferingProfile.FAST_START) "8MiB" else "64MiB",
-        )
+        val fastStart = request.bufferingProfile == BufferingProfile.FAST_START
+        bridge.setPropertyString("demuxer-max-bytes", if (fastStart) "8MiB" else "64MiB")
+        // Phase 3 hero fast start: tiny forward cache + no hr-seek so the
+        // first frame is not gated on precise seeking / deep buffering.
+        bridge.setPropertyString("cache-secs", if (fastStart) "2" else "30")
+        bridge.setPropertyString("hr-seek", if (mode != PlaybackMode.MAIN) "no" else "default")
         bridge.setPropertyFlag("mute", request.startMuted)
         bridge.setPropertyFlag("pause", !request.autoPlay)
         if (request.startPositionMs > 0) {
@@ -123,7 +125,9 @@ class IosTavroPlayer(
         } else {
             bridge.setPropertyString("start", "none")
         }
-        request.audioUrl?.let { bridge.setPropertyString("audio-file", it) }
+        // Separate-audio pairing; clear any previous pair explicitly so a
+        // muxed source never inherits a stale external audio track.
+        bridge.setPropertyString("audio-file", request.audioUrl ?: "")
 
         _state.value = PlayerState(
             phase = PlaybackPhase.LOADING,
