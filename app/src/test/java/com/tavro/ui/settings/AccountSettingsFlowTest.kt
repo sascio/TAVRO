@@ -1,6 +1,13 @@
 package com.tavro.ui.settings
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
@@ -36,14 +43,17 @@ class AccountSettingsFlowTest {
         assertTrue(getAllSettingsSearchEntries().any { it.page == SettingsPage.Account && "login" in it.keywords })
         val clicked = mutableStateOf(false)
         compose.setContent { TavroTheme { AccountSettingsEntry(onClick = { clicked.value = true }) } }
-        compose.onNodeWithText("Account").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Account", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag("account_settings_entry").performTouchInput { click() }
         compose.runOnIdle { assertTrue(clicked.value) }
     }
 
     @Test fun guestConfirmationCanCancelAndContinueToAuth() {
         val auth = mutableStateOf(false)
+        var primaryLabel = Color.Unspecified
         compose.setContent {
             TavroTheme {
+                primaryLabel = MaterialTheme.colorScheme.onPrimary
                 if (auth.value) AccountSignInPage(onBack = { auth.value = false })
                 else AccountSettingsContent(signedIn = false, onBack = {}, onSignIn = { auth.value = true })
             }
@@ -54,7 +64,7 @@ class AccountSettingsFlowTest {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
                 val layouts = mutableListOf<TextLayoutResult>()
                 action(layouts)
-                assertEquals(Color.Black, layouts.single().layoutInput.style.color)
+                assertEquals(primaryLabel, layouts.single().layoutInput.style.color)
             }
         compose.onNodeWithTag("account_start_sign_in").performClick()
         compose.onNodeWithText("Sign In with an Account?").assertIsDisplayed()
@@ -85,4 +95,29 @@ class AccountSettingsFlowTest {
         compose.onNodeWithText("Sync controls").assertIsDisplayed()
         compose.onNodeWithTag("account_start_sign_in").assertDoesNotExist()
     }
+
+    @Test fun accountEntryKeepsFullTitleAndSubtitleInBothThemes() {
+        val amoled = mutableStateOf(true)
+        compose.setContent {
+            TavroTheme(amoled = amoled.value) {
+                Box(Modifier.width(280.dp)) {
+                    AccountSettingsEntry(onClick = {})
+                }
+            }
+        }
+        for (enabled in listOf(true, false)) {
+            compose.runOnIdle { amoled.value = enabled }
+            compose.waitForIdle()
+            for (label in listOf("Account", "Account and sync status")) {
+                compose.onNodeWithText(label, useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                        val layouts = mutableListOf<TextLayoutResult>()
+                        action(layouts)
+                        assertTrue("No truncation for $label, AMOLED=$enabled", !layouts.single().hasVisualOverflow)
+                    }
+            }
+        }
+    }
+
 }

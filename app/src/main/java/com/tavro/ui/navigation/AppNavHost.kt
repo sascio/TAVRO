@@ -1894,7 +1894,8 @@ fun AppNavHost(
 
             if (showNavbarProfileManagement) {
                 com.tavro.ui.profile.ProfileManagementSheet(
-                    onDismiss = { showNavbarProfileManagement = false }
+                    onDismiss = { showNavbarProfileManagement = false },
+                    initialManageMode = true,
                 )
             }
                     }

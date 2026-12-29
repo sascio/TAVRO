@@ -27,6 +27,9 @@
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_done">Done</string>
+    <string name="profile_grid_manage">Manage Profiles</string>
+    <string name="profile_grid_edit">Edit profile</string>
+    <string name="profile_grid_add">Add Profile</string>
     <string name="action_clear">Clear</string>
 
     <!-- Settings Sections -->

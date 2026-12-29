@@ -118,6 +118,8 @@ fun HomeProviderButton(
                 scaleDown = TavroMotionTokens.PressScaleCompact,
                 role = Role.DropdownList,
                 onClickLabel = selectedProvider.displayName,
+                // The picker can be opened again immediately after a selection.
+                debounceIntervalMs = 0L,
                 onClick = { menuExpanded = true }
             )
     ) {

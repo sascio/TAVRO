@@ -380,7 +380,7 @@ class HomeViewModel(
     }
 
     private fun activeSourceRows(): List<CatalogRow> =
-        if (_selectedStreamingProvider.value != com.tavro.core.model.StreamingProvider.ALL && providerCatalogRows.isNotEmpty()) {
+        if (_selectedStreamingProvider.value != com.tavro.core.model.StreamingProvider.ALL) {
             providerCatalogRows
         } else {
             rawCatalogRows
@@ -403,6 +403,7 @@ class HomeViewModel(
         ) {
             return
         }
+        catalogRefreshJob?.cancel()
         providerLoadJob?.cancel()
         heroLogoBackfillJob?.cancel()
 
@@ -612,6 +613,7 @@ class HomeViewModel(
                     val regionChanged = activeRegionPresetsList != presets
                     val previousProvider = _selectedStreamingProvider.value
                     activeRegionPresetsList = presets
+                    catalogRefreshJob?.cancel()
                     providerLoadJob?.cancel()
                     _isProviderLoading.value = false
                     val providers = com.tavro.core.model.StreamingProvider.forPresets(presets)
@@ -958,26 +960,35 @@ class HomeViewModel(
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
+    private var catalogRefreshJob: kotlinx.coroutines.Job? = null
+
     fun refreshCatalog() {
-        viewModelScope.launch {
+        if (catalogRefreshJob?.isActive == true) return
+        catalogRefreshJob = viewModelScope.launch {
             _isRefreshing.value = true
             try {
                 providerLoadJob?.cancel()
+                _isProviderLoading.value = false
                 animeCatalogRows = emptyList()
                 com.tavro.core.util.TmdbBridge.clearHomeCatalogCache()
                 com.tavro.core.util.TmdbHomeDiscoveryClient.clearAllCaches()
                 com.tavro.core.util.CatalogV2Client.clearAllCaches()
                 AppSessionManager.increment()
                 val activeProv = _selectedStreamingProvider.value
+                val targetPresets = activeRegionPresetsList
                 fetchCatalog(
                     isPullToRefresh = true,
                     emitUiState = activeProv == com.tavro.core.model.StreamingProvider.ALL
                 )
+                coroutineContext.ensureActive()
+                if (activePresetsOrProviderChanged(targetPresets, activeProv)) return@launch
                 if (activeProv != com.tavro.core.model.StreamingProvider.ALL) {
                     val refreshedRows = com.tavro.core.util.TmdbHomeDiscoveryClient.fetchProviderHomeRows(
                         provider = activeProv,
-                        presets = activeRegionPresetsList
+                        presets = targetPresets
                     )
+                    coroutineContext.ensureActive()
+                    if (activePresetsOrProviderChanged(targetPresets, activeProv)) return@launch
                     if (refreshedRows.isNotEmpty()) {
                         providerCatalogRows = deduplicateCatalogRows(refreshedRows).map { r ->
                             r.copy(items = r.items.map { hydrateCachedLogo(it) })
@@ -988,11 +999,6 @@ class HomeViewModel(
                             .filter { isHeroEligible(it) }
                             .take(6)
                         computedTabs = computeHomeTabs(providerCatalogRows, alwaysIncludeAnime = false)
-                    } else {
-                        _selectedStreamingProvider.value = com.tavro.core.model.StreamingProvider.ALL
-                        providerCatalogRows = emptyList()
-                        providerHeroItems = emptyList()
-                        computedTabs = computeHomeTabs(rawCatalogRows)
                     }
                     updateSuccessState()
                 }
@@ -1006,6 +1012,11 @@ class HomeViewModel(
             }
         }
     }
+
+    private fun activePresetsOrProviderChanged(
+        presets: List<com.tavro.core.model.ContentRegionPreset>,
+        provider: com.tavro.core.model.StreamingProvider
+    ): Boolean = activeRegionPresetsList != presets || _selectedStreamingProvider.value != provider
 
     private var loadCatalogJob: kotlinx.coroutines.Job? = null
     private var heroLogoBackfillJob: kotlinx.coroutines.Job? = null

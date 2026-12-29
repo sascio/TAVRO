@@ -724,18 +724,21 @@ class PreferencesRepository private constructor(
                 com.tavro.ui.player.subtitles.CaptionEdgeStyle.NONE.id
             }
         }
+        scheduleSettingsSync()
     }
 
     suspend fun setCaptionFontStyle(style: com.tavro.ui.player.subtitles.CaptionFontStyle) {
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_FONT_STYLE] = style.id
         }
+        scheduleSettingsSync()
     }
 
     suspend fun setCaptionBold(bold: Boolean) {
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_BOLD] = bold
         }
+        scheduleSettingsSync()
     }
 
     suspend fun setCaptionEdgeStyle(style: com.tavro.ui.player.subtitles.CaptionEdgeStyle) {
@@ -744,6 +747,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.SUBTITLE_OUTLINE] =
                 style != com.tavro.ui.player.subtitles.CaptionEdgeStyle.NONE
         }
+        scheduleSettingsSync()
     }
 
     suspend fun setCaptionBackgroundStyle(style: com.tavro.ui.player.subtitles.CaptionBackgroundStyle) {
@@ -752,6 +756,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] =
                 style != com.tavro.ui.player.subtitles.CaptionBackgroundStyle.NONE
         }
+        scheduleSettingsSync()
     }
 
     suspend fun setCaptionBackgroundOpacity(opacityPercent: Int) {
@@ -759,24 +764,28 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_BG_OPACITY] = clamped
         }
+        scheduleSettingsSync()
     }
 
     suspend fun setCaptionAnimationStyle(style: com.tavro.ui.player.subtitles.CaptionAnimationStyle) {
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_ANIMATION_STYLE] = style.id
         }
+        scheduleSettingsSync()
     }
 
     suspend fun setCaptionVerticalPosition(position: com.tavro.ui.player.subtitles.CaptionVerticalPosition) {
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_VERTICAL_POSITION] = position.id
         }
+        scheduleSettingsSync()
     }
 
     suspend fun setCaptionHorizontalAlign(align: com.tavro.ui.player.subtitles.CaptionHorizontalAlign) {
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_HORIZONTAL_ALIGN] = align.id
         }
+        scheduleSettingsSync()
     }
 
     suspend fun setCaptionVerticalOffsetPercent(offsetPercent: Int) {
@@ -787,6 +796,7 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_VERTICAL_OFFSET_PCT] = clamped
         }
+        scheduleSettingsSync()
     }
 
     suspend fun applyCaptionPreset(preset: com.tavro.ui.player.subtitles.SubtitlePreset) {
@@ -802,6 +812,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.SUBTITLE_BG_OPACITY] = preset.backgroundOpacityPercent
             preferences[PreferencesKeys.SUBTITLE_ANIMATION_STYLE] = preset.animationStyle.id
         }
+        scheduleSettingsSync()
     }
 
     suspend fun resetCaptionStyleDefaults() {
@@ -821,6 +832,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.SUBTITLE_HORIZONTAL_ALIGN] = def.horizontalAlign.id
             preferences[PreferencesKeys.SUBTITLE_VERTICAL_OFFSET_PCT] = def.verticalOffsetPercent
         }
+        scheduleSettingsSync()
     }
 
     suspend fun addRecentSearch(query: String) {
@@ -944,6 +956,7 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.PLAYER_ASPECT_RATIO] = modeName
         }
+        scheduleSettingsSync()
     }
 
     suspend fun setSubtitleSizeSp(sizeSp: Int) {
@@ -972,6 +985,7 @@ class PreferencesRepository private constructor(
                 com.tavro.ui.player.subtitles.CaptionBackgroundStyle.NONE.id
             }
         }
+        scheduleSettingsSync()
     }
 
     suspend fun setWifiOnlyDownloads(enabled: Boolean) {
@@ -1021,6 +1035,7 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.ACTIVE_PROVIDER] = provider
         }
+        scheduleSettingsSync()
     }
 
     suspend fun setPluginDisabled(pluginName: String, disabled: Boolean) {
@@ -1291,6 +1306,7 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit {
             it[PreferencesKeys.SUBTITLE_MODE] = if (valid) normalized else "OFF"
         }
+        scheduleSettingsSync()
     }
 
     val navbarStyle: Flow<NavbarStyle> = context.preferencesDataStore.data
@@ -1430,7 +1446,7 @@ class PreferencesRepository private constructor(
         scheduleSettingsSync()
     }
 
-    /** Separate device-local opt-ins so Home and Details can be controlled independently. */
+    /** Independent Home and Details opt-ins; explicit choices participate in optional settings sync. */
     val homeTrailerPreview: Flow<com.tavro.core.trailer.TrailerPreviewSettings> = context.preferencesDataStore.data
         .catch { exception -> if (exception is IOException) emit(emptyPreferences()) else throw exception }
         .map { com.tavro.core.trailer.TrailerPreviewSettings(
@@ -1455,6 +1471,7 @@ class PreferencesRepository private constructor(
             it[PreferencesKeys.HOME_TRAILER_SOUND] = settings.startWithSound
             it[PreferencesKeys.HOME_TRAILER_DELAY] = settings.normalized().delaySeconds
         }
+        scheduleSettingsSync()
     }
 
     suspend fun setDetailsTrailerPreview(settings: com.tavro.core.trailer.TrailerPreviewSettings) {
@@ -1463,6 +1480,7 @@ class PreferencesRepository private constructor(
             it[PreferencesKeys.DETAILS_TRAILER_SOUND] = settings.startWithSound
             it[PreferencesKeys.DETAILS_TRAILER_DELAY] = settings.normalized().delaySeconds
         }
+        scheduleSettingsSync()
     }
 
     val hapticFeedbackEnabled: Flow<Boolean> = context.preferencesDataStore.data
@@ -1590,6 +1608,7 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.GLASS_PERFORMANCE_MODE] = enabled
         }
+        scheduleSettingsSync()
     }
 
     val progressiveTopBlur: Flow<Boolean> = context.preferencesDataStore.data
@@ -1605,6 +1624,7 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.PROGRESSIVE_TOP_BLUR] = enabled
         }
+        scheduleSettingsSync()
     }
 
     val preferredRefreshRateHz: Flow<Int> = context.preferencesDataStore.data
@@ -1620,6 +1640,7 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.PREFERRED_REFRESH_RATE_HZ] = hz.coerceAtLeast(0)
         }
+        scheduleSettingsSync()
     }
 
     @Volatile
@@ -1642,6 +1663,7 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.MEDIA_DETAILS_LAYOUT_STYLE] = style.id
         }
+        scheduleSettingsSync()
     }
 
     @Volatile
@@ -1663,6 +1685,7 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.EPISODE_LAYOUT_STYLE] = style.id
         }
+        scheduleSettingsSync()
     }
 
     val appIconId: Flow<String> = context.preferencesDataStore.data
@@ -1681,6 +1704,7 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.APP_ICON_ID] = clean
         }
+        scheduleSettingsSync()
     }
 
     val streamBadgesEnabled: Flow<Boolean> = safeData
@@ -1691,6 +1715,7 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.STREAM_BADGES_ENABLED] = enabled
         }
+        scheduleSettingsSync()
     }
 
     val streamBadgeUrls: Flow<List<String>> = safeData
@@ -1790,14 +1815,16 @@ class PreferencesRepository private constructor(
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
         .map { preferences ->
-            preferences[PreferencesKeys.PLAYBACK_BUFFER_SIZE_MB] ?: 50
+            preferences[PreferencesKeys.PLAYBACK_BUFFER_SIZE_MB]
+                ?.coerceIn(25, getMaxSupportedBufferSizeMb(context)) ?: 50
         }
         .distinctUntilChanged()
 
     suspend fun setPlaybackBufferSizeMb(sizeMb: Int) {
         context.preferencesDataStore.edit { preferences ->
-            preferences[PreferencesKeys.PLAYBACK_BUFFER_SIZE_MB] = sizeMb
+            preferences[PreferencesKeys.PLAYBACK_BUFFER_SIZE_MB] = sizeMb.coerceIn(25, getMaxSupportedBufferSizeMb(context))
         }
+        scheduleSettingsSync()
     }
 
     val hardwareAccelerationEnabled: Flow<Boolean> = context.preferencesDataStore.data
@@ -1834,6 +1861,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.PLAYER_DECODER_MODE] = normalized
             preferences[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED] = normalized != "SOFTWARE"
         }
+        scheduleSettingsSync()
     }
 
     val audioDecoderMode: Flow<String> = context.preferencesDataStore.data
@@ -1955,6 +1983,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.DISPLAY_NORMALIZE_ENABLED] = state.displayNormalizeEnabled
         }
         AppFontManager.resolveAndApplyTypography(context, state)
+        scheduleSettingsSync()
     }
 
     suspend fun updateTypographyState(
@@ -1985,6 +2014,7 @@ class PreferencesRepository private constructor(
         val finalState = resolved ?: AppFontManager.readSyncState(context)
         AppFontManager.saveSyncState(context, finalState)
         AppFontManager.resolveAndApplyTypography(context, finalState)
+        scheduleSettingsSync()
         return finalState
     }
 
@@ -2033,6 +2063,7 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.AUTO_CHECK_UPDATES] = enabled
         }
+        scheduleSettingsSync()
     }
 
     val includePrereleases: Flow<Boolean> = context.preferencesDataStore.data
@@ -2048,6 +2079,7 @@ class PreferencesRepository private constructor(
         context.preferencesDataStore.edit { preferences ->
             preferences[PreferencesKeys.INCLUDE_PRERELEASES] = enabled
         }
+        scheduleSettingsSync()
     }
 
     val skippedUpdateVersion: Flow<String> = context.preferencesDataStore.data
@@ -2625,6 +2657,36 @@ class PreferencesRepository private constructor(
         prefs[PreferencesKeys.EXTRA_CONTENT_ENABLED]?.let { result["extra_content_enabled"] = it.toString() }
         prefs[PreferencesKeys.REDUCE_MOTION]?.let { result["reduce_motion"] = it.toString() }
         prefs[PreferencesKeys.HAPTIC_FEEDBACK_ENABLED]?.let { result["haptic_feedback_enabled"] = it.toString() }
+        // Portable choices stored by the current settings pages. Keep this allowlist explicit:
+        // tokens, private source URLs, custom font files/IDs, caches and device consent never leave the device.
+        prefs[PreferencesKeys.HOME_TRAILER_ENABLED]?.let { result["home_trailer_enabled"] = it.toString() }
+        prefs[PreferencesKeys.HOME_TRAILER_SOUND]?.let { result["home_trailer_sound"] = it.toString() }
+        prefs[PreferencesKeys.HOME_TRAILER_DELAY]?.let { result["home_trailer_delay"] = it.coerceIn(0, 10).toString() }
+        prefs[PreferencesKeys.DETAILS_TRAILER_ENABLED]?.let { result["details_trailer_enabled"] = it.toString() }
+        prefs[PreferencesKeys.DETAILS_TRAILER_SOUND]?.let { result["details_trailer_sound"] = it.toString() }
+        prefs[PreferencesKeys.DETAILS_TRAILER_DELAY]?.let { result["details_trailer_delay"] = it.coerceIn(0, 10).toString() }
+        prefs[PreferencesKeys.GLASS_PERFORMANCE_MODE]?.let { result["glass_performance_mode"] = it.toString() }
+        prefs[PreferencesKeys.PROGRESSIVE_TOP_BLUR]?.let { result["progressive_top_blur"] = it.toString() }
+        prefs[PreferencesKeys.PREFERRED_REFRESH_RATE_HZ]?.let { result["preferred_refresh_rate_hz"] = it.coerceIn(0, 240).toString() }
+        prefs[PreferencesKeys.APP_ICON_ID]?.let { id ->
+            com.tavro.data.icons.AppIconManager.findById(id)?.takeIf { it.isFree }?.let { result["app_icon_id"] = it.id }
+        }
+        // Bundled typography presets sync; custom font identifiers are device-specific and do not sync.
+        prefs[PreferencesKeys.APP_FONT_ID]?.let { id ->
+            AppFontPreset.entries.firstOrNull { it.id == id }?.let { result["app_font_id"] = it.id }
+        }
+        prefs[PreferencesKeys.USE_CONDENSED_METADATA]?.let { result["use_condensed_metadata"] = it.toString() }
+        prefs[PreferencesKeys.APP_TEXT_SCALE]?.let { result["app_text_scale"] = AppTextScale.fromId(it).id }
+        prefs[PreferencesKeys.CUSTOM_FONT_SCOPE]?.let { result["custom_font_scope"] = CustomFontScope.fromId(it).id }
+        prefs[PreferencesKeys.DISPLAY_NORMALIZE_ENABLED]?.let { result["display_normalize_enabled"] = it.toString() }
+        prefs[PreferencesKeys.STREAM_BADGES_ENABLED]?.let { result["stream_badges_enabled"] = it.toString() }
+        prefs[PreferencesKeys.PLAYER_ASPECT_RATIO]?.let { result["player_aspect_ratio"] = it }
+        prefs[PreferencesKeys.PLAYBACK_BUFFER_SIZE_MB]?.let { result["playback_buffer_size_mb"] = it.coerceIn(25, 100).toString() }
+        prefs[PreferencesKeys.PLAYER_DECODER_MODE]?.let {
+            result["player_decoder_mode"] = com.tavro.ui.player.VideoDecoderMode.fromPreference(it).prefValue
+        }
+        prefs[PreferencesKeys.AUTO_CHECK_UPDATES]?.let { result["auto_check_updates"] = it.toString() }
+        prefs[PreferencesKeys.INCLUDE_PRERELEASES]?.let { result["include_prereleases"] = it.toString() }
         prefs[PreferencesKeys.MEDIA_DETAILS_LAYOUT_STYLE]?.let { result["media_details_layout_style"] = it }
         prefs[PreferencesKeys.EPISODE_LAYOUT_STYLE]?.let { result["episode_layout_style"] = it }
         result["hidden_default_avatar_ids"] = (prefs[PreferencesKeys.HIDDEN_DEFAULT_AVATAR_IDS] ?: emptySet()).sorted().joinToString(",")
@@ -2642,7 +2704,15 @@ class PreferencesRepository private constructor(
         settings: Map<String, String>,
         isInitialRestore: Boolean = false
     ) {
-        context.preferencesDataStore.edit { prefs ->
+        // Only known, free launcher variants may be restored. Keep the real launcher and
+        // stored choice coherent; never record an icon the OS could not activate.
+        val restoredIconId = settings["app_icon_id"]?.takeIf { it.isNotBlank() }?.let { id ->
+            com.tavro.data.icons.AppIconManager.findById(id)?.takeIf { it.isFree }
+        }?.let { icon ->
+            if (com.tavro.data.icons.AppIconManager.getActiveIconId(context) == icon.id ||
+                com.tavro.data.icons.AppIconManager.applyAppIcon(context, icon.id)) icon.id else null
+        }
+        val updated = context.preferencesDataStore.edit { prefs ->
             settings["card_scale_mode"]?.let { prefs[PreferencesKeys.CARD_SCALE_MODE] = it }
             settings["navbar_style"]?.let { prefs[PreferencesKeys.NAVBAR_STYLE] = it }
             settings["top_10_style"]?.let { prefs[PreferencesKeys.TOP_10_STYLE] = it }
@@ -2699,7 +2769,7 @@ class PreferencesRepository private constructor(
             settings["countdown_next_episode_seconds"]?.toIntOrNull()?.let { prefs[PreferencesKeys.COUNTDOWN_NEXT_EPISODE_SECONDS] = it }
                settings["preferred_audio_language"]?.let { prefs[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] = it }
                settings["preferred_subtitle_language"]?.let { prefs[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE] = it }
-               settings["subtitle_mode"]?.let { prefs[PreferencesKeys.SUBTITLE_MODE] = it }
+               settings["subtitle_mode"]?.takeIf { it in setOf("OFF", "PREFERRED_LANGUAGE", "ORIGINAL_LANGUAGE", "FIRST_AVAILABLE") }?.let { prefs[PreferencesKeys.SUBTITLE_MODE] = it }
                settings["subtitle_size_sp"]?.toIntOrNull()?.let {
                    prefs[PreferencesKeys.SUBTITLE_SIZE_SP] = it.coerceIn(
                        com.tavro.ui.player.subtitles.CaptionStyleConfig.MIN_FONT_SIZE_SP,
@@ -2742,7 +2812,19 @@ class PreferencesRepository private constructor(
                 )
             }
             settings["external_subtitles_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED] = it }
-            settings["hardware_acceleration_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED] = it }
+            // Decoder mode and its legacy boolean are one setting. An old client may
+            // still send only the boolean; do not leave a stale explicit decoder mode.
+            val decoderMode = settings["player_decoder_mode"]?.let { raw ->
+                com.tavro.ui.player.VideoDecoderMode.entries.firstOrNull { it.prefValue == raw }
+            }
+            val legacyHardware = settings["hardware_acceleration_enabled"]?.toBooleanStrictOrNull()
+            if (decoderMode != null) {
+                prefs[PreferencesKeys.PLAYER_DECODER_MODE] = decoderMode.prefValue
+                prefs[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED] = decoderMode != com.tavro.ui.player.VideoDecoderMode.SOFTWARE
+            } else if (legacyHardware != null) {
+                prefs[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED] = legacyHardware
+                prefs[PreferencesKeys.PLAYER_DECODER_MODE] = if (legacyHardware) "AUTO" else "SOFTWARE"
+            }
             settings["audio_decoder_mode"]?.let {
                 prefs[PreferencesKeys.AUDIO_DECODER_MODE] = com.tavro.ui.player.AudioDecoderMode.fromPreference(it).prefValue
             }
@@ -2761,6 +2843,35 @@ class PreferencesRepository private constructor(
             settings["extra_content_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.EXTRA_CONTENT_ENABLED] = it }
             settings["reduce_motion"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.REDUCE_MOTION] = it }
             settings["haptic_feedback_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.HAPTIC_FEEDBACK_ENABLED] = it }
+            settings["home_trailer_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.HOME_TRAILER_ENABLED] = it }
+            settings["home_trailer_sound"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.HOME_TRAILER_SOUND] = it }
+            settings["home_trailer_delay"]?.toIntOrNull()?.let { prefs[PreferencesKeys.HOME_TRAILER_DELAY] = it.coerceIn(0, 10) }
+            settings["details_trailer_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.DETAILS_TRAILER_ENABLED] = it }
+            settings["details_trailer_sound"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.DETAILS_TRAILER_SOUND] = it }
+            settings["details_trailer_delay"]?.toIntOrNull()?.let { prefs[PreferencesKeys.DETAILS_TRAILER_DELAY] = it.coerceIn(0, 10) }
+            settings["glass_performance_mode"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.GLASS_PERFORMANCE_MODE] = it }
+            settings["progressive_top_blur"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.PROGRESSIVE_TOP_BLUR] = it }
+            settings["preferred_refresh_rate_hz"]?.toIntOrNull()?.let { prefs[PreferencesKeys.PREFERRED_REFRESH_RATE_HZ] = it.coerceIn(0, 240) }
+            restoredIconId?.let { prefs[PreferencesKeys.APP_ICON_ID] = it }
+            settings["app_font_id"]?.let { id ->
+                AppFontPreset.entries.firstOrNull { it.id == id }?.let { prefs[PreferencesKeys.APP_FONT_ID] = it.id }
+            }
+            settings["use_condensed_metadata"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.USE_CONDENSED_METADATA] = it }
+            settings["app_text_scale"]?.let { id ->
+                AppTextScale.entries.firstOrNull { it.id == id }?.let { prefs[PreferencesKeys.APP_TEXT_SCALE] = it.id }
+            }
+            settings["custom_font_scope"]?.let { id ->
+                CustomFontScope.entries.firstOrNull { it.id == id }?.let { prefs[PreferencesKeys.CUSTOM_FONT_SCOPE] = it.id }
+            }
+            settings["display_normalize_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.DISPLAY_NORMALIZE_ENABLED] = it }
+            settings["stream_badges_enabled"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.STREAM_BADGES_ENABLED] = it }
+            settings["player_aspect_ratio"]?.takeIf { it in setOf("FIT", "ZOOM", "FIXED_16_9", "STRETCH") }?.let {
+                prefs[PreferencesKeys.PLAYER_ASPECT_RATIO] = it
+            }
+            // Keep the cloud's requested buffer size; effective playback is capped for this device below.
+            settings["playback_buffer_size_mb"]?.toIntOrNull()?.let { prefs[PreferencesKeys.PLAYBACK_BUFFER_SIZE_MB] = it.coerceIn(25, 100) }
+            settings["auto_check_updates"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.AUTO_CHECK_UPDATES] = it }
+            settings["include_prereleases"]?.toBooleanStrictOrNull()?.let { prefs[PreferencesKeys.INCLUDE_PRERELEASES] = it }
             settings["media_details_layout_style"]?.let {
                 prefs[PreferencesKeys.MEDIA_DETAILS_LAYOUT_STYLE] = MediaDetailsLayoutStyle.fromId(it).id
             }
@@ -2822,6 +2933,16 @@ class PreferencesRepository private constructor(
                 val hiddenIds = hiddenCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toSet()
                 prefs[PreferencesKeys.HIDDEN_DEFAULT_AVATAR_IDS] = hiddenIds
             }
+        }
+        settings["reduce_motion"]?.toBooleanStrictOrNull()?.let { cacheReduceMotionSync(context, it) }
+        updated[PreferencesKeys.MEDIA_DETAILS_LAYOUT_STYLE]?.let { cachedMediaDetailsLayoutStyle = MediaDetailsLayoutStyle.fromId(it) }
+        updated[PreferencesKeys.EPISODE_LAYOUT_STYLE]?.let { cachedEpisodeLayoutStyle = EpisodeLayoutStyle.fromId(it) }
+        if (settings.keys.any { it in setOf("app_font_id", "use_condensed_metadata", "app_text_scale", "custom_font_scope", "display_normalize_enabled") }) {
+            // Update startup mirror and runtime without invoking a local setter (which would
+            // schedule another cloud push). Imported font files and records stay untouched.
+            val restoredTypography = typographyState.first()
+            AppFontManager.saveSyncState(context, restoredTypography)
+            AppFontManager.resolveAndApplyTypography(context, restoredTypography)
         }
     }
 

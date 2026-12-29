@@ -185,7 +185,7 @@ object TmdbHomeDiscoveryClient {
         val base = TmdbBridge.BASE_URL
         return listOf(
             ProviderRowSpec(
-                title = "Trending Movies on $name",
+                title = "Popular Movies on $name",
                 eyebrow = name.uppercase(Locale.US),
                 subtitle = "Popular films · TMDB",
                 url = "$base/discover/movie?$common&sort_by=popularity.desc",
@@ -313,9 +313,14 @@ object TmdbHomeDiscoveryClient {
 
         // 1. Active provider rows (exact match)
         if (provider != StreamingProvider.ALL) {
-            buildProviderRowSpecs(provider, region).firstOrNull {
-                it.title.equals(norm, ignoreCase = true)
-            }?.let { return it.url to it.forcedType }
+            // Preserve pagination for previously cached provider rows, but never
+            // route an unknown provider-specific title to global discovery.
+            val providerRowTitle = if (norm.equals("Trending Movies on ${provider.displayName}", ignoreCase = true)) {
+                "Popular Movies on ${provider.displayName}"
+            } else norm
+            return buildProviderRowSpecs(provider, region).firstOrNull {
+                it.title.equals(providerRowTitle, ignoreCase = true)
+            }?.let { it.url to it.forcedType }
         }
 
         // 2. Progressive catalog definitions (exact match, preserving Anime type)

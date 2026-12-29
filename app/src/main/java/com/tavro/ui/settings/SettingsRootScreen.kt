@@ -466,7 +466,6 @@ fun SettingsRootScreen(
                 item(key = "account_settings_entry") {
                     Box(
                         modifier = Modifier
-                            .padding(horizontal = Dimens.spacing20)
                             .padding(bottom = Dimens.spacing24)
                             .gpuStaggeredEntrance(
                                 key = "account_settings_entry",

@@ -103,6 +103,15 @@ class StreamingProviderAndDiscoveryTest {
         assertNotNull(netflixHit)
         assertTrue(netflixHit!!.first.contains("with_watch_providers=8"))
         assertEquals(MediaType.MOVIE, netflixHit.second)
+        assertEquals(netflixHit, TmdbHomeDiscoveryClient.resolveDiscoverUrlForRow(
+            "Popular Movies on Netflix", StreamingProvider.NETFLIX, listOf(ContentRegionPreset.UNITED_STATES)
+        ))
+        assertEquals(null, TmdbHomeDiscoveryClient.resolveDiscoverUrlForRow(
+            "Popular Movies", StreamingProvider.NETFLIX, presets
+        ))
+        assertEquals(null, TmdbHomeDiscoveryClient.resolveDiscoverUrlForRow(
+            "Trending Today", StreamingProvider.PRIME_VIDEO, presets
+        ))
     }
 
     @Test
