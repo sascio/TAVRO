@@ -5,8 +5,10 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
-import platform.Foundation.NSMutableData
 import platform.Foundation.NSTemporaryDirectory
+import platform.posix.fclose
+import platform.posix.fopen
+import platform.posix.fwrite
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -197,9 +199,13 @@ class IosTavroPlayerTest {
         putInt(24, sampleRate); putInt(28, sampleRate * 2); putShort(32, 2); putShort(34, 16)
         putAscii(36, "data"); putInt(40, dataSize)
         val path = NSTemporaryDirectory() + name
-        val data = NSMutableData()
-        bytes.usePinned { data.appendBytes(it.addressOf(0), bytes.size.toULong()) }
-        assertTrue(data.writeToFile(path, true), "could not write $path")
+        val file = fopen(path, "wb")
+        assertTrue(file != null, "could not open $path")
+        val written = bytes.usePinned {
+            fwrite(it.addressOf(0), 1uL, bytes.size.toULong(), file)
+        }
+        fclose(file)
+        assertEquals(bytes.size.toULong(), written, "short write to $path")
         return path
     }
 }
