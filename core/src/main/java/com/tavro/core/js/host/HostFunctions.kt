@@ -1,7 +1,6 @@
 package com.tavro.core.js.host
 
-import com.tavro.core.BuildConfig
-
+import com.tavro.core.config.TavroConfig
 import android.util.Log
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.asyncFunction
@@ -54,8 +53,8 @@ class HostFunctions(
 
         runtime.function("__get_scraper_id") { scraperId }
         runtime.function("__get_scraper_settings") { scraperSettingsJson }
-        runtime.function("__get_tmdb_api_key") { tmdbApiKey.ifBlank { BuildConfig.TMDB_API_KEY } }
-        runtime.function("__get_freekz_key_token") { BuildConfig.FREEKZ_KEY_TOKEN }
+        runtime.function("__get_tmdb_api_key") { tmdbApiKey.ifBlank { TavroConfig.tmdbApiKey } }
+        runtime.function("__get_freekz_key_token") { TavroConfig.freekzKeyToken }
         runtime.function("__get_call_args") { callArgsJson }
         runtime.function("__capture_result") { args ->
             onResult(args.getOrNull(0)?.toString() ?: "[]")

@@ -12,7 +12,8 @@ credential:
 * keyless CI stays keyless: no secret refs in ci.yml, placeholder intact
 * TRAKT_CLIENT_SECRET must never be wired (Trakt issued none — PKCE client)
 * Infrastructure Verify keeps receiving the IDs for its registration checks
-* the BuildConfig fields and BuildConfig-backed client defaults exist
+* the BuildConfig fields exist and client defaults read them through the
+  common TavroConfig expect/actual (Android actual delegates to BuildConfig)
 
 Run: python3 .github/scripts/test_oauth_wiring.py -v
 """
@@ -30,6 +31,10 @@ INFRA = yaml.safe_load(open(".github/workflows/infra-verify.yml"))
 GRADLE = open("core/build.gradle.kts").read()
 TRAKT_SRC = open("core/src/main/java/com/tavro/core/sync/trakt/TraktClient.kt").read()
 SIMKL_SRC = open("core/src/main/java/com/tavro/core/sync/simkl/SimklClient.kt").read()
+CONFIG_ANDROID_SRC = open(
+    "core/src/androidMain/kotlin/com/tavro/core/config/TavroConfig.android.kt").read()
+CONFIG_IOS_SRC = open(
+    "core/src/iosMain/kotlin/com/tavro/core/config/TavroConfig.ios.kt").read()
 
 OAUTH_SECRETS = ("TRAKT_CLIENT_ID", "SIMKL_CLIENT_ID", "TMDB_API_KEY")
 SECRET_REF = "${{ secrets.%s }}"
@@ -135,15 +140,27 @@ class CredentialResolutionTests(unittest.TestCase):
 
 
 class ClientSourceTests(unittest.TestCase):
-    """Clients read their IDs from BuildConfig — no other source."""
+    """Clients read their IDs via TavroConfig — no other source.
 
-    def test_trakt_defaults_from_buildconfig(self):
-        self.assertIn("val DEFAULT_CLIENT_ID: String = BuildConfig.TRAKT_CLIENT_ID",
+    TavroConfig is the common expect/actual seam over BuildConfig
+    (Networking Wave 2): the Android actual must delegate to the same
+    BuildConfig fields, and the committed iOS actual must stay blank
+    (real values are generated at IPA build time, never committed).
+    """
+
+    def test_trakt_defaults_from_tavroconfig(self):
+        self.assertIn("val DEFAULT_CLIENT_ID: String = TavroConfig.traktClientId",
                       TRAKT_SRC)
+        self.assertIn("actual val traktClientId: String get() = BuildConfig.TRAKT_CLIENT_ID",
+                      CONFIG_ANDROID_SRC)
+        self.assertIn('actual val traktClientId: String = ""', CONFIG_IOS_SRC)
 
-    def test_simkl_default_from_buildconfig(self):
-        self.assertIn("val DEFAULT_CLIENT_ID: String = BuildConfig.SIMKL_CLIENT_ID",
+    def test_simkl_default_from_tavroconfig(self):
+        self.assertIn("val DEFAULT_CLIENT_ID: String = TavroConfig.simklClientId",
                       SIMKL_SRC)
+        self.assertIn("actual val simklClientId: String get() = BuildConfig.SIMKL_CLIENT_ID",
+                      CONFIG_ANDROID_SRC)
+        self.assertIn('actual val simklClientId: String = ""', CONFIG_IOS_SRC)
 
     def test_authorize_urls_send_client_id_param(self):
         # value-agnostic: the parameter must exist in both builders
