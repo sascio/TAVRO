@@ -63,6 +63,7 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
             println("MPVKit: downloading " + name)
             val client = java.net.http.HttpClient.newBuilder()
                 .followRedirects(java.net.http.HttpClient.Redirect.ALWAYS)
+                .proxy(java.net.ProxySelector.getDefault())
                 .build()
             val request = java.net.http.HttpRequest.newBuilder()
                 .uri(java.net.URI(urls[index]))
@@ -150,9 +151,20 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
                             framework = child
                         }
                     }
+                    if (framework == null) {
+                        // Some targets (MoltenVK) ship a static .a instead
+                        // of a .framework in each slice.
+                        for (child in sliceChildren) {
+                            if (child.isFile && child.name.endsWith(".a")) {
+                                framework = child
+                            }
+                        }
+                    }
                 }
                 if (framework == null) {
-                    throw org.gradle.api.GradleException("No .framework in " + name + " slice " + slice.name)
+                    throw org.gradle.api.GradleException(
+                        "No .framework or .a in " + name + " slice " + slice.name
+                    )
                 }
                 java.nio.file.Files.createSymbolicLink(
                     java.io.File(frameworksDir, framework.name).toPath(),
@@ -243,13 +255,13 @@ kotlin {
                 defFile(project.file("src/nativeInterop/cinterop/libmpv.def"))
                 packageName = "com.tavro.player.mpv"
                 compilerOpts("-I${mpvKitDir.get().dir("headers").asFile.absolutePath}")
-                extraOpts("-compiler-option", "-F$frameworksDir")
+                extraOpts("-compiler-option", "-F$frameworksDir", "-libraryPath", frameworksDir)
             }
         }
         // Framework search path (+ rpath for dynamic frameworks) for every
         // binary this target links, including the simulator test executable.
         target.binaries.all {
-            linkerOpts("-F$frameworksDir", "-rpath", frameworksDir)
+            linkerOpts("-F$frameworksDir", "-L$frameworksDir", "-rpath", frameworksDir)
         }
     }
 
