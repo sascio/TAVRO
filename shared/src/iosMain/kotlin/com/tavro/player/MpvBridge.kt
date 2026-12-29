@@ -85,6 +85,7 @@ internal class MpvBridge(
 
     @Volatile
     private var pumpThread: NSThread? = null
+    private var teardownStarted: Boolean = false
 
     private inline fun <T> locked(block: () -> T): T {
         lock.lock()
@@ -196,6 +197,11 @@ internal class MpvBridge(
     fun destroy() {
         val job: Job?
         locked {
+            // Only the first destroy() tears down; a second call during
+            // async (pump-thread) teardown must not free the handle while
+            // the pump may still be running.
+            if (teardownStarted) return
+            teardownStarted = true
             if (destroyed && handle == null) return
             // Flip first, under lock: in-flight ops finish, later ops no-op.
             destroyed = true
@@ -216,6 +222,8 @@ internal class MpvBridge(
             }
             return
         }
+        // NOTE: runBlocking join — destroy() must not be called from a
+        // thread pump callbacks synchronously wait on (e.g. future UI main).
         // Join WITHOUT holding the lock: pump callbacks may call bridge ops
         // (they see destroyed=true and no-op) while we wait.
         if (job != null) runBlocking { job.join() }

@@ -57,6 +57,8 @@ class IosTavroPlayer(
     private var surfaceLayer: CAMetalLayer? = null
     private var fadeJob: Job? = null
     private var loadMark: TimeSource.Monotonic.ValueTimeMark? = null
+    @Volatile
+    private var pendingSubtitles: List<ExternalSubtitle> = emptyList()
 
     // Last mute value we asked mpv for. The observer's initial event
     // (mute=false at engine creation) is delivered asynchronously and can
@@ -103,6 +105,8 @@ class IosTavroPlayer(
         when (val decision = PlayerDrmSupport.evaluate(capabilities.drm, request.drm, request.container)) {
             is DrmSupportDecision.Unsupported -> {
                 currentRequest = null
+                pendingSubtitles = emptyList()
+                if (bridge.isCreated) bridge.command("stop")
                 _state.value = PlayerState(
                     phase = PlaybackPhase.ERROR,
                     muted = request.startMuted,
@@ -136,10 +140,12 @@ class IosTavroPlayer(
         // Request mapping (skeleton): headers, separate audio, fast start,
         // muted autoplay. Response-header / range-chunk hints are ignored on
         // iOS, as the API allows.
-        if (request.headers.isNotEmpty()) {
-            val fields = request.headers.entries.joinToString(",") { (k, v) -> "$k: $v" }
-            bridge.setPropertyString("http-header-fields", fields)
-        }
+        // Always set (empty clears): stale Referer/auth headers must never
+        // leak to the next source's host.
+        bridge.setPropertyString(
+            "http-header-fields",
+            request.headers.entries.joinToString(",") { (k, v) -> "$k: $v" },
+        )
         val fastStart = request.bufferingProfile == BufferingProfile.FAST_START
         bridge.setPropertyString("demuxer-max-bytes", if (fastStart) "8MiB" else "64MiB")
         // Phase 3 hero fast start: tiny forward cache + no hr-seek so the
@@ -184,9 +190,9 @@ class IosTavroPlayer(
             _state.update { it.copy(phase = PlaybackPhase.ERROR, error = error) }
             _events.tryEmit(PlayerEvent.ErrorOccurred(error))
         }
-        request.externalSubtitles.forEach { sub ->
-            bridge.command("sub-add", sub.url, "auto", sub.label ?: sub.id, sub.language ?: "")
-        }
+        // sub-add deferred to FILE_LOADED: issued now it could apply to the
+        // previous file or fail silently; on loadfile failure skip entirely.
+        pendingSubtitles = if (rc < 0) emptyList() else request.externalSubtitles
         return PlayerLoadOutcome.Accepted
     }
 
@@ -369,6 +375,11 @@ class IosTavroPlayer(
         if (bridge.isCreated) return true
         val created = bridge.create {
             setOption("vo", if (surfaceLayer != null) "gpu-next" else "null")
+            // wid is a pre-init option: set it here when the layer is known.
+            // Attaching a layer after creation (applySurface) may not take
+            // effect until vo reinit — device verification must confirm;
+            // if broken, recreate engine or move to mpv render API.
+            surfaceLayer?.let { setOption("wid", it.objcPtr().toLong().toString()) }
             // Start muted at engine level too, so the observer's initial
             // mute event already agrees with a muted-autoplay request.
             setOption("mute", if (request.startMuted) "yes" else "no")
@@ -471,6 +482,11 @@ class IosTavroPlayer(
         if (released) return
         when (eventId) {
             MPV_EVENT_FILE_LOADED.toInt() -> {
+                val subs = pendingSubtitles
+                pendingSubtitles = emptyList()
+                subs.forEach { sub ->
+                    bridge.command("sub-add", sub.url, "auto", sub.label ?: sub.id, sub.language ?: "")
+                }
                 refreshTracks()
                 _state.update {
                     it.copy(
@@ -510,7 +526,12 @@ class IosTavroPlayer(
     private fun refreshTracks() {
         if (released || currentRequest == null) return
         val count = bridge.getPropertyLong("track-list/count")?.toInt() ?: return
-        if (count <= 0) return
+        if (count <= 0) {
+            _state.update {
+                it.copy(audioTracks = emptyList(), qualities = emptyList())
+            }
+            return
+        }
         val entries = (0 until count).mapNotNull { i ->
             val id = bridge.getPropertyLong("track-list/$i/id") ?: return@mapNotNull null
             val type = bridge.getPropertyString("track-list/$i/type") ?: return@mapNotNull null
