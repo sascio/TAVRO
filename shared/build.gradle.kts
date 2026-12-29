@@ -56,40 +56,7 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
             checksums.add(sha256)
         }
 
-        for (index in names.indices) {
-            val name = names[index]
-            val zip = java.io.File(root, "downloads/" + name + ".xcframework.zip")
-            zip.parentFile.mkdirs()
-            println("MPVKit: downloading " + name)
-            val input = java.net.URI(urls[index]).toURL().openStream()
-            val output = zip.outputStream()
-            input.copyTo(output)
-            output.close()
-            input.close()
-
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-            val zipInput = zip.inputStream()
-            val buffer = ByteArray(65536)
-            while (true) {
-                val read = zipInput.read(buffer)
-                if (read < 0) break
-                digest.update(buffer, 0, read)
-            }
-            zipInput.close()
-            val hex = StringBuilder()
-            for (byte in digest.digest()) {
-                hex.append(String.format("%02x", byte))
-            }
-            if (hex.toString() != checksums[index]) {
-                throw GradleException(
-                    "MPVKit checksum mismatch for " + name +
-                        ": expected " + checksums[index] + ", got " + hex.toString()
-                )
-            }
-
-        }
-
-        println("MPVKit download+checksum done")
+        println("MPVKit manifest parsed: ")
     }
 
 }
