@@ -12,7 +12,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.tavro.core.BuildConfig as CoreBuildConfig
+import com.tavro.core.config.TavroConfig
 import com.tavro.core.gifts.ClockAnchor
 import com.tavro.core.gifts.CosmeticSlot
 import com.tavro.core.gifts.EntitlementSnapshot
@@ -90,7 +90,7 @@ class GiftManager private constructor(private val context: Context) {
     }
 
     private val verifier = Es256ReceiptVerifier(
-        publicKeySpkiBase64 = CoreBuildConfig.GIFT_RECEIPT_PUBLIC_KEY,
+        publicKeySpkiBase64 = TavroConfig.giftReceiptPublicKey,
         json = json,
     )
 

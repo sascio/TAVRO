@@ -1,5 +1,7 @@
 package com.tavro.core.repository
 
+import com.tavro.core.network.asTavroHttp
+
 import com.tavro.core.model.MediaItem
 import com.tavro.core.model.MediaType
 import com.tavro.core.registry.PluginRegistry
@@ -65,7 +67,7 @@ class AniListDetailsFallbackTest {
     fun anilistIdWithoutTmdbMapping_neverFetchesUnrelatedTmdbEntity() = runBlocking {
         val client = clientWith { _ -> 404 to "{}" }
         val result = TmdbBridge.fetchEnrichedDetails(
-            client = client,
+            client = client.asTavroHttp(),
             tmdbId = "anilist:999999991",
             isTv = false,
             providerName = "tmdb",
@@ -91,7 +93,7 @@ class AniListDetailsFallbackTest {
             }
         }
         val result = TmdbBridge.fetchEnrichedDetails(
-            client = client,
+            client = client.asTavroHttp(),
             tmdbId = "anilist:999999992",
             isTv = false,
             providerName = "tmdb",
@@ -108,7 +110,7 @@ class AniListDetailsFallbackTest {
     @Test
     fun getDetails_unmappedAnilistId_returnsHonestFallbackWithoutTmdb() = runBlocking {
         val client = clientWith { _ -> 404 to "{}" }
-        val repo = ProviderRepository(PluginRegistry()).apply { metadataClientFactory = { client } }
+        val repo = ProviderRepository(PluginRegistry()).apply { metadataClientFactory = { client.asTavroHttp() } }
         val detail = repo.getDetails(
             mediaItem = MediaItem(
                 id = "anilist:999999993",

@@ -1,5 +1,7 @@
 package com.tavro.core.repository
 
+import com.tavro.core.network.asTavroHttp
+
 import com.tavro.core.model.CatalogRow
 import com.tavro.core.model.MediaDetail
 import com.tavro.core.model.MediaItem
@@ -97,7 +99,7 @@ class ProgressiveSearchEmissionTest {
             }
         )
 
-        val repo = ProviderRepository(registry).apply { metadataClientFactory = { mockTmdbClient() } }
+        val repo = ProviderRepository(registry).apply { metadataClientFactory = { mockTmdbClient().asTavroHttp() } }
 
         val snapshots = repo.searchGlobalProgressive("quokka matrix7").toList()
 
