@@ -377,7 +377,7 @@ class StreamParserAndSortingTest {
 
         val cachedTmdb = kotlinx.coroutines.runBlocking {
             com.tavro.core.util.TmdbBridge.findTmdbIdByImdb(
-                client = com.tavro.core.network.DohDns.metadataClient,
+                client = com.tavro.core.network.metadataTavroHttp(),
                 imdbId = "tt0944947",
                 isTv = true
             )
@@ -432,7 +432,7 @@ class StreamParserAndSortingTest {
 
         val resolvedTmdb = kotlinx.coroutines.runBlocking {
             com.tavro.core.util.TmdbBridge.findTmdbIdByImdb(
-                client = com.tavro.core.network.DohDns.metadataClient,
+                client = com.tavro.core.network.metadataTavroHttp(),
                 imdbId = "tt0133093",
                 isTv = false
             )

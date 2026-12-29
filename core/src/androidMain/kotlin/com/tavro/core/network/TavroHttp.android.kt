@@ -3,6 +3,9 @@ package com.tavro.core.network
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import okhttp3.OkHttpClient
+import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.WeakHashMap
 
 /**
  * Android: Ktor on the OkHttp engine, over an existing preconfigured
@@ -34,3 +37,43 @@ actual fun createTavroHttpClient(profile: TavroHttpProfile): HttpClient =
     HttpClient(OkHttp) {
         engine { preconfigured = DohDns.createOkHttpClient() }
     }.configured(profile)
+
+/**
+ * Wrap an existing OkHttpClient as a [TavroHttp] without changing what
+ * carries the bytes. Used by Wave 4 call sites that receive their client
+ * (and by tests injecting an interceptor-backed mock client).
+ *
+ * Wrappers are cached per (client identity, profile): call sites that
+ * resolve their client per call (the old `DohDns.metadataClient` getter
+ * pattern) get the same wrapper back instead of rebuilding a Ktor client
+ * per request, and identity-based in-flight coalescing keys in
+ * TmdbBridge keep working. Both map key and value are weak, so a
+ * discarded wrapper/client pair is not retained.
+ */
+private val wrapperCache: MutableMap<OkHttpClient, MutableMap<TavroHttpProfile, WeakReference<TavroHttp>>> =
+    Collections.synchronizedMap(WeakHashMap())
+
+fun OkHttpClient.asTavroHttp(
+    profile: TavroHttpProfile = TavroHttpProfiles.tmdbMetadata,
+): TavroHttp {
+    synchronized(wrapperCache) {
+        wrapperCache[this]?.get(profile)?.get()?.let { return it }
+        val wrapper = createAndroidTavroHttp(profile, this)
+        wrapperCache.getOrPut(this) { mutableMapOf() }[profile] = WeakReference(wrapper)
+        return wrapper
+    }
+}
+
+// DohDns.metadataClient changes identity once initHttpCache() installs
+// the disk-cache/ForceCache derived client, and the pre-migration code
+// read the getter per call so it always picked the cached variant.
+// Resolving per call here preserves that; asTavroHttp's identity cache
+// keeps it cheap.
+
+/** TmdbBridge / ProviderRepository transport: DohDns.metadataClient under the seam. */
+fun metadataTavroHttp(): TavroHttp =
+    DohDns.metadataClient.asTavroHttp(TavroHttpProfiles.tmdbMetadata)
+
+/** TmdbMediaExtrasClient transport: same metadata client, its 8s/10s profile. */
+fun tmdbExtrasTavroHttp(): TavroHttp =
+    DohDns.metadataClient.asTavroHttp(TavroHttpProfiles.tmdbExtras)

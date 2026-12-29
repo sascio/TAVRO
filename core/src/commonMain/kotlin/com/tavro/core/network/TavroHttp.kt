@@ -3,6 +3,7 @@ package com.tavro.core.network
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpRedirect
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsBytes
@@ -30,13 +31,20 @@ import kotlinx.coroutines.CancellationException
  */
 
 /** One HTTP request, transport-neutral. Body is raw bytes; callers encode. */
-class TavroHttpRequest(
+data class TavroHttpRequest(
     val method: String,
     val url: String,
     val headers: Map<String, String> = emptyMap(),
     val body: ByteArray? = null,
     /** e.g. "application/json; charset=utf-8". Null = no Content-Type. */
     val contentType: String? = null,
+    /**
+     * Per-request overall cap (the old OkHttp `callTimeout` on a derived
+     * client, Wave 4: static catalog 9s, AniZip/Jikan probes 2.5s).
+     * Null = no cap beyond the profile's connect/socket timeouts, which
+     * is what the pre-migration clients had.
+     */
+    val requestTimeoutMs: Long? = null,
 )
 
 /** One HTTP response, transport-neutral. Non-2xx is data, not an exception. */
@@ -130,6 +138,37 @@ object TavroHttpProfiles {
         connectTimeoutMs = 15_000,
         socketTimeoutMs = 20_000,
     )
+
+    /**
+     * DohDns.metadataClient (the shared base client): connect 15s,
+     * read 25s, plus its disk cache / ForceCacheInterceptor / telemetry
+     * underneath on Android. Wave 4: TmdbBridge and ProviderRepository's
+     * mediator GET. Deliberately NOT [metadata] (30s/45s is
+     * createOkHttpClient(), a different client).
+     */
+    val tmdbMetadata = TavroHttpProfile(
+        connectTimeoutMs = 15_000,
+        socketTimeoutMs = 25_000,
+    )
+
+    /**
+     * TmdbMediaExtrasClient's derived metadata client: connect 8s,
+     * read 10s over the same DohDns base (cache/interceptors shared).
+     */
+    val tmdbExtras = TavroHttpProfile(
+        connectTimeoutMs = 8_000,
+        socketTimeoutMs = 10_000,
+    )
+
+    /**
+     * AudioLanguageDiscovery's plain probe client: connect 5s, read 8s,
+     * redirects followed, deliberately no DohDns/DoH (stream hosts are
+     * probed as-is, exactly as before Wave 4).
+     */
+    val audioProbe = TavroHttpProfile(
+        connectTimeoutMs = 5_000,
+        socketTimeoutMs = 8_000,
+    )
 }
 
 /** Ktor-backed [TavroHttp]. The engine is chosen by the platform factory. */
@@ -139,6 +178,9 @@ class KtorTavroHttp(private val client: HttpClient) : TavroHttp {
             val response = client.request(request.url) {
                 method = HttpMethod.parse(request.method)
                 request.headers.forEach { (name, value) -> headers.append(name, value) }
+                request.requestTimeoutMs?.let { capMs ->
+                    timeout { requestTimeoutMillis = capMs }
+                }
                 val body = request.body
                 if (body != null) {
                     setBody(

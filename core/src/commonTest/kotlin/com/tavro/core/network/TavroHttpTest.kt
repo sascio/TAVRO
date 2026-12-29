@@ -6,6 +6,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -121,5 +122,46 @@ class TavroHttpTest {
         assertNull(TavroHttpProfile().connectTimeoutMs)
         assertNull(TavroHttpProfile().socketTimeoutMs)
         assertNull(TavroHttpProfile().requestTimeoutMs)
+    }
+
+    @Test
+    fun wave4ProfilesMatchPreMigrationClients() {
+        // DohDns.metadataClient shared base (TmdbBridge/ProviderRepository).
+        assertEquals(15_000, TavroHttpProfiles.tmdbMetadata.connectTimeoutMs)
+        assertEquals(25_000, TavroHttpProfiles.tmdbMetadata.socketTimeoutMs)
+        // TmdbMediaExtrasClient's derived metadata client.
+        assertEquals(8_000, TavroHttpProfiles.tmdbExtras.connectTimeoutMs)
+        assertEquals(10_000, TavroHttpProfiles.tmdbExtras.socketTimeoutMs)
+        // AudioLanguageDiscovery's plain probe client.
+        assertEquals(5_000, TavroHttpProfiles.audioProbe.connectTimeoutMs)
+        assertEquals(8_000, TavroHttpProfiles.audioProbe.socketTimeoutMs)
+        // No profile-level request cap: Wave 4 caps (static 9s,
+        // AniZip/Jikan 2.5s) are per-request, as the old derived-client
+        // callTimeout was.
+        assertNull(TavroHttpProfiles.tmdbMetadata.requestTimeoutMs)
+        assertNull(TavroHttpProfiles.tmdbExtras.requestTimeoutMs)
+        assertNull(TavroHttpProfiles.audioProbe.requestTimeoutMs)
+    }
+
+    @Test
+    fun perRequestTimeoutCapFiresAndFailureStaysSanitized() = runTest {
+        val engine = MockEngine {
+            delay(10_000)
+            respond(content = "late", status = HttpStatusCode.OK)
+        }
+        val http = KtorTavroHttp(HttpClient(engine).configured(TavroHttpProfiles.tmdbMetadata))
+        val failure = assertFailsWith<TavroHttpException> {
+            http.execute(
+                TavroHttpRequest(
+                    method = "GET",
+                    url = "https://api.example.com/v1/search?api_key=<redacted>",
+                    requestTimeoutMs = 50,
+                ),
+            )
+        }
+        assertTrue(failure.message!!.contains("api.example.com"))
+        assertTrue(!failure.message!!.contains("SECRET-VALUE"))
+        assertTrue(!failure.message!!.contains("api_key"))
+        assertNull(failure.cause)
     }
 }
