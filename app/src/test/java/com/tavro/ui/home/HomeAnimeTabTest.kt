@@ -49,6 +49,75 @@ class HomeAnimeTabTest {
     }
 
     @Test
+    fun classifyCatalogItem_rowAndTitleEdgesStayPinned() {
+        fun item(title: String, type: MediaType) =
+            MediaItem(id = title, title = title, url = "tmdb://x", posterUrl = null, type = type)
+
+        // Row title decides even when the item type disagrees.
+        assertEquals(
+            HomeFilterTab.ANIME,
+            classifyCatalogItem(item("Some Film", MediaType.MOVIE), "ANIME Spotlight")
+        )
+        assertEquals(
+            HomeFilterTab.TV_SHOWS,
+            classifyCatalogItem(item("Some Film", MediaType.MOVIE), "Popular Series")
+        )
+        assertEquals(
+            HomeFilterTab.TV_SHOWS,
+            classifyCatalogItem(item("Some Film", MediaType.MOVIE), "Talk Shows")
+        )
+        // Type decides even when the row title disagrees.
+        assertEquals(
+            HomeFilterTab.TV_SHOWS,
+            classifyCatalogItem(item("Severance", MediaType.TV_SERIES), "Popular Movies")
+        )
+        assertEquals(
+            HomeFilterTab.ANIME,
+            classifyCatalogItem(item("Frieren", MediaType.ANIME), "Popular Movies")
+        )
+        // Title fallback only when neither type nor row decides.
+        assertEquals(
+            HomeFilterTab.TV_SHOWS,
+            classifyCatalogItem(item("Dark Season 2", MediaType.MOVIE), "Trending Now")
+        )
+        assertEquals(
+            HomeFilterTab.TV_SHOWS,
+            classifyCatalogItem(item("Show S01E03", MediaType.MOVIE), "Trending Now")
+        )
+        assertEquals(
+            HomeFilterTab.MOVIES,
+            classifyCatalogItem(item("Dune Part Two", MediaType.MOVIE), "Trending Now")
+        )
+        // Lowered-row entry point agrees with the row-title entry point.
+        val probe = item("Dark Season 2", MediaType.MOVIE)
+        assertEquals(
+            classifyCatalogItem(probe, "Trending Now"),
+            classifyCatalogItemWithLowerRowTitle(probe, "trending now")
+        )
+    }
+
+    @Test
+    fun computeHomeTabs_movieOnlyAndTvOnlyCatalogs() {
+        val movieRow = CatalogRow(
+            title = "Movies",
+            items = listOf(MediaItem(id = "1", title = "Dune", url = "tmdb://1", posterUrl = null, type = MediaType.MOVIE))
+        )
+        val tvRow = CatalogRow(
+            title = "Series",
+            items = listOf(MediaItem(id = "2", title = "Severance", url = "tmdb://2", posterUrl = null, type = MediaType.TV_SERIES))
+        )
+
+        assertEquals(
+            listOf(HomeFilterTab.ANIME, HomeFilterTab.ALL, HomeFilterTab.MOVIES),
+            computeHomeTabs(listOf(movieRow))
+        )
+        assertEquals(
+            listOf(HomeFilterTab.ANIME, HomeFilterTab.ALL, HomeFilterTab.TV_SHOWS),
+            computeHomeTabs(listOf(tvRow))
+        )
+    }
+
+    @Test
     fun deduplicateHomeCatalogRows_eliminatesDuplicatesFromTop10ThroughAllBottomRows() {
         val topTen = listOf(
             MediaItem(id = "100", title = "Dune: Part Two", url = "tmdb://100", posterUrl = "p1", backdropUrl = "b1", type = MediaType.MOVIE, year = 2024),

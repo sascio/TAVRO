@@ -81,10 +81,14 @@ fun DownloadSourceRow(
     }
 
     val sourceLabel = stream.sourceName?.takeIf { it.isNotBlank() } ?: stream.addonName
-    val accessibilityLabel = DownloadTokens.getStreamAccessibilityDescription(
-        stream = stream,
-        displaySize = "${parsedSize.formattedNumeral} ${parsedSize.unit}"
-    )
+    // Remembered: the label re-derives resolution from stream text, and an
+    // unremembered call repeated that on every recomposition of the row.
+    val accessibilityLabel = remember(stream, parsedSize) {
+        DownloadTokens.getStreamAccessibilityDescription(
+            stream = stream,
+            displaySize = "${parsedSize.formattedNumeral} ${parsedSize.unit}"
+        )
+    }
 
     // Staggered entrance animation
     val rowAlpha = remember { Animatable(if (reduceMotion || !isInitialEntrance) 1f else 0f) }

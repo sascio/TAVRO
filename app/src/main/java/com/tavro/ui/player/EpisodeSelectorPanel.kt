@@ -105,6 +105,7 @@ import com.tavro.core.model.EpisodeItem
 import com.tavro.data.local.PlaybackHistoryEntity
 import com.tavro.data.preferences.GlassStyle
 import com.tavro.ui.components.AppAsyncImage
+import com.tavro.ui.components.formatEpisodeTitleWithNumber
 import com.tavro.ui.components.tvFocusable
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.Dimens
@@ -1793,11 +1794,13 @@ private fun PortraitEpisodeListSkeleton(horizontalPadding: Dp) {
     }
 }
 
-private fun formatCleanEpisodeTitle(episodeNumber: Int, rawTitle: String): String {
-    val trimmed = rawTitle.trim()
-    return when {
-        trimmed.matches(Regex("""^(?:Episode\s+)?$episodeNumber[:.\s\-–—]+.*""", RegexOption.IGNORE_CASE)) -> trimmed
-        trimmed.isBlank() -> "Episode $episodeNumber"
-        else -> "$episodeNumber. $trimmed"
-    }
-}
+// Manual parse (EpisodeTitleFormat): the old number-interpolated Regex
+// compiled once per episode row/card. Player separators also allow
+// en/em dash, unlike details — pinned in EpisodeTitleFormatPerfPinTest.
+private fun formatCleanEpisodeTitle(episodeNumber: Int, rawTitle: String): String =
+    formatEpisodeTitleWithNumber(
+        episodeNumber = episodeNumber,
+        rawTitle = rawTitle,
+        blankFallback = "Episode $episodeNumber",
+        allowEnEmDashSeparator = true
+    )

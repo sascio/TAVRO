@@ -468,14 +468,30 @@ object AniListClient {
 
     private val fallbackClient: OkHttpClient by lazy { OkHttpClient() }
 
-    private fun clientForAniList(): OkHttpClient = sharedClient ?: fallbackClient
+    private fun clientForAniList(): OkHttpClient =
+        sharedClient ?: sharedClientProvider?.invoke() ?: fallbackClient
 
     @Volatile
     private var sharedClient: OkHttpClient? = null
 
+    @Volatile
+    private var sharedClientProvider: (() -> OkHttpClient)? = null
+
     /** Injection point so tests/runtimes can supply the pooled metadata client. */
     fun setSharedClient(client: OkHttpClient) {
         sharedClient = client
+    }
+
+    /**
+     * Lazy variant of [setSharedClient]: the provider runs on the first
+     * AniList network call (inside `withContext(Dispatchers.IO)` in
+     * [search]/[getByIds]), not at registration time. Startup registers
+     * `{ DohDns.metadataClient }` so building the shared OkHttp client
+     * (and loading its class graph) stays off the main thread during
+     * `Application.onCreate`. See docs/STARTUP_PERF.md #5.
+     */
+    fun setSharedClientProvider(provider: () -> OkHttpClient) {
+        sharedClientProvider = provider
     }
 
     private fun diskFile(key: String): File? {

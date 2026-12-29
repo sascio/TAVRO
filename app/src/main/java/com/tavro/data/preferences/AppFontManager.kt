@@ -240,6 +240,20 @@ object AppFontManager {
     private const val KEY_NORMALIZE = "display_normalize"
     private const val FONTS_DIR = "fonts"
 
+    // Startup applies typography more than once before the first frame
+    // settles: restoreSync in Application.onCreate, then TavroTheme's
+    // first composition re-reads the sync state and re-applies it (and the
+    // DataStore typography flow decodes the same records again). Without
+    // these single-entry caches a custom font paid Typeface.createFromFile
+    // (file I/O + native font parse, up to the 8 MB import cap) on the
+    // main thread twice, and the records JSON was decoded per read.
+    // See docs/STARTUP_PERF.md #2.
+    private val cacheLock = Any()
+    private var cachedRecordsJson: String? = null
+    private var cachedRecords: List<CustomFontRecord> = emptyList()
+    private var cachedFamilyKey: String? = null
+    private var cachedFamily: FontFamily? = null
+
     private fun fontsDir(context: Context): File =
         File(context.filesDir, FONTS_DIR).apply { if (!exists()) mkdirs() }
 
@@ -262,7 +276,13 @@ object AppFontManager {
 
     fun decodeRecords(json: String?): List<CustomFontRecord> {
         if (json.isNullOrBlank()) return emptyList()
-        return try {
+        // Pure function of the exact JSON string, so an exact-string hit
+        // is identical to re-decoding. Callers must not mutate the list
+        // (none do; states copy/filter it).
+        synchronized(cacheLock) {
+            if (cachedRecordsJson == json) return cachedRecords
+        }
+        val decoded = try {
             val arr = JSONArray(json)
             buildList(arr.length()) {
                 for (i in 0 until arr.length()) {
@@ -284,6 +304,11 @@ object AppFontManager {
         } catch (_: Exception) {
             emptyList()
         }
+        synchronized(cacheLock) {
+            cachedRecordsJson = json
+            cachedRecords = decoded
+        }
+        return decoded
     }
 
     fun readSyncState(context: Context): TypographyPreferencesState {
@@ -320,9 +345,20 @@ object AppFontManager {
     fun loadCustomFontFamily(context: Context, record: CustomFontRecord): FontFamily? {
         return runCatching {
             val file = File(fontsDir(context), record.fileName)
-            if (!file.exists() || file.length() <= 12L) return null
-            val typeface = Typeface.createFromFile(file) ?: return null
-            FontFamily(typeface)
+            // Stat on every call (cheap) so a deleted or replaced file is
+            // still detected exactly as before; only the native parse is
+            // cached, keyed by identity + length + mtime.
+            val length = file.length()
+            if (!file.exists() || length <= 12L) return null
+            val key = "${record.id}|${record.fileName}|$length|${file.lastModified()}"
+            synchronized(cacheLock) {
+                if (cachedFamilyKey == key) return cachedFamily
+                val typeface = Typeface.createFromFile(file) ?: return null
+                val family = FontFamily(typeface)
+                cachedFamilyKey = key
+                cachedFamily = family
+                family
+            }
         }.getOrNull()
     }
 
@@ -448,6 +484,12 @@ object AppFontManager {
     }
 
     fun deleteCustomFontFile(context: Context, record: CustomFontRecord) {
+        synchronized(cacheLock) {
+            if (cachedFamilyKey?.contains("|${record.fileName}|") == true) {
+                cachedFamilyKey = null
+                cachedFamily = null
+            }
+        }
         runCatching {
             val file = File(fontsDir(context), record.fileName)
             if (file.exists()) file.delete()

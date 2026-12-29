@@ -108,6 +108,7 @@ import com.tavro.download.DownloadState
 import com.tavro.ui.components.AnchoredInWindowGlassPopup
 import com.tavro.ui.components.AppAsyncImage
 import com.tavro.ui.components.formatImdbScoreValue
+import com.tavro.ui.components.formatEpisodeTitleWithNumber
 import com.tavro.ui.icons.LucideIcons
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
@@ -169,14 +170,21 @@ private fun formatEpisodeTimeLeft(playback: PlaybackHistoryEntity?): String? {
     }
 }
 
-private fun cleanEpisodeTitle(episode: EpisodeItem, fallback: String): String {
-    val rawTitle = episode.title.trim()
-    return when {
-        rawTitle.matches(Regex("""^(?:Episode\s+)?${episode.episodeNumber}[:.\s\-]+.*""", RegexOption.IGNORE_CASE)) -> rawTitle
-        rawTitle.isBlank() -> fallback
-        else -> "${episode.episodeNumber}. $rawTitle"
-    }
-}
+// Compiled once: episode cards collapse summary whitespace inside
+// remember(description), so the pattern compiled once per card instead of
+// once per process. Same pattern, same result.
+private val EPISODE_SUMMARY_WHITESPACE_REGEX = Regex("\\s+")
+
+// Manual parse (EpisodeTitleFormat): the old number-interpolated Regex
+// compiled once per episode card. Details separators stay [: . \s -]
+// only — en/em dash is player-only, pinned in EpisodeTitleFormatPerfPinTest.
+private fun cleanEpisodeTitle(episode: EpisodeItem, fallback: String): String =
+    formatEpisodeTitleWithNumber(
+        episodeNumber = episode.episodeNumber,
+        rawTitle = episode.title,
+        blankFallback = fallback,
+        allowEnEmDashSeparator = false
+    )
 
 private class MorphSnapshot(
     val items: List<EpisodeItem>,
@@ -1275,7 +1283,7 @@ private fun PrebakedGpuMorphCard(
         cleanEpisodeTitle(episode, fallbackTitle)
     }
     val cleanSummary = remember(episode.description) {
-        episode.description?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotBlank() }
+        episode.description?.replace(EPISODE_SUMMARY_WHITESPACE_REGEX, " ")?.trim()?.takeIf { it.isNotBlank() }
     }
     val imdbScore = remember(episode.rating) { formatImdbScoreValue(episode.rating) }
     val dlState = downloadItem?.state
@@ -1609,7 +1617,7 @@ private fun UnifiedEpisodeMorphCard(
         cleanEpisodeTitle(episode, fallbackTitle)
     }
     val cleanSummary = remember(episode.description) {
-        episode.description?.replace(Regex("\\s+"), " ")?.trim()?.takeIf { it.isNotBlank() }
+        episode.description?.replace(EPISODE_SUMMARY_WHITESPACE_REGEX, " ")?.trim()?.takeIf { it.isNotBlank() }
     }
     val dlState = downloadItem?.state
     val isDownloading = dlState == DownloadState.DOWNLOADING || dlState == DownloadState.QUEUED

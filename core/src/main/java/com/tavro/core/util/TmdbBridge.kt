@@ -205,6 +205,21 @@ object TmdbBridge {
     private var logoMapFlushScheduled: Boolean = false
     private val diskPersistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    // Startup snapshots load asynchronously off the main thread
+    // (docs/STARTUP_PERF.md). Until a snapshot has landed, persisting
+    // that map would overwrite the on-disk snapshot with only the
+    // entries written since startup, so persists are deferred (dirty
+    // flag) and flushed when the load completes.
+    @Volatile
+    private var imdbSnapshotLoaded: Boolean = false
+    @Volatile
+    private var logoSnapshotLoaded: Boolean = false
+
+    // Bumped by init/clear so a snapshot load started before a cache
+    // clear cannot repopulate the caches after it.
+    @Volatile
+    private var snapshotGeneration: Int = 0
+
     fun configureStaticCatalog(baseUrl: String) {
         staticCatalogBaseUrl = baseUrl.trim().trimEnd('/')
         staticCatalogBackoffUntilMs = 0L
@@ -276,30 +291,53 @@ object TmdbBridge {
         runCatching {
             val dir = File(cacheRootDir, DISK_CACHE_DIR_NAME)
             if (!dir.exists()) dir.mkdirs()
-            val now = System.currentTimeMillis()
-            runCatching {
-                val imdbFile = File(dir, "imdb_map.json")
-                if (imdbFile.exists()) {
-                    val snapshot = json.decodeFromString(DiskImdbMapSnapshot.serializer(), imdbFile.readText())
-                    if (now - snapshot.savedAtMs < IMDB_MAP_TTL_MS) {
-                        imdbIdCache.putAll(snapshot.entries)
-                    }
-                }
-            }
-            runCatching {
-                val logoFile = File(dir, "logo_map.json")
-                if (logoFile.exists()) {
-                    val snapshot = json.decodeFromString(DiskLogoMapSnapshot.serializer(), logoFile.readText())
-                    if (now - snapshot.savedAtMs < LOGO_MAP_TTL_MS) {
-                        logoCache.putAll(snapshot.entries)
-                    }
-                }
-            }
+            // Directory wiring stays synchronous so every disk path is
+            // known immediately; only the snapshot file read + JSON
+            // decode moves off the main thread. Fresh entries written
+            // before a snapshot lands win over disk values
+            // (mergeSnapshotEntries), and persists defer until the
+            // load completes so they cannot clobber the snapshot.
             diskCacheDir = dir
             lastImdbMapPersistMs = 0L
             imdbMapDirty = false
             lastLogoMapPersistMs = 0L
             logoMapDirty = false
+            imdbSnapshotLoaded = false
+            logoSnapshotLoaded = false
+            val generation = ++snapshotGeneration
+            val loadStartedMs = com.tavro.core.trailer.TrailerPerfLog.nowMs()
+            diskPersistScope.launch {
+                val now = System.currentTimeMillis()
+                var imdbEntries = 0
+                var logoEntries = 0
+                runCatching {
+                    val imdbFile = File(dir, "imdb_map.json")
+                    if (imdbFile.exists()) {
+                        val snapshot = json.decodeFromString(DiskImdbMapSnapshot.serializer(), imdbFile.readText())
+                        if (generation == snapshotGeneration && now - snapshot.savedAtMs < IMDB_MAP_TTL_MS) {
+                            imdbEntries = mergeSnapshotEntries(imdbIdCache, snapshot.entries)
+                        }
+                    }
+                }
+                imdbSnapshotLoaded = true
+                if (imdbMapDirty) writeImdbMapNow()
+                runCatching {
+                    val logoFile = File(dir, "logo_map.json")
+                    if (logoFile.exists()) {
+                        val snapshot = json.decodeFromString(DiskLogoMapSnapshot.serializer(), logoFile.readText())
+                        if (generation == snapshotGeneration && now - snapshot.savedAtMs < LOGO_MAP_TTL_MS) {
+                            logoEntries = mergeSnapshotEntries(logoCache, snapshot.entries)
+                        }
+                    }
+                }
+                logoSnapshotLoaded = true
+                if (logoMapDirty) writeLogoMapNow()
+                com.tavro.core.trailer.TrailerPerfLog.log(
+                    com.tavro.core.trailer.TrailerPerfContract.Event.STARTUP_SNAPSHOT_LOAD,
+                    com.tavro.core.trailer.TrailerPerfLog.nowMs() - loadStartedMs,
+                    "source=tmdb_bridge imdbEntries=$imdbEntries logoEntries=$logoEntries",
+                )
+            }
         }
     }
 
@@ -336,6 +374,12 @@ object TmdbBridge {
 
     private fun scheduleImdbMapPersist() {
         if (diskCacheDir == null) return
+        if (!imdbSnapshotLoaded) {
+            // Snapshot still loading: writing now would clobber it
+            // with a partial map. Flush happens on load completion.
+            imdbMapDirty = true
+            return
+        }
         val now = System.currentTimeMillis()
         if (now - lastImdbMapPersistMs >= IMDB_MAP_PERSIST_THROTTLE_MS) {
             writeImdbMapNow()
@@ -394,6 +438,10 @@ object TmdbBridge {
 
     private fun scheduleLogoMapPersist() {
         if (diskCacheDir == null) return
+        if (!logoSnapshotLoaded) {
+            logoMapDirty = true
+            return
+        }
         val now = System.currentTimeMillis()
         if (now - lastLogoMapPersistMs >= LOGO_MAP_PERSIST_THROTTLE_MS) {
             writeLogoMapNow()
@@ -1131,6 +1179,7 @@ object TmdbBridge {
     }
 
     fun clearAllDiskCache() {
+        snapshotGeneration++
         clearHomeCatalogCache()
         imdbIdCache.clear()
         logoCache.clear()
@@ -1574,7 +1623,8 @@ object TmdbBridge {
                             quality = "1080p",
                             provider = "tmdb",
                             releaseDate = releaseDate,
-                            releaseStatus = relStatus
+                            releaseStatus = relStatus,
+                            popularity = obj["popularity"]?.jsonPrimitive?.doubleOrNull
                         )
                     )
                 }
@@ -1660,7 +1710,8 @@ object TmdbBridge {
                             quality = "1080p",
                             provider = "tmdb",
                             releaseDate = releaseDate,
-                            releaseStatus = relStatus
+                            releaseStatus = relStatus,
+                            popularity = obj["popularity"]?.jsonPrimitive?.doubleOrNull
                         )
                     )
                 }
@@ -1823,7 +1874,8 @@ object TmdbBridge {
                             genres = genreNames,
                             releaseDate = releaseDate,
                             releaseStatus = resolveReleaseStatus(id, isTv, releaseDate, null),
-                            altTitles = listOfNotNull(originalTitle?.takeIf { it != title })
+                            altTitles = listOfNotNull(originalTitle?.takeIf { it != title }),
+                            popularity = obj["popularity"]?.jsonPrimitive?.doubleOrNull
                         )
                     )
                 }
@@ -2821,7 +2873,8 @@ object TmdbBridge {
                             rating = rObj["vote_average"]?.jsonPrimitive?.doubleOrNull?.let { String.format(Locale.US, "%.1f", it) },
                             provider = providerName,
                             releaseDate = rDate,
-                            releaseStatus = rStatus
+                            releaseStatus = rStatus,
+                            popularity = rObj["popularity"]?.jsonPrimitive?.doubleOrNull
                         )
                     )
                 }
@@ -3216,7 +3269,8 @@ object TmdbBridge {
                             quality = "1080p",
                             provider = providerName,
                             releaseDate = dateStr,
-                            releaseStatus = relStatus
+                            releaseStatus = relStatus,
+                            popularity = obj["popularity"]?.jsonPrimitive?.doubleOrNull
                         )
                     )
                 }
@@ -4033,7 +4087,8 @@ object TmdbBridge {
                             provider = "tmdb",
                             releaseDate = dateStr,
                             releaseStatus = relStatus,
-                            altTitles = altTitles
+                            altTitles = altTitles,
+                            popularity = obj["popularity"]?.jsonPrimitive?.doubleOrNull
                         )
                     )
                 }

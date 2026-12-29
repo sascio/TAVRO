@@ -1,7 +1,10 @@
 package com.tavro.core.trailer
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -42,7 +45,7 @@ private data class YouTubeClient(
     val priority: Int,
 )
 
-private data class WatchConfig(
+internal data class WatchConfig(
     val apiKey: String?,
     val visitorData: String?,
 )
@@ -185,28 +188,136 @@ class InAppYouTubeExtractor {
     @Volatile private var cachedWatchConfig: WatchConfig? = null
     @Volatile private var cachedWatchConfigAtMs: Long = 0L
 
-    private suspend fun watchConfig(videoId: String, forceRefresh: Boolean = false): WatchConfig {
-        val cached = cachedWatchConfig
-        if (!forceRefresh && cached?.apiKey != null &&
-            System.currentTimeMillis() - cachedWatchConfigAtMs < WATCH_CONFIG_TTL_MS
-        ) {
-            return cached
-        }
-        val response = TrailerExtractionPlatform.performRequest(
-            url = "https://www.youtube.com/watch?v=$videoId&hl=en",
+    /**
+     * Test seam: replaces the page fetch used for watch-config (watch
+     * page and warm-up page). Null in production.
+     */
+    internal var pageFetchOverride: (suspend (String) -> TrailerRequestResponse)? = null
+
+    private suspend fun fetchPage(url: String): TrailerRequestResponse =
+        pageFetchOverride?.invoke(url) ?: TrailerExtractionPlatform.performRequest(
+            url = url,
             method = "GET",
             headers = TrailerExtractionPlatform.defaultHeaders,
             body = null,
             timeoutMillis = TRAILER_REQUEST_TIMEOUT_MS,
         )
-        if (!response.ok) {
-            throw IllegalStateException("Failed to fetch watch page (${response.status})")
-        }
-        val config = getWatchConfig(response.body)
+
+    private fun freshCachedWatchConfig(): WatchConfig? {
+        val cached = cachedWatchConfig
+        return if (cached?.apiKey != null &&
+            System.currentTimeMillis() - cachedWatchConfigAtMs < WATCH_CONFIG_TTL_MS
+        ) cached else null
+    }
+
+    private fun cacheWatchConfig(config: WatchConfig) {
         if (config.apiKey != null) {
             cachedWatchConfig = config
             cachedWatchConfigAtMs = System.currentTimeMillis()
         }
+    }
+
+    // Warm-up runs in its own supervisor scope, never in a caller's
+    // coroutine: the home hero starts it next to the metadata fetch and
+    // may be cancelled (swipe away) while extraction still wants the
+    // result. Guarded so concurrent warm calls share one fetch.
+    private val warmScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val warmLock = Any()
+    @Volatile private var warmInFlight: Deferred<WatchConfig?>? = null
+
+    /**
+     * Overlap slice for the home hero's serial metadata wait: the
+     * watch-config (InnerTube key + visitor data) does not depend on
+     * which trailer metadata will name, so fetch and cache it while
+     * metadata is still loading instead of serially after it.
+     *
+     * Best-effort only. The warm page is the site root, whose markup
+     * carries the same config keys as a watch page; if it ever stops
+     * doing so, [watchConfig] falls back to the watch-page fetch
+     * exactly as before and the `outcome=no_key` log line shows it.
+     * A fresh cache makes this a no-op. Failures are swallowed here;
+     * extraction surfaces its own errors as before.
+     */
+    suspend fun warmWatchConfig() {
+        if (freshCachedWatchConfig() != null) {
+            TrailerPerfLog.log(TrailerPerfContract.Event.WATCH_CONFIG, 0L, "cache=hit warm=true")
+            return
+        }
+        val warm = synchronized(warmLock) {
+            warmInFlight?.takeIf { it.isActive } ?: warmScope.async {
+                val startedMs = TrailerPerfLog.nowMs()
+                val config = try {
+                    val response = fetchPage("https://www.youtube.com/?hl=en")
+                    if (response.ok) getWatchConfig(response.body) else null
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (config != null) cacheWatchConfig(config)
+                TrailerPerfLog.log(
+                    TrailerPerfContract.Event.WATCH_CONFIG,
+                    TrailerPerfLog.nowMs() - startedMs,
+                    "cache=miss warm=true outcome=" +
+                        if (config?.apiKey != null) "ok" else "no_key",
+                )
+                config
+            }.also { started ->
+                warmInFlight = started
+                started.invokeOnCompletion {
+                    synchronized(warmLock) {
+                        if (warmInFlight === started) warmInFlight = null
+                    }
+                }
+            }
+        }
+        try {
+            warm.await()
+        } catch (e: CancellationException) {
+            // The caller went away; the warm fetch itself keeps running
+            // in warmScope for whoever extracts next.
+            throw e
+        } catch (_: Exception) {
+            // Best-effort: extraction will fetch the watch page itself.
+        }
+    }
+
+    // Internal so unit tests can pin the warm-up join/fallback behaviour.
+    internal suspend fun watchConfig(videoId: String, forceRefresh: Boolean = false): WatchConfig {
+        if (!forceRefresh) {
+            freshCachedWatchConfig()?.let { cached ->
+                TrailerPerfLog.log(TrailerPerfContract.Event.WATCH_CONFIG, 0L, "cache=hit")
+                return cached
+            }
+            // Join a warm-up started next to the metadata fetch instead
+            // of fetching a second large page in parallel with it.
+            warmInFlight?.takeIf { it.isActive }?.let { warm ->
+                try {
+                    warm.await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Warm failed; fall through to the watch-page fetch.
+                }
+                freshCachedWatchConfig()?.let { cached ->
+                    TrailerPerfLog.log(
+                        TrailerPerfContract.Event.WATCH_CONFIG, 0L, "cache=hit warm=true",
+                    )
+                    return cached
+                }
+            }
+        }
+        val watchConfigStartedMs = TrailerPerfLog.nowMs()
+        val response = fetchPage("https://www.youtube.com/watch?v=$videoId&hl=en")
+        if (!response.ok) {
+            throw IllegalStateException("Failed to fetch watch page (${response.status})")
+        }
+        val config = getWatchConfig(response.body)
+        TrailerPerfLog.log(
+            TrailerPerfContract.Event.WATCH_CONFIG, TrailerPerfLog.nowMs() - watchConfigStartedMs,
+            "cache=miss forceRefresh=$forceRefresh outcome=${if (config.apiKey != null) "ok" else "no_key"}",
+        )
+        cacheWatchConfig(config)
         return config
     }
 
@@ -231,13 +342,19 @@ class InAppYouTubeExtractor {
     ): TrailerPlaybackSource? = withContext(Dispatchers.Default) {
         if (youtubeUrl.isBlank()) return@withContext null
 
-        runCatching {
+        val startedMs = TrailerPerfLog.nowMs()
+        val result = runCatching {
             withTimeout(EXTRACTOR_TIMEOUT_MS) {
                 extractPlaybackSourceInternal(youtubeUrl, singleUrl, maxHeight)
             }
         }.onFailure {
             Log.w(TRAILER_EXTRACTOR_TAG, "Trailer extractor failed for $youtubeUrl: ${it.message}")
         }.getOrNull()
+        TrailerPerfLog.log(
+            TrailerPerfContract.Event.EXTRACT, TrailerPerfLog.nowMs() - startedMs,
+            "singleUrl=$singleUrl maxHeight=$maxHeight outcome=${if (result != null) "ok" else "null"}",
+        )
+        result
     }
 
     private suspend fun extractPlaybackSourceInternal(

@@ -146,7 +146,7 @@ fun PosterCard(
             Spacer(modifier = Modifier.height(titleTopGap))
             MediaCardTitleAndRatingRow(
                 title = cleanTitle,
-                rawRating = rating,
+                scoreValue = formattedScore,
                 scaleMode = scaleMode
             )
             if (showMetaLine) {

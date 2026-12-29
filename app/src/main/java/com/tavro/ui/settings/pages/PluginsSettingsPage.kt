@@ -176,18 +176,21 @@ fun PluginsSettingsPage(
     val collapseFraction = (-collapseOffsetPx / maxCollapsePx).coerceIn(0f, 1f)
 
     // Live filtering for scrapers tab (matching name, description, types, and language)
-    val filteredScrapers = remember(installedPlugins, scraperSearchQuery) {
-        val base = installedPlugins.distinctBy { it.id }
+    // Lowercase fields once per plugin list (Performance): the old
+    // form re-lowercased every field on every keystroke. Field-wise
+    // contains semantics are unchanged.
+    val scraperSearchIndex = remember(installedPlugins) {
+        installedPlugins.distinctBy { it.id }.lowercaseSearchIndex { p ->
+            listOf(p.name, p.description, p.id) + p.supportedTypes
+        }
+    }
+    val filteredScrapers = remember(scraperSearchIndex, scraperSearchQuery) {
         if (scraperSearchQuery.isBlank()) {
-            base
+            scraperSearchIndex.map { it.first }
         } else {
-            val q = scraperSearchQuery.trim().lowercase()
-            base.filter { p ->
-                p.name.lowercase().contains(q) ||
-                p.description.lowercase().contains(q) ||
-                p.supportedTypes.any { it.lowercase().contains(q) } ||
-                p.id.lowercase().contains(q)
-            }
+            scraperSearchIndex.filterLowercaseSearchIndex(
+                scraperSearchQuery.trim().lowercase()
+            )
         }
     }
 
@@ -2061,3 +2064,17 @@ private fun P2pStreamPreferenceCard(
         )
     }
 }
+
+// Precomputed lowercase search index (Performance): fields are
+// lowercased once when the index is built, then each query is a
+// field-wise contains check, exactly as the per-keystroke form was.
+internal fun <T> List<T>.lowercaseSearchIndex(
+    fieldsOf: (T) -> List<String>
+): List<Pair<T, List<String>>> =
+    map { item -> item to fieldsOf(item).map { it.lowercase() } }
+
+internal fun <T> List<Pair<T, List<String>>>.filterLowercaseSearchIndex(
+    queryLowercase: String
+): List<T> =
+    filter { (_, fields) -> fields.any { it.contains(queryLowercase) } }
+        .map { it.first }

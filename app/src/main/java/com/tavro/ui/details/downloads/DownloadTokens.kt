@@ -60,6 +60,30 @@ import java.util.Locale
  * Visual tokens delegate to centralized `ui/theme/` primitives.
  */
 object DownloadTokens {
+    // Compiled once: these pure helpers run per download-source row
+    // (metadata pills + accessibility label + common-resolution scan), so
+    // compiling the same patterns on every call was repeated work on the
+    // details rendering path. Regex is safe to share; each use creates its
+    // own matcher. Patterns are byte-identical to the inline ones they
+    // replace, so behaviour is unchanged.
+    private val RESOLUTION_SUFFIX_REGEX = Regex("""\b\d{3,4}[pP]\b""")
+    private val RES_2160_REGEX = Regex("""\b2160P?\b""")
+    private val RES_1440_REGEX = Regex("""\b1440P?\b""")
+    private val RES_1080_REGEX = Regex("""\b1080P?\b""")
+    private val RES_720_REGEX = Regex("""\b720P?\b""")
+    private val RES_480_REGEX = Regex("""\b480P?\b""")
+    private val RES_360_REGEX = Regex("""\b360P?\b""")
+    private val RES_NOISE_REGEX = Regex("""\b(?:4KHDHUB|DS4K|HDRIP|HDTS|HDTV|HDTC|HDCAM)\b""")
+    private val RES_4K_REGEX = Regex("""\b(?:4K|UHD)\b""")
+    private val RES_2K_REGEX = Regex("""\b2K\b""")
+    private val RES_FHD_REGEX = Regex("""\bFHD\b""")
+    private val RES_HD_REGEX = Regex("""\bHD\b""")
+    private val RES_SD_REGEX = Regex("""\bSD\b""")
+    private val RUNTIME_HOURS_REGEX = Regex("""(\d+)\s*h""")
+    private val RUNTIME_MINUTES_REGEX = Regex("""(\d+)\s*m""")
+    private val STREAM_SIZE_REGEX = Regex("""([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]+)?""")
+    private val STREAM_KEY_UNSAFE_REGEX = Regex("""[^a-zA-Z0-9._-]""")
+
     // Colors
     val sheetBackground: Color = Background
     val heroSurface: Color = TextPrimary
@@ -258,26 +282,26 @@ object DownloadTokens {
     fun extractResolution(quality: String?, fallbackName: String? = null): String? {
         quality?.takeIf { it.isNotBlank() }?.let { extractResolutionFromSingle(it) }?.let { return it }
         fallbackName?.takeIf { it.isNotBlank() }?.let { extractResolutionFromSingle(it) }?.let { return it }
-        return quality?.trim()?.takeIf { Regex("""\b\d{3,4}[pP]\b""").containsMatchIn(it) }
+        return quality?.trim()?.takeIf { RESOLUTION_SUFFIX_REGEX.containsMatchIn(it) }
     }
 
     private fun extractResolutionFromSingle(target: String): String? {
         val upper = target.uppercase(Locale.US)
         when {
-            Regex("""\b2160P?\b""").containsMatchIn(upper) -> return "4K 2160p"
-            Regex("""\b1440P?\b""").containsMatchIn(upper) -> return "1440p"
-            Regex("""\b1080P?\b""").containsMatchIn(upper) -> return "1080p"
-            Regex("""\b720P?\b""").containsMatchIn(upper) -> return "720p"
-            Regex("""\b480P?\b""").containsMatchIn(upper) -> return "480p"
-            Regex("""\b360P?\b""").containsMatchIn(upper) -> return "360p"
+            RES_2160_REGEX.containsMatchIn(upper) -> return "4K 2160p"
+            RES_1440_REGEX.containsMatchIn(upper) -> return "1440p"
+            RES_1080_REGEX.containsMatchIn(upper) -> return "1080p"
+            RES_720_REGEX.containsMatchIn(upper) -> return "720p"
+            RES_480_REGEX.containsMatchIn(upper) -> return "480p"
+            RES_360_REGEX.containsMatchIn(upper) -> return "360p"
         }
-        val stripped = upper.replace(Regex("""\b(?:4KHDHUB|DS4K|HDRIP|HDTS|HDTV|HDTC|HDCAM)\b"""), " ")
+        val stripped = upper.replace(RES_NOISE_REGEX, " ")
         return when {
-            Regex("""\b(?:4K|UHD)\b""").containsMatchIn(stripped) || stripped.contains("4KHDR") -> "4K 2160p"
-            Regex("""\b2K\b""").containsMatchIn(stripped) -> "1440p"
-            Regex("""\bFHD\b""").containsMatchIn(stripped) -> "1080p"
-            Regex("""\bHD\b""").containsMatchIn(stripped) -> "720p"
-            Regex("""\bSD\b""").containsMatchIn(stripped) -> "480p"
+            RES_4K_REGEX.containsMatchIn(stripped) || stripped.contains("4KHDR") -> "4K 2160p"
+            RES_2K_REGEX.containsMatchIn(stripped) -> "1440p"
+            RES_FHD_REGEX.containsMatchIn(stripped) -> "1080p"
+            RES_HD_REGEX.containsMatchIn(stripped) -> "720p"
+            RES_SD_REGEX.containsMatchIn(stripped) -> "480p"
             else -> null
         }
     }
@@ -375,8 +399,8 @@ object DownloadTokens {
     fun parseRuntimeMinutes(duration: String?): Int {
         if (duration == null) return 120
         val cleaned = duration.lowercase(Locale.US)
-        val hourMatch = Regex("""(\d+)\s*h""").find(cleaned)
-        val minMatch = Regex("""(\d+)\s*m""").find(cleaned)
+        val hourMatch = RUNTIME_HOURS_REGEX.find(cleaned)
+        val minMatch = RUNTIME_MINUTES_REGEX.find(cleaned)
         val hours = hourMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val mins = minMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val total = hours * 60 + mins
@@ -424,8 +448,7 @@ object DownloadTokens {
     fun parseStreamSize(raw: String?, fallbackEstimate: String = "2.00 GB"): ParsedStreamSize {
         val input = raw?.takeIf { it.isNotBlank() } ?: fallbackEstimate
         val cleaned = input.replace(",", "").trim().removePrefix("~").trim()
-        val regex = Regex("""([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]+)?""")
-        val match = regex.find(cleaned)
+        val match = STREAM_SIZE_REGEX.find(cleaned)
 
         if (match != null) {
             val numStr = match.groupValues[1]
@@ -468,7 +491,7 @@ object DownloadTokens {
             ?: stream.effectiveMagnetOrHash
             ?: stream.url
             ?: "${stream.name.orEmpty()}_${stream.title.orEmpty()}_${stream.quality.orEmpty()}_${stream.size.orEmpty()}"
-        val sanitized = rawId.replace(Regex("""[^a-zA-Z0-9._-]"""), "_").take(120).ifBlank { "stream" }
+        val sanitized = rawId.replace(STREAM_KEY_UNSAFE_REGEX, "_").take(120).ifBlank { "stream" }
         val addon = stream.addonId.ifBlank { "unknown" }
         return if (disambiguationIndex == 0) {
             "${addon}_$sanitized"

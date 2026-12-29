@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -49,15 +50,16 @@ import com.tavro.core.model.MediaDetail
 import com.tavro.core.trailer.TrailerPreviewSource
 import com.tavro.core.trailer.orderedHeroTrailerIds
 import com.tavro.core.trailer.TrailerPreviewCandidate
+import com.tavro.core.trailer.TrailerPerfContract
+import com.tavro.core.trailer.TrailerPerfLog
 import com.tavro.core.trailer.TrailerPreviewPolicy
 import com.tavro.ui.theme.LocalReduceMotion
 import com.tavro.ui.util.ConnectivityObserver
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.launch
 import dev.chrisbanes.haze.HazeState
 
 /** Only the foreground, visible destination may own an autoplay player. */
@@ -131,24 +133,42 @@ internal fun rememberHomeTrailerSource(
     instant: Boolean = false,
 ): TrailerPreviewSource? {
     val cache = remember { linkedMapOf<String, TrailerPreviewSource?>() }
+    // One in-flight metadata load per slide identity, shared by the
+    // current-slide and next-slide effects: advancing to a slide whose
+    // prefetch is still running joins that load instead of cancelling
+    // it and restarting getDetails from zero. Loads run in this scope
+    // (not in either effect), so an effect key change does not kill
+    // them; failure/timeout still yields null exactly as before.
+    val metadataScope = rememberCoroutineScope()
+    val metadataJoiner = remember { InFlightJoiner<MediaDetail>(metadataScope) }
     val identity = item?.let { "${it.provider}:${it.type}:${it.id}" }
     var trailer by remember(identity) { mutableStateOf(identity?.let { cache[it] }) }
-    LaunchedEffect(identity, enabled) {
+    LaunchedEffect(identity, enabled, instant) {
         if (!enabled || item == null || identity == null || item.type == MediaType.LIVE_TV || item.id.isBlank()) return@LaunchedEffect
         if (cache.containsKey(identity)) {
             trailer = cache[identity]
             return@LaunchedEffect
         }
-        val metadata = try {
-            withTimeoutOrNull(9000) {
-                ProviderRepository.Default.getDetails(item, providerName = item.provider)
+        // Overlap slice: extraction cannot start until metadata names
+        // the trailer, but its watch-config preparation does not depend
+        // on the trailer. In Instant mode warm it concurrently with the
+        // metadata fetch instead of serially after it. Best-effort and
+        // cache-gated inside the extractor; a swipe away cancels this
+        // wait, not the warm fetch itself.
+        if (instant) {
+            launch {
+                com.tavro.core.trailer.TrailerPlaybackResolver.warmExtraction()
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
+        }
+        val metadataStartedMs = TrailerPerfLog.nowMs()
+        val metadata = metadataJoiner.join(identity) {
+            ProviderRepository.Default.getDetails(item, providerName = item.provider)
         }
         coroutineContext.ensureActive()
+        TrailerPerfLog.log(
+            TrailerPerfContract.Event.HOME_METADATA, TrailerPerfLog.nowMs() - metadataStartedMs,
+            "outcome=${if (metadata != null) "ok" else "null_or_timeout"}",
+        )
         val found = metadata?.let(::resolveArtworkTrailer)
         if (metadata != null) {
             if (cache.size >= 24) cache.remove(cache.keys.first())
@@ -169,14 +189,8 @@ internal fun rememberHomeTrailerSource(
         val found = if (cache.containsKey(nextIdentity)) {
             cache[nextIdentity]
         } else {
-            val metadata = try {
-                withTimeoutOrNull(9000) {
-                    ProviderRepository.Default.getDetails(nextItem, providerName = nextItem.provider)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
+            val metadata = metadataJoiner.join(nextIdentity) {
+                ProviderRepository.Default.getDetails(nextItem, providerName = nextItem.provider)
             }
             coroutineContext.ensureActive()
             val resolved = metadata?.let(::resolveArtworkTrailer)

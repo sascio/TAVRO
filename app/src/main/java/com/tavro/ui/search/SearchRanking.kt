@@ -22,6 +22,14 @@ internal fun normalizeSearchText(input: String): String =
 internal fun matchesSearchTokens(title: String, query: String, altTitles: List<String> = emptyList()): Boolean =
     FuzzySearchMatcher.matches(title, query) || altTitles.any { FuzzySearchMatcher.matches(it, query) }
 
+/**
+ * Popularity tie-break score. Missing/invalid popularity scores 0 so a list
+ * where nobody carries the signal ranks exactly as before this signal
+ * existed; a known-popular item only wins an otherwise-exact tie.
+ */
+private fun popularityScore(item: MediaItem): Double =
+    item.popularity?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+
 private fun parseRecencyScore(item: MediaItem): Int {
     val date = item.releaseDate?.trim()
     if (!date.isNullOrBlank() && date.length >= 4) {
@@ -44,30 +52,76 @@ fun rankSearchResultsBestMatch(
     if (items.size <= 1) return items
     val normQuery = FuzzySearchMatcher.normalize(query)
     val normCorrected = correctedQuery?.let { FuzzySearchMatcher.normalize(it) }.orEmpty()
-    if (normQuery.isBlank() && normCorrected.isBlank()) {
-        return items.sortedWith(
-            compareByDescending<MediaItem> { if (!it.posterUrl.isNullOrBlank() && (it.rating?.toFloatOrNull() ?: 0f) > 0f) 1 else 0 }
-                .thenByDescending { parseRecencyScore(it) }
-                .thenByDescending { it.rating?.toFloatOrNull() ?: 0f }
-                .thenBy { it.title.length }
-        )
+    val hasQuery = normQuery.isNotBlank() || normCorrected.isNotBlank()
+
+    fun matchCanonical(title: String): Int {
+        val own = if (normQuery.isNotBlank()) FuzzySearchMatcher.matchTier(title, query) else 0
+        // Tier 6 is the ceiling: the corrected query cannot beat it, so
+        // its fold + fuzzy work is skipped (same max, less duplicate work).
+        if (own >= 6 || normCorrected.isBlank()) return own
+        return maxOf(own, FuzzySearchMatcher.matchTier(title, correctedQuery!!))
     }
 
     fun matchTier(item: MediaItem): Int {
-        fun matchCanonical(title: String): Int = maxOf(
-            if (normQuery.isNotBlank()) FuzzySearchMatcher.matchTier(title, query) else 0,
-            if (normCorrected.isNotBlank()) FuzzySearchMatcher.matchTier(title, correctedQuery!!) else 0
-        )
+        if (!hasQuery) return 0
         val ownTier = matchCanonical(item.title)
-        val altTier = item.altTitles.maxOfOrNull(::matchCanonical) ?: 0
+        // An alt title scores at most 6 - 1 = 5 after the penalty, so it
+        // cannot change the result once the own title reaches 5.
+        if (ownTier >= 5) return ownTier
+        var altTier = 0
+        for (alt in item.altTitles) {
+            val tier = matchCanonical(alt)
+            if (tier > altTier) altTier = tier
+            if (altTier >= 6) break
+        }
         return maxOf(ownTier, (altTier - 1).coerceAtLeast(0))
     }
 
-    return items.sortedWith(
-        compareByDescending<MediaItem> { matchTier(it) }
-            .thenByDescending { if (!it.posterUrl.isNullOrBlank() && (it.rating?.toFloatOrNull() ?: 0f) > 0f) 1 else 0 }
-            .thenByDescending { parseRecencyScore(it) }
-            .thenByDescending { it.rating?.toFloatOrNull() ?: 0f }
-            .thenBy { it.title.length }
-    )
+    // Score every item exactly once, then sort the scores. The previous
+    // comparator selectors re-ran matchTier (diacritic fold of query and
+    // title plus fuzzy distance), the rating parse and the recency date
+    // parse on every comparison — roughly 2 * comparisons / items times
+    // per item. Every key here is a pure function of the item and query,
+    // so the order is unchanged; the input index makes the old stable
+    // sort's full-tie behaviour explicit. Blank-query ranking is the
+    // same comparator with every tier 0, which is exactly the old
+    // blank-query branch. Popularity stays a tie-break only, after
+    // match tier, the poster+rating gate and recency (see
+    // docs/SEARCH_POPULARITY_RANKING.md).
+    return items
+        .mapIndexed { index, item ->
+            val rating = item.rating?.toFloatOrNull() ?: 0f
+            RankedSearchItem(
+                item = item,
+                index = index,
+                tier = matchTier(item),
+                gate = if (!item.posterUrl.isNullOrBlank() && rating > 0f) 1 else 0,
+                recency = parseRecencyScore(item),
+                popularity = popularityScore(item),
+                rating = rating,
+                titleLength = item.title.length
+            )
+        }
+        .sortedWith(
+            compareByDescending<RankedSearchItem> { it.tier }
+                .thenByDescending { it.gate }
+                .thenByDescending { it.recency }
+                .thenByDescending { it.popularity }
+                .thenByDescending { it.rating }
+                .thenBy { it.titleLength }
+                .thenBy { it.index }
+        )
+        .map { it.item }
 }
+
+/** Precomputed ranking keys for one item; see [rankSearchResultsBestMatch]. */
+private data class RankedSearchItem(
+    val item: MediaItem,
+    val index: Int,
+    val tier: Int,
+    val gate: Int,
+    val recency: Int,
+    val popularity: Double,
+    val rating: Float,
+    val titleLength: Int
+)

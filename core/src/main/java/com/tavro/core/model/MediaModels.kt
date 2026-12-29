@@ -40,7 +40,14 @@ data class MediaItem(
         * entry. Additive with a default — cached snapshots stay decodable.
         */
        val altTitles: List<String> = emptyList(),
-       val episodeCount: Int? = null
+       val episodeCount: Int? = null,
+       /**
+        * TMDB popularity score when the source provides one (search/catalog
+        * payloads carry it; plugin/local items usually do not). Used only as
+        * a search-ranking tie-break. Additive with a default — cached
+        * snapshots stay decodable, missing means "unknown", never zero-rated.
+        */
+       val popularity: Double? = null
 ) {
     fun withEnrichment(
         logoUrl: String? = this.logoUrl,
@@ -53,7 +60,8 @@ data class MediaItem(
         genres: List<String> = this.genres,
         releaseDate: String? = this.releaseDate,
         releaseStatus: ReleaseStatus? = this.releaseStatus,
-        episodeCount: Int? = this.episodeCount
+        episodeCount: Int? = this.episodeCount,
+        popularity: Double? = this.popularity
     ): MediaItem {
         return this.copy(
             logoUrl = logoUrl ?: this.logoUrl,
@@ -66,7 +74,8 @@ data class MediaItem(
             genres = if (genres.isNotEmpty()) genres else this.genres,
             releaseDate = releaseDate ?: this.releaseDate,
             releaseStatus = releaseStatus ?: this.releaseStatus,
-            episodeCount = episodeCount ?: this.episodeCount
+            episodeCount = episodeCount ?: this.episodeCount,
+            popularity = popularity ?: this.popularity
         )
     }
 }

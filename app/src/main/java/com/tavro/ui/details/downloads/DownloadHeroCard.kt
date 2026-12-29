@@ -152,10 +152,14 @@ fun DownloadHeroCard(
     val metadataPills = remember(stream) {
         DownloadTokens.buildStreamMetadataPills(stream, includeResolution = true)
     }
-    val accessibilityLabel = "Best match: " + DownloadTokens.getStreamAccessibilityDescription(
-        stream = stream,
-        displaySize = "${parsedSize.formattedNumeral} ${parsedSize.unit}"
-    )
+    // Remembered for the same reason as DownloadSourceRow: resolution
+    // derivation must not repeat on every recomposition (count-up frames).
+    val accessibilityLabel = remember(stream, parsedSize) {
+        "Best match: " + DownloadTokens.getStreamAccessibilityDescription(
+            stream = stream,
+            displaySize = "${parsedSize.formattedNumeral} ${parsedSize.unit}"
+        )
+    }
 
     Box(
         modifier = modifier

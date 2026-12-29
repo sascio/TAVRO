@@ -326,10 +326,16 @@ object LibraryDimens {
     val detailThumbRadius = TavroRadii.xs
 }
 
+// Compiled once: sanitizeTitle runs per catalog card (MediaCard/PosterCard
+// remember it per item) and unremembered on details/search/library paths, so
+// compiling this pattern per call was repeated work on every card. Regex is
+// safe to share; each replace creates its own matcher.
+private val WHITESPACE_RUN_REGEX = Regex("\\s+")
+
 /**
  * Sanitizes titles across Library tabs by replacing '+' with space and trimming whitespace.
  */
 fun sanitizeTitle(title: String?): String {
     if (title.isNullOrBlank()) return ""
-    return title.replace('+', ' ').trim().replace(Regex("\\s+"), " ")
+    return title.replace('+', ' ').trim().replace(WHITESPACE_RUN_REGEX, " ")
 }

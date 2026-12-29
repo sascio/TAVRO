@@ -324,6 +324,11 @@ class LibraryRedesignTest {
         assertEquals("Simple Title", sanitizeTitle("  Simple+Title  "))
         assertEquals("", sanitizeTitle(null))
         assertEquals("", sanitizeTitle("   "))
+        // Whitespace runs of any kind collapse to one space (shared compiled
+        // pattern; behaviour pinned so the hoist cannot drift).
+        assertEquals("A B C", sanitizeTitle("A \t\n  B++C"))
+        assertEquals("A B", sanitizeTitle("+A+ +B+"))
+        assertEquals("NoChange", sanitizeTitle("NoChange"))
     }
 
     @Test

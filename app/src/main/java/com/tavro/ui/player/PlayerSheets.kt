@@ -106,18 +106,28 @@ enum class StreamCategoryFilter(val label: String) {
     Q_720P("720p")
 }
 
+// Compile-once patterns (Performance): byte-identical to the per-call
+// forms they replace; behaviour unchanged.
+private val RELEASE_EXTENSION_REGEX = Regex("""\.(mkv|mp4|avi|webm|ts)$""", RegexOption.IGNORE_CASE)
+private val RELEASE_TRACKER_REGEX = Regex("""\[(?:eztv|rarbg|tgx|yts[.\w]*|torrentgalaxy|psa|qxr)\]""", RegexOption.IGNORE_CASE)
+private val RELEASE_BRACKET_HASH_REGEX = Regex("""\[[a-f0-9]{32,64}\]""", RegexOption.IGNORE_CASE)
+private val RELEASE_BARE_HASH_REGEX = Regex("""\b[a-f0-9]{40}\b""", RegexOption.IGNORE_CASE)
+private val RELEASE_PROVIDER_MODE_REGEX = Regex("""\((?:Debrid/P2P|P2P)\)""", RegexOption.IGNORE_CASE)
+private val RELEASE_WHITESPACE_REGEX = Regex("""\s+""")
+private val SIZE_BYTES_REGEX = Regex("""([\d.]+)\s*(TB|GB|MB|KB|BYTES|B)?""")
+
 fun cleanReleaseTitle(title: String): String {
     if (title.isBlank()) return title
     var cleaned = title
     // Strip trailing container extensions
-    cleaned = cleaned.replace(Regex("""\.(mkv|mp4|avi|webm|ts)$""", RegexOption.IGNORE_CASE), "")
+    cleaned = cleaned.replace(RELEASE_EXTENSION_REGEX, "")
     // Strip tracker tags
-    cleaned = cleaned.replace(Regex("""\[(?:eztv|rarbg|tgx|yts[.\w]*|torrentgalaxy|psa|qxr)\]""", RegexOption.IGNORE_CASE), "")
+    cleaned = cleaned.replace(RELEASE_TRACKER_REGEX, "")
     // Strip 32..64 char hex infohashes
-    cleaned = cleaned.replace(Regex("""\[[a-f0-9]{32,64}\]""", RegexOption.IGNORE_CASE), "")
-    cleaned = cleaned.replace(Regex("""\b[a-f0-9]{40}\b""", RegexOption.IGNORE_CASE), "")
+    cleaned = cleaned.replace(RELEASE_BRACKET_HASH_REGEX, "")
+    cleaned = cleaned.replace(RELEASE_BARE_HASH_REGEX, "")
     // Strip trailing provider mode indicators like (Debrid/P2P) or (P2P)
-    cleaned = cleaned.replace(Regex("""\((?:Debrid/P2P|P2P)\)""", RegexOption.IGNORE_CASE), "")
+    cleaned = cleaned.replace(RELEASE_PROVIDER_MODE_REGEX, "")
     // Preserve audio channels like 5.1, 7.1, 2.0 before replacing dots
     cleaned = cleaned
         .replace("5.1", "AUDIO5X1")
@@ -129,7 +139,7 @@ fun cleanReleaseTitle(title: String): String {
         .replace("AUDIO5X1", "5.1")
         .replace("AUDIO7X1", "7.1")
         .replace("AUDIO2X0", "2.0")
-    cleaned = cleaned.replace(Regex("""\s+"""), " ").trim()
+    cleaned = cleaned.replace(RELEASE_WHITESPACE_REGEX, " ").trim()
     return cleaned.ifBlank { title }
 }
 
@@ -137,8 +147,7 @@ fun parseSizeToBytes(sizeStr: String?): Long {
     if (sizeStr.isNullOrBlank()) return 0L
     val cleaned = sizeStr.replace(",", "").replace("~", "").trim().uppercase(Locale.US)
         .replace("GIB", "GB").replace("MIB", "MB").replace("TIB", "TB").replace("KIB", "KB")
-    val regex = Regex("""([\d.]+)\s*(TB|GB|MB|KB|BYTES|B)?""")
-    val match = regex.find(cleaned) ?: return 0L
+    val match = SIZE_BYTES_REGEX.find(cleaned) ?: return 0L
     val value = match.groupValues[1].toDoubleOrNull() ?: return 0L
     val unit = match.groupValues[2]
     return when (unit) {
@@ -149,6 +158,34 @@ fun parseSizeToBytes(sizeStr: String?): Long {
         else -> value.toLong()
     }
 }
+
+// Size key parsed once per item (Performance): comparator selectors
+// re-ran parseSizeToBytes on both sides of every comparison. Input
+// index is the final tie-break, so full-tie order matches the old
+// stable sort exactly.
+internal fun <T> List<T>.sortedBySizeBytesOnce(
+    sizeOf: (T) -> String?,
+    descending: Boolean,
+    unknownLast: Boolean = false
+): List<T> =
+    mapIndexed { index, item ->
+        val bytes = parseSizeToBytes(sizeOf(item))
+        Triple(item, if (unknownLast && bytes <= 0L) Long.MAX_VALUE else bytes, index)
+    }.sortedWith { a, b ->
+        val bySize = if (descending) b.second.compareTo(a.second) else a.second.compareTo(b.second)
+        if (bySize != 0) bySize else a.third.compareTo(b.third)
+    }.map { it.first }
+
+internal fun <T> List<T>.sortedBySeedersThenSizeOnce(
+    seedersOf: (T) -> Int,
+    sizeOf: (T) -> String?
+): List<T> =
+    mapIndexed { index, item -> Triple(item, seedersOf(item) to parseSizeToBytes(sizeOf(item)), index) }
+        .sortedWith { a, b ->
+            val bySeeders = b.second.first.compareTo(a.second.first)
+            val bySize = if (bySeeders != 0) bySeeders else b.second.second.compareTo(a.second.second)
+            if (bySize != 0) bySize else a.third.compareTo(b.third)
+        }.map { it.first }
 
 fun isDebridStream(
     server: ServerSourceOption,
@@ -199,19 +236,22 @@ fun matchesCategory(
     filter: StreamCategoryFilter,
     hasActiveDebrid: Boolean = com.tavro.core.debrid.DebridManager.hasActiveDebrid()
 ): Boolean {
-    val isDebrid = isDebridStream(server, hasActiveDebrid)
-    val isTorrentStream = server.isTorrent ||
+    // Lazy per filter (Performance): the old form computed debrid +
+    // torrent state for every filter, including ALL and quality
+    // filters that never read it. Return values are unchanged.
+    val isTorrentStream by lazy { server.isTorrent ||
             server.streamSource.infoHash != null ||
             server.streamSource.url.startsWith("magnet:", ignoreCase = true) ||
             server.streamSource.url.startsWith("torrent:", ignoreCase = true) ||
             server.streamSource.url.startsWith("torrent://", ignoreCase = true) ||
             (server.seeders ?: server.streamSource.seeders ?: 0) > 0 ||
-            com.tavro.core.p2p.extractP2pStreamRequest(server.streamSource.url, server.streamSource.infoHash) != null
+            com.tavro.core.p2p.extractP2pStreamRequest(server.streamSource.url, server.streamSource.infoHash) != null }
 
     return when (filter) {
         StreamCategoryFilter.ALL -> true
-        StreamCategoryFilter.DEBRID -> isDebrid
-        StreamCategoryFilter.P2P -> (!isDebrid || !hasActiveDebrid) && isTorrentStream
+        StreamCategoryFilter.DEBRID -> isDebridStream(server, hasActiveDebrid)
+        StreamCategoryFilter.P2P ->
+            !(hasActiveDebrid && isDebridStream(server, hasActiveDebrid)) && isTorrentStream
         StreamCategoryFilter.Q_4K -> {
             val r = server.resolutionLabel.lowercase(Locale.US)
             val s = server.serverName.lowercase(Locale.US)
@@ -524,7 +564,7 @@ fun StreamHeroCard(
         Spacer(modifier = Modifier.height(Dimens.spacing12))
 
         Text(
-            text = formatServerPrimaryTitle(server),
+            text = remember(server) { formatServerPrimaryTitle(server) },
             style = PlayerTokens.RowTitle.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -735,7 +775,7 @@ fun SourceItemRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = formatServerPrimaryTitle(server),
+                        text = remember(server) { formatServerPrimaryTitle(server) },
                         style = PlayerTokens.RowTitle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -839,16 +879,12 @@ fun SourcesListContent(
     val sortedServers = remember(filteredServers, selectedSort) {
         when (selectedSort) {
             SourceSortOption.BEST_MATCH -> filteredServers
-            SourceSortOption.SIZE_DESC -> filteredServers.sortedByDescending { parseSizeToBytes(it.size) }
-            SourceSortOption.SIZE_ASC -> filteredServers.sortedWith(
-                compareBy<ServerSourceOption> {
-                    val b = parseSizeToBytes(it.size)
-                    if (b <= 0L) Long.MAX_VALUE else b
-                }
+            SourceSortOption.SIZE_DESC -> filteredServers.sortedBySizeBytesOnce({ it.size }, descending = true)
+            SourceSortOption.SIZE_ASC -> filteredServers.sortedBySizeBytesOnce(
+                { it.size }, descending = false, unknownLast = true
             )
-            SourceSortOption.SEEDERS -> filteredServers.sortedWith(
-                compareByDescending<ServerSourceOption> { it.seeders ?: it.streamSource.seeders ?: 0 }
-                    .thenByDescending { parseSizeToBytes(it.size) }
+            SourceSortOption.SEEDERS -> filteredServers.sortedBySeedersThenSizeOnce(
+                { it.seeders ?: it.streamSource.seeders ?: 0 }, { it.size }
             )
             SourceSortOption.LATENCY -> filteredServers.sortedWith(
                 compareBy<ServerSourceOption> {
