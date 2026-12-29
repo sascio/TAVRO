@@ -1,44 +1,44 @@
 package com.tavro.core.trailer
 
-import java.util.concurrent.ConcurrentHashMap
+import com.tavro.core.platform.currentTimeMillis
 
+/**
+ * Android entry point for trailer playback resolution.
+ *
+ * The cache + in-flight dedup contract lives in commonMain
+ * ([TrailerResolveCache]) so iOS runs the identical logic once its
+ * extractor exists; this object only wires the Android extractor
+ * ([InAppYouTubeExtractor], still androidMain until its networking seam
+ * lands) into that core and keeps the public API every call site already
+ * uses. Behaviour is the merged QA + performance contract: 30-minute TTL
+ * cache, concurrent resolves share one extraction, prefetch swallows
+ * ordinary errors but never cancellation.
+ */
 object TrailerPlaybackResolver {
     private val extractor by lazy { InAppYouTubeExtractor() }
 
-    // Resolved googlevideo URLs stay valid for hours; caching them for a
-    // short window makes revisiting a hero (carousel wrap-around, home ->
-    // details) start without any extraction round-trips, and lets the
-    // home carousel prefetch the next slide's trailer.
-    private const val CACHE_TTL_MS = 30 * 60_000L
+    /** Test seam: replaces the real extractor. Null in production. */
+    internal var extractOverride: (suspend (String, Int) -> TrailerPlaybackSource?)? = null
 
-    private data class CachedSource(val source: TrailerPlaybackSource, val resolvedAtMs: Long)
+    /** Test seam: replaces the wall clock for TTL checks. Null in production. */
+    internal var clockOverride: (() -> Long)? = null
 
-    private val cache = ConcurrentHashMap<String, CachedSource>()
-
-    private fun cacheKey(youtubeUrl: String, maxHeight: Int) = "$youtubeUrl|$maxHeight"
+    private val cache = TrailerResolveCache(
+        extract = { youtubeUrl, maxHeight ->
+            extractOverride?.invoke(youtubeUrl, maxHeight)
+                ?: extractor.extractPlaybackSource(youtubeUrl, maxHeight)
+        },
+        clock = { clockOverride?.invoke() ?: currentTimeMillis() },
+    )
 
     suspend fun resolveFromYouTubeUrl(
         youtubeUrl: String,
         maxHeight: Int = 1080,
-    ): TrailerPlaybackSource? {
-        if (youtubeUrl.isBlank()) return null
-        val key = cacheKey(youtubeUrl, maxHeight)
-        cache[key]?.let { cached ->
-            if (System.currentTimeMillis() - cached.resolvedAtMs < CACHE_TTL_MS) {
-                return cached.source
-            }
-            cache.remove(key, cached)
-        }
-        val resolved = extractor.extractPlaybackSource(youtubeUrl, maxHeight)
-        if (resolved != null) {
-            cache[key] = CachedSource(resolved, System.currentTimeMillis())
-        }
-        return resolved
-    }
+    ): TrailerPlaybackSource? = cache.resolve(youtubeUrl, maxHeight)
 
     /** Warm the cache so the trailer can mount with no extraction wait. */
     suspend fun prefetch(youtubeUrl: String, maxHeight: Int = 720) {
-        runCatching { resolveFromYouTubeUrl(youtubeUrl, maxHeight) }
+        cache.prefetch(youtubeUrl, maxHeight)
     }
 
     suspend fun resolveSingleUrlFromYouTubeUrl(youtubeUrl: String): String? {
@@ -48,7 +48,5 @@ object TrailerPlaybackResolver {
 
     fun clearCache() = cache.clear()
 
-    fun invalidateCache(youtubeUrl: String) {
-        cache.keys.removeAll { it.startsWith("$youtubeUrl|") }
-    }
+    fun invalidateCache(youtubeUrl: String) = cache.invalidate(youtubeUrl)
 }
