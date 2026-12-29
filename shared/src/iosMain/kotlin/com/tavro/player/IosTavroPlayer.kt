@@ -51,11 +51,17 @@ class IosTavroPlayer(
 
     @Volatile
     private var released: Boolean = false
+    @Volatile
     private var currentRequest: PlaybackRequest? = null
+    @Volatile
     private var previewCapFired: Boolean = false
+    @Volatile
     private var firstFrameFired: Boolean = false
+    @Volatile
     private var surfaceLayer: CAMetalLayer? = null
+    @Volatile
     private var fadeJob: Job? = null
+    @Volatile
     private var loadMark: TimeSource.Monotonic.ValueTimeMark? = null
     @Volatile
     private var pendingSubtitles: List<ExternalSubtitle> = emptyList()
@@ -68,6 +74,7 @@ class IosTavroPlayer(
     private var desiredMuted: Boolean? = null
 
     /** Measured load -> first-frame time of the latest load (Phase 3 metric). */
+    @Volatile
     var lastFirstFrameMs: Long? = null
         private set
 
@@ -203,7 +210,7 @@ class IosTavroPlayer(
     }
 
     override fun pause() {
-        if (released) return
+        if (released || currentRequest == null) return
         bridge.setPropertyFlag("pause", true)
         _state.update {
             it.copy(
@@ -490,7 +497,12 @@ class IosTavroPlayer(
                 refreshTracks()
                 _state.update {
                     it.copy(
-                        phase = if (it.playWhenReady) PlaybackPhase.BUFFERING else PlaybackPhase.PAUSED,
+                        phase = when {
+                            it.phase == PlaybackPhase.ERROR || it.phase == PlaybackPhase.ENDED ||
+                                it.phase == PlaybackPhase.PLAYING -> it.phase
+                            it.playWhenReady -> PlaybackPhase.BUFFERING
+                            else -> PlaybackPhase.PAUSED
+                        },
                     )
                 }
             }
@@ -542,8 +554,8 @@ class IosTavroPlayer(
                 lang = bridge.getPropertyString("track-list/$i/lang"),
                 selected = bridge.getPropertyString("track-list/$i/selected") == "yes",
                 external = bridge.getPropertyString("track-list/$i/external") == "yes",
-                demuxHeight = bridge.getPropertyLong("track-list/$i/demux-h")?.toInt(),
-                demuxBitrate = bridge.getPropertyLong("track-list/$i/demux-bitrate")?.toInt(),
+                demuxHeight = bridge.getPropertyLong("track-list/$i/demux-h")?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt(),
+                demuxBitrate = bridge.getPropertyLong("track-list/$i/demux-bitrate")?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt(),
             )
         }
         val mapped = MpvMapping.mapTracks(entries)
