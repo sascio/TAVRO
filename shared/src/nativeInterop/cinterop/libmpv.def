@@ -1,0 +1,19 @@
+# Kotlin/Native cinterop definition for libmpv (MPVKit LGPL product).
+# Phase 1 linking spike: client API only. Render API headers come later,
+# once surface binding is designed.
+#
+# Header search path and framework search paths are wired per-target in
+# shared/build.gradle.kts (the XCFrameworks are fetched into shared/build/
+# by the fetchMpvKit task; no binaries are committed to the repo).
+#
+# linkerOpts below mirror the LGPL product's dependency closure and the
+# system frameworks/libraries declared in upstream Package.swift
+# (_MPVKit + _FFmpeg targets). Framework bundle names match the SPM
+# binary-target names. Never add -GPL frameworks or Libsmbclient here:
+# those belong to the GPL product.
+
+package = com.tavro.player.mpv
+headers = mpv/client.h
+headerFilter = mpv/*
+
+linkerOpts = -framework Libmpv -framework Libavcodec -framework Libavdevice -framework Libavfilter -framework Libavformat -framework Libavutil -framework Libswresample -framework Libswscale -framework Libuchardet -framework Libbluray -framework Libssl -framework Libcrypto -framework Libass -framework Libfreetype -framework Libfribidi -framework Libharfbuzz -framework Libunibreak -framework MoltenVK -framework Libshaderc_combined -framework lcms2 -framework Libplacebo -framework Libdovi -framework gmp -framework nettle -framework hogweed -framework gnutls -framework Libdav1d -framework Libuavs3d -framework AVFoundation -framework CoreAudio -framework AudioToolbox -framework CoreVideo -framework CoreFoundation -framework CoreMedia -framework Metal -framework VideoToolbox -lbz2 -liconv -lexpat -lresolv -lxml2 -lz -lc++
