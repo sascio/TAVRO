@@ -180,7 +180,7 @@ kotlin {
             linkerOpts("-F$frameworksDir", "-rpath", frameworksDir)
         }
         target.compilations.configureEach {
-            kotlinOptions.freeCompilerArgs += listOf(
+            kotlinOptions.freeCompilerArgs.addAll(
                 "-linker-option", "-F$frameworksDir",
                 "-linker-option", "-rpath",
                 "-linker-option", frameworksDir,
