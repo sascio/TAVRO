@@ -328,3 +328,9 @@ android {
     }
 }
 println("::notice::TAVRO shared script configured")
+
+tasks.configureEach {
+    if (name == "jvmTest" || name == "compileKotlinIosArm64" || name == "fetchMpvKit") {
+        doFirst { println("::notice::TAVRO stage start " + name) }
+    }
+}
