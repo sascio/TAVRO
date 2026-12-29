@@ -30,10 +30,10 @@ val mpvKitDir = layout.buildDirectory.dir("mpvkit")
 
 val fetchMpvKit = tasks.register("fetchMpvKit") {
     description = "Fetch pinned MPVKit LGPL XCFrameworks for the iOS player engine."
-    val manifestFile = project.file("mpvkit-lgpl.properties")
 
     doLast {
-        val root = mpvKitDir.get().asFile
+        val manifestFile = project.file("mpvkit-lgpl.properties")
+        val root = layout.buildDirectory.dir("mpvkit").get().asFile
         val xcDir = java.io.File(root, "xcframeworks")
         root.deleteRecursively()
         xcDir.mkdirs()
