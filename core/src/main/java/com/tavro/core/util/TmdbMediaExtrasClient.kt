@@ -13,7 +13,10 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -103,6 +106,15 @@ object TmdbMediaExtrasClient {
 
     private val personNameToIdCache = ConcurrentHashMap<String, String>()
     private val personNameWriteLock = Any()
+    private val diskScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // Startup snapshot loads asynchronously off the main thread
+    // (docs/STARTUP_PERF.md); persists defer until it lands so a
+    // partial map cannot clobber the on-disk snapshot.
+    @Volatile
+    private var personSnapshotLoaded: Boolean = false
+    @Volatile
+    private var personMapDirty: Boolean = false
     private val inFlightRequests = ConcurrentHashMap<String, CompletableDeferred<Any?>>()
 
     private val defaultHttpClient: OkHttpClient
@@ -116,16 +128,29 @@ object TmdbMediaExtrasClient {
         runCatching {
             val dir = File(File(cacheRootDir, TmdbBridge.DISK_CACHE_DIR_NAME), "extras")
             if (!dir.exists()) dir.mkdirs()
-            val nameMapFile = File(dir, "person_name_map.json")
-            if (nameMapFile.exists()) {
+            diskCacheDir = dir
+            personSnapshotLoaded = false
+            personMapDirty = false
+            val loadStartedMs = com.tavro.core.trailer.TrailerPerfLog.nowMs()
+            diskScope.launch {
+                var entries = 0
                 runCatching {
-                    val snap = json.decodeFromString(DiskStringMapSnapshot.serializer(), nameMapFile.readText())
-                    if (System.currentTimeMillis() - snap.savedAtMs < PERSON_DISK_TTL_MS) {
-                        personNameToIdCache.putAll(snap.entries)
+                    val nameMapFile = File(dir, "person_name_map.json")
+                    if (nameMapFile.exists()) {
+                        val snap = json.decodeFromString(DiskStringMapSnapshot.serializer(), nameMapFile.readText())
+                        if (System.currentTimeMillis() - snap.savedAtMs < PERSON_DISK_TTL_MS) {
+                            entries = mergeSnapshotEntries(personNameToIdCache, snap.entries)
+                        }
                     }
                 }
+                personSnapshotLoaded = true
+                if (personMapDirty) persistPersonNameMap()
+                com.tavro.core.trailer.TrailerPerfLog.log(
+                    com.tavro.core.trailer.TrailerPerfContract.Event.STARTUP_SNAPSHOT_LOAD,
+                    com.tavro.core.trailer.TrailerPerfLog.nowMs() - loadStartedMs,
+                    "source=tmdb_extras personEntries=$entries",
+                )
             }
-            diskCacheDir = dir
         }
     }
 
@@ -174,6 +199,11 @@ object TmdbMediaExtrasClient {
 
     private fun persistPersonNameMap() {
         val dir = diskCacheDir ?: return
+        if (!personSnapshotLoaded) {
+            personMapDirty = true
+            return
+        }
+        personMapDirty = false
         runCatching {
             synchronized(personNameWriteLock) {
                 val snap = DiskStringMapSnapshot(

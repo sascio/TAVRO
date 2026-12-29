@@ -84,11 +84,13 @@ fun formatImdbScoreValue(rawRating: String?): String? {
 @Composable
 fun MediaCardTitleAndRatingRow(
     title: String,
-    rawRating: String?,
+    // Pre-formatted by the caller (formatImdbScoreValue once per card): both
+    // callers already compute it for the merged a11y description, so parsing
+    // and String.format-ing the raw rating again here was duplicate work.
+    scoreValue: String?,
     scaleMode: CardScaleMode,
     modifier: Modifier = Modifier
 ) {
-    val scoreValue = remember(rawRating) { formatImdbScoreValue(rawRating) }
     val titleFontSize = CardDimensions.titleFontSize(scaleMode)
     val titleLineHeight = CardDimensions.titleLineHeight(scaleMode)
     val ratingFontSize = CardDimensions.ratingFontSize(scaleMode)
@@ -268,7 +270,7 @@ fun MediaCard(
         // Split Ledger caption with real IMDb badge tag
         MediaCardTitleAndRatingRow(
             title = cleanTitle,
-            rawRating = item.rating,
+            scoreValue = formattedScore,
             scaleMode = scaleMode
         )
     }

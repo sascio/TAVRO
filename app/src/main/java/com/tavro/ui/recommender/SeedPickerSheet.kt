@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -58,6 +58,23 @@ import com.tavro.ui.theme.tabularNumbers
 import dev.chrisbanes.haze.HazeState
 
 /**
+ * Seed selection identity, exactly as shipped: a candidate counts as
+ * selected when its id matches a selected seed OR its title matches after
+ * trim + default-locale lowercase (no Locale argument, as before — do not
+ * "fix" to Locale.ROOT, that would change matching). Blank titles
+ * normalise to "" and therefore match a blank selected title, as before.
+ */
+internal fun normalizedSeedTitle(title: String): String = title.trim().lowercase()
+
+internal fun isSeedCandidateSelected(
+    candidateId: String,
+    candidateTitle: String,
+    selectedIds: Set<String>,
+    selectedTitles: Set<String>
+): Boolean = candidateId in selectedIds ||
+    normalizedSeedTitle(candidateTitle) in selectedTitles
+
+/**
  * Authentic Liquid / Frosted Glass movie/show reference picker ("Similar to…")
  * backed by live TMDB search and the active profile's library.
  */
@@ -76,7 +93,7 @@ fun SeedPickerSheet(
     useInlineOverlay: Boolean = inlineHazeState != null
 ) {
     val selectedIds = remember(selectedSeeds) { selectedSeeds.map { it.id }.toSet() }
-    val selectedTitles = remember(selectedSeeds) { selectedSeeds.map { it.title.trim().lowercase() }.toSet() }
+    val selectedTitles = remember(selectedSeeds) { selectedSeeds.map { normalizedSeedTitle(it.title) }.toSet() }
 
     RecommenderAdaptiveSheet(
         onDismiss = onDismiss,
@@ -255,6 +272,16 @@ fun SeedPickerSheet(
                 "From your library"
             }
 
+            // Selection per candidate is derived once per list/selection
+            // change, not trim+lowercase per visible row per recomposition.
+            val candidateSelection = remember(listItems, selectedIds, selectedTitles) {
+                listItems.map { candidate ->
+                    isSeedCandidateSelected(
+                        candidate.id, candidate.title, selectedIds, selectedTitles
+                    )
+                }
+            }
+
             Text(
                 text = heading,
                 style = AppTypography.labelMedium.copy(color = TavroColors.TextWhite54)
@@ -282,12 +309,13 @@ fun SeedPickerSheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 4.dp)
                 ) {
-                    items(
+                    itemsIndexed(
                         items = listItems,
-                        key = { "${it.type.name}_${it.id}_${it.title}" }
-                    ) { candidate ->
-                        val isSelected = candidate.id in selectedIds ||
-                            candidate.title.trim().lowercase() in selectedTitles
+                        key = { _, candidate ->
+                            "${candidate.type.name}_${candidate.id}_${candidate.title}"
+                        }
+                    ) { index, candidate ->
+                        val isSelected = candidateSelection[index]
                         ReferenceTitleRow(
                             item = candidate,
                             isSelected = isSelected,

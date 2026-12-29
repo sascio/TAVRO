@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -54,13 +55,14 @@ import com.tavro.core.trailer.TrailerPerfLog
 import com.tavro.core.trailer.TrailerPreviewPolicy
 import com.tavro.ui.theme.LocalReduceMotion
 import com.tavro.ui.util.ConnectivityObserver
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+=======
 import kotlinx.coroutines.withTimeoutOrNull
+>>>>>>> remote
 import dev.chrisbanes.haze.HazeState
 
 /** Only the foreground, visible destination may own an autoplay player. */
@@ -134,6 +136,14 @@ internal fun rememberHomeTrailerSource(
     instant: Boolean = false,
 ): TrailerPreviewSource? {
     val cache = remember { linkedMapOf<String, TrailerPreviewSource?>() }
+    // One in-flight metadata load per slide identity, shared by the
+    // current-slide and next-slide effects: advancing to a slide whose
+    // prefetch is still running joins that load instead of cancelling
+    // it and restarting getDetails from zero. Loads run in this scope
+    // (not in either effect), so an effect key change does not kill
+    // them; failure/timeout still yields null exactly as before.
+    val metadataScope = rememberCoroutineScope()
+    val metadataJoiner = remember { InFlightJoiner<MediaDetail>(metadataScope) }
     val identity = item?.let { "${it.provider}:${it.type}:${it.id}" }
     var trailer by remember(identity) { mutableStateOf(identity?.let { cache[it] }) }
     LaunchedEffect(identity, enabled, instant) {
@@ -154,14 +164,8 @@ internal fun rememberHomeTrailerSource(
             }
         }
         val metadataStartedMs = TrailerPerfLog.nowMs()
-        val metadata = try {
-            withTimeoutOrNull(9000) {
-                ProviderRepository.Default.getDetails(item, providerName = item.provider)
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
+        val metadata = metadataJoiner.join(identity) {
+            ProviderRepository.Default.getDetails(item, providerName = item.provider)
         }
         coroutineContext.ensureActive()
         TrailerPerfLog.log(
@@ -188,14 +192,8 @@ internal fun rememberHomeTrailerSource(
         val found = if (cache.containsKey(nextIdentity)) {
             cache[nextIdentity]
         } else {
-            val metadata = try {
-                withTimeoutOrNull(9000) {
-                    ProviderRepository.Default.getDetails(nextItem, providerName = nextItem.provider)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
+            val metadata = metadataJoiner.join(nextIdentity) {
+                ProviderRepository.Default.getDetails(nextItem, providerName = nextItem.provider)
             }
             coroutineContext.ensureActive()
             val resolved = metadata?.let(::resolveArtworkTrailer)

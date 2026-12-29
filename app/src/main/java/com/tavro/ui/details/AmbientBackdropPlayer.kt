@@ -109,6 +109,40 @@ fun AmbientBackdropPlayer(
         mutableStateOf<Pair<String, TrailerPlaybackSource>?>(null)
     }
 
+    // S3 overlap: build the idle player while extraction below is
+    // still running, instead of serially after the source resolves.
+    // One holder per candidate attempt: advancing a candidate (or
+    // leaving composition) discards an unclaimed player; once the
+    // surface claims it, the surface owns release exactly as before.
+    // `instant` is captured when the candidate attempt starts, so the
+    // load control is fixed at mount rather than at resolve time; a
+    // delay-setting change mid-extraction applies from the next
+    // candidate/hero, not to the player already built.
+    val context = LocalContext.current
+    val instant = delaySeconds == 0
+    val prebuild = remember(candidates, candidateIndex) {
+        HeroPlayerPrebuild(
+            build = {
+                buildHeroPlayer(
+                    context = context,
+                    instant = instant,
+                    candidateDetail = "candidate=${candidateIndex + 1}/${candidates.size}",
+                )
+            },
+            release = { prebuilt ->
+                prebuilt.player.stop()
+                prebuilt.player.release()
+            },
+        )
+    }
+    // Declared before the resolve effect so the build starts first;
+    // extraction then runs on IO while the built player sits idle
+    // (no media, no prepare, no surface, no network).
+    LaunchedEffect(prebuild) { prebuild.prebuild() }
+    DisposableEffect(prebuild) {
+        onDispose { prebuild.discard() }
+    }
+
     // Hero timing: extraction starts immediately and runs in
     // parallel with the configured start delay (0 = Instant); the player
     // only mounts once both are done. Fallback candidates start at once,
@@ -158,6 +192,7 @@ fun AmbientBackdropPlayer(
         AmbientBackdropPlayerSurface(
             source = current.second,
             trailerUrl = current.first,
+            prebuild = prebuild,
             canPlay = canPlay,
             isMuted = isMuted,
             instant = delaySeconds == 0,
@@ -192,11 +227,47 @@ internal fun fastStartLoadControl(instant: Boolean = false): DefaultLoadControl 
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
+/** Idle hero player plus the factory its media sources are built with. */
+@OptIn(UnstableApi::class)
+private data class PrebuiltHeroPlayer(
+    val player: ExoPlayer,
+    val mediaSourceFactory: DefaultMediaSourceFactory,
+)
+
+/**
+ * Build the hero player without media: construction (renderers, load
+ * control, data-source factory) is the S3 cost that used to sit
+ * serially between extraction and first frame. Nothing is prepared
+ * or fetched here; the surface sets the media source and prepares
+ * when it claims the player.
+ */
+@OptIn(UnstableApi::class)
+private fun buildHeroPlayer(
+    context: Context,
+    instant: Boolean,
+    candidateDetail: String,
+): PrebuiltHeroPlayer {
+    val buildStartedMs = TrailerPerfLog.nowMs()
+    val dataSourceFactory = DefaultDataSource.Factory(context, YoutubeChunkedDataSourceFactory())
+    val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+    val player = ExoPlayer.Builder(context)
+        .setMediaSourceFactory(mediaSourceFactory)
+        .setLoadControl(fastStartLoadControl(instant))
+        .build()
+    TrailerPerfLog.log(
+        TrailerPerfContract.Event.PLAYER_PREBUILD,
+        TrailerPerfLog.nowMs() - buildStartedMs,
+        "instant=$instant $candidateDetail",
+    )
+    return PrebuiltHeroPlayer(player, mediaSourceFactory)
+}
+
 @OptIn(UnstableApi::class)
 @Composable
 private fun AmbientBackdropPlayerSurface(
     source: TrailerPlaybackSource,
     trailerUrl: String,
+    prebuild: HeroPlayerPrebuild<PrebuiltHeroPlayer>,
     canPlay: Boolean,
     isMuted: Boolean,
     instant: Boolean = false,
@@ -205,7 +276,6 @@ private fun AmbientBackdropPlayerSurface(
     onPlaybackFinished: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestCanPlay = rememberUpdatedState(canPlay)
     val latestOnPlaybackActive = rememberUpdatedState(onPlaybackActive)
@@ -216,35 +286,35 @@ private fun AmbientBackdropPlayerSurface(
     var hasRenderedFirstFrame by remember(source) { mutableStateOf(false) }
     val surfaceStartedMs = remember(source) { TrailerPerfLog.nowMs() }
 
-    val exoPlayer = remember(source) {
+    // Claim the player pre-built during extraction (S3 overlap). From
+    // here this surface owns it and releases it on dispose, exactly as
+    // when it built the player itself; only set-media + prepare remain
+    // serial after resolve. A remount claims a fresh instance rather
+    // than reusing one a previous surface may have released.
+    val exoPlayer = remember(source, prebuild) {
         val loadStartedMs = TrailerPerfLog.nowMs()
-        val dataSourceFactory = DefaultDataSource.Factory(context, YoutubeChunkedDataSourceFactory())
-        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(mediaSourceFactory)
-            .setLoadControl(fastStartLoadControl(instant))
-            .build()
-            .apply {
-                val audioUrl = source.audioUrl
-                if (!audioUrl.isNullOrBlank()) {
-                    val videoSource = mediaSourceFactory.createMediaSource(MediaItem.fromUri(source.videoUrl))
-                    val audioSource = mediaSourceFactory.createMediaSource(MediaItem.fromUri(audioUrl))
-                    setMediaSource(MergingMediaSource(videoSource, audioSource))
-                } else {
-                    setMediaItem(MediaItem.fromUri(source.videoUrl))
-                }
-                repeatMode = Player.REPEAT_MODE_OFF
-                volume = if (isMuted) 0f else 1f
-                playWhenReady = canPlay
-                prepare()
+        val claim = prebuild.claim()
+        val mediaSourceFactory = claim.player.mediaSourceFactory
+        claim.player.player.apply {
+            val audioUrl = source.audioUrl
+            if (!audioUrl.isNullOrBlank()) {
+                val videoSource = mediaSourceFactory.createMediaSource(MediaItem.fromUri(source.videoUrl))
+                val audioSource = mediaSourceFactory.createMediaSource(MediaItem.fromUri(audioUrl))
+                setMediaSource(MergingMediaSource(videoSource, audioSource))
+            } else {
+                setMediaItem(MediaItem.fromUri(source.videoUrl))
             }
-            .also {
-                TrailerPerfLog.log(
-                    TrailerPerfContract.Event.PLAYER_LOAD,
-                    TrailerPerfLog.nowMs() - loadStartedMs,
-                    "instant=$instant",
-                )
-            }
+            repeatMode = Player.REPEAT_MODE_OFF
+            volume = if (isMuted) 0f else 1f
+            playWhenReady = canPlay
+            prepare()
+        }.also {
+            TrailerPerfLog.log(
+                TrailerPerfContract.Event.PLAYER_LOAD,
+                TrailerPerfLog.nowMs() - loadStartedMs,
+                "instant=$instant prebuilt=${claim.wasPrebuilt}",
+            )
+        }
     }
 
     val reduceMotion = com.tavro.ui.theme.LocalReduceMotion.current

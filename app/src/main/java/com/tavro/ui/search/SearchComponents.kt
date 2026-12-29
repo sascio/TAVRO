@@ -657,6 +657,15 @@ fun RecentSearchRow(
 }
 
 /**
+ * Search-row rating text: parse + one-decimal format, or null when the raw
+ * rating is absent/unparseable. Extracted so BestMatch and Compact rows
+ * share one implementation (they previously duplicated it inline) and the
+ * behaviour is pin-testable. Default-locale format preserved as before.
+ */
+internal fun formatSearchRowRating(rating: String?): String? =
+    rating?.toFloatOrNull()?.let { String.format("%.1f", it) }
+
+/**
  * Trending today ranked list row with 2:3 poster art and tabular numerals.
  */
 @Composable
@@ -666,7 +675,7 @@ fun TrendingRankedRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val rankStr = String.format("%02d", rank)
+    val rankStr = remember(rank) { String.format("%02d", rank) }
     val rankAlpha = when (rank) {
         1 -> 0.92f
         2 -> 0.68f
@@ -680,11 +689,16 @@ fun TrendingRankedRow(
         MediaType.LIVE_TV -> "Live TV"
     }
 
-    val metadataText = listOfNotNull(
-        typeLabel,
-        item.year?.toString(),
-        item.quality?.takeIf { it.isNotBlank() }
-    ).joinToString(" · ")
+    // Remembered derivations: rows recompose on scroll/state changes, and
+    // metadata/title/rating text must not be rebuilt on every pass.
+    val metadataText = remember(item.type, item.year, item.quality) {
+        listOfNotNull(
+            typeLabel,
+            item.year?.toString(),
+            item.quality?.takeIf { it.isNotBlank() }
+        ).joinToString(" · ")
+    }
+    val cleanTitle = remember(item.title) { sanitizeTitle(item.title) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -737,7 +751,7 @@ fun TrendingRankedRow(
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = sanitizeTitle(item.title),
+                    text = cleanTitle,
                     style = SearchTokens.ItemTitle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -775,13 +789,15 @@ fun BestMatchResultRow(
         MediaType.LIVE_TV -> "Live TV"
     }
 
-    val metadata = listOfNotNull(
-        typeLabel,
-        item.year?.toString(),
-        item.quality?.takeIf { it.isNotBlank() }
-    ).joinToString(" · ")
-
-    val ratingNum = item.rating?.toFloatOrNull()?.let { String.format("%.1f", it) }
+    val metadata = remember(item.type, item.year, item.quality) {
+        listOfNotNull(
+            typeLabel,
+            item.year?.toString(),
+            item.quality?.takeIf { it.isNotBlank() }
+        ).joinToString(" · ")
+    }
+    val cleanTitle = remember(item.title) { sanitizeTitle(item.title) }
+    val ratingNum = remember(item.rating) { formatSearchRowRating(item.rating) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -829,7 +845,7 @@ fun BestMatchResultRow(
                 Spacer(modifier = Modifier.height(Dimens.spacing2))
 
                 Text(
-                    text = sanitizeTitle(item.title),
+                    text = cleanTitle,
                     style = SearchTokens.BestMatchTitle,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -934,13 +950,15 @@ fun CompactResultRow(
         MediaType.LIVE_TV -> "Live TV"
     }
 
-    val metadata = listOfNotNull(
-        typeLabel,
-        item.year?.toString(),
-        item.quality?.takeIf { it.isNotBlank() }
-    ).joinToString(" · ")
-
-    val ratingNum = item.rating?.toFloatOrNull()?.let { String.format("%.1f", it) }
+    val metadata = remember(item.type, item.year, item.quality) {
+        listOfNotNull(
+            typeLabel,
+            item.year?.toString(),
+            item.quality?.takeIf { it.isNotBlank() }
+        ).joinToString(" · ")
+    }
+    val cleanTitle = remember(item.title) { sanitizeTitle(item.title) }
+    val ratingNum = remember(item.rating) { formatSearchRowRating(item.rating) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -980,7 +998,7 @@ fun CompactResultRow(
                 verticalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = sanitizeTitle(item.title),
+                    text = cleanTitle,
                     style = SearchTokens.ItemTitle,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis

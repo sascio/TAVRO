@@ -141,18 +141,24 @@ fun CatalogRegionsSettingsPage(
     val isCustomized = selectedPresets != listOf(ContentRegionPreset.GLOBAL)
     val trimmedQuery = searchQuery.trim()
 
-    val filteredPresets = remember(trimmedQuery) {
+    // Static presets: lowercase fields once (Performance), not on
+    // every keystroke. Field-wise contains semantics unchanged.
+    val presetSearchIndex = remember {
+        ContentRegionPreset.entries.lowercaseSearchIndex { preset ->
+            listOf(
+                preset.displayName,
+                preset.cleanName,
+                preset.subtitle,
+                preset.countryGroup,
+                ContentRegionPreset.shortCode(preset)
+            )
+        }
+    }
+    val filteredPresets = remember(presetSearchIndex, trimmedQuery) {
         if (trimmedQuery.isEmpty()) {
             emptyList()
         } else {
-            val q = trimmedQuery.lowercase()
-            ContentRegionPreset.entries.filter { preset ->
-                preset.displayName.lowercase().contains(q) ||
-                    preset.cleanName.lowercase().contains(q) ||
-                    preset.subtitle.lowercase().contains(q) ||
-                    preset.countryGroup.lowercase().contains(q) ||
-                    ContentRegionPreset.shortCode(preset).lowercase().contains(q)
-            }
+            presetSearchIndex.filterLowercaseSearchIndex(trimmedQuery.lowercase())
         }
     }
 

@@ -388,30 +388,36 @@ class HomeViewModel(
             }
             HomeFilterTab.MOVIES -> {
                 val filtered = rows.mapNotNull { row ->
-                    val matching = row.items.filter { classifyItem(it, row.title) == HomeFilterTab.MOVIES }
+                    val rowTitleLower = row.title.lowercase()
+                    val matching = row.items.filter {
+                        classifyCatalogItemWithLowerRowTitle(it, rowTitleLower) == HomeFilterTab.MOVIES
+                    }
                     if (matching.isNotEmpty()) row.copy(items = matching) else null
                 }
                 if (filtered.isNotEmpty()) filtered else rows
             }
             HomeFilterTab.TV_SHOWS -> {
                 val filtered = rows.mapNotNull { row ->
-                    val matching = row.items.filter { classifyItem(it, row.title) == HomeFilterTab.TV_SHOWS }
+                    val rowTitleLower = row.title.lowercase()
+                    val matching = row.items.filter {
+                        classifyCatalogItemWithLowerRowTitle(it, rowTitleLower) == HomeFilterTab.TV_SHOWS
+                    }
                     if (matching.isNotEmpty()) row.copy(items = matching) else null
                 }
                 if (filtered.isNotEmpty()) filtered else rows
             }
             HomeFilterTab.ANIME -> {
                 val existingAnimeRows = rows.mapNotNull { row ->
-                    val matching = row.items.filter { classifyItem(it, row.title) == HomeFilterTab.ANIME }
+                    val rowTitleLower = row.title.lowercase()
+                    val matching = row.items.filter {
+                        classifyCatalogItemWithLowerRowTitle(it, rowTitleLower) == HomeFilterTab.ANIME
+                    }
                     if (matching.isNotEmpty()) row.copy(items = matching) else null
                 }
                 deduplicateCatalogRows(animeCatalogRows + existingAnimeRows)
             }
         }
     }
-
-    private fun classifyItem(item: MediaItem, rowTitle: String): HomeFilterTab =
-        classifyCatalogItem(item, rowTitle)
 
     init {
         viewModelScope.launch {
@@ -1074,19 +1080,36 @@ class HomeViewModel(
     }
 }
 
-internal fun classifyCatalogItem(item: MediaItem, rowTitle: String): HomeFilterTab {
-    val rLower = rowTitle.lowercase()
-    val tLower = item.title.lowercase()
+internal fun classifyCatalogItem(item: MediaItem, rowTitle: String): HomeFilterTab =
+    classifyCatalogItemWithLowerRowTitle(item, rowTitle.lowercase())
 
+/**
+ * Same classification as [classifyCatalogItem], for callers classifying a
+ * whole row: the row title is lowercased once per row instead of once per
+ * item per tab (updateSuccessState classifies every item for the Movies,
+ * TV and Anime tabs), and the item title is lowercased only when neither
+ * the type nor the row title already decides. Behaviour is unchanged: the
+ * old title check `title contains "season" && row contains "anime"` was
+ * already covered by the row-contains-"anime" branch above it.
+ */
+internal fun classifyCatalogItemWithLowerRowTitle(
+    item: MediaItem,
+    rowTitleLower: String
+): HomeFilterTab {
     if (item.type == com.tavro.core.model.MediaType.ANIME ||
-        rLower.contains("anime") ||
-        (tLower.contains("season") && rLower.contains("anime"))
+        rowTitleLower.contains("anime")
     ) {
         return HomeFilterTab.ANIME
     }
     if (item.type == com.tavro.core.model.MediaType.TV_SERIES ||
-        rLower.contains("series") || rLower.contains("show") || rLower.contains("season") ||
-        tLower.contains("season") || tLower.contains("episode") || tLower.contains("s0") || tLower.contains("s1")
+        rowTitleLower.contains("series") || rowTitleLower.contains("show") ||
+        rowTitleLower.contains("season")
+    ) {
+        return HomeFilterTab.TV_SHOWS
+    }
+    val tLower = item.title.lowercase()
+    if (tLower.contains("season") || tLower.contains("episode") ||
+        tLower.contains("s0") || tLower.contains("s1")
     ) {
         return HomeFilterTab.TV_SHOWS
     }
@@ -1126,7 +1149,11 @@ internal fun buildHeroItemsForTab(
             .filter { it.type == MediaType.TV_SERIES }
         HomeFilterTab.ANIME -> {
             val combined = cleanRows.flatMap { row ->
-                row.items.filter { it.type == MediaType.ANIME || classifyCatalogItem(it, row.title) == HomeFilterTab.ANIME }
+                val rowTitleLower = row.title.lowercase()
+                row.items.filter {
+                    it.type == MediaType.ANIME ||
+                        classifyCatalogItemWithLowerRowTitle(it, rowTitleLower) == HomeFilterTab.ANIME
+                }
             } + topTenFallback
             val animeTyped = combined.filter { it.type == MediaType.ANIME }
             if (animeTyped.isNotEmpty()) animeTyped else combined
@@ -1168,8 +1195,22 @@ internal fun buildHeroItemsForTab(
 }
 
 internal fun computeHomeTabs(rows: List<CatalogRow>): List<HomeFilterTab> {
-    val hasMovies = rows.any { row -> row.items.any { classifyCatalogItem(it, row.title) == HomeFilterTab.MOVIES } }
-    val hasTv = rows.any { row -> row.items.any { classifyCatalogItem(it, row.title) == HomeFilterTab.TV_SHOWS } }
+    // One pass for both flags (was two full classify passes over the
+    // catalog); stops as soon as both are known, row title lowered once.
+    var hasMovies = false
+    var hasTv = false
+    for (row in rows) {
+        if (hasMovies && hasTv) break
+        val rowTitleLower = row.title.lowercase()
+        for (item in row.items) {
+            if (hasMovies && hasTv) break
+            when (classifyCatalogItemWithLowerRowTitle(item, rowTitleLower)) {
+                HomeFilterTab.MOVIES -> hasMovies = true
+                HomeFilterTab.TV_SHOWS -> hasTv = true
+                else -> Unit
+            }
+        }
+    }
     val hasTrending = rows.any {
         val t = it.title.lowercase()
         val eb = it.eyebrow?.lowercase().orEmpty()

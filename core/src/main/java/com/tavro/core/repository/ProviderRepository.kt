@@ -109,7 +109,8 @@ private fun mergeSearchDuplicateFields(canonical: MediaItem, duplicate: MediaIte
     val needsRating = canonical.rating.isNullOrBlank() && !duplicate.rating.isNullOrBlank()
     val needsContentRating = canonical.contentRating.isNullOrBlank() && !duplicate.contentRating.isNullOrBlank()
     val needsGenres = canonical.genres.isEmpty() && duplicate.genres.isNotEmpty()
-    if (!needsLogo && !needsBackdrop && !needsPoster && !needsRating && !needsContentRating && !needsGenres) {
+    val needsPopularity = canonical.popularity == null && duplicate.popularity != null
+    if (!needsLogo && !needsBackdrop && !needsPoster && !needsRating && !needsContentRating && !needsGenres && !needsPopularity) {
         return canonical
     }
     return canonical.withEnrichment(
@@ -118,7 +119,8 @@ private fun mergeSearchDuplicateFields(canonical: MediaItem, duplicate: MediaIte
         posterUrl = canonical.posterUrl ?: duplicate.posterUrl,
         rating = canonical.rating ?: duplicate.rating,
         contentRating = canonical.contentRating ?: duplicate.contentRating,
-        genres = if (canonical.genres.isNotEmpty()) canonical.genres else duplicate.genres
+        genres = if (canonical.genres.isNotEmpty()) canonical.genres else duplicate.genres,
+        popularity = canonical.popularity ?: duplicate.popularity
     )
 }
 

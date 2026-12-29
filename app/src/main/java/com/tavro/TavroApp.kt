@@ -61,13 +61,28 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
             } catch (_: Throwable) {}
         }
         com.tavro.data.telemetry.AppCrashReporter.install(this)
-        com.tavro.data.preferences.AppFontManager.restoreSync(this)
+        // Font restore stays synchronous on purpose: TavroTheme re-reads
+        // and re-applies this state at first composition anyway, and
+        // deferring both would flash the default font/scale then swap.
+        // Cost is measured, not deferred (docs/STARTUP_PERF.md #2).
+        val fontRestoreStartedMs = com.tavro.core.trailer.TrailerPerfLog.nowMs()
+        val restoredTypography = com.tavro.data.preferences.AppFontManager.restoreSync(this)
+        com.tavro.core.trailer.TrailerPerfLog.log(
+            com.tavro.core.trailer.TrailerPerfContract.Event.STARTUP_FONT_RESTORE,
+            com.tavro.core.trailer.TrailerPerfLog.nowMs() - fontRestoreStartedMs,
+            "custom=${restoredTypography.activeCustomFont != null}",
+        )
         com.tavro.data.gifts.OfficialVaultBootstrap.registerIfPresent(this)
-        // Lightweight non-blocking reference wiring on main thread
+        // Directory/reference wiring only on main thread; disk snapshot
+        // loads run on IO (docs/STARTUP_PERF.md).
         com.tavro.core.util.TmdbBridge.initDiskCache(cacheDir)
         // AniList official GraphQL client: shared pooled metadata client +
         // persistent cache (rate-limited, stale-on-failure offline support).
-        com.tavro.core.anilist.AniListClient.setSharedClient(DohDns.metadataClient)
+        // Provider form on purpose: reading DohDns.metadataClient here would
+        // build the shared OkHttp client synchronously on the main thread;
+        // the provider defers that to the first AniList call on IO.
+        // See docs/STARTUP_PERF.md #5.
+        com.tavro.core.anilist.AniListClient.setSharedClientProvider { DohDns.metadataClient }
         com.tavro.core.anilist.AniListClient.initDiskCache(cacheDir)
         com.tavro.core.util.TmdbMediaExtrasClient.initDiskCache(cacheDir)
         com.tavro.core.util.TmdbBridge.configureStaticCatalog(com.tavro.core.BuildConfig.STATIC_CATALOG_BASE_URL)
@@ -83,10 +98,19 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
             .getOrNull()?.takeIf { it.isNotBlank() }?.let { prefetchHosts.add(it) }
         DohDns.DEFAULT.prefetch(*prefetchHosts.toTypedArray())
 
-        // Synchronously initialize JsPluginStorage, AddonRepository, and P2P engine instances
-        com.tavro.core.js.JsPluginStorage.getInstance(this)
-        com.tavro.core.addons.AddonRepository.getInstance(this)
+        // JsPluginStorage/AddonRepository are NOT pre-created here: their
+        // initialize() launches below on IO call getInstance(this@TavroApp)
+        // first, so construction (and class loading) happens off the main
+        // thread. Every getInstanceOrNull caller treats null exactly like
+        // the pre-initialize empty state (empty list / no-op), which is the
+        // same observable state as before until initialize() lands.
+        // See docs/STARTUP_PERF.md #9.
         com.tavro.core.p2p.P2pStreamingEngine.initialize(this)
+        // HeadlessWebResolver stays pre-created on purpose: the JS plugin
+        // host function __host_browser_resolve has no Context and reaches
+        // the resolver only via getInstanceOrNull(); removing this would
+        // break plugin browser resolution unless another caller happened
+        // to create the instance first.
         com.tavro.core.browser.HeadlessWebResolver.getInstance(this)
 
         val appScope = CoroutineScope(Dispatchers.IO)

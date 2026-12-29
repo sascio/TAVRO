@@ -323,6 +323,10 @@ class TmdbRegionalSearchRegressionTest {
         assertNotNull("TV entry must be parsed", ultraman)
         assertEquals(MediaType.TV_SERIES, ultraman!!.type)
         assertTrue("person results must be skipped", items.items.none { it.id == "900001" })
+        // TMDB popularity is preserved for the search-ranking tie-break
+        // (docs/SEARCH_POPULARITY_RANKING.md); it used to be dropped here.
+        assertEquals(3.5333, leo.popularity!!, 0.0001)
+        assertEquals(11.4672, ultraman.popularity!!, 0.0001)
     }
 
     @Test

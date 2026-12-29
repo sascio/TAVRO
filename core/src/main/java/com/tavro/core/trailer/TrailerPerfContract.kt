@@ -40,6 +40,21 @@ object TrailerPerfContract {
         /** Synchronous app startup work (Android `Application.onCreate`). */
         const val APP_ON_CREATE = "app_on_create"
 
+        /**
+         * Async startup disk-snapshot load (off the main thread);
+         * detail carries `source=` and merged entry counts. This is
+         * the work `app_on_create` no longer pays for synchronously.
+         */
+        const val STARTUP_SNAPSHOT_LOAD = "startup_snapshot_load"
+
+        /**
+         * Synchronous font restore in `onCreate` (docs/STARTUP_PERF.md
+         * #2); detail carries `custom=true|false` (no font id/name).
+         * Load-bearing before first frame, so this measures its cost
+         * instead of deferring it.
+         */
+        const val STARTUP_FONT_RESTORE = "startup_font_restore"
+
         /** Home hero metadata wait (S0): slide active to trailer known. */
         const val HOME_METADATA = "home_metadata"
 
@@ -55,7 +70,17 @@ object TrailerPerfContract {
         /** Hero wait for a resolved source, start delay included. */
         const val HERO_RESOLVE_WAIT = "hero_resolve_wait"
 
-        /** Player build + prepare call duration (S3, synchronous part). */
+        /**
+         * Player construction only (S3 build), overlapping extraction
+         * when pre-built; detail carries `instant=` and the candidate.
+         */
+        const val PLAYER_PREBUILD = "player_prebuild"
+
+        /**
+         * Set-media + prepare/load call duration (S3 remainder after
+         * resolve); detail carries `prebuilt=true|false` so a load
+         * that also paid construction is visible in the logs.
+         */
         const val PLAYER_LOAD = "player_load"
 
         /** Surface mount to player ready-to-play state. */
