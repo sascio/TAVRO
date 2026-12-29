@@ -1,7 +1,27 @@
 package com.tavro.core.util
 
-import java.text.Normalizer
-import java.util.Locale
+/**
+ * Platform diacritic-fold seam (dedup S0-5). Folds accents/diacritics to
+ * their base letters (e.g. "Eşref" -> "Esref", "Amélie" -> "Amelie"),
+ * preserving case; [FuzzySearchMatcher.normalize] lowercases afterwards.
+ *
+ * Android actual is the shipped implementation verbatim: special-case
+ * replacements (`ı İ ø Ø ł Ł ß`->`s`) + `java.text.Normalizer` NFD +
+ * combining-mark (`\p{Mn}`) stripping — Android behaviour does not change
+ * in this slice. iOS has no `java.text.Normalizer`, so its actual is the
+ * explicit Latin fold table from the `:shared` spike copy, verbatim. The
+ * table covers Latin-1 / Latin Extended-A and the same special cases
+ * (including `ß`->`s`), but it is not full Unicode NFD and it folds a few
+ * ligatures NFD leaves alone (`æ`->`ae`, `œ`->`oe`, `þ`->`th`); those
+ * iOS-only cases are pinned in iosTest, shared behaviour in commonTest.
+ *
+ * Note the deliberate divergence this seam does NOT resolve:
+ * `SearchRanking.foldDiacritics` (`:app`) folds `ß`->`ss` while this
+ * matcher folds `ß`->`s` on both platforms. Both are pinned by tests
+ * (commonTest here, `SearchRankingFoldDivergenceTest` in `:app`); unifying
+ * them is a behaviour-change decision for S0-6, not a dedup slice.
+ */
+internal expect fun foldDiacriticsPlatform(input: String): String
 
 /**
  * Shared typo-tolerant, space-insensitive, diacritic-folding search matcher used by both
@@ -9,7 +29,6 @@ import java.util.Locale
  */
 object FuzzySearchMatcher {
 
-    private val COMBINING_MARKS_REGEX = Regex("\\p{Mn}+")
     private val NON_ALNUM_SPACE_REGEX = Regex("[^\\p{L}\\p{N}\\s]")
     private val NON_ALNUM_REGEX = Regex("[^\\p{L}\\p{N}]")
     private val MULTI_SPACE_REGEX = Regex("\\s+")
@@ -20,7 +39,7 @@ object FuzzySearchMatcher {
      */
     fun normalize(input: String): String {
         if (input.isBlank()) return ""
-        val folded = foldDiacritics(input).lowercase(Locale.US)
+        val folded = foldDiacritics(input).lowercase()
         return folded
             .replace(NON_ALNUM_SPACE_REGEX, " ")
             .replace(MULTI_SPACE_REGEX, " ")
@@ -34,22 +53,11 @@ object FuzzySearchMatcher {
     fun compact(input: String): String {
         if (input.isBlank()) return ""
         return foldDiacritics(input)
-            .lowercase(Locale.US)
+            .lowercase()
             .replace(NON_ALNUM_REGEX, "")
     }
 
-    fun foldDiacritics(input: String): String {
-        val replaced = input
-            .replace('ı', 'i')
-            .replace('İ', 'I')
-            .replace('ø', 'o')
-            .replace('Ø', 'O')
-            .replace('ł', 'l')
-            .replace('Ł', 'L')
-            .replace('ß', 's')
-        val decomposed = Normalizer.normalize(replaced, Normalizer.Form.NFD)
-        return COMBINING_MARKS_REGEX.replace(decomposed, "")
-    }
+    fun foldDiacritics(input: String): String = foldDiacriticsPlatform(input)
 
     /**
      * Optimal String Alignment (Damerau-Levenshtein) distance with early-exit bound [maxDistance].

@@ -54,11 +54,50 @@ import android.media.MediaMetadataRetriever
 import com.tavro.core.model.EpisodeItem
 import com.tavro.core.model.MediaDetail
 import com.tavro.core.model.MediaType
+import com.tavro.core.model.StreamContainer
 import com.tavro.core.model.StreamResult
 import com.tavro.core.model.StreamSource
 import com.tavro.core.model.SubtitleTrack
 import com.tavro.core.repository.ProviderRepository
 import com.tavro.core.util.CharsetNormalizer
+import com.tavro.player.DialogueBoostLevel as ContractDialogueBoostLevel
+import com.tavro.player.PlaybackRequest
+import com.tavro.player.PlayerAspectRatioMode
+import com.tavro.player.PlayerLoadHandler
+import com.tavro.player.PlayerLoadOutcome
+import com.tavro.player.PlayerLoadTicket
+import com.tavro.player.PlayerState
+import com.tavro.player.android.MainAudioPlan
+import com.tavro.player.android.MainAudioTrackDescriptor
+import com.tavro.player.android.MainLoadDescriptor
+import com.tavro.player.android.MainBoundLoadPlan
+import com.tavro.player.android.MainLoadDispatchPlan
+import com.tavro.player.android.MainLoadSubtitleDescriptor
+import com.tavro.player.android.MainQualityDescriptor
+import com.tavro.player.android.MainQualityPlan
+import com.tavro.player.android.MainSubtitleDescriptor
+import com.tavro.player.android.MainDspHandler
+import com.tavro.player.android.MainPipHandler
+import com.tavro.player.android.MainSubtitleOutcome
+import com.tavro.player.android.MainTavroPlayer
+import com.tavro.player.android.clampMainSeekTarget
+import com.tavro.player.android.effectiveMainSeekDurationMs
+import com.tavro.player.android.executeMainAudioPlan
+import com.tavro.player.android.executeMainQualityPlan
+import com.tavro.player.android.executeMainSubtitlePlan
+import com.tavro.player.android.mainAudioLanguagePlan
+import com.tavro.player.android.mainAudioTrackPlan
+import com.tavro.player.android.mainBoundLoadPlan
+import com.tavro.player.android.mainLoadDispatchPlan
+import com.tavro.player.android.mainLoadNeedsDeferredSeek
+import com.tavro.player.android.mainLoadRequest
+import com.tavro.player.android.mainPipFeatureGate
+import com.tavro.player.android.mainQualityPlan
+import com.tavro.player.android.mainSubtitleDelayMirrorMs
+import com.tavro.player.android.mainSubtitlePlan
+import com.tavro.player.android.parseMainEmbeddedSubtitleIndices
+import com.tavro.player.android.mainSeekRelativeTarget
+import com.tavro.player.android.mainTrackGroupShapes
 import com.tavro.ui.util.UserError
 import com.tavro.ui.util.toUserError
 import com.tavro.data.local.PlaybackHistoryEntity
@@ -313,6 +352,26 @@ class PlayerViewModel(
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
     private var exoPlayer: ExoPlayer? = null
+    // S3a: common-contract adapter over the engine above. One per engine
+    // instance (decoder switches rebuild both); ownership of the engine
+    // stays here, the adapter only detaches on release. Subtitle
+    // styling/external attach and decoder mode still live in this
+    // ViewModel/activity until their S3 slices move them behind the
+    // contract; DSP dispatch moved in S3e and the PiP request/state
+    // mirror moved in the PiP slice, both through bound handlers that
+    // run the shipped paths verbatim.
+    private var mainPlayer: MainTavroPlayer? = null
+
+    // State-ownership slice (first step): the current adapter's contract
+    // state, republished so the screen renders playback facts from
+    // PlayerState instead of holding the engine. Follows the adapter
+    // instance across decoder-switch rebuilds (the collector is rebound
+    // in initExoPlayer); idle PlayerState when no engine exists.
+    // PlayerUiState still owns the remaining playback fields until the
+    // Designer conversion of the player screen moves their readers.
+    private val _playerState = MutableStateFlow(PlayerState())
+    val playerState: StateFlow<PlayerState> = _playerState.asStateFlow()
+    private var playerStateJob: Job? = null
     private var activePlaybackSource: StreamSource? = null
     private var activePlaybackSubtitles: List<SubtitleTrack> = emptyList()
     private var activePlaybackIsOffline: Boolean = false
@@ -508,6 +567,17 @@ class PlayerViewModel(
 
     init {
         initExoPlayer()
+        // PiP slice: mirror the activity's actual PiP mode into the
+        // current adapter's PlayerState. The activity updates the
+        // controller flow in onPictureInPictureModeChanged; this
+        // collector follows whichever adapter is current, and
+        // initExoPlayer re-mirrors the current value into a rebuilt
+        // adapter so a decoder switch inside PiP keeps the truth.
+        viewModelScope.launch {
+            PipController.isInPipMode.collect { inPip ->
+                mainPlayer?.syncMainPictureInPicture(inPip)
+            }
+        }
         observeUserPreferences()
         registerNetworkCallback()
         viewModelScope.launch {
@@ -589,6 +659,7 @@ class PlayerViewModel(
                 val resolved = AspectRatioMode.entries.firstOrNull { it.name == savedMode }
                     ?: AspectRatioMode.FIT
                 _uiState.update { it.copy(aspectRatioMode = resolved) }
+                mainPlayer?.setAspectRatioMode(resolved.toContractAspectMode())
             }
         }
         viewModelScope.launch {
@@ -682,6 +753,11 @@ class PlayerViewModel(
         val context = getApplication<Application>()
 
         tickerJob?.cancel()
+        playerStateJob?.cancel()
+        playerStateJob = null
+        _playerState.value = PlayerState()
+        mainPlayer?.release()
+        mainPlayer = null
         exoPlayer?.let { previous ->
             activePlayerListener?.let { runCatching { previous.removeListener(it) } }
             activePlayerListener = null
@@ -1302,11 +1378,14 @@ class PlayerViewModel(
 
                 if (isSubtitleError) {
                     try {
-                        exoPlayer?.trackSelectionParameters = exoPlayer?.trackSelectionParameters?.buildUpon()
-                            ?.clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                            ?.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                            ?.build() ?: return
+                        // S3d: final text-disable dispatch behind the
+                        // contract; recovery policy (state, toast,
+                        // prepare/play) stays here. A null engine keeps
+                        // the historical early return.
+                        val recoveryPlayer = exoPlayer ?: return
+                        dispatchMainSubtitle(recoveryPlayer, SubtitleOption("off", "Off"))
                         _uiState.update { it.copy(selectedSubtitle = SubtitleOption("off", "Off")) }
+                        syncMainPlayerSubtitles()
                         showToast("Subtitle parsing error. Disabling subtitle track.")
                         exoPlayer?.prepare()
                         exoPlayer?.play()
@@ -1644,6 +1723,112 @@ class PlayerViewModel(
         })
 
         exoPlayer = player
+        mainPlayer = MainTavroPlayer(
+            player,
+            // Seek-clamp duration fallback, same chain the ViewModel seek
+            // always used after the engine duration: progress, then UI.
+            durationFallbackMs = {
+                _playbackProgress.value.durationMs.takeIf { it > 0L }
+                    ?: _uiState.value.durationMs.takeIf { it > 0L }
+            },
+            // Load-binding slice: bare contract load bound at
+            // construction. The plan pins which request forms
+            // reconstruct losslessly; accepted forms run the load
+            // entry (playStreamSource) verbatim — prep, classification,
+            // failover pre-checks and job-based prep cancellation
+            // included — and rejected forms return before any entry
+            // side effect. Accepted means the entry accepted the load,
+            // not that playback succeeded; prep/funnel failure still
+            // arrives through the existing listener/failover policy.
+            // The handler owns no state. Generation begins at funnel
+            // dispatch, not here (see executeMainBoundLoad).
+            loadHandler = object : PlayerLoadHandler {
+                override fun load(
+                    request: PlaybackRequest,
+                    ticket: PlayerLoadTicket,
+                ): PlayerLoadOutcome =
+                    when (val plan = mainBoundLoadPlan(request)) {
+                        is MainBoundLoadPlan.Rejected ->
+                            PlayerLoadOutcome.Rejected(plan.error)
+                        is MainBoundLoadPlan.Accepted -> {
+                            val bound = plan.source
+                            playStreamSource(
+                                source = StreamSource(
+                                    url = bound.url,
+                                    isM3u8 = bound.isM3u8,
+                                    headers = bound.headers,
+                                    responseHeaders = bound.responseHeaders,
+                                    container = StreamContainer.valueOf(
+                                        bound.containerName,
+                                    ),
+                                    isLive = bound.isLive,
+                                ),
+                                subtitles = bound.subtitles.map { subtitle ->
+                                    SubtitleTrack(
+                                        url = subtitle.url,
+                                        language = subtitle.language,
+                                        headers = subtitle.headers,
+                                        name = subtitle.label,
+                                    )
+                                },
+                                seekToPosition = bound.startPositionMs
+                                    .takeIf { it > 0L },
+                                isOffline = bound.isOffline,
+                            )
+                            PlayerLoadOutcome.Accepted
+                        }
+                    }
+            },
+            // S3e DSP slice: dialogue boost / night DRC dispatch bound
+            // at construction. Each call syncs UI state (so a bare
+            // contract caller and the rendered panel cannot drift) and
+            // then runs the shipped apply path verbatim — session
+            // attach, AudioDspManager parameters, the other dimension
+            // from UI state. Toasts stay in the ViewModel setters
+            // below, exactly as shipped. Binding this handler is what
+            // flips the two capability flags on this instance.
+            dspHandler = object : MainDspHandler {
+                override fun setDialogueBoost(level: ContractDialogueBoostLevel) {
+                    val vmLevel = level.toViewModelDialogueBoostLevel()
+                    _uiState.update { it.copy(dialogueBoostLevel = vmLevel) }
+                    applyDialogueBoost(vmLevel)
+                }
+
+                override fun setNightModeDrc(enabled: Boolean) {
+                    _uiState.update { it.copy(isNightModeDrcEnabled = enabled) }
+                    applyNightModeDrc(enabled)
+                }
+            },
+            // PiP slice: bind the activity request seam only where
+            // the system feature exists (the activity reports it in
+            // onCreate, before this ViewModel exists). Binding is
+            // what flips the capability on this instance; without
+            // the feature the handler stays null, the flag stays
+            // false and the command returns false. The handler runs
+            // the shipped activity entry path and returns the
+            // platform result verbatim.
+            pipHandler = if (mainPipFeatureGate(PipController.isPipSupported.value)) {
+                object : MainPipHandler {
+                    override fun requestPictureInPicture(): Boolean =
+                        PipController.requestPip()
+                }
+            } else {
+                null
+            },
+        ).also { adapter ->
+            // PiP slice: a rebuilt adapter starts from the activity's
+            // current mode, not from false.
+            adapter.syncMainPictureInPicture(PipController.isInPipMode.value)
+            adapter.setAspectRatioMode(_uiState.value.aspectRatioMode.toContractAspectMode())
+            // S3d: subtitle list/selection/delay survive an engine rebuild
+            // in UI state; mirror them into the fresh adapter at once
+            // instead of waiting for the next track extraction.
+            adapter.syncMainSubtitles(
+                subtitles = _uiState.value.availableSubtitles.map { it.toMainDescriptor() },
+                selectedSubtitleId = _uiState.value.selectedSubtitle.id,
+                subtitleDelayMs = mainSubtitleDelayMirrorMs(_uiState.value.subtitleOffsetMs),
+            )
+        }
         _uiState.update {
             it.copy(
                 videoDecoderMode = activeDecoderMode,
@@ -1652,6 +1837,13 @@ class PlayerViewModel(
                 activeAudioDecoderName = null,
                 playerInstanceVersion = it.playerInstanceVersion + 1
             )
+        }
+        // State-ownership slice: follow the fresh adapter's contract
+        // state. The old collector was cancelled above, so a released
+        // adapter can never publish over its replacement.
+        val stateAdapter = mainPlayer
+        playerStateJob = viewModelScope.launch {
+            stateAdapter?.state?.collect { _playerState.value = it }
         }
         startPositionTicker()
     }
@@ -1705,10 +1897,10 @@ class PlayerViewModel(
             audioDecoderModeOverride = mode
         )
         if (savedSpeed != 1.0f) {
-            exoPlayer?.playbackParameters = PlaybackParameters(savedSpeed)
+            mainPlayer?.setSpeed(savedSpeed)
         }
         if (savedSource != null) {
-            playStreamSourceInternal(
+            dispatchPlayStreamSourceInternal(
                 source = savedSource,
                 subtitles = savedSubtitles,
                 seekToPosition = savedPos.takeIf { it > 0L },
@@ -1801,10 +1993,10 @@ class PlayerViewModel(
             audioDecoderModeOverride = _uiState.value.audioDecoderMode
         )
         if (savedSpeed != 1.0f) {
-            exoPlayer?.playbackParameters = PlaybackParameters(savedSpeed)
+            mainPlayer?.setSpeed(savedSpeed)
         }
         if (savedSource != null) {
-            playStreamSourceInternal(
+            dispatchPlayStreamSourceInternal(
                 source = savedSource,
                 subtitles = savedSubtitles,
                 seekToPosition = savedPos.takeIf { it > 0L },
@@ -1904,7 +2096,41 @@ class PlayerViewModel(
         }
     }
 
-    fun getPlayer(): ExoPlayer? = exoPlayer
+    /**
+     * S3a surface binding behind the contract adapter. State-ownership
+     * slice: the screen no longer reads the engine at all — existence
+     * is the instance-version gate and video size comes from
+     * [playerState]; `getPlayer()` is gone.
+     */
+    fun bindMainSurface(playerView: androidx.media3.ui.PlayerView) {
+        mainPlayer?.attachPlayerView(playerView)
+    }
+
+    private fun AspectRatioMode.toContractAspectMode(): PlayerAspectRatioMode = when (this) {
+        AspectRatioMode.FIT -> PlayerAspectRatioMode.FIT
+        AspectRatioMode.ZOOM -> PlayerAspectRatioMode.ZOOM
+        AspectRatioMode.FIXED_16_9 -> PlayerAspectRatioMode.FIXED_16_9
+        AspectRatioMode.STRETCH -> PlayerAspectRatioMode.STRETCH
+    }
+
+    // S3e: the two dialogue-boost enums are the same shipped levels —
+    // UI gainMb 0/300/600/900, contract gainDb 0/3/6/9. Exhaustive
+    // mapping both ways so a new level cannot silently drift.
+    private fun DialogueBoostLevel.toContractDialogueBoostLevel(): ContractDialogueBoostLevel =
+        when (this) {
+            DialogueBoostLevel.OFF -> ContractDialogueBoostLevel.OFF
+            DialogueBoostLevel.LOW -> ContractDialogueBoostLevel.LOW
+            DialogueBoostLevel.MEDIUM -> ContractDialogueBoostLevel.MEDIUM
+            DialogueBoostLevel.HIGH -> ContractDialogueBoostLevel.HIGH
+        }
+
+    private fun ContractDialogueBoostLevel.toViewModelDialogueBoostLevel(): DialogueBoostLevel =
+        when (this) {
+            ContractDialogueBoostLevel.OFF -> DialogueBoostLevel.OFF
+            ContractDialogueBoostLevel.LOW -> DialogueBoostLevel.LOW
+            ContractDialogueBoostLevel.MEDIUM -> DialogueBoostLevel.MEDIUM
+            ContractDialogueBoostLevel.HIGH -> DialogueBoostLevel.HIGH
+        }
 
     fun initializePlayer(
         mediaId: String,
@@ -2039,7 +2265,7 @@ class PlayerViewModel(
         lastReportedTracks = null
         exoPlayer?.stop()
         exoPlayer?.clearMediaItems()
-        exoPlayer?.playbackParameters = PlaybackParameters(nextSessionSpeed)
+        mainPlayer?.setSpeed(nextSessionSpeed)
         pre2xSpeed = nextSessionSpeed
         activeSubtitleCues = emptyList()
         _currentSubtitleCue.value = null
@@ -2086,6 +2312,7 @@ class PlayerViewModel(
             )
         }
         _playbackProgress.value = PlaybackProgressState()
+        syncMainPlayerSubtitles()
 
         streamJob = viewModelScope.launch(Dispatchers.IO) {
             val activeProfileId = com.tavro.data.profile.ProfileManager.getInstance(getApplication()).activeProfile.value?.id ?: "default_user"
@@ -2609,6 +2836,7 @@ class PlayerViewModel(
                                     if (shouldAutoSelect && opt.url != null) {
                                         loadSubtitleCues(opt.url, opt.headers)
                                     }
+                                    syncMainPlayerSubtitles()
                                 }
                             }
                             is com.tavro.core.model.StreamEmission.StatusUpdate -> {
@@ -2754,6 +2982,7 @@ class PlayerViewModel(
                                                 if (shouldAutoSelect && opt.url != null) {
                                                     loadSubtitleCues(opt.url, opt.headers)
                                                 }
+                                                syncMainPlayerSubtitles()
                                             }
                                         }
                                         is com.tavro.core.model.StreamEmission.StatusUpdate -> {}
@@ -3572,7 +3801,7 @@ class PlayerViewModel(
                 val effectiveSeek = if (isLiveTv) 0L else seekToPosition
 
                 ensureActive()
-                playStreamSourceInternal(currentSource, subtitles, effectiveSeek, isOffline)
+                dispatchPlayStreamSourceInternal(currentSource, subtitles, effectiveSeek, isOffline)
             }
             return
         }
@@ -3601,7 +3830,86 @@ class PlayerViewModel(
         }
         isCurrentLiveStream = isLiveTv
         val effectiveSeek = if (isLiveTv) 0L else seekToPosition
-        playStreamSourceInternal(cleanSource, subtitles, effectiveSeek, isOffline)
+        dispatchPlayStreamSourceInternal(cleanSource, subtitles, effectiveSeek, isOffline)
+    }
+
+    // S3b-load: load dispatch behind the contract. The injected handler
+    // runs playStreamSourceInternal verbatim — sequential/loopback-P2P/
+    // disguised-HLS/masqueraded-MIME/header-override/sanitized-DASH
+    // preparation in buildMediaSource, subtitle merge + auto-select,
+    // deferred-seek branch, prepare/playWhenReady — so every load form
+    // (direct, async-prep completion, decoder-switch rebuild) behaves
+    // exactly as shipped. The handler owns no state: PlayerUiState
+    // remains the UI source and the adapter remains a mirror. The
+    // common PlaybackRequest is a description of the same load, not a
+    // reconstruction source (info-hash/addon/trackers/sequential policy
+    // have no common shape yet; bare contract load reconstructs only
+    // the pinned subset, see mainBoundLoadPlan).
+    // Identity guard as with seek/tracks/subtitles: no adapter, or an
+    // adapter wrapping a different engine, falls back to the direct
+    // funnel call. Generation decision (binding slice): generation
+    // begins here, at dispatch, not at playStreamSource entry —
+    // source-prep cancellation stays job-based exactly as before, so a
+    // prep completion still loads after a decoder-switch rebuild
+    // dispatched meanwhile. Moving generation to entry would drop
+    // that completion and change shipped behaviour; it is not done.
+    private fun dispatchPlayStreamSourceInternal(
+        source: StreamSource,
+        subtitles: List<SubtitleTrack>,
+        seekToPosition: Long? = null,
+        isOffline: Boolean = false
+    ) {
+        val player = exoPlayer ?: return
+        val adapter = mainPlayer
+        if (adapter == null || !adapter.isForEngine(player)) {
+            playStreamSourceInternal(source, subtitles, seekToPosition, isOffline)
+            return
+        }
+        val handler = object : PlayerLoadHandler {
+            override fun load(
+                request: PlaybackRequest,
+                ticket: PlayerLoadTicket,
+            ): PlayerLoadOutcome {
+                playStreamSourceInternal(source, subtitles, seekToPosition, isOffline)
+                return PlayerLoadOutcome.Accepted
+            }
+        }
+        adapter.dispatchMainLoad(
+            mainLoadRequest(source.toMainLoadDescriptor(subtitles, seekToPosition)),
+            handler,
+        )
+    }
+
+    private fun StreamSource.toMainLoadDescriptor(
+        subtitles: List<SubtitleTrack>,
+        seekToPosition: Long?,
+    ): MainLoadDescriptor {
+        // Same merge the funnel performs, mirrored for the request
+        // description only; the funnel recomputes it authoritatively.
+        val effectiveSubtitles = (subtitles + this.subtitles).distinctBy { it.url }
+        return MainLoadDescriptor(
+            url = url,
+            containerName = container.name,
+            headers = headers,
+            responseHeaders = responseHeaders,
+            manifestContent = manifestContent,
+            isLive = isLive,
+            isLocalFile = url.startsWith("file://") || url.startsWith("/"),
+            drmScheme = drm?.scheme,
+            drmLicenseUrl = drm?.licenseUrl,
+            drmHeaders = drm?.headers ?: emptyMap(),
+            drmClearKeys = drm?.clearKeys ?: emptyMap(),
+            subtitles = effectiveSubtitles.map { sub ->
+                MainLoadSubtitleDescriptor(
+                    url = sub.url,
+                    language = sub.language,
+                    label = sub.name,
+                    mimeType = sub.mimeType,
+                    headers = sub.headers,
+                )
+            },
+            startPositionMs = seekToPosition?.takeIf { it > 0L } ?: 0L,
+        )
     }
 
     private fun playStreamSourceInternal(
@@ -3725,22 +4033,29 @@ class PlayerViewModel(
         val isSequential = !isOffline && !isLocalSource && !isSeekLive && com.tavro.ui.player.sequential.SequentialStreamManager.isSequentialStream(source.url, source.container, source.responseHeaders, isLive = isSeekLive)
         val isTorrentOrP2p = source.container == com.tavro.core.model.StreamContainer.P2P ||
                 source.infoHash != null || source.url.contains("://127.0.0.1:6881") || source.url.contains("info_hash=")
-        val isAddonRequiringDeferredSeek = (!source.addonId.isNullOrBlank() || !source.addonName.isNullOrBlank()) &&
-                (isTorrentOrP2p || isSequential)
-        val needsDeferredSeek = !isCurrentLiveStream && (isSequential || isTorrentOrP2p || isAddonRequiringDeferredSeek) && !isLoopback
-
-        if (seekToPosition != null && seekToPosition > 0L && !isCurrentLiveStream) {
-            if (needsDeferredSeek) {
-                pendingDeferredSeekMs = seekToPosition
-                _uiState.update { it.copy(currentPositionMs = seekToPosition) }
+        // S3b-load: classification inputs computed exactly as before;
+        // the branch itself is the pinned pure plan.
+        val needsDeferredSeek = mainLoadNeedsDeferredSeek(
+            isCurrentLiveStream = isCurrentLiveStream,
+            isSequential = isSequential,
+            isTorrentOrP2p = isTorrentOrP2p,
+            isAddon = !source.addonId.isNullOrBlank() || !source.addonName.isNullOrBlank(),
+            isLoopback = isLoopback,
+        )
+        when (val plan = mainLoadDispatchPlan(seekToPosition, isCurrentLiveStream, needsDeferredSeek)) {
+            is MainLoadDispatchPlan.DeferredSeek -> {
+                pendingDeferredSeekMs = plan.positionMs
+                _uiState.update { it.copy(currentPositionMs = plan.positionMs) }
                 player.setMediaSource(mediaSource, /* resetPosition = */ true)
-            } else {
-                pendingDeferredSeekMs = null
-                player.setMediaSource(mediaSource, seekToPosition)
             }
-        } else {
-            pendingDeferredSeekMs = null
-            player.setMediaSource(mediaSource, /* resetPosition = */ true)
+            is MainLoadDispatchPlan.StartAt -> {
+                pendingDeferredSeekMs = null
+                player.setMediaSource(mediaSource, plan.positionMs)
+            }
+            MainLoadDispatchPlan.ResetPosition -> {
+                pendingDeferredSeekMs = null
+                player.setMediaSource(mediaSource, /* resetPosition = */ true)
+            }
         }
         player.prepare()
         player.playWhenReady = true
@@ -4020,6 +4335,7 @@ class PlayerViewModel(
                 }
             }
         }
+        syncMainPlayerTracks()
         updateMediaFormatInfo()
     }
 
@@ -4752,6 +5068,7 @@ class PlayerViewModel(
                 selectedQuality = updatedSelected
             )
         }
+        syncMainPlayerTracks()
     }
 
     fun selectServer(serverOption: ServerSourceOption, isUserExplicit: Boolean = true) {
@@ -4936,45 +5253,31 @@ class PlayerViewModel(
             return
         }
 
-        val player = exoPlayer ?: return
+        val player = exoPlayer ?: run {
+            syncMainPlayerTracks()
+            return
+        }
 
-        if (option.isAuto || (option.groupIndex < 0 && option.trackIndex < 0 && option.height == null)) {
-            player.trackSelectionParameters = player.trackSelectionParameters
-                .buildUpon()
-                .clearVideoSizeConstraints()
-                .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                .build()
-            updateMediaFormatInfo()
-            showQualityIndicator(option)
-        } else if (option.groupIndex >= 0 && option.trackIndex >= 0) {
-            val group = player.currentTracks.groups.getOrNull(option.groupIndex)
-            if (group != null && option.trackIndex in 0 until group.length) {
-                player.trackSelectionParameters = player.trackSelectionParameters
-                    .buildUpon()
-                    .clearVideoSizeConstraints()
-                    .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                    .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, listOf(option.trackIndex)))
-                    .build()
-            } else {
-                player.trackSelectionParameters = player.trackSelectionParameters
-                    .buildUpon()
-                    .clearVideoSizeConstraints()
-                    .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                    .build()
-            }
-            updateMediaFormatInfo()
-            showQualityIndicator(option)
-        } else if (option.height != null) {
-            val targetHeight = option.height
-            player.trackSelectionParameters = player.trackSelectionParameters
-                .buildUpon()
-                .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                .setMaxVideoSize(Int.MAX_VALUE, targetHeight)
-                .setMinVideoSize(0, (targetHeight - 100).coerceAtLeast(0))
-                .build()
+        // S3c: final dispatch behind the contract; the plan branches are
+        // pinned identical to the historical inline code, including the
+        // no-branch shape (one index set, no height) doing nothing and
+        // showing no indicator.
+        val descriptor = option.toMainDescriptor()
+        val adapter = mainPlayer
+        val handled = if (adapter != null && adapter.isForEngine(player)) {
+            adapter.dispatchQuality(descriptor)
+        } else {
+            val plan = mainQualityPlan(descriptor, player.mainTrackGroupShapes())
+            executeMainQualityPlan(player, plan)
+            plan !is MainQualityPlan.ServerSwitch
+        }
+        val planIsNoOp = mainQualityPlan(descriptor, player.mainTrackGroupShapes()) ==
+            MainQualityPlan.NoOp
+        if (handled && !planIsNoOp) {
             updateMediaFormatInfo()
             showQualityIndicator(option)
         }
+        syncMainPlayerTracks()
     }
 
     private fun stepDownQualityOnStarvation() {
@@ -4994,11 +5297,7 @@ class PlayerViewModel(
     fun selectAudioLanguage(isoCode: String) {
         val player = exoPlayer ?: return
         if (isoCode.equals("auto", ignoreCase = true) || isoCode.isBlank()) {
-            player.trackSelectionParameters = player.trackSelectionParameters
-                .buildUpon()
-                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-                .setPreferredAudioLanguage(null)
-                .build()
+            dispatchMainAudioLanguage(player, isoCode)
             _uiState.update { state ->
                 val updated = state.availableAudioTracks.map {
                     it.copy(isSelected = it.isAuto || it.isoCode.equals("auto", ignoreCase = true))
@@ -5009,15 +5308,11 @@ class PlayerViewModel(
                 )
             }
             updateMediaFormatInfo()
+            syncMainPlayerTracks()
             showToast("Audio: Auto (Default)")
             return
         }
-        player.trackSelectionParameters = player.trackSelectionParameters
-            .buildUpon()
-            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-            .setPreferredAudioLanguage(isoCode)
-            .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
-            .build()
+        dispatchMainAudioLanguage(player, isoCode)
         _uiState.update { state ->
             val updated = state.availableAudioTracks.map {
                 it.copy(isSelected = it.isoCode.equals(isoCode, ignoreCase = true) || it.language.equals(isoCode, ignoreCase = true))
@@ -5031,6 +5326,7 @@ class PlayerViewModel(
         if (isoCode.isNotBlank() && isoCode != "und" && isoCode != "auto") {
             userPreferredAudioLanguage = isoCode
         }
+        syncMainPlayerTracks()
         val display = _uiState.value.availableAudioTracks.firstOrNull { it.isoCode.equals(isoCode, ignoreCase = true) }?.displayName ?: isoCode
         showToast("Audio: $display")
     }
@@ -5050,49 +5346,43 @@ class PlayerViewModel(
             )
         }
         updateMediaFormatInfo()
-        val player = exoPlayer ?: return
-
-        if (!option.isAuto && option.groupIndex >= 0 && option.trackIndex >= 0) {
-            val tracks = player.currentTracks
-            if (option.groupIndex < tracks.groups.size) {
-                val group = tracks.groups[option.groupIndex]
-                if (group.type == C.TRACK_TYPE_AUDIO && option.trackIndex < group.length) {
-                    player.trackSelectionParameters = player.trackSelectionParameters
-                        .buildUpon()
-                        .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-                        .setOverrideForType(
-                            TrackSelectionOverride(
-                                group.mediaTrackGroup,
-                                listOf(option.trackIndex)
-                            )
-                        )
-                        .apply {
-                            option.language?.let { setPreferredAudioLanguage(it) }
-                        }
-                        .build()
-                    showToast("Audio: ${option.label}")
-                    return
-                }
-            }
-        }
-
-        if (!option.isoCode.isBlank() && option.isoCode != "und" && option.isoCode != "auto") {
-            selectAudioLanguage(option.isoCode)
+        val player = exoPlayer ?: run {
+            syncMainPlayerTracks()
             return
         }
 
-        // Auto or reset
-        player.trackSelectionParameters = player.trackSelectionParameters
-            .buildUpon()
-            .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-            .setPreferredAudioLanguage(null)
-            .build()
-        showToast("Audio: Auto (Default)")
+        // S3c: final dispatch behind the contract, branches pinned to
+        // the historical inline code. The language-fallback branch still
+        // runs selectAudioLanguage here so its list remap, toast and
+        // persisted preference happen exactly as before (its engine
+        // operation routes through the adapter). Note the Auto option
+        // reaches that branch today: its isoCode defaults to "en".
+        val descriptor = option.toMainDescriptor()
+        val adapter = mainPlayer
+        val plan = if (adapter != null && adapter.isForEngine(player)) {
+            adapter.dispatchAudioTrack(descriptor)
+        } else {
+            mainAudioTrackPlan(descriptor, player.mainTrackGroupShapes()).also { fallbackPlan ->
+                if (fallbackPlan !is MainAudioPlan.PreferredLanguage) {
+                    executeMainAudioPlan(player, fallbackPlan)
+                }
+            }
+        }
+        when (plan) {
+            is MainAudioPlan.Override -> showToast("Audio: ${option.label}")
+            is MainAudioPlan.PreferredLanguage -> selectAudioLanguage(option.isoCode)
+            MainAudioPlan.ClearAuto -> showToast("Audio: Auto (Default)")
+            MainAudioPlan.NoOp -> Unit
+        }
+        syncMainPlayerTracks()
     }
 
     fun selectSubtitle(option: SubtitleOption, silent: Boolean = false) {
         // Any explicit selection (including Off) is a manual choice that the
-        // automatic subtitle-mode preference must not override later.
+        // automatic subtitle-mode preference must not override later. Note
+        // this also latches on the silent auto-select path
+        // (applySubtitlePreference): first auto pick wins for the session.
+        // Pinned shipped behaviour; policy stays here in S3d.
         subtitleUserChosen = true
         fun notify(message: String) {
             if (!silent) showToast(message)
@@ -5101,80 +5391,62 @@ class PlayerViewModel(
             _uiState.update { it.copy(selectedSubtitle = option) }
             val player = exoPlayer ?: return
 
+            // S3d: policy stays here — user-chosen latch, cue clearing,
+            // external cue loading, toasts. Only the final text-track
+            // dispatch (disable / embedded override / preferred-language
+            // fallback / unsupported refusal) goes behind the contract,
+            // branch-for-branch as the inline code behaved. Cue clearing
+            // deliberately does not cancel an in-flight cue load, exactly
+            // as before; that race is pinned, not fixed, in this slice.
             if (option.id == "off") {
                 activeSubtitleCues = emptyList()
                 _currentSubtitleCue.value = null
                 _currentSubtitleText.value = null
-                try {
-                    player.trackSelectionParameters = player.trackSelectionParameters
-                        .buildUpon()
-                        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                        .build()
-                } catch (_: Throwable) {}
+                dispatchMainSubtitle(player, option)
                 notify("Subtitles turned off")
             } else if (option.url.isNullOrBlank()) {
-                // Embedded Track via ExoPlayer native text renderer
+                // Embedded track via the native text renderer.
                 activeSubtitleCues = emptyList()
                 _currentSubtitleCue.value = null
                 _currentSubtitleText.value = null
-
-                val parts = option.id.split("_")
-                val gIdx = parts.getOrNull(1)?.toIntOrNull()
-                val tIdx = parts.getOrNull(2)?.toIntOrNull()
-                val currentTracks = player.currentTracks
-
-                if (gIdx != null && tIdx != null && gIdx < currentTracks.groups.size) {
-                    val group = currentTracks.groups[gIdx]
-                    if (group.type == C.TRACK_TYPE_TEXT && tIdx < group.length) {
-                        val format = group.getTrackFormat(tIdx)
-                        val mime = format.sampleMimeType ?: ""
-                        if (!group.isTrackSupported(tIdx) || mime.contains("pgs", ignoreCase = true) || mime.contains("vobsub", ignoreCase = true)) {
-                            notify("Embedded subtitle format (${mime.substringAfterLast("/")}) not supported by player")
-                            return
-                        }
-                        try {
-                            player.trackSelectionParameters = player.trackSelectionParameters
-                                .buildUpon()
-                                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                                .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, listOf(tIdx)))
-                                .build()
-                            notify("Subtitles: ${option.label}")
-                            return
-                        } catch (t: Throwable) {
-                            android.util.Log.e("PlayerViewModel", "Error applying track override: ${t.message}", t)
-                        }
+                when (val outcome = dispatchMainSubtitle(player, option)) {
+                    is MainSubtitleOutcome.Unsupported -> notify(
+                        "Embedded subtitle format (${outcome.mimeType.substringAfterLast("/")}) not supported by player"
+                    )
+                    is MainSubtitleOutcome.OverrideFailedFallback -> {
+                        android.util.Log.e(
+                            "PlayerViewModel",
+                            "Error applying track override: ${outcome.cause.message}",
+                            outcome.cause
+                        )
+                        notify("Subtitles: ${option.label}")
                     }
+                    is MainSubtitleOutcome.InvalidIndex -> {
+                        // Historically the unchecked index access threw
+                        // into the outer catch: same log + failure toast.
+                        android.util.Log.e(
+                            "PlayerViewModel",
+                            "selectSubtitle failed: invalid embedded index " +
+                                "${outcome.groupIndex}_${outcome.trackIndex}"
+                        )
+                        notify("Failed to enable subtitle")
+                    }
+                    else -> notify("Subtitles: ${option.label}")
                 }
-
-                try {
-                    player.trackSelectionParameters = player.trackSelectionParameters
-                        .buildUpon()
-                        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                        .apply {
-                            option.language?.let { setPreferredTextLanguage(it) }
-                        }
-                        .build()
-                } catch (_: Throwable) {}
-                notify("Subtitles: ${option.label}")
             } else {
-                // External sidecar track (.srt, .vtt, .ass)
+                // External sidecar track (.srt, .vtt, .ass): cues load
+                // through the cue engine here first, then the internal
+                // text type is disabled behind the contract so the
+                // engine does not crash on ASS/unsupported formats.
                 loadSubtitleCues(option.url, option.headers)
-                try {
-                    // Disable ExoPlayer's internal text tracks so ExoPlayer does not crash on ASS/unsupported formats
-                    player.trackSelectionParameters = player.trackSelectionParameters
-                        .buildUpon()
-                        .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                        .build()
-                } catch (_: Throwable) {}
+                dispatchMainSubtitle(player, option)
                 notify("Subtitles: ${option.label}")
             }
         } catch (t: Throwable) {
             android.util.Log.e("PlayerViewModel", "selectSubtitle failed: ${t.message}", t)
             notify("Failed to enable subtitle")
+        } finally {
+            syncMainPlayerSubtitles()
         }
     }
 
@@ -5291,12 +5563,19 @@ class PlayerViewModel(
 
     fun adjustSubtitleOffset(deltaMs: Long) {
         _uiState.update { it.copy(subtitleOffsetMs = it.subtitleOffsetMs + deltaMs) }
+        // S3d state mirror only; cue timing stays in the cue engine and
+        // the offset sign is mirrored verbatim (pinned quirk, see
+        // mainSubtitleDelayMirrorMs).
+        mainPlayer?.setSubtitleDelayMs(
+            mainSubtitleDelayMirrorMs(_uiState.value.subtitleOffsetMs)
+        )
         val player = exoPlayer ?: return
         updateSubtitleForPosition(player.currentPosition)
     }
 
     fun resetSubtitleOffset() {
         _uiState.update { it.copy(subtitleOffsetMs = 0L) }
+        mainPlayer?.setSubtitleDelayMs(mainSubtitleDelayMirrorMs(0L))
         val player = exoPlayer ?: return
         updateSubtitleForPosition(player.currentPosition)
     }
@@ -5323,9 +5602,9 @@ class PlayerViewModel(
     fun togglePlayPause() {
         val player = exoPlayer ?: return
         if (player.isPlaying) {
-            player.pause()
+            mainPlayer?.pause()
         } else {
-            player.play()
+            mainPlayer?.play()
         }
         resetAutoHideTimer()
     }
@@ -5333,7 +5612,7 @@ class PlayerViewModel(
     fun play() {
         val player = exoPlayer ?: return
         if (!player.isPlaying) {
-            player.play()
+            mainPlayer?.play()
             resetAutoHideTimer()
         }
     }
@@ -5341,7 +5620,7 @@ class PlayerViewModel(
     fun pause() {
         val player = exoPlayer ?: return
         if (player.isPlaying) {
-            player.pause()
+            mainPlayer?.pause()
             resetAutoHideTimer()
         }
     }
@@ -5355,7 +5634,7 @@ class PlayerViewModel(
         readySettleElapsedMs = 0L
         unseekableNoticeShown = false
         resumeGuard.restartFromBeginning()
-        player.seekTo(0L)
+        dispatchMainSeek(player, 0L)
         updatePlaybackProgressState(positionMs = 0L)
         _uiState.update { it.copy(currentPositionMs = 0L, isScrubbing = false) }
         updateSubtitleForPosition(0L)
@@ -5365,7 +5644,7 @@ class PlayerViewModel(
     fun onAppStoppedWhileVisible() {
         val player = exoPlayer
         if (player != null && player.isPlaying) {
-            player.pause()
+            mainPlayer?.pause()
         } else {
             val saveJob = savePlaybackProgress(notifyCloud = false, triggerScrobble = true, scrobbleAction = "pause")
             playbackSyncCoordinator.onPlaybackEndedOrExited(saveJob)
@@ -5376,18 +5655,171 @@ class PlayerViewModel(
         onAppStoppedWhileVisible()
     }
 
+    /**
+     * PiP slice: the screen's entry shapes dispatch through the
+     * contract adapter when one exists; before the first engine (or
+     * after exit) the shipped controller path still reaches the
+     * activity. Returns the platform's accepted/refused answer
+     * verbatim — false leaves playback inline, exactly as a refused
+     * shipped entry did, and actual entry still arrives through the
+     * activity mode change mirrored into PlayerState.
+     */
+    fun requestPictureInPicture(): Boolean {
+        val adapter = mainPlayer
+        return if (adapter != null) {
+            adapter.requestPictureInPicture()
+        } else {
+            PipController.requestPip()
+        }
+    }
+
+    /**
+     * S3b: final seek dispatch goes through the contract adapter when it
+     * wraps this exact engine. The identity check matters for the
+     * debounced relative seek: it captured the engine at tap time, and a
+     * decoder switch in between must not redirect the seek to the new
+     * engine — the captured engine receives it, as before S3b. Debounce,
+     * pending-target accumulation, resume guard and ready-settle stay
+     * here in the ViewModel; only the engine call moved.
+     *
+     * One deliberate, bounded difference: the adapter re-clamps with the
+     * duration fallback as it stands at dispatch time. For the immediate
+     * seek and restart that is the same instant and the same values, so
+     * the target is identical. For the debounced seek, if the fallback
+     * duration shrank during the 300 ms window (engine duration still
+     * unknown), the dispatched target clamps to the newer, shorter
+     * duration instead of the tap-time one — it can only move earlier,
+     * never past the known end. Engine-known durations are unaffected.
+     */
+    private fun dispatchMainSeek(player: ExoPlayer, targetMs: Long) {
+        val adapter = mainPlayer
+        if (adapter != null && adapter.isForEngine(player)) {
+            adapter.seekTo(targetMs)
+        } else {
+            player.seekTo(targetMs)
+        }
+    }
+
+    // S3c: tracks/qualities. Extraction, labels, preference auto-select,
+    // the unified quality list (server-switch tiers, bandwidth-conflict
+    // notice, indicator) and toasts stay here; the adapter mirrors the
+    // computed options into contract state and executes the final
+    // track-selector dispatch. Identity guard as with seek: a rebuilt
+    // engine never receives a dispatch meant for its predecessor — the
+    // fallback executes the same pinned plan directly on this engine.
+    private fun AudioTrackOption.toMainDescriptor(): MainAudioTrackDescriptor =
+        MainAudioTrackDescriptor(
+            id = id,
+            label = label,
+            language = language,
+            isoCode = isoCode,
+            isSelected = isSelected,
+            groupIndex = groupIndex,
+            trackIndex = trackIndex,
+            isAuto = isAuto,
+        )
+
+    private fun VideoQualityOption.toMainDescriptor(): MainQualityDescriptor =
+        MainQualityDescriptor(
+            id = id,
+            label = label,
+            height = height,
+            bitrate = bitrate,
+            groupIndex = groupIndex,
+            trackIndex = trackIndex,
+            isAuto = isAuto,
+            isServerSwitch = isServerSwitch,
+        )
+
+    private fun syncMainPlayerTracks() {
+        val state = _uiState.value
+        mainPlayer?.syncMainTracks(
+            audio = state.availableAudioTracks.map { it.toMainDescriptor() },
+            qualities = state.availableQualities.map { it.toMainDescriptor() },
+            selectedQualityId = state.selectedQuality.id,
+        )
+        // S3d: extraction/rebuild sync points refresh the subtitle
+        // mirror too, so embedded merges land in contract state with
+        // the same cadence as audio/qualities.
+        syncMainPlayerSubtitles()
+    }
+
+    // S3d: subtitles. Extraction/labels, the mode resolver, the
+    // user-chosen latch, previous-selection restore, provider sidecar
+    // lists, external search, the cue engine (fetch/charset/parse/
+    // timing), style/presets/preferences and toasts stay here; the
+    // adapter mirrors the computed options into contract state and
+    // executes the final text-track dispatch. Identity guard as with
+    // seek/tracks: the fallback executes the same pinned plan directly
+    // on this engine.
+    private fun SubtitleOption.toMainDescriptor(): MainSubtitleDescriptor {
+        val embedded = id != "off" && url.isNullOrBlank()
+        val (groupIndex, trackIndex) = if (embedded) {
+            parseMainEmbeddedSubtitleIndices(id)
+        } else {
+            null to null
+        }
+        return MainSubtitleDescriptor(
+            id = id,
+            label = label,
+            language = language,
+            isOff = id == "off",
+            hasUrl = !url.isNullOrBlank(),
+            groupIndex = groupIndex,
+            trackIndex = trackIndex,
+        )
+    }
+
+    private fun syncMainPlayerSubtitles() {
+        val state = _uiState.value
+        mainPlayer?.syncMainSubtitles(
+            subtitles = state.availableSubtitles.map { it.toMainDescriptor() },
+            selectedSubtitleId = state.selectedSubtitle.id,
+            subtitleDelayMs = mainSubtitleDelayMirrorMs(state.subtitleOffsetMs),
+        )
+    }
+
+    private fun dispatchMainSubtitle(
+        player: ExoPlayer,
+        option: SubtitleOption,
+    ): MainSubtitleOutcome {
+        val descriptor = option.toMainDescriptor()
+        val adapter = mainPlayer
+        return if (adapter != null && adapter.isForEngine(player)) {
+            adapter.dispatchSubtitle(descriptor)
+        } else {
+            executeMainSubtitlePlan(
+                player,
+                mainSubtitlePlan(descriptor, player.mainTrackGroupShapes()),
+            )
+        }
+    }
+
+    private fun dispatchMainAudioLanguage(player: ExoPlayer, isoCode: String) {
+        val adapter = mainPlayer
+        if (adapter != null && adapter.isForEngine(player)) {
+            adapter.dispatchAudioLanguage(isoCode)
+        } else {
+            executeMainAudioPlan(player, mainAudioLanguagePlan(isoCode))
+        }
+    }
+
     fun seekTo(positionMs: Long) {
         val player = exoPlayer ?: return
         seekDebounceJob?.cancel()
         pendingSeekTargetMs = null
         pendingDeferredSeekMs = null
-        val effectiveDuration = player.duration.takeIf { it > 0 } ?: _playbackProgress.value.durationMs.takeIf { it > 0L } ?: _uiState.value.durationMs
-        val clamped = if (effectiveDuration > 0) positionMs.coerceIn(0L, effectiveDuration) else positionMs.coerceAtLeast(0L)
+        val effectiveDuration = effectiveMainSeekDurationMs(
+            player.duration.takeIf { it > 0 },
+            _playbackProgress.value.durationMs.takeIf { it > 0L }
+                ?: _uiState.value.durationMs.takeIf { it > 0L },
+        ) ?: _uiState.value.durationMs
+        val clamped = clampMainSeekTarget(positionMs, effectiveDuration.takeIf { it > 0L })
         resumeGuard.onUserSeekRequested(clamped)
         awaitingReadySettle = true
         readySettleElapsedMs = 0L
         android.util.Log.d("PlayerViewModel", "seekTo: target=$positionMs, clamped=$clamped, duration=$effectiveDuration, isSeekable=${player.isCurrentMediaItemSeekable}")
-        player.seekTo(clamped)
+        dispatchMainSeek(player, clamped)
         updatePlaybackProgressState(positionMs = clamped, durationMs = effectiveDuration)
         _uiState.update { it.copy(currentPositionMs = clamped, isScrubbing = false) }
         updateSubtitleForPosition(clamped)
@@ -5398,9 +5830,12 @@ class PlayerViewModel(
         val player = exoPlayer ?: return
         val playerPos = player.currentPosition.coerceAtLeast(0L)
         val current = pendingSeekTargetMs ?: playerPos
-        val effectiveDuration = player.duration.takeIf { it > 0 } ?: _playbackProgress.value.durationMs.takeIf { it > 0L } ?: _uiState.value.durationMs
-        val target = current + deltaMs
-        val newPos = if (effectiveDuration > 0) target.coerceIn(0L, effectiveDuration) else target.coerceAtLeast(0L)
+        val effectiveDuration = effectiveMainSeekDurationMs(
+            player.duration.takeIf { it > 0 },
+            _playbackProgress.value.durationMs.takeIf { it > 0L }
+                ?: _uiState.value.durationMs.takeIf { it > 0L },
+        ) ?: _uiState.value.durationMs
+        val newPos = mainSeekRelativeTarget(current, deltaMs, effectiveDuration.takeIf { it > 0L })
         android.util.Log.d("PlayerViewModel", "seekRelative: delta=$deltaMs, current=$current, target=$newPos, duration=$effectiveDuration, isSeekable=${player.isCurrentMediaItemSeekable}")
         pendingSeekTargetMs = newPos
         updatePlaybackProgressState(positionMs = newPos, durationMs = effectiveDuration)
@@ -5415,7 +5850,7 @@ class PlayerViewModel(
             resumeGuard.onUserSeekRequested(seekTarget)
             awaitingReadySettle = true
             readySettleElapsedMs = 0L
-            player.seekTo(seekTarget)
+            dispatchMainSeek(player, seekTarget)
             delay(200L)
             if (pendingSeekTargetMs == seekTarget) {
                 pendingSeekTargetMs = null
@@ -5489,6 +5924,7 @@ class PlayerViewModel(
             AspectRatioMode.STRETCH -> AspectRatioMode.FIT
         }
         _uiState.update { it.copy(aspectRatioMode = nextMode) }
+        mainPlayer?.setAspectRatioMode(nextMode.toContractAspectMode())
         viewModelScope.launch {
             preferencesRepository.setPlayerAspectRatio(nextMode.name)
         }
@@ -5497,19 +5933,19 @@ class PlayerViewModel(
     }
 
     fun onHold2xStart() {
-        val player = exoPlayer ?: return
+        exoPlayer ?: return
         if (!_uiState.value.isFastForwarding2x) {
             pre2xSpeed = _uiState.value.playbackSpeed
-            player.playbackParameters = PlaybackParameters(2.0f)
+            mainPlayer?.setSpeed(2.0f)
             _uiState.update { it.copy(isFastForwarding2x = true) }
         }
     }
 
     fun onHold2xEnd() {
-        val player = exoPlayer ?: return
+        exoPlayer ?: return
         if (_uiState.value.isFastForwarding2x) {
             val restoreSpeed = pre2xSpeed
-            player.playbackParameters = PlaybackParameters(restoreSpeed)
+            mainPlayer?.setSpeed(restoreSpeed)
             _uiState.update { it.copy(isFastForwarding2x = false) }
         }
     }
@@ -5519,7 +5955,7 @@ class PlayerViewModel(
         val currentIndex = speeds.indexOf(_uiState.value.playbackSpeed)
         val nextSpeed = speeds[(currentIndex + 1) % speeds.size]
 
-        exoPlayer?.playbackParameters = PlaybackParameters(nextSpeed)
+        mainPlayer?.setSpeed(nextSpeed)
         pre2xSpeed = nextSpeed
         _uiState.update { it.copy(playbackSpeed = nextSpeed) }
         showToast("Speed: ${nextSpeed}x")
@@ -5700,7 +6136,7 @@ class PlayerViewModel(
     }
 
     fun setPlaybackSpeed(speed: Float) {
-        exoPlayer?.playbackParameters = PlaybackParameters(speed)
+        mainPlayer?.setSpeed(speed)
         pre2xSpeed = speed
         _uiState.update { it.copy(playbackSpeed = speed) }
         resetAutoHideTimer()
@@ -5715,6 +6151,7 @@ class PlayerViewModel(
 
     fun setAspectRatio(mode: AspectRatioMode) {
         _uiState.update { it.copy(aspectRatioMode = mode) }
+        mainPlayer?.setAspectRatioMode(mode.toContractAspectMode())
         viewModelScope.launch {
             preferencesRepository.setPlayerAspectRatio(mode.name)
         }
@@ -6191,7 +6628,15 @@ class PlayerViewModel(
 
     fun setDialogueBoostLevel(level: DialogueBoostLevel) {
         _uiState.update { it.copy(dialogueBoostLevel = level) }
-        applyDialogueBoost(level)
+        // S3e: dispatch through the contract adapter when one exists;
+        // before the first engine (or after exit) the shipped direct
+        // apply still stores the parameters in the DSP manager.
+        val adapter = mainPlayer
+        if (adapter != null) {
+            adapter.setDialogueBoost(level.toContractDialogueBoostLevel())
+        } else {
+            applyDialogueBoost(level)
+        }
         showToast("Dialogue Boost: ${level.label}")
     }
 
@@ -6208,7 +6653,14 @@ class PlayerViewModel(
 
     fun setNightModeDrc(enabled: Boolean) {
         _uiState.update { it.copy(isNightModeDrcEnabled = enabled) }
-        applyNightModeDrc(enabled)
+        // S3e: same contract dispatch / direct-apply fallback as
+        // dialogue boost above.
+        val adapter = mainPlayer
+        if (adapter != null) {
+            adapter.setNightModeDrc(enabled)
+        } else {
+            applyNightModeDrc(enabled)
+        }
         showToast(if (enabled) "Night Mode DRC: On (Dialogue boosted, spikes limited)" else "Night Mode DRC: Off")
     }
 
@@ -6777,6 +7229,7 @@ class PlayerViewModel(
                         _uiState.update { state ->
                             state.copy(availableSubtitles = state.availableSubtitles + newOptions)
                         }
+                        syncMainPlayerSubtitles()
                         showToast("Added ${newOptions.size} external subtitles")
                     } else {
                         showToast("External subtitles already loaded")
@@ -6838,6 +7291,7 @@ class PlayerViewModel(
                         if (autoSub?.url != null) {
                             loadSubtitleCues(autoSub.url, autoSub.headers)
                         }
+                        syncMainPlayerSubtitles()
                     }
                 }
             }
@@ -6961,6 +7415,11 @@ class PlayerViewModel(
             loudnessEnhancer?.release()
         } catch (_: Exception) {}
         loudnessEnhancer = null
+        playerStateJob?.cancel()
+        playerStateJob = null
+        _playerState.value = PlayerState()
+        mainPlayer?.release()
+        mainPlayer = null
         exoPlayer?.let { player ->
             activePlayerListener?.let { runCatching { player.removeListener(it) } }
             activePlayerListener = null

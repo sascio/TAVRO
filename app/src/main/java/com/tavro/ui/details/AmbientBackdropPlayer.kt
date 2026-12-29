@@ -13,7 +13,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import com.tavro.ui.theme.Motion
-import kotlin.math.abs
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -34,17 +33,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.exoplayer.source.MergingMediaSource
 import com.tavro.core.trailer.TrailerPlaybackResolver
+import com.tavro.player.PlaybackMode
+import com.tavro.player.PlaybackPhase
+import com.tavro.player.PlaybackRequest
+import com.tavro.player.android.ExoPlayerTavroPlayer
 import com.tavro.core.trailer.TrailerPlaybackSource
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
@@ -53,11 +48,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
 /**
- * Native Media3 ExoPlayer TextureView ambient backdrop trailer player.
- *
- * Plays raw YouTube video/audio streams natively extracted via InnerTube with
- * zero YouTube overlays, automatic letterbox black-bar zoom compensation,
- * chunked range anti-throttling, and seamless crossfade only after onRenderedFirstFrame().
+ * Ambient backdrop trailer player. The engine sits behind the common
+ * player contract ([ExoPlayerTavroPlayer], slice S2, [PlaybackMode.AMBIENT]);
+ * this composable keeps the policy it had inline — candidate failover,
+ * extraction, letterbox black-bar zoom compensation, volume fade and the
+ * crossfade only after the first rendered frame — and only issues
+ * commands / reads state.
  */
 @Composable
 fun AmbientBackdropPlayer(
@@ -184,7 +180,6 @@ internal fun fastStartLoadControl(instant: Boolean = false): DefaultLoadControl 
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
-@OptIn(UnstableApi::class)
 @Composable
 private fun AmbientBackdropPlayerSurface(
     source: TrailerPlaybackSource,
@@ -207,35 +202,28 @@ private fun AmbientBackdropPlayerSurface(
     var playerContainer by remember { mutableStateOf<HeroTrailerTextureContainer?>(null) }
     var hasRenderedFirstFrame by remember(source) { mutableStateOf(false) }
 
-    val exoPlayer = remember(source) {
-        val dataSourceFactory = DefaultDataSource.Factory(context, YoutubeChunkedDataSourceFactory())
-        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
-        ExoPlayer.Builder(context)
-            .setMediaSourceFactory(mediaSourceFactory)
-            .setLoadControl(fastStartLoadControl(instant))
-            .build()
-            .apply {
-                val audioUrl = source.audioUrl
-                if (!audioUrl.isNullOrBlank()) {
-                    val videoSource = mediaSourceFactory.createMediaSource(MediaItem.fromUri(source.videoUrl))
-                    val audioSource = mediaSourceFactory.createMediaSource(MediaItem.fromUri(audioUrl))
-                    setMediaSource(MergingMediaSource(videoSource, audioSource))
-                } else {
-                    setMediaItem(MediaItem.fromUri(source.videoUrl))
-                }
-                repeatMode = Player.REPEAT_MODE_OFF
-                volume = if (isMuted) 0f else 1f
-                playWhenReady = canPlay
-                prepare()
-            }
+    // Exactly the setup this surface built inline: extracted streams get
+    // chunked range transfer, separate audio is merged, fast-start
+    // buffering with the instant variant on zero hero delay, muted start
+    // as volume 0, playWhenReady = canPlay, repeat off in the adapter.
+    val player = remember(source) {
+        ExoPlayerTavroPlayer(context, PlaybackMode.AMBIENT).apply {
+            load(
+                PlaybackRequest.heroTrailer(
+                    url = source.videoUrl,
+                    audioUrl = source.audioUrl?.takeIf { it.isNotBlank() },
+                    startMuted = isMuted,
+                    instantStart = instant,
+                ).copy(autoPlay = canPlay)
+            )
+        }
     }
 
     val reduceMotion = com.tavro.ui.theme.LocalReduceMotion.current
     val cachedZoom = remember(trailerUrl) { TrailerLetterboxCache.get(trailerUrl) }
-    var isZoomReady by remember(exoPlayer, trailerUrl) { mutableStateOf(cachedZoom != null) }
-    var hasDetectedZoom by remember(exoPlayer, trailerUrl) { mutableStateOf(cachedZoom != null) }
-    val letterboxZoomAnim = remember(exoPlayer, trailerUrl) { Animatable(cachedZoom ?: 1f) }
-    val latestIsZoomReady = rememberUpdatedState(isZoomReady)
+    var isZoomReady by remember(player, trailerUrl) { mutableStateOf(cachedZoom != null) }
+    var hasDetectedZoom by remember(player, trailerUrl) { mutableStateOf(cachedZoom != null) }
+    val letterboxZoomAnim = remember(player, trailerUrl) { Animatable(cachedZoom ?: 1f) }
 
     // The hero trailer is revealed over the artwork with a 300ms
     // fade once frames render; letterbox zoom is applied afterwards.
@@ -250,58 +238,76 @@ private fun AmbientBackdropPlayerSurface(
         label = "ambientPlayerAlpha",
     )
 
-    DisposableEffect(exoPlayer, lifecycleOwner) {
-        fun detachVideoSurface() {
-            playerContainer?.detachPlayer(exoPlayer)
-        }
-
-        val listener = object : Player.Listener {
-            override fun onVideoSizeChanged(videoSize: VideoSize) {
-                playerContainer?.setVideoSize(videoSize)
-            }
-
-            override fun onRenderedFirstFrame() {
+    // Engine state -> the same callbacks the inline listener drove. State
+    // (not one-shot events) carries first-frame/ended/error, so nothing is
+    // lost if the engine reports before this collector subscribes; the
+    // handled flags stop the position ticker re-firing terminal callbacks
+    // (a repeated error would burn through failover candidates).
+    LaunchedEffect(player) {
+        var handledFirstFrame = false
+        var handledEnded = false
+        var handledError = false
+        var wasPlaying = false
+        player.state.collect { playerState ->
+            if (playerState.firstFrameRendered && !handledFirstFrame) {
+                handledFirstFrame = true
                 hasRenderedFirstFrame = true
-                if (exoPlayer.isPlaying && latestCanPlay.value) {
+                if (playerState.isPlaying && latestCanPlay.value) {
                     latestOnPlaybackActive.value(true)
                 }
             }
-
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (playerState.isPlaying != wasPlaying) {
+                wasPlaying = playerState.isPlaying
                 latestOnPlaybackActive.value(
-                    isPlaying && hasRenderedFirstFrame && latestCanPlay.value
+                    playerState.isPlaying &&
+                        playerState.firstFrameRendered &&
+                        latestCanPlay.value
                 )
             }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) {
-                    // The hero trailer does not loop: playback
-                    // ends and the artwork comes back.
-                    latestOnPlaybackActive.value(false)
-                    latestOnPlaybackFinished.value()
-                }
+            if (playerState.phase == PlaybackPhase.ENDED && !handledEnded) {
+                handledEnded = true
+                // The hero trailer does not loop: playback
+                // ends and the artwork comes back.
+                latestOnPlaybackActive.value(false)
+                latestOnPlaybackFinished.value()
             }
-
-            override fun onPlayerError(error: PlaybackException) {
-                Log.w("TavroHeroTrailer", "Hero trailer error code=${error.errorCode} cause=${error.cause?.message}")
-                detachVideoSurface()
+            val playerError = playerState.error
+            if (playerState.phase == PlaybackPhase.ERROR &&
+                playerError != null && !handledError
+            ) {
+                handledError = true
+                Log.w(
+                    "TavroHeroTrailer",
+                    "Hero trailer error code=${playerError.platformCode} cause=${playerError.message}"
+                )
+                playerContainer?.detachPlayer(player)
                 TrailerPlaybackResolver.invalidateCache(trailerUrl)
                 TrailerLetterboxCache.remove(trailerUrl)
                 latestOnPlaybackActive.value(false)
                 latestOnPlaybackError.value()
             }
         }
+    }
+
+    DisposableEffect(player, lifecycleOwner) {
+        fun detachVideoSurface() {
+            playerContainer?.detachPlayer(player)
+        }
+
+        player.onVideoSizeChanged = { width, height, pixelRatio ->
+            playerContainer?.setVideoSize(width, height, pixelRatio)
+        }
 
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     if (latestCanPlay.value) {
-                        playerContainer?.attachPlayer(exoPlayer)
-                        exoPlayer.play()
+                        playerContainer?.attachPlayer(player)
+                        player.play()
                     }
                 }
                 Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
-                    exoPlayer.pause()
+                    player.pause()
                     detachVideoSurface()
                     latestOnPlaybackActive.value(false)
                 }
@@ -309,58 +315,48 @@ private fun AmbientBackdropPlayerSurface(
             }
         }
 
-        exoPlayer.addListener(listener)
         lifecycleOwner.lifecycle.addObserver(observer)
 
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            exoPlayer.removeListener(listener)
+            player.onVideoSizeChanged = null
             detachVideoSurface()
             latestOnPlaybackActive.value(false)
-            exoPlayer.stop()
-            exoPlayer.release()
+            player.stop()
+            player.release()
             playerContainer = null
         }
     }
 
-    LaunchedEffect(exoPlayer, canPlay) {
-        exoPlayer.playWhenReady = canPlay
+    LaunchedEffect(player, canPlay) {
         if (canPlay) {
-            playerContainer?.attachPlayer(exoPlayer)
-            if (exoPlayer.playbackState == Player.STATE_IDLE) {
-                exoPlayer.prepare()
-            }
-            exoPlayer.play()
+            playerContainer?.attachPlayer(player)
+            player.play()
             if (hasRenderedFirstFrame && isZoomReady) {
                 latestOnPlaybackActive.value(true)
             }
         } else {
-            exoPlayer.pause()
+            player.pause()
             latestOnPlaybackActive.value(false)
         }
     }
 
-    LaunchedEffect(exoPlayer, isMuted, reduceMotion) {
-        val target = if (isMuted) 0f else 1f
-        if (reduceMotion) {
-            exoPlayer.volume = target
-            return@LaunchedEffect
-        }
-        val start = exoPlayer.volume.coerceIn(0f, 1f)
-        if (abs(start - target) < 0.001f) {
-            exoPlayer.volume = target
-            return@LaunchedEffect
-        }
-        val ramp = Animatable(start)
-        ramp.animateTo(
-            targetValue = target,
-            animationSpec = tween(durationMillis = 100, easing = Motion.EaseOutQuint)
-        ) {
-            exoPlayer.volume = value.coerceIn(0f, 1f)
+    // Volume fade through the contract: mute is a 100ms ramp to 0 and
+    // unmute ramps back to 1 (snap under reduce-motion), exactly the
+    // inline Animatable ramp. setMuted(false) before the unmute ramp
+    // lifts the load-time mute gate so the ramp is audible; the mute
+    // ramp itself leaves the gate open at volume 0.
+    LaunchedEffect(player, isMuted, reduceMotion) {
+        val fadeMs = if (reduceMotion) 0L else 100L
+        if (isMuted) {
+            player.setVolume(0f, fadeMs)
+        } else {
+            player.setMuted(false)
+            player.setVolume(1f, fadeMs)
         }
     }
 
-    LaunchedEffect(exoPlayer, hasRenderedFirstFrame, lifecycleOwner, trailerUrl) {
+    LaunchedEffect(player, hasRenderedFirstFrame, lifecycleOwner, trailerUrl) {
         if (!hasRenderedFirstFrame || hasDetectedZoom) return@LaunchedEffect
         val tracker = LetterboxTracker()
         val sampler = LetterboxSampler()
@@ -372,20 +368,24 @@ private fun AmbientBackdropPlayerSurface(
                     delay(waitMs)
                     if (!isZoomReady && SystemClock.elapsedRealtime() - preRevealStartMs >= 1_600L) {
                         isZoomReady = true
-                        if (exoPlayer.isPlaying && latestCanPlay.value) {
+                        if (player.state.value.isPlaying && latestCanPlay.value) {
                             latestOnPlaybackActive.value(true)
                         }
                     }
-                    if (LetterboxDetector.isSampleWindowOver(exoPlayer.currentPosition, exoPlayer.duration)) {
+                    if (LetterboxDetector.isSampleWindowOver(
+                            player.state.value.positionMs,
+                            player.state.value.durationMs ?: 0L,
+                        )
+                    ) {
                         if (!isZoomReady) {
                             isZoomReady = true
-                            if (exoPlayer.isPlaying && latestCanPlay.value) {
+                            if (player.state.value.isPlaying && latestCanPlay.value) {
                                 latestOnPlaybackActive.value(true)
                             }
                         }
                         break
                     }
-                    if (!exoPlayer.isPlaying) continue
+                    if (!player.state.value.isPlaying) continue
                     val textureView = playerContainer?.textureView ?: continue
                     val bar = sampler.sample(textureView) ?: continue
                     val resolvedZoom = tracker.resolveSample(bar) ?: continue
@@ -394,7 +394,7 @@ private fun AmbientBackdropPlayerSurface(
                     if (!isZoomReady || reduceMotion) {
                         letterboxZoomAnim.snapTo(resolvedZoom)
                         isZoomReady = true
-                        if (exoPlayer.isPlaying && latestCanPlay.value) {
+                        if (player.state.value.isPlaying && latestCanPlay.value) {
                             latestOnPlaybackActive.value(true)
                         }
                     } else {
@@ -424,14 +424,14 @@ private fun AmbientBackdropPlayerSurface(
             factory = { viewContext ->
                 HeroTrailerTextureContainer(viewContext).apply {
                     layoutParams = ViewGroup.LayoutParams(MATCH_PARENT, MATCH_PARENT)
-                    attachPlayer(exoPlayer)
+                    attachPlayer(player)
                     playerContainer = this
                 }
             },
             update = { container ->
                 playerContainer = container
                 if (canPlay) {
-                    container.attachPlayer(exoPlayer)
+                    container.attachPlayer(player)
                 }
             }
         )
@@ -444,7 +444,7 @@ internal class HeroTrailerTextureContainer(
     val textureView = TextureView(context)
     private val textureTransform = Matrix()
     private var videoAspectRatio = 16f / 9f
-    private var attachedPlayer: ExoPlayer? = null
+    private var attachedPlayer: ExoPlayerTavroPlayer? = null
 
     init {
         clipChildren = true
@@ -458,27 +458,27 @@ internal class HeroTrailerTextureContainer(
         textureView.isClickable = false
     }
 
-    fun attachPlayer(player: ExoPlayer) {
+    fun attachPlayer(player: ExoPlayerTavroPlayer) {
         if (attachedPlayer === player) {
             updateTextureTransform()
             return
         }
-        attachedPlayer?.clearVideoTextureView(textureView)
+        attachedPlayer?.detachTextureView(textureView)
         attachedPlayer = player
-        player.setVideoTextureView(textureView)
+        player.attachTextureView(textureView)
         updateTextureTransform()
     }
 
-    fun detachPlayer(player: ExoPlayer) {
+    fun detachPlayer(player: ExoPlayerTavroPlayer) {
         if (attachedPlayer === player) {
-            player.clearVideoTextureView(textureView)
+            player.detachTextureView(textureView)
             attachedPlayer = null
         }
     }
 
-    fun setVideoSize(videoSize: VideoSize) {
-        if (videoSize.width <= 0 || videoSize.height <= 0) return
-        videoAspectRatio = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+    fun setVideoSize(width: Int, height: Int, pixelWidthHeightRatio: Float) {
+        if (width <= 0 || height <= 0) return
+        videoAspectRatio = width * pixelWidthHeightRatio / height
         updateTextureTransform()
     }
 

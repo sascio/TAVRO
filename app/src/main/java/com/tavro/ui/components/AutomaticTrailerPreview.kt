@@ -13,12 +13,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
-import androidx.annotation.OptIn
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.common.Player
-import androidx.media3.common.VideoSize
-import androidx.media3.common.PlaybackException
-import androidx.media3.exoplayer.ExoPlayer
 import com.tavro.ui.details.HeroTrailerTextureContainer
 import com.tavro.ui.details.LiquidMuteOrb
 import android.util.Log
@@ -50,6 +44,11 @@ import com.tavro.core.trailer.TrailerPreviewSource
 import com.tavro.core.trailer.orderedHeroTrailerIds
 import com.tavro.core.trailer.TrailerPreviewCandidate
 import com.tavro.core.trailer.TrailerPreviewPolicy
+import com.tavro.player.BufferingProfile
+import com.tavro.player.PlaybackMode
+import com.tavro.player.PlaybackPhase
+import com.tavro.player.PlaybackRequest
+import com.tavro.player.android.ExoPlayerTavroPlayer
 import com.tavro.ui.theme.LocalReduceMotion
 import com.tavro.ui.util.ConnectivityObserver
 import kotlinx.coroutines.CancellationException
@@ -282,7 +281,15 @@ internal fun AutomaticTrailerPreview(
     }
 }
 
-@OptIn(UnstableApi::class)
+/**
+ * Direct-media preview surface. The engine sits behind the common player
+ * contract ([ExoPlayerTavroPlayer], slice S2, [PlaybackMode.HERO_HOME]);
+ * this composable keeps the policy it had inline — busy reporting, the
+ * 15s first-frame timeout, reveal fade and fallback signalling — and only
+ * issues commands / reads state. Direct media keeps the plain data source
+ * (no chunked transfer) and the instant/delayed fast-start split exactly
+ * as the inline player had them.
+ */
 @Composable
 private fun NativeArtworkPreview(
     url: String,
@@ -296,10 +303,22 @@ private fun NativeArtworkPreview(
 ) {
     val context = LocalContext.current
     val player = remember(url) {
-            ExoPlayer.Builder(context)
-                .setLoadControl(com.tavro.ui.details.fastStartLoadControl(instant))
-                .build()
+        ExoPlayerTavroPlayer(context, PlaybackMode.HERO_HOME).apply {
+            load(
+                PlaybackRequest(
+                    url = url,
+                    autoPlay = true,
+                    startMuted = muted,
+                    bufferingProfile = if (instant) {
+                        BufferingProfile.FAST_START_INSTANT
+                    } else {
+                        BufferingProfile.FAST_START
+                    },
+                    preferRangeChunkedTransfer = false,
+                )
+            )
         }
+    }
     var rendered by remember(url) { mutableStateOf(false) }
     var container by remember(url) { mutableStateOf<HeroTrailerTextureContainer?>(null) }
     val previewAlpha by animateFloatAsState(if (rendered) 1f else 0f, tween(if (instant) 100 else 250), label = "nativeArtworkReveal")
@@ -307,37 +326,48 @@ private fun NativeArtworkPreview(
     val finish by rememberUpdatedState(onFinished)
     val fail by rememberUpdatedState(onFailure)
     val firstFrame by rememberUpdatedState(onFirstFrame)
-    DisposableEffect(player, url) {
-        busy(true)
-        val listener = object : Player.Listener {
-            override fun onVideoSizeChanged(videoSize: VideoSize) { container?.setVideoSize(videoSize) }
-            override fun onRenderedFirstFrame() {
+    // Engine state -> the same callbacks the inline listener drove. State
+    // (not one-shot events) carries first-frame/ended/error, so nothing is
+    // lost if the engine reports before this collector subscribes; the
+    // handled flags stop the position ticker re-firing terminal callbacks.
+    LaunchedEffect(player) {
+        var handledFirstFrame = false
+        var handledEnded = false
+        var handledError = false
+        player.state.collect { playerState ->
+            if (playerState.firstFrameRendered && !handledFirstFrame) {
+                handledFirstFrame = true
                 rendered = true
                 firstFrame()
                 Log.d("TavroHeroTrailer", "Native preview first frame")
             }
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) finish()
+            if (playerState.phase == PlaybackPhase.ENDED && !handledEnded) {
+                handledEnded = true
+                finish()
             }
-            override fun onPlayerError(error: PlaybackException) {
-                Log.w("TavroHeroTrailer", "Native preview error code=${error.errorCode}")
+            val playerError = playerState.error
+            if (playerState.phase == PlaybackPhase.ERROR &&
+                playerError != null && !handledError
+            ) {
+                handledError = true
+                Log.w("TavroHeroTrailer", "Native preview error code=${playerError.platformCode}")
                 fail()
             }
         }
-        player.addListener(listener)
-        player.repeatMode = Player.REPEAT_MODE_OFF
-        player.volume = if (muted) 0f else 1f
-        player.setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
-        player.prepare()
-        player.playWhenReady = true
+    }
+    DisposableEffect(player, url) {
+        busy(true)
+        player.onVideoSizeChanged = { width, height, pixelRatio ->
+            container?.setVideoSize(width, height, pixelRatio)
+        }
         onDispose {
-            player.removeListener(listener)
+            player.onVideoSizeChanged = null
             container?.detachPlayer(player)
             player.release()
             busy(false)
         }
     }
-    LaunchedEffect(muted) { player.volume = if (muted) 0f else 1f }
+    LaunchedEffect(player, muted) { player.setMuted(muted) }
     LaunchedEffect(rendered) {
         if (!rendered) {
             delay(15000)
@@ -352,7 +382,6 @@ private fun NativeArtworkPreview(
             factory = { viewContext ->
                 HeroTrailerTextureContainer(viewContext).apply {
                     attachPlayer(player)
-                    setVideoSize(player.videoSize)
                     container = this
                 }
             },

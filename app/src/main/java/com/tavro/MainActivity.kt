@@ -269,16 +269,24 @@ class MainActivity : ComponentActivity() {
         com.tavro.data.sync.supabase.SupabaseSyncManager.getInstance(applicationContext).flushPendingChangesAsync()
     }
 
-    fun enterPipMode() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-                try {
-                    val params = buildPipParams(PipController.isPlaying())
-                    enterPictureInPictureMode(params)
-                } catch (e: Exception) {
-                    android.util.Log.e("MainActivity", "Failed to enter PiP: ${e.message}", e)
-                }
-            }
+    /**
+     * Activity result seam for PiP: returns the platform's own
+     * enterPictureInPictureMode result verbatim. False means the
+     * request was refused or impossible (no system feature, pre-O,
+     * or the platform threw) and playback stays inline; actual
+     * entry/exit still arrives via onPictureInPictureModeChanged.
+     */
+    fun enterPipMode(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+            return false
+        }
+        return try {
+            val params = buildPipParams(PipController.isPlaying())
+            enterPictureInPictureMode(params)
+        } catch (e: Exception) {
+            android.util.Log.e("MainActivity", "Failed to enter PiP: ${e.message}", e)
+            false
         }
     }
 
