@@ -148,11 +148,6 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
 }
 
 // Cinterop needs the fetched headers/frameworks; JVM/Android builds don't.
-tasks.configureEach {
-    if (name.startsWith("cinterop")) {
-        dependsOn(fetchMpvKit)
-    }
-}
 
 kotlin {
     androidTarget {
