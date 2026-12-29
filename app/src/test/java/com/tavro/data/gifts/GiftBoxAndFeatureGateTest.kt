@@ -19,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -96,9 +97,8 @@ class GiftBoxAndFeatureGateTest {
         assertTrue(scenicBanner.isSmoothArtwork)
         assertEquals(1, scenicBanner.frameCount)
         assertEquals("banners/scenic/summer_meadow.webp", scenicBanner.spriteSheetAssetPath)
-        val scenicFrame = PixelArtCatalog.resolveBannerFirstFrame(context, freeScene)
-        assertEquals(1260, scenicFrame.width)
-        assertEquals(400, scenicFrame.height)
+        assertEquals(1260, scenicBanner.frameWidth)
+        assertEquals(400, scenicBanner.frameHeight)
         animatedAssets.keys.forEach { key ->
             val banner = PixelArtCatalog.resolveBanner(key)
             val expectedAsset = animatedAssets[key]
@@ -146,6 +146,18 @@ class GiftBoxAndFeatureGateTest {
                 PixelArtCatalog.resolveBundledAvatarAssetUri("gift:premium_avatar_$index"),
             )
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `Free Summer Meadow decodes its real WebP at full resolution`() {
+        // Legacy Robolectric BitmapFactory shadows stream decoding with a 100x100
+        // placeholder. Exercise the real native decoder for the bundled artwork.
+        val scenicFrame = PixelArtCatalog.resolveBannerFirstFrame(
+            context, EntitlementSnapshot.FREE_STARTER_BANNER_KEY,
+        )
+        assertEquals(1260, scenicFrame.width)
+        assertEquals(400, scenicFrame.height)
     }
 
     @Test
