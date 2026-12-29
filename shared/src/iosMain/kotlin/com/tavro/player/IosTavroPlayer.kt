@@ -8,7 +8,13 @@ import com.tavro.player.mpv.MPV_FORMAT_FLAG
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.objcPtr
 import kotlinx.cinterop.toLong
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,6 +54,12 @@ class IosTavroPlayer(
     private var previewCapFired: Boolean = false
     private var firstFrameFired: Boolean = false
     private var surfaceLayer: CAMetalLayer? = null
+    private var fadeJob: Job? = null
+    private var loadMark: TimeSource.Monotonic.ValueTimeMark? = null
+
+    /** Measured load -> first-frame time of the latest load (Phase 3 metric). */
+    var lastFirstFrameMs: Long? = null
+        private set
 
     private val bridge = MpvBridge(
         onProperty = { name, doubleValue, flagValue -> onMpvProperty(name, doubleValue, flagValue) },
@@ -104,6 +116,7 @@ class IosTavroPlayer(
         currentRequest = request
         previewCapFired = false
         firstFrameFired = false
+        loadMark = TimeSource.Monotonic.markNow()
 
         // Request mapping (skeleton): headers, separate audio, fast start,
         // muted autoplay. Response-header / range-chunk hints are ignored on
@@ -208,10 +221,25 @@ class IosTavroPlayer(
 
     override fun setVolume(volume: Float, fadeMs: Long) {
         if (released) return
-        // Skeleton: fades land on the target value; ramping is Phase 3 polish.
         val clamped = volume.coerceIn(0f, 1f)
-        bridge.setPropertyDouble("volume", clamped * 100.0)
-        _state.update { it.copy(volume = clamped) }
+        fadeJob?.cancel()
+        if (fadeMs <= 0L) {
+            bridge.setPropertyDouble("volume", clamped * 100.0)
+            _state.update { it.copy(volume = clamped) }
+            return
+        }
+        // Ramp in ~16ms steps (tap-to-mute / ambient fades, Phase 3).
+        val from = _state.value.volume
+        val steps = (fadeMs / 16L).coerceIn(1L, 600L).toInt()
+        fadeJob = CoroutineScope(Dispatchers.Default).launch {
+            for (step in 1..steps) {
+                if (released) return@launch
+                val value = from + (clamped - from) * step / steps
+                bridge.setPropertyDouble("volume", value * 100.0)
+                _state.update { it.copy(volume = value) }
+                if (step < steps) delay(fadeMs / steps)
+            }
+        }
     }
 
     override fun setAspectRatioMode(mode: PlayerAspectRatioMode) {
@@ -291,6 +319,7 @@ class IosTavroPlayer(
     override fun release() {
         if (released) return
         released = true
+        fadeJob?.cancel()
         currentRequest = null
         bridge.destroy()
         _state.value = PlayerState()
@@ -401,6 +430,7 @@ class IosTavroPlayer(
             MPV_EVENT_PLAYBACK_RESTART.toInt() -> {
                 if (!firstFrameFired && currentRequest != null) {
                     firstFrameFired = true
+                    lastFirstFrameMs = loadMark?.elapsedNow()?.inWholeMilliseconds
                     _state.update {
                         it.copy(
                             firstFrameRendered = true,
