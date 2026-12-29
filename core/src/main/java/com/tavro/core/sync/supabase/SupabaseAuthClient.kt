@@ -20,7 +20,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import java.io.IOException
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 class SupabaseAuthClient(
     private val supabaseUrl: String = TavroConfig.supabaseUrl.trimEnd('/'),
