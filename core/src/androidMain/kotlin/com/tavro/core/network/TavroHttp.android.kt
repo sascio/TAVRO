@@ -77,3 +77,16 @@ fun metadataTavroHttp(): TavroHttp =
 /** TmdbMediaExtrasClient transport: same metadata client, its 8s/10s profile. */
 fun tmdbExtrasTavroHttp(): TavroHttp =
     DohDns.metadataClient.asTavroHttp(TavroHttpProfiles.tmdbExtras)
+
+/**
+ * AniListClient transport (Wave 7): the same DohDns.metadataClient
+ * TavroApp always injected into AniList, under the metadata profile.
+ * TavroApp calls this once at startup, exactly where it used to pass
+ * DohDns.metadataClient itself, so the captured underlying client is
+ * the same one AniList always used; asTavroHttp's identity cache keeps
+ * the wrapper stable for that client. The per-attempt 10s cap
+ * AniList sets on every request sits below both profile timeouts, so
+ * attempt behaviour matches the pre-migration client.
+ */
+fun aniListTavroHttp(): TavroHttp =
+    DohDns.metadataClient.asTavroHttp(TavroHttpProfiles.metadata)

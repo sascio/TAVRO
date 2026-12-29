@@ -66,7 +66,7 @@ class TavroApp : Application(), SingletonImageLoader.Factory {
         com.tavro.core.util.TmdbBridge.initDiskCache(cacheDir)
         // AniList official GraphQL client: shared pooled metadata client +
         // persistent cache (rate-limited, stale-on-failure offline support).
-        com.tavro.core.anilist.AniListClient.setSharedClient(DohDns.metadataClient)
+        com.tavro.core.anilist.AniListClient.setSharedClient(com.tavro.core.network.aniListTavroHttp())
         com.tavro.core.anilist.AniListClient.initDiskCache(cacheDir)
         com.tavro.core.util.TmdbMediaExtrasClient.initDiskCache(cacheDir)
         com.tavro.core.util.TmdbBridge.configureStaticCatalog(com.tavro.core.config.TavroConfig.staticCatalogBaseUrl)
