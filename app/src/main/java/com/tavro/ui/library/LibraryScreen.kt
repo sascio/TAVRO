@@ -38,8 +38,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -83,6 +81,7 @@ import com.tavro.ui.components.TavroDialogMultiItemRow
 import com.tavro.ui.components.TavroDialogSingleItemRow
 import com.tavro.ui.components.TavroGlassDialog
 import com.tavro.ui.components.LocalSnackbarController
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.library.components.CreatePlaylistDialog
 import com.tavro.ui.library.components.LibraryAmbientHazeBackground
 import com.tavro.ui.library.components.LibraryGlassPill
@@ -694,7 +693,7 @@ fun LibraryScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
+                        imageVector = TavroIconSet.Outlined.DeleteOutline,
                         contentDescription = null,
                         tint = if (count > 0) Color.White else TavroColors.TextWhite42,
                         modifier = Modifier.size(Dimens.iconM)
@@ -765,7 +764,7 @@ fun LibraryScreen(
                 if (isDownloadsTab) R.string.library_action_delete else R.string.library_action_remove
             ),
             dismissText = stringResource(R.string.action_cancel),
-            icon = Icons.Outlined.DeleteOutline,
+            icon = TavroIconSet.Outlined.DeleteOutline,
             isDestructive = true,
             hazeState = hazeState,
             itemPreview = if (previewItems.isNotEmpty()) {

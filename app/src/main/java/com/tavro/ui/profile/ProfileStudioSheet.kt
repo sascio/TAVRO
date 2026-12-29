@@ -48,12 +48,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -101,6 +95,7 @@ import com.tavro.data.profile.ProfileType
 import com.tavro.data.profile.UserProfile
 import com.tavro.data.profile.defaultAvatarPresets
 import com.tavro.data.profile.hashPin
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.ApplyWindowBlurEffect
@@ -983,7 +978,7 @@ private fun ProfileStudioAvatarAndBannerRails(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Remove,
+                                imageVector = TavroIconSet.Outlined.Remove,
                                 contentDescription = "Hide avatar",
                                 tint = TavroColors.DestructiveText,
                                 modifier = Modifier.size(11.dp)
@@ -1139,7 +1134,7 @@ private fun ProfileStudioGiftAvatarsRail(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.SwapHoriz,
+                                imageVector = TavroIconSet.Outlined.SwapHoriz,
                                 contentDescription = "On ${wornByOther.name}",
                                 tint = GoldAccent,
                                 modifier = Modifier.size(11.dp)
@@ -1355,7 +1350,7 @@ private fun ProfileStudioPixelBannersRail(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Check,
+                                imageVector = TavroIconSet.Outlined.Check,
                                 contentDescription = "Selected",
                                 tint = TavroColors.TextDark,
                                 modifier = Modifier.size(12.dp)
@@ -1530,7 +1525,7 @@ private fun ProfileStudioNameFieldSection(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Close,
+                        imageVector = TavroIconSet.Outlined.Close,
                         contentDescription = "Clear",
                         tint = TavroColors.TextWhite54,
                         modifier = Modifier.size(Dimens.iconM)
@@ -1642,7 +1637,7 @@ private fun ProfileStudioRoleSelectorSection(
             Spacer(modifier = Modifier.width(Dimens.spacing8))
 
             Icon(
-                imageVector = Icons.Outlined.KeyboardArrowDown,
+                imageVector = TavroIconSet.Outlined.KeyboardArrowDown,
                 contentDescription = "Select role",
                 tint = TavroColors.TextWhite54,
                 modifier = Modifier
@@ -1739,7 +1734,7 @@ private fun ProfileStudioRoleSelectorSection(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Outlined.Check,
+                                            imageVector = TavroIconSet.Outlined.Check,
                                             contentDescription = "Selected",
                                             tint = TavroColors.TextDark,
                                             modifier = Modifier.size(Dimens.iconXS)

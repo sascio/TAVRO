@@ -32,9 +32,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,6 +72,7 @@ import com.tavro.data.profile.ProfileManager
 import com.tavro.data.profile.ProfileType
 import com.tavro.data.profile.UserProfile
 import com.tavro.ui.components.tvFocusable
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
@@ -355,7 +353,7 @@ fun ProfileManagementSheet(
 
                                     ProfileGlassPill(
                                         text = "Edit profile",
-                                        icon = Icons.Outlined.Edit,
+                                        icon = TavroIconSet.Outlined.Edit,
                                         visualHeight = Dimens.spacing40,
                                         horizontalPadding = Dimens.spacing20,
                                         fontSize = 13,
@@ -424,7 +422,7 @@ fun ProfileManagementSheet(
 
                                 ProfileGlassPill(
                                     text = "Edit profile",
-                                    icon = Icons.Outlined.Edit,
+                                    icon = TavroIconSet.Outlined.Edit,
                                     visualHeight = 44.dp,
                                     horizontalPadding = Dimens.spacing24,
                                     fontSize = 14,
@@ -692,7 +690,7 @@ private fun ProfileManagementBottomDock(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Lock,
+                                        imageVector = TavroIconSet.Outlined.Lock,
                                         contentDescription = "Locked",
                                         tint = Color.White,
                                         modifier = Modifier.size(10.dp)

@@ -57,22 +57,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DownloadDone
-import androidx.compose.material.icons.outlined.Forward10
-import androidx.compose.material.icons.outlined.Forward30
-import androidx.compose.material.icons.outlined.Forward5
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Replay10
-import androidx.compose.material.icons.outlined.Replay30
-import androidx.compose.material.icons.outlined.Replay5
-import androidx.compose.material.icons.outlined.SkipNext
-import androidx.compose.material.icons.outlined.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -127,6 +111,7 @@ import com.tavro.R
 import com.tavro.ui.components.Dot
 import com.tavro.ui.components.tvFocusable
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.Accent
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.AppTypography
@@ -321,7 +306,7 @@ fun PlayerTopBar(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        imageVector = TavroIconSet.AutoMirrored.Outlined.ArrowBack,
                         contentDescription = stringResource(R.string.onboarding_back),
                         tint = Color.White,
                         modifier = Modifier.size(PlayerTokens.IconBackArrow)
@@ -401,7 +386,7 @@ fun PlayerTopBar(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
-                                        imageVector = Icons.Outlined.DownloadDone,
+                                        imageVector = TavroIconSet.Outlined.DownloadDone,
                                         contentDescription = stringResource(R.string.player_offline_desc),
                                         tint = Color.White,
                                         modifier = Modifier.size(Dimens.iconXS)
@@ -657,7 +642,7 @@ fun PlayerCenterCluster(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.SkipPrevious,
+                                imageVector = TavroIconSet.Outlined.SkipPrevious,
                                 contentDescription = prevEpDesc,
                                 tint = Color.White,
                                 modifier = Modifier.size(PlayerTokens.IconEpisodeNav)
@@ -782,7 +767,7 @@ fun PlayerCenterCluster(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.SkipNext,
+                                imageVector = TavroIconSet.Outlined.SkipNext,
                                 contentDescription = nextEpDesc,
                                 tint = Color.White,
                                 modifier = Modifier.size(PlayerTokens.IconEpisodeNav)
@@ -825,9 +810,9 @@ private fun SeekIntervalButton(
     val reduceMotion = LocalReduceMotion.current
 
     val icon = when (intervalSeconds) {
-        5 -> if (isForward) Icons.Outlined.Forward5 else Icons.Outlined.Replay5
-        30 -> if (isForward) Icons.Outlined.Forward30 else Icons.Outlined.Replay30
-        else -> if (isForward) Icons.Outlined.Forward10 else Icons.Outlined.Replay10
+        5 -> if (isForward) TavroIconSet.Outlined.Forward5 else TavroIconSet.Outlined.Replay5
+        30 -> if (isForward) TavroIconSet.Outlined.Forward30 else TavroIconSet.Outlined.Replay30
+        else -> if (isForward) TavroIconSet.Outlined.Forward10 else TavroIconSet.Outlined.Replay10
     }
 
     val alpha by animateFloatAsState(
@@ -1427,7 +1412,7 @@ fun PlayerActionDock(
 
                     if (onOpenInfo != null) {
                         DockBareIcon(
-                            icon = Icons.Outlined.Info,
+                            icon = TavroIconSet.Outlined.Info,
                             contentDescription = stringResource(R.string.player_info_desc),
                             hasDot = false,
                             onClick = onOpenInfo
@@ -1462,7 +1447,7 @@ fun PlayerActionDock(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
+                        imageVector = TavroIconSet.Outlined.ChevronRight,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier
@@ -1779,7 +1764,7 @@ fun PlayerBottomControls(
                             horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Star,
+                                imageVector = TavroIconSet.Filled.Star,
                                 contentDescription = null,
                                 tint = ImdbGold,
                                 modifier = Modifier.size(13.dp)

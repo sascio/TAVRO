@@ -18,8 +18,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -41,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tavro.core.streams.StreamItem
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.Accent
 import com.tavro.ui.theme.Background
 import com.tavro.ui.theme.Dimens
@@ -630,7 +629,7 @@ fun EditorialDownloadIndicator(
     ) {
         if (arrowAlpha > 0.01f) {
             Icon(
-                imageVector = Icons.Filled.ArrowDownward,
+                imageVector = TavroIconSet.Filled.ArrowDownward,
                 contentDescription = null,
                 tint = tintColor,
                 modifier = Modifier

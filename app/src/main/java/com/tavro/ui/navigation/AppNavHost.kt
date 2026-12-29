@@ -12,9 +12,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +27,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import com.tavro.ui.icons.TavroIconSet
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import androidx.compose.ui.Modifier
@@ -2090,7 +2088,7 @@ private fun TvQuickRemotePill(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Outlined.LinkOff,
+                imageVector = TavroIconSet.Outlined.LinkOff,
                 contentDescription = "Disconnect TV",
                 tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f),
                 modifier = Modifier.size(14.dp)

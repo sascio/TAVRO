@@ -19,9 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CardGiftcard
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tavro.data.gifts.GiftManager
 import com.tavro.data.preferences.GlassStyle
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroGlassTokens
@@ -141,7 +139,7 @@ fun HomeGiftBanner(
                 horizontalArrangement = Arrangement.Center
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.CardGiftcard,
+                    imageVector = TavroIconSet.Outlined.CardGiftcard,
                     contentDescription = null,
                     tint = Color(0xFF46D2FF),
                     modifier = Modifier.size(16.dp)
@@ -160,7 +158,7 @@ fun HomeGiftBanner(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
+                    imageVector = TavroIconSet.Outlined.ChevronRight,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.72f),
                     modifier = Modifier.size(14.dp)

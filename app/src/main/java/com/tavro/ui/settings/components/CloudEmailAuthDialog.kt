@@ -7,12 +7,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -65,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.tavro.R
 import com.tavro.core.sync.supabase.SupabaseSession
 import com.tavro.data.sync.supabase.SupabaseSyncManager
+import com.tavro.ui.icons.TavroIconSet
 import kotlinx.coroutines.launch
 
 private enum class EmailMode(val title: Int, val action: Int) {
@@ -159,7 +154,7 @@ internal fun CloudEmailAuthDialog(
                 label = { Text(stringResource(R.string.cloud_email_address)) },
                 shape = fieldShape,
                 colors = fieldColors,
-                leadingIcon = if (asScreen) { { Icon(Icons.Outlined.Email, contentDescription = null) } } else null,
+                leadingIcon = if (asScreen) { { Icon(TavroIconSet.Outlined.Email, contentDescription = null) } } else null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
             )
@@ -186,11 +181,11 @@ internal fun CloudEmailAuthDialog(
                     singleLine = true,
                     shape = fieldShape,
                     colors = fieldColors,
-                    leadingIcon = if (asScreen) { { Icon(Icons.Outlined.Lock, contentDescription = null) } } else null,
+                    leadingIcon = if (asScreen) { { Icon(TavroIconSet.Outlined.Lock, contentDescription = null) } } else null,
                     trailingIcon = {
                         IconButton(enabled = !busy, onClick = { showPassword = !showPassword }) {
                             Icon(
-                                imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                imageVector = if (showPassword) TavroIconSet.Outlined.VisibilityOff else TavroIconSet.Outlined.Visibility,
                                 contentDescription = stringResource(if (showPassword) R.string.cloud_email_hide_password else R.string.cloud_email_show_password),
                             )
                         }
@@ -296,7 +291,7 @@ internal fun CloudEmailAuthDialog(
                             modifier = Modifier.align(Alignment.Start),
                             onClick = { if (mode == EmailMode.LOGIN) onClose() else changeMode(EmailMode.LOGIN) },
                         ) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.settings_account_back), tint = Color.White)
+                            Icon(TavroIconSet.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.settings_account_back), tint = Color.White)
                         }
                     }
                     if (languageLabel != null && onLanguageClick != null) {

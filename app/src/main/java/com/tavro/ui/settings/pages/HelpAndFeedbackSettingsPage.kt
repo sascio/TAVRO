@@ -10,8 +10,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -35,6 +33,7 @@ import com.tavro.core.telemetry.*
 import com.tavro.data.preferences.PreferencesRepository
 import com.tavro.data.sync.supabase.SupabaseSyncManager
 import com.tavro.data.telemetry.AppCrashReporter
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.settings.components.*
 import com.tavro.ui.theme.*
 import kotlinx.coroutines.launch
@@ -195,7 +194,7 @@ fun HelpAndFeedbackSettingsPage(
             subtitle = "Opens the TAVRO issue tracker so you can review what you share",
             onClick = { openExternalUrl(ecosystemLinks.githubIssues) },
             trailingContent = {
-                FeedbackRowChevron(icon = Icons.Outlined.BugReport)
+                FeedbackRowChevron(icon = TavroIconSet.Outlined.BugReport)
             },
         )
 
@@ -204,21 +203,21 @@ fun HelpAndFeedbackSettingsPage(
             subtitle = "Suggest an improvement on the TAVRO issue tracker",
             onClick = { openExternalUrl(ecosystemLinks.githubIssues) },
             trailingContent = {
-                FeedbackRowChevron(icon = Icons.Outlined.Lightbulb)
+                FeedbackRowChevron(icon = TavroIconSet.Outlined.Lightbulb)
             },
         )
 
         OpenSettingsRow(
             title = "Private Support Tickets",
             subtitle = "The first-party private support service is not available in this build.",
-            trailingContent = { FeedbackRowChevron(icon = Icons.Outlined.Lock) },
+            trailingContent = { FeedbackRowChevron(icon = TavroIconSet.Outlined.Lock) },
         )
         Spacer(modifier = Modifier.height(Dimens.spacing8))
         OpenSettingsSectionHeader(title = "Diagnostics & Privacy")
         OpenSettingsRow(
             title = "Automatic Crash Reporting",
             subtitle = "Disabled in this build. No crash reports are uploaded.",
-            trailingContent = { FeedbackRowChevron(icon = Icons.Outlined.Lock) },
+            trailingContent = { FeedbackRowChevron(icon = TavroIconSet.Outlined.Lock) },
         )
         SettingsMetadataChip(text = "v${diagnostics.appVersion}", hazeState = hazeState)
 
@@ -231,7 +230,7 @@ fun HelpAndFeedbackSettingsPage(
             subtitle = "Public technical issue tracker & open-source changelog",
             onClick = { openExternalUrl(ecosystemLinks.githubIssues) },
             trailingContent = {
-                FeedbackRowChevron(icon = Icons.Outlined.OpenInNew)
+                FeedbackRowChevron(icon = TavroIconSet.Outlined.OpenInNew)
             },
         )
     }
@@ -250,7 +249,7 @@ private fun FeedbackRowChevron(icon: ImageVector) {
             modifier = Modifier.size(18.dp),
         )
         Icon(
-            imageVector = Icons.Outlined.ChevronRight,
+            imageVector = TavroIconSet.Outlined.ChevronRight,
             contentDescription = null,
             tint = SettingsTokens.TextWhite42,
             modifier = Modifier.size(16.dp),
@@ -342,7 +341,7 @@ private fun FeedbackComposerDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
+                            imageVector = TavroIconSet.Outlined.CheckCircle,
                             contentDescription = null,
                             tint = StatusAnsweredMint,
                             modifier = Modifier.size(22.dp),
@@ -401,7 +400,7 @@ private fun FeedbackComposerDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Shield,
+                                imageVector = TavroIconSet.Outlined.Shield,
                                 contentDescription = null,
                                 tint = SettingsTokens.TextWhite54,
                                 modifier = Modifier.size(15.dp),

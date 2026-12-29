@@ -10,8 +10,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -38,6 +36,7 @@ import com.tavro.data.profile.ProfileType
 import com.tavro.data.profile.UserProfile
 import com.tavro.data.sync.supabase.SupabaseSyncManager
 import com.tavro.ui.components.tvFocusable
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.profile.AvatarWithThinRing
 import com.tavro.ui.profile.DetroitProfileUnlockDialog
 import com.tavro.ui.theme.LocalAmoledMode
@@ -131,7 +130,7 @@ internal fun PostAuthProfileGrid(profiles: List<UserProfile>, onProfileClick: (U
                         )
                         if (profile.isPinLocked) {
                             Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFF26262A)), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Outlined.Lock, contentDescription = stringResource(R.string.post_auth_profile_locked), tint = Color.White, modifier = Modifier.size(18.dp))
+                                Icon(TavroIconSet.Outlined.Lock, contentDescription = stringResource(R.string.post_auth_profile_locked), tint = Color.White, modifier = Modifier.size(18.dp))
                             }
                         }
                     }

@@ -14,10 +14,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -42,6 +38,7 @@ import com.tavro.ui.components.EmptyState
 import com.tavro.ui.components.ErrorState
 import com.tavro.ui.components.PosterCard
 import com.tavro.ui.components.tvFocusable
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.*
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -189,7 +186,7 @@ fun InPluginSearchOverlay(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        imageVector = TavroIconSet.AutoMirrored.Outlined.ArrowBack,
                         contentDescription = "Close search",
                         tint = TextPrimary,
                         modifier = Modifier.size(Dimens.iconM)
@@ -216,7 +213,7 @@ fun InPluginSearchOverlay(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Search,
+                            imageVector = TavroIconSet.Outlined.Search,
                             contentDescription = null,
                             tint = if (query.isNotEmpty()) TextPrimary else TextTertiary,
                             modifier = Modifier.size(Dimens.iconM)
@@ -267,7 +264,7 @@ fun InPluginSearchOverlay(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Close,
+                                    imageVector = TavroIconSet.Outlined.Close,
                                     contentDescription = "Clear search",
                                     tint = TextSecondary,
                                     modifier = Modifier.size(Dimens.iconS)

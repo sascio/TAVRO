@@ -10,6 +10,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import com.tavro.MainActivity
 import com.tavro.data.preferences.PreferencesRepository
+import com.tavro.ui.icons.TavroIconSet
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,9 +41,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.WifiOff
 import com.tavro.ui.icons.LucideIcons
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -697,7 +695,7 @@ fun PlayerScreen(
                         modifier = Modifier.widthIn(max = 520.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.WifiOff,
+                            imageVector = TavroIconSet.Outlined.WifiOff,
                             contentDescription = null,
                             tint = TavroColors.TextWhite72,
                             modifier = Modifier.size(Dimens.spacing48)
@@ -1179,7 +1177,7 @@ fun PlayerScreen(
                     ),
                     confirmText = stringResource(R.string.player_switch_to_quality, conflict.recommendedQuality),
                     dismissText = stringResource(R.string.player_continue_anyway),
-                    icon = Icons.Outlined.WifiOff,
+                    icon = TavroIconSet.Outlined.WifiOff,
                     onConfirm = { viewModel.confirmSwitchToRecommendedQuality() },
                     onDismiss = { viewModel.continueAnywayWithConflictQuality() }
                 )
@@ -1477,7 +1475,7 @@ fun UpNextCountdownCard(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Close,
+                                imageVector = TavroIconSet.Outlined.Close,
                                 contentDescription = stringResource(R.string.player_dismiss_desc),
                                 tint = TavroColors.TextWhite72,
                                 modifier = Modifier.size(Dimens.iconS)

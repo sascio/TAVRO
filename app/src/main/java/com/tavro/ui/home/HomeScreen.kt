@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import com.tavro.R
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.delay
 import com.tavro.ui.theme.rememberWindowDimensions
@@ -58,8 +59,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tavro.core.model.CatalogRow
 import com.tavro.core.model.MediaItem
 import com.tavro.core.registry.PluginRegistry
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Extension
 import com.tavro.ui.components.EmptyState
 import com.tavro.ui.components.SnapWheelSelector
 import com.tavro.ui.components.CompactErrorState
@@ -374,7 +373,7 @@ fun HomeScreen(
                     ) {
                         if (state.error is com.tavro.ui.util.UserError.NoSources) {
                             EmptyState(
-                                icon = Icons.Outlined.Extension,
+                                icon = TavroIconSet.Outlined.Extension,
                                 title = stringResource(R.string.error_no_sources_title),
                                 message = stringResource(R.string.error_no_sources_hint),
                                 actionLabel = if (onNavigateToPluginManager != null) {
@@ -407,7 +406,7 @@ fun HomeScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             EmptyState(
-                                icon = Icons.Outlined.Extension,
+                                icon = TavroIconSet.Outlined.Extension,
                                 title = stringResource(R.string.error_no_sources_title),
                                 message = stringResource(R.string.error_no_sources_hint),
                                 actionLabel = if (onNavigateToPluginManager != null) {

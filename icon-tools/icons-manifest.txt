@@ -1,0 +1,160 @@
+# Icons generated into TAVRO's own icon set (TavroIconSet), one per line:
+#   <style>/<Name>            e.g. outlined/Check, filled/Star
+#   automirrored/<style>/<Name>   RTL-mirrored variants (autoMirror = true)
+# Regenerate with: python3 icon-tools/generate_tavro_icons.py
+# Batch 1: the most-imported outlined icons plus one auto-mirrored icon.
+# Batch 2: next most-used outlined icons (scan order), chosen so the most
+# call-site files convert fully and drop their material-icon imports.
+# Batch 3: scan's top remaining icons, including the first filled and
+# auto-mirrored filled variants.
+# Batch 4: every remaining icon used by 2 files (scan order), so
+# wildcard-import files whose uses are all covered convert too.
+# Batch 5: the 15 icons that each unlock one whole file (every other
+# icon those files use is already generated), scan order.
+# Batch 6: the 13 icons that unlock the next 5 whole files
+# (smallest remaining missing-icon sets), scan order.
+# Batch 7: the 17 icons that unlock the next 4 whole files
+# (CastPickerSheet, PlayerControls, RecommenderScreen,
+# TvCompanionSheet), scan order.
+# Batch 8: the final 23 icons, unlocking the last 2 files
+# (PluginManagerScreen, SettingsSearch). After this batch no
+# production file imports material icons; the extended-icons
+# dependency is then only needed by the path-data test.
+automirrored/filled/ArrowBack
+automirrored/filled/ArrowForward
+automirrored/outlined/ArrowBack
+automirrored/outlined/ArrowForward
+automirrored/outlined/ArrowForwardIos
+automirrored/outlined/Backspace
+automirrored/outlined/NavigateBefore
+automirrored/outlined/NavigateNext
+automirrored/outlined/OpenInNew
+automirrored/outlined/PlaylistAdd
+automirrored/outlined/Send
+automirrored/outlined/Undo
+filled/Add
+filled/ArrowDownward
+filled/Check
+filled/CheckCircle
+filled/CheckCircleOutline
+filled/Close
+filled/DeleteOutline
+filled/Refresh
+filled/Star
+outlined/AcUnit
+outlined/AccountCircle
+outlined/Add
+outlined/AutoAwesome
+outlined/AutoDelete
+outlined/Block
+outlined/Bolt
+outlined/Bookmark
+outlined/BookmarkBorder
+outlined/BugReport
+outlined/Cable
+outlined/CardGiftcard
+outlined/CastConnected
+outlined/Check
+outlined/CheckCircle
+outlined/CheckCircleOutline
+outlined/ChevronRight
+outlined/CleaningServices
+outlined/Close
+outlined/CloudDownload
+outlined/CloudOff
+outlined/CloudSync
+outlined/ConfirmationNumber
+outlined/ContentCopy
+outlined/ContentPaste
+outlined/Delete
+outlined/DeleteOutline
+outlined/DeleteSweep
+outlined/Description
+outlined/Dns
+outlined/Download
+outlined/DownloadDone
+outlined/DownloadForOffline
+outlined/Edit
+outlined/Email
+outlined/ErrorOutline
+outlined/ExpandLess
+outlined/ExpandMore
+outlined/Extension
+outlined/FavoriteBorder
+outlined/FileDownload
+outlined/FileUpload
+outlined/FormatListNumbered
+outlined/Forward10
+outlined/Forward30
+outlined/Forward5
+outlined/GraphicEq
+outlined/HighQuality
+outlined/History
+outlined/Home
+outlined/Hub
+outlined/Info
+outlined/Key
+outlined/Keyboard
+outlined/KeyboardArrowDown
+outlined/KeyboardArrowLeft
+outlined/KeyboardArrowRight
+outlined/KeyboardArrowUp
+outlined/Language
+outlined/LightMode
+outlined/Lightbulb
+outlined/Link
+outlined/LinkOff
+outlined/LocalFlorist
+outlined/Lock
+outlined/Memory
+outlined/MoreHoriz
+outlined/MoreVert
+outlined/MotionPhotosOff
+outlined/Movie
+outlined/OpenInNew
+outlined/Pause
+outlined/Person
+outlined/PlayArrow
+outlined/PlayCircle
+outlined/PlayCircleOutline
+outlined/PlaylistAdd
+outlined/Public
+outlined/RecordVoiceOver
+outlined/Refresh
+outlined/Remove
+outlined/Replay10
+outlined/Replay30
+outlined/Replay5
+outlined/Search
+outlined/Security
+outlined/Settings
+outlined/SettingsBackupRestore
+outlined/SettingsRemote
+outlined/Share
+outlined/Shield
+outlined/SkipNext
+outlined/SkipPrevious
+outlined/SmartDisplay
+outlined/Speed
+outlined/Stop
+outlined/Storage
+outlined/Subtitles
+outlined/SupportAgent
+outlined/SwapHoriz
+outlined/Sync
+outlined/SystemUpdateAlt
+outlined/TextFields
+outlined/TouchApp
+outlined/Tune
+outlined/Tv
+outlined/UploadFile
+outlined/Vibration
+outlined/VideoLibrary
+outlined/ViewCarousel
+outlined/ViewStream
+outlined/Visibility
+outlined/VisibilityOff
+outlined/WarningAmber
+outlined/Widgets
+outlined/Wifi
+outlined/WifiOff

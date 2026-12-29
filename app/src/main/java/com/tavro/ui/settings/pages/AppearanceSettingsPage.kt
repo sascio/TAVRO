@@ -18,8 +18,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -58,6 +56,7 @@ import com.tavro.data.preferences.MediaDetailsLayoutStyle
 import com.tavro.data.preferences.SectionLabelStyle
 import com.tavro.data.preferences.Top10Style
 import com.tavro.ui.components.TavroGlassDialog
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.longpress.LongPressSheetStyle
 import com.tavro.ui.settings.components.*
 import com.tavro.ui.settings.models.SettingsPage
@@ -135,7 +134,7 @@ fun AppearanceSettingsPage(
                         modifier = Modifier.widthIn(max = 148.dp)
                     )
                     Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
+                        imageVector = TavroIconSet.Outlined.ChevronRight,
                         contentDescription = null,
                         tint = SettingsTokens.TextWhite42,
                         modifier = Modifier.size(18.dp)
@@ -171,7 +170,7 @@ fun AppearanceSettingsPage(
                         modifier = Modifier.widthIn(max = 148.dp)
                     )
                     Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
+                        imageVector = TavroIconSet.Outlined.ChevronRight,
                         contentDescription = null,
                         tint = SettingsTokens.TextWhite42,
                         modifier = Modifier.size(18.dp)
@@ -398,7 +397,7 @@ fun LayoutSettingsPage(
                                 modifier = Modifier.widthIn(max = 148.dp)
                             )
                             Icon(
-                                imageVector = Icons.Outlined.ChevronRight,
+                                imageVector = TavroIconSet.Outlined.ChevronRight,
                                 contentDescription = null,
                                 tint = SettingsTokens.TextWhite42,
                                 modifier = Modifier.size(18.dp)
@@ -773,7 +772,7 @@ private fun LayoutNavigationRow(page: SettingsPage, onOpenPage: (SettingsPage) -
         onClick = { onOpenPage(page) },
         trailingContent = {
             Icon(
-                imageVector = Icons.Outlined.ChevronRight,
+                imageVector = TavroIconSet.Outlined.ChevronRight,
                 contentDescription = null,
                 tint = SettingsTokens.TextWhite42,
                 modifier = Modifier.size(18.dp)

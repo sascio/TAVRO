@@ -32,8 +32,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,6 +61,7 @@ import com.tavro.download.DownloadItem
 import com.tavro.download.DownloadState
 import com.tavro.ui.components.AppAsyncImage
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.library.LibraryColors
 import com.tavro.ui.library.LibraryDimens
 import com.tavro.ui.library.LibraryFilter
@@ -335,7 +334,7 @@ fun SavedWallTab(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     LibraryGlassIconTile(
-                        icon = Icons.Outlined.Download,
+                        icon = TavroIconSet.Outlined.Download,
                         contentDescription = null,
                         size = Dimens.spacing48,
                         radius = 16.dp,

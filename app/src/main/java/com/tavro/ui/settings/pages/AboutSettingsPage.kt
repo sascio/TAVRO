@@ -13,11 +13,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -42,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.tavro.data.update.AppUpdateConfig
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.settings.components.*
 import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.AppTypography
@@ -137,7 +133,7 @@ fun AboutSettingsPage(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.FavoriteBorder,
+                        imageVector = TavroIconSet.Outlined.FavoriteBorder,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(24.dp)
@@ -195,7 +191,7 @@ fun AboutSettingsPage(
             onClick = { onNavigateToUpdates?.invoke() },
             trailingContent = {
                 Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
+                    imageVector = TavroIconSet.Outlined.ChevronRight,
                     contentDescription = null,
                     tint = SettingsTokens.TextWhite42,
                     modifier = Modifier.size(16.dp)
@@ -209,7 +205,7 @@ fun AboutSettingsPage(
             onClick = { openUrl("https://sascio.github.io/TAVRO/") },
             trailingContent = {
                 Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
+                    imageVector = TavroIconSet.Outlined.ChevronRight,
                     contentDescription = null,
                     tint = SettingsTokens.TextWhite42,
                     modifier = Modifier.size(16.dp)
@@ -223,7 +219,7 @@ fun AboutSettingsPage(
             onClick = { openUrl(AppUpdateConfig.GITHUB_REPO_URL) },
             trailingContent = {
                 Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
+                    imageVector = TavroIconSet.Outlined.ChevronRight,
                     contentDescription = null,
                     tint = SettingsTokens.TextWhite42,
                     modifier = Modifier.size(16.dp)
@@ -237,7 +233,7 @@ fun AboutSettingsPage(
             onClick = { showLicensesDialog = true },
             trailingContent = {
                 Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
+                    imageVector = TavroIconSet.Outlined.ChevronRight,
                     contentDescription = null,
                     tint = SettingsTokens.TextWhite42,
                     modifier = Modifier.size(16.dp)
@@ -251,7 +247,7 @@ fun AboutSettingsPage(
             onClick = { showPrivacyDialog = true },
             trailingContent = {
                 Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
+                    imageVector = TavroIconSet.Outlined.ChevronRight,
                     contentDescription = null,
                     tint = SettingsTokens.TextWhite42,
                     modifier = Modifier.size(16.dp)
@@ -298,7 +294,7 @@ fun AboutSettingsPage(
         // In-App Open-Source Licenses Glass Dialog
         if (showLicensesDialog) {
             AboutGlassInfoDialog(
-                icon = Icons.Outlined.Description,
+                icon = TavroIconSet.Outlined.Description,
                 title = "Open-Source Licenses",
                 subtitle = "Third-Party Libraries & Notices",
                 intro = "TAVRO is 100% owned by the project owner — all rights reserved. Copying, distribution or modification without prior written permission is strictly prohibited. Third-party libraries below remain under their own licenses (Apache 2.0 and MIT):",
@@ -325,7 +321,7 @@ fun AboutSettingsPage(
         // In-App Privacy Architecture Glass Dialog
         if (showPrivacyDialog) {
             AboutGlassInfoDialog(
-                icon = Icons.Outlined.Security,
+                icon = TavroIconSet.Outlined.Security,
                 title = "Privacy Architecture",
                 subtitle = "Zero telemetry & local storage",
                 intro = "Built around local-first data isolation:",

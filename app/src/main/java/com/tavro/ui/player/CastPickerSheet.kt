@@ -19,17 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.LinkOff
-import androidx.compose.material.icons.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.PlayCircle
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.SettingsRemote
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.SmartDisplay
-import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -62,6 +51,7 @@ import com.tavro.data.tv.TvDevice
 import com.tavro.data.tv.TvHandoffPayload
 import com.tavro.ui.components.LocalSnackbarController
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
@@ -152,7 +142,7 @@ fun CastPickerSheet(
                         BufferingSpinnerArc(modifier = Modifier.size(Dimens.iconM))
                     } else {
                         Icon(
-                            imageVector = Icons.Outlined.Refresh,
+                            imageVector = TavroIconSet.Outlined.Refresh,
                             contentDescription = "Scan for devices",
                             tint = Color.White,
                             modifier = Modifier.size(Dimens.iconM)
@@ -288,7 +278,7 @@ fun CastPickerSheet(
                             imageVector = if (tvConnectionState == TvConnectionState.CONNECTED) {
                                 LucideIcons.CastConnected
                             } else {
-                                Icons.Outlined.Tv
+                                TavroIconSet.Outlined.Tv
                             },
                             contentDescription = null,
                             tint = PlayerTokens.LabelDark,
@@ -365,7 +355,7 @@ fun CastPickerSheet(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.SettingsRemote,
+                                    imageVector = TavroIconSet.Outlined.SettingsRemote,
                                     contentDescription = "Open TV Remote",
                                     tint = PlayerTokens.LabelDark,
                                     modifier = Modifier.size(Dimens.iconS)
@@ -403,7 +393,7 @@ fun CastPickerSheet(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.LinkOff,
+                                    imageVector = TavroIconSet.Outlined.LinkOff,
                                     contentDescription = null,
                                     tint = TavroColors.TextWhite88,
                                     modifier = Modifier.size(Dimens.iconS)
@@ -454,7 +444,7 @@ fun CastPickerSheet(
                             modifier = Modifier.weight(1f).padding(end = Dimens.spacing8)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Tv,
+                                imageVector = TavroIconSet.Outlined.Tv,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(Dimens.iconM)
@@ -515,7 +505,7 @@ fun CastPickerSheet(
                             modifier = Modifier.weight(1f).padding(end = Dimens.spacing8)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.SettingsRemote,
+                                imageVector = TavroIconSet.Outlined.SettingsRemote,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(Dimens.iconM)
@@ -539,7 +529,7 @@ fun CastPickerSheet(
                             }
                         }
                         Icon(
-                            imageVector = Icons.Outlined.OpenInNew,
+                            imageVector = TavroIconSet.Outlined.OpenInNew,
                             contentDescription = null,
                             tint = TavroColors.TextWhite54,
                             modifier = Modifier.size(Dimens.iconS)
@@ -609,7 +599,7 @@ fun CastPickerSheet(
                     modifier = Modifier.padding(horizontal = Dimens.spacing16)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
+                        imageVector = TavroIconSet.Outlined.ContentCopy,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(Dimens.iconS)
@@ -685,10 +675,10 @@ private fun CastPickerExternalPlayersSection(
             ) {
                 Icon(
                     imageVector = when (player.id) {
-                        "vlc" -> Icons.Outlined.PlayCircle
-                        "mx" -> Icons.Outlined.SmartDisplay
-                        "system" -> Icons.Outlined.Share
-                        else -> Icons.Outlined.PlayArrow
+                        "vlc" -> TavroIconSet.Outlined.PlayCircle
+                        "mx" -> TavroIconSet.Outlined.SmartDisplay
+                        "system" -> TavroIconSet.Outlined.Share
+                        else -> TavroIconSet.Outlined.PlayArrow
                     },
                     contentDescription = null,
                     tint = Color.White,
@@ -704,7 +694,7 @@ private fun CastPickerExternalPlayersSection(
                 )
             }
             Icon(
-                imageVector = Icons.Outlined.OpenInNew,
+                imageVector = TavroIconSet.Outlined.OpenInNew,
                 contentDescription = null,
                 tint = TavroColors.TextWhite54,
                 modifier = Modifier.size(Dimens.iconS)
@@ -807,7 +797,7 @@ private fun CastPickerDlnaSection(
                     modifier = Modifier.weight(1f).padding(end = Dimens.spacing8)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Tv,
+                        imageVector = TavroIconSet.Outlined.Tv,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(Dimens.iconM)

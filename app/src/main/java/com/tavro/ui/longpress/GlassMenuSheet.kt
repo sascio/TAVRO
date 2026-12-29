@@ -33,11 +33,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -83,6 +78,7 @@ import com.tavro.core.model.MediaType
 import com.tavro.ui.components.AppAsyncImage
 import com.tavro.ui.components.rememberPosterTint
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.library.sanitizeTitle
 import com.tavro.ui.theme.Accent
 import com.tavro.ui.theme.AppFontFamily
@@ -456,7 +452,7 @@ fun GlassMenuSheet(
                 if (actions.onAddToPlaylist != null) {
                     GlassMenuRow(
                         label = "Add to playlist",
-                        icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
+                        icon = TavroIconSet.AutoMirrored.Outlined.PlaylistAdd,
                         onClick = {
                             try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Throwable) {}
                             dismissWithAnim()
@@ -468,7 +464,7 @@ fun GlassMenuSheet(
 
                 GlassMenuRow(
                     label = "Share",
-                    icon = Icons.Outlined.Share,
+                    icon = TavroIconSet.Outlined.Share,
                     onClick = {
                         try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Throwable) {}
                         dismissWithAnim()
@@ -480,7 +476,7 @@ fun GlassMenuSheet(
 
                 GlassMenuRow(
                     label = "View details",
-                    icon = Icons.Outlined.Info,
+                    icon = TavroIconSet.Outlined.Info,
                     onClick = {
                         try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Throwable) {}
                         dismissWithAnim()
@@ -492,7 +488,7 @@ fun GlassMenuSheet(
 
                 GlassMenuRow(
                     label = "Not interested",
-                    icon = Icons.Outlined.Block,
+                    icon = TavroIconSet.Outlined.Block,
                     tint = LongPressDestructive,
                     onClick = {
                         try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Throwable) {}

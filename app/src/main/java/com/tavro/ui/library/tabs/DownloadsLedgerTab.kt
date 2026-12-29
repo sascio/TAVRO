@@ -25,11 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +53,7 @@ import com.tavro.download.DownloadRepository
 import com.tavro.download.DownloadState
 import com.tavro.download.StorageStats
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.library.LibraryColors
 import com.tavro.ui.library.LibraryDimens
 import com.tavro.ui.library.LibraryTypography
@@ -366,7 +362,7 @@ fun DownloadsLedgerTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Info,
+                            imageVector = TavroIconSet.Outlined.Info,
                             contentDescription = null,
                             tint = TavroColors.TextWhite72,
                             modifier = Modifier.size(Dimens.iconS)
@@ -456,7 +452,7 @@ fun DownloadsLedgerTab(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     LibraryGlassIconTile(
-                        icon = Icons.Outlined.Download,
+                        icon = TavroIconSet.Outlined.Download,
                         contentDescription = null,
                         size = Dimens.spacing48,
                         radius = 16.dp,
@@ -852,7 +848,7 @@ private fun TvSeriesHeaderRow(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.OpenInNew,
+                        imageVector = TavroIconSet.Outlined.OpenInNew,
                         contentDescription = viewSeriesDesc,
                         tint = TavroColors.TextWhite54,
                         modifier = Modifier.size(Dimens.iconM)
@@ -861,7 +857,7 @@ private fun TvSeriesHeaderRow(
             }
 
             Icon(
-                imageVector = Icons.Outlined.KeyboardArrowDown,
+                imageVector = TavroIconSet.Outlined.KeyboardArrowDown,
                 contentDescription = stringResource(
                     if (isExpanded) R.string.library_collapse_episodes else R.string.library_expand_episodes
                 ),

@@ -18,10 +18,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -37,6 +33,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.player.subtitles.AnimatedCaptionCue
 import com.tavro.ui.player.subtitles.CaptionAnimationStyle
 import com.tavro.ui.player.subtitles.CaptionBackgroundStyle
@@ -1047,7 +1044,7 @@ private fun LiveCinemaTopTelemetryRow(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Refresh,
+                    imageVector = TavroIconSet.Outlined.Refresh,
                     contentDescription = null,
                     tint = TavroColors.TextWhite88,
                     modifier = Modifier.size(Dimens.iconXS)
@@ -1075,7 +1072,7 @@ private fun LiveCinemaTopTelemetryRow(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Memory,
+                        imageVector = TavroIconSet.Outlined.Memory,
                         contentDescription = null,
                         tint = TavroColors.TextWhite96,
                         modifier = Modifier.size(Dimens.iconXS)
@@ -1156,7 +1153,7 @@ private fun LiveCinemaBottomTelemetryRow(
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Speed,
+                    imageVector = TavroIconSet.Outlined.Speed,
                     contentDescription = null,
                     tint = TavroColors.TextWhite72,
                     modifier = Modifier.size(Dimens.iconXS)

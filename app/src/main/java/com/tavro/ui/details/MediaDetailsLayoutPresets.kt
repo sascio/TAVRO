@@ -38,13 +38,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CastConnected
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.PlaylistAdd
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -92,6 +85,7 @@ import com.tavro.ui.components.ProgressBarThin
 import com.tavro.ui.components.formatImdbScoreValue
 import com.tavro.ui.components.rememberPosterTint
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.AppSmallFontFamily
 import com.tavro.ui.theme.AppTypography
@@ -454,7 +448,7 @@ fun MediaDetailsPresetBlock(
     onPlayOnTv: () -> Unit,
     alphaProvider: () -> Float,
     downloadLabel: String? = null,
-    downloadIcon: ImageVector = Icons.Outlined.Download,
+    downloadIcon: ImageVector = TavroIconSet.Outlined.Download,
     isDownloadActive: Boolean = false,
     watchlistLabel: String? = null,
     modifier: Modifier = Modifier
@@ -475,8 +469,8 @@ fun MediaDetailsPresetBlock(
         ?: stringResource(R.string.details_download)
     val shareLabel = stringResource(R.string.details_share)
     val tvLabel = stringResource(if (isTvConnected) R.string.details_on_tv else R.string.details_tv)
-    val saveIcon = if (isInWatchlist) Icons.Outlined.Check else LucideIcons.Bookmark
-    val tvIcon = if (isTvConnected) Icons.Outlined.CastConnected else Icons.Outlined.Tv
+    val saveIcon = if (isInWatchlist) TavroIconSet.Outlined.Check else LucideIcons.Bookmark
+    val tvIcon = if (isTvConnected) TavroIconSet.Outlined.CastConnected else TavroIconSet.Outlined.Tv
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -520,11 +514,11 @@ fun MediaDetailsPresetBlock(
                 GhostActionRow(
                     actions = buildList {
                         add(GhostActionSpec(saveIcon, saveLabel, isInWatchlist, onWatchlist))
-                        add(GhostActionSpec(Icons.Outlined.PlaylistAdd, listLabel, isInPlaylist, onPlaylist, showDot = isInPlaylist))
+                        add(GhostActionSpec(TavroIconSet.Outlined.PlaylistAdd, listLabel, isInPlaylist, onPlaylist, showDot = isInPlaylist))
                         if (!isLiveTv) {
                             add(GhostActionSpec(downloadIcon, dlLabel, isDownloadActive, onDownload))
                         }
-                        add(GhostActionSpec(Icons.Outlined.Share, shareLabel, false, onShare))
+                        add(GhostActionSpec(TavroIconSet.Outlined.Share, shareLabel, false, onShare))
                         add(GhostActionSpec(tvIcon, tvLabel, isTvConnected, onPlayOnTv, showDot = isTvConnected))
                     }
                 )
@@ -599,7 +593,7 @@ fun MediaDetailsPresetBlock(
                             modifier = Modifier.weight(1f)
                         )
                         TokenTonalIconButton(saveIcon, saveLabel, isInWatchlist, RoundedCornerShape(12.dp), onWatchlist)
-                        TokenTonalIconButton(Icons.Outlined.PlaylistAdd, listLabel, isInPlaylist, RoundedCornerShape(12.dp), onPlaylist, showDot = isInPlaylist)
+                        TokenTonalIconButton(TavroIconSet.Outlined.PlaylistAdd, listLabel, isInPlaylist, RoundedCornerShape(12.dp), onPlaylist, showDot = isInPlaylist)
                     }
                     ResumeStripIfActive(resumeProgress, resumeMinutesLeft)
                 }
@@ -620,7 +614,7 @@ fun MediaDetailsPresetBlock(
                     if (!isLiveTv) {
                         InlineUtilityCell(downloadIcon, dlLabel, isDownloadActive, onDownload, Modifier.weight(1f))
                     }
-                    InlineUtilityCell(Icons.Outlined.Share, shareLabel, false, onShare, Modifier.weight(1f))
+                    InlineUtilityCell(TavroIconSet.Outlined.Share, shareLabel, false, onShare, Modifier.weight(1f))
                     InlineUtilityCell(tvIcon, tvLabel, isTvConnected, onPlayOnTv, Modifier.weight(1f), showDot = isTvConnected)
                 }
                 ClampedHookSynopsis(synopsis = detail.synopsis, modifier = Modifier.fillMaxWidth())
@@ -669,11 +663,11 @@ fun MediaDetailsPresetBlock(
                 }
                 GhostActionRow(
                     actions = buildList {
-                        add(GhostActionSpec(Icons.Outlined.PlaylistAdd, listLabel, isInPlaylist, onPlaylist, showDot = isInPlaylist))
+                        add(GhostActionSpec(TavroIconSet.Outlined.PlaylistAdd, listLabel, isInPlaylist, onPlaylist, showDot = isInPlaylist))
                         if (!isLiveTv) {
                             add(GhostActionSpec(downloadIcon, dlLabel, isDownloadActive, onDownload))
                         }
-                        add(GhostActionSpec(Icons.Outlined.Share, shareLabel, false, onShare))
+                        add(GhostActionSpec(TavroIconSet.Outlined.Share, shareLabel, false, onShare))
                         add(GhostActionSpec(tvIcon, tvLabel, isTvConnected, onPlayOnTv, showDot = isTvConnected))
                     }
                 )
@@ -695,11 +689,11 @@ fun MediaDetailsPresetBlock(
                 GhostActionRow(
                     actions = buildList {
                         add(GhostActionSpec(saveIcon, saveLabel, isInWatchlist, onWatchlist))
-                        add(GhostActionSpec(Icons.Outlined.PlaylistAdd, listLabel, isInPlaylist, onPlaylist, showDot = isInPlaylist))
+                        add(GhostActionSpec(TavroIconSet.Outlined.PlaylistAdd, listLabel, isInPlaylist, onPlaylist, showDot = isInPlaylist))
                         if (!isLiveTv) {
                             add(GhostActionSpec(downloadIcon, dlLabel, isDownloadActive, onDownload))
                         }
-                        add(GhostActionSpec(Icons.Outlined.Share, shareLabel, false, onShare))
+                        add(GhostActionSpec(TavroIconSet.Outlined.Share, shareLabel, false, onShare))
                         add(GhostActionSpec(tvIcon, tvLabel, isTvConnected, onPlayOnTv, showDot = isTvConnected))
                     }
                 )

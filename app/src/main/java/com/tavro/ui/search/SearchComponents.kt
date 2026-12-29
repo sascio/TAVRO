@@ -43,15 +43,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import com.tavro.ui.icons.LucideIcons
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -95,6 +87,7 @@ import com.tavro.core.model.MediaItem
 import com.tavro.core.model.MediaType
 import com.tavro.ui.components.AppAsyncImage
 import com.tavro.ui.components.tvFocusable
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.library.sanitizeTitle
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.AppGlassTypography
@@ -427,7 +420,7 @@ fun SearchGlassDropdown(
                 }
 
                 Icon(
-                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    imageVector = TavroIconSet.Outlined.KeyboardArrowDown,
                     contentDescription = null,
                     tint = if (isFiltered) TextPrimary else SearchTokens.TextMuted,
                     modifier = Modifier
@@ -566,7 +559,7 @@ fun SearchGlassDropdown(
                                         label = "checkScale"
                                     )
                                     Icon(
-                                        imageVector = Icons.Outlined.Check,
+                                        imageVector = TavroIconSet.Outlined.Check,
                                         contentDescription = stringResource(R.string.onboarding_selected_desc),
                                         tint = TextPrimary,
                                         modifier = Modifier
@@ -616,7 +609,7 @@ fun RecentSearchRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Outlined.History,
+                imageVector = TavroIconSet.Outlined.History,
                 contentDescription = null,
                 tint = SearchTokens.TextLabel,
                 modifier = Modifier.size(Dimens.iconM)
@@ -644,7 +637,7 @@ fun RecentSearchRow(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Close,
+                    imageVector = TavroIconSet.Outlined.Close,
                     contentDescription = "Remove $query",
                     tint = SearchTokens.TextLabel,
                     modifier = Modifier.size(Dimens.iconS)
@@ -901,7 +894,7 @@ fun BestMatchResultRow(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Star,
+                        imageVector = TavroIconSet.Filled.Star,
                         contentDescription = "Rating $ratingNum",
                         tint = SearchTokens.RatingGold,
                         modifier = Modifier.size(Dimens.iconS)
@@ -1003,7 +996,7 @@ fun CompactResultRow(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Star,
+                        imageVector = TavroIconSet.Filled.Star,
                         contentDescription = "Rating $ratingNum",
                         tint = SearchTokens.RatingGold,
                         modifier = Modifier.size(Dimens.iconS)

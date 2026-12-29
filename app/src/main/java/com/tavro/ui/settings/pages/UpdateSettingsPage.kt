@@ -6,9 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.SystemUpdateAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -27,6 +24,7 @@ import com.tavro.data.update.AppUpdateManager
 import com.tavro.data.update.ReleaseInfo
 import com.tavro.data.update.UpdateCheckState
 import com.tavro.ui.components.UpdateInfoDialog
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.settings.components.*
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
@@ -142,7 +140,7 @@ fun UpdateSettingsPage(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.SystemUpdateAlt,
+                        imageVector = TavroIconSet.Outlined.SystemUpdateAlt,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(24.dp)
@@ -304,7 +302,7 @@ fun UpdateSettingsPage(
                 },
                 trailingContent = {
                     Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
+                        imageVector = TavroIconSet.Outlined.ChevronRight,
                         contentDescription = null,
                         tint = SettingsTokens.TextWhite42,
                         modifier = Modifier.size(16.dp)
@@ -357,7 +355,7 @@ fun UpdateSettingsPage(
             onClick = { openUrl(AppUpdateConfig.GITHUB_RELEASES_URL) },
             trailingContent = {
                 Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
+                    imageVector = TavroIconSet.Outlined.ChevronRight,
                     contentDescription = null,
                     tint = SettingsTokens.TextWhite42,
                     modifier = Modifier.size(16.dp)

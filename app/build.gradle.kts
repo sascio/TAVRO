@@ -118,6 +118,18 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("robolectric.sqliteMode", "NATIVE")
+            // Robolectric downloads its android-all-instrumented framework
+            // jars at test runtime from repo1.maven.org, bypassing Gradle's
+            // cache/repositories. That host rate-limits the full-size jars
+            // (HTTP 429, seen in CI on 2026-12-28/29: every Robolectric test
+            // failed in MavenArtifactFetcher while compilation was fine).
+            // Point the runtime fetcher at Google's Maven Central mirror
+            // instead; same artifacts, no rate limit. Test-only setting.
+            it.systemProperty(
+                "robolectric.dependency.repo.url",
+                "https://maven-central.storage-download.googleapis.com/maven2"
+            )
+            it.systemProperty("robolectric.dependency.repo.id", "mavenCentralMirror")
             it.maxHeapSize = "2048m"
             // Robolectric reuses Android framework state inside a test worker.
             // Isolate each class to prevent AppOpsManager initialization failures
@@ -170,7 +182,10 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.material.icons.extended)
+    // Production icons come from TAVRO's own generated TavroIconSet
+    // (icon-tools/); the extended material icons are only needed by
+    // tests that compare generated path data against upstream.
+    testImplementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.haze)
 

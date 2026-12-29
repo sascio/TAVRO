@@ -34,9 +34,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
@@ -65,6 +62,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.tavro.data.preferences.GlassStyle
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.ApplyWindowBlurEffect
 import com.tavro.ui.theme.TavroGlassTokens
 import com.tavro.ui.theme.TavroLiquidGlassTokens
@@ -395,7 +393,7 @@ fun DownloadSourcesSheet(
             message = "This download requires ${DownloadRepository.formatBytes(required)}, but only ${DownloadRepository.formatBytes(available)} is available on your download drive (including a 500 MB system buffer).\n\nPlease free up space or choose a different storage location in Settings.",
             confirmText = "Understood",
             dismissText = null,
-            icon = Icons.Outlined.ErrorOutline,
+            icon = TavroIconSet.Outlined.ErrorOutline,
             onConfirm = { insufficientStorageData = null },
             onDismiss = { insufficientStorageData = null }
         )
@@ -411,7 +409,7 @@ fun DownloadSourcesSheet(
             message = "Downloaded media files will be saved in app storage for offline playback. You can switch between Internal Storage and SD Card anytime in Settings.",
             confirmText = "Proceed",
             dismissText = "Cancel",
-            icon = Icons.Outlined.Download,
+            icon = TavroIconSet.Outlined.Download,
             onConfirm = {
                 showFirstDownloadDialog = false
                 coroutineScope.launch {

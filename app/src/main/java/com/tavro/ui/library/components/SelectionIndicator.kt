@@ -9,8 +9,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.library.LibraryDimens
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
@@ -74,7 +73,7 @@ fun SelectionIndicator(
     ) {
         if (checkAlpha > 0f) {
             Icon(
-                imageVector = Icons.Outlined.Check,
+                imageVector = TavroIconSet.Outlined.Check,
                 contentDescription = "Selected",
                 tint = TavroColors.TextDark,
                 modifier = Modifier

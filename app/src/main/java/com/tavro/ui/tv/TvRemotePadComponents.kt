@@ -29,11 +29,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,6 +71,7 @@ import com.tavro.data.tv.TvPairUriData
 import com.tavro.data.tv.TvPairUriParser
 import com.tavro.data.tv.TvRemoteMode
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
@@ -276,7 +272,7 @@ fun SculptedCircularDPad(
 
         // Directional Chevrons at N / S / E / W
         DPadChevron(
-            icon = Icons.Outlined.KeyboardArrowUp,
+            icon = TavroIconSet.Outlined.KeyboardArrowUp,
             contentDescription = "Up",
             active = activeZone == DPadZone.UP,
             reduceMotion = reduceMotion,
@@ -285,7 +281,7 @@ fun SculptedCircularDPad(
                 .padding(top = 18.dp)
         )
         DPadChevron(
-            icon = Icons.Outlined.KeyboardArrowDown,
+            icon = TavroIconSet.Outlined.KeyboardArrowDown,
             contentDescription = "Down",
             active = activeZone == DPadZone.DOWN,
             reduceMotion = reduceMotion,
@@ -294,7 +290,7 @@ fun SculptedCircularDPad(
                 .padding(bottom = 18.dp)
         )
         DPadChevron(
-            icon = Icons.Outlined.KeyboardArrowLeft,
+            icon = TavroIconSet.Outlined.KeyboardArrowLeft,
             contentDescription = "Left",
             active = activeZone == DPadZone.LEFT,
             reduceMotion = reduceMotion,
@@ -303,7 +299,7 @@ fun SculptedCircularDPad(
                 .padding(start = 18.dp)
         )
         DPadChevron(
-            icon = Icons.Outlined.KeyboardArrowRight,
+            icon = TavroIconSet.Outlined.KeyboardArrowRight,
             contentDescription = "Right",
             active = activeZone == DPadZone.RIGHT,
             reduceMotion = reduceMotion,

@@ -49,10 +49,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.NavigateBefore
-import androidx.compose.material.icons.automirrored.outlined.NavigateNext
-import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -83,6 +79,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
 import com.tavro.ui.theme.TavroRadii
@@ -898,7 +895,7 @@ fun VerticalSliderCapsule(
                 }
             } else {
                 Icon(
-                    imageVector = Icons.Outlined.LightMode,
+                    imageVector = TavroIconSet.Outlined.LightMode,
                     contentDescription = "Brightness",
                     tint = iconTint,
                     modifier = Modifier.size(Dimens.iconM)
@@ -995,7 +992,7 @@ private fun SeekRippleOverlay(
                         PlayerMotionMath.chevronMicroTranslationDp(rawChevronAlpha, isForward).dp.toPx()
                     }
                     Icon(
-                        imageVector = if (isForward) Icons.AutoMirrored.Outlined.NavigateNext else Icons.AutoMirrored.Outlined.NavigateBefore,
+                        imageVector = if (isForward) TavroIconSet.AutoMirrored.Outlined.NavigateNext else TavroIconSet.AutoMirrored.Outlined.NavigateBefore,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier

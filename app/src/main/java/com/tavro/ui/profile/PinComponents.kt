@@ -31,8 +31,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,6 +61,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.tavro.data.profile.UserProfile
 import com.tavro.data.profile.hashPin
 import com.tavro.ui.components.tvFocusable
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.ApplyWindowBlurEffect
@@ -207,7 +206,7 @@ fun PinKeypad(
                                 }
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.Backspace,
+                                    imageVector = TavroIconSet.AutoMirrored.Outlined.Backspace,
                                     contentDescription = "Backspace",
                                     tint = TavroColors.TextWhite72,
                                     modifier = Modifier.size(if (resolvedButtonSize < 60.dp) Dimens.iconM else Dimens.iconL)

@@ -16,10 +16,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.ArrowForwardIos
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +53,7 @@ import android.net.Uri
 import com.tavro.core.addons.ManagedAddon
 import com.tavro.core.addons.addonTransportBaseUrl
 import com.tavro.core.model.PluginManifest
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.settings.PluginManagerViewModel
 import com.tavro.ui.settings.plugins.*
 import com.tavro.ui.theme.AppFontFamily
@@ -218,7 +215,7 @@ fun PluginsSettingsPage(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PluginsGlassCircleButton(
-                        icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                        icon = TavroIconSet.AutoMirrored.Outlined.ArrowBack,
                         onClick = onBack,
                         contentDescription = "Back",
                         size = 40.dp
@@ -236,7 +233,7 @@ fun PluginsSettingsPage(
                     )
 
                     PluginsGlassCircleButton(
-                        icon = Icons.Outlined.Sync,
+                        icon = TavroIconSet.Outlined.Sync,
                         onClick = {
                             try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Exception) {}
                             statusDialogState = StatusDialogState.Installing
@@ -359,7 +356,7 @@ fun PluginsSettingsPage(
             message = msg,
             confirmText = "Got it",
             dismissText = null,
-            icon = Icons.Outlined.CheckCircle,
+            icon = TavroIconSet.Outlined.CheckCircle,
             onConfirm = { alreadyInstalledAlert = null },
             onDismiss = { alreadyInstalledAlert = null }
         )
@@ -575,7 +572,7 @@ private fun PluginsConfirmationModals(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Public,
+                        imageVector = TavroIconSet.Outlined.Public,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
@@ -615,7 +612,7 @@ private fun PluginsConfirmationModals(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Extension,
+                        imageVector = TavroIconSet.Outlined.Extension,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
@@ -661,7 +658,7 @@ private fun PluginsConfirmationModals(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Widgets,
+                        imageVector = TavroIconSet.Outlined.Widgets,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
@@ -873,7 +870,7 @@ private fun PluginsRepositoriesTab(
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Outlined.Refresh,
+                                imageVector = TavroIconSet.Outlined.Refresh,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(16.dp)
@@ -946,7 +943,7 @@ private fun PluginsRepositoriesTab(
                                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Sync,
+                                    imageVector = TavroIconSet.Outlined.Sync,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(13.dp)
@@ -984,7 +981,7 @@ private fun PluginsRepositoriesTab(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Public,
+                                imageVector = TavroIconSet.Outlined.Public,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(28.dp)
@@ -1026,7 +1023,7 @@ private fun PluginsRepositoriesTab(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Public,
+                        imageVector = TavroIconSet.Outlined.Public,
                         contentDescription = null,
                         tint = TavroColors.TextWhite82,
                         modifier = Modifier.size(Dimens.iconM)
@@ -1069,7 +1066,7 @@ private fun PluginsRepositoriesTab(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Sync,
+                            imageVector = TavroIconSet.Outlined.Sync,
                             contentDescription = "Update repository plugins",
                             tint = TavroColors.TextWhite72,
                             modifier = Modifier.size(Dimens.iconM)
@@ -1086,7 +1083,7 @@ private fun PluginsRepositoriesTab(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Delete,
+                            imageVector = TavroIconSet.Outlined.Delete,
                             contentDescription = "Delete",
                             tint = TavroColors.TextWhite45,
                             modifier = Modifier.size(Dimens.iconM)
@@ -1094,7 +1091,7 @@ private fun PluginsRepositoriesTab(
                     }
 
                     Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowForwardIos,
+                        imageVector = TavroIconSet.AutoMirrored.Outlined.ArrowForwardIos,
                         contentDescription = "Open",
                         tint = Color.White.copy(alpha = 0.35f),
                         modifier = Modifier.size(13.dp)
@@ -1288,7 +1285,7 @@ private fun PluginsAddonsTab(
                                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Sync,
+                                    imageVector = TavroIconSet.Outlined.Sync,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(13.dp)
@@ -1326,7 +1323,7 @@ private fun PluginsAddonsTab(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Widgets,
+                                imageVector = TavroIconSet.Outlined.Widgets,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(28.dp)
@@ -1366,7 +1363,7 @@ private fun PluginsAddonsTab(
                         horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Widgets,
+                            imageVector = TavroIconSet.Outlined.Widgets,
                             contentDescription = null,
                             tint = TavroColors.TextWhite82,
                             modifier = Modifier.size(Dimens.iconM)
@@ -1450,7 +1447,7 @@ private fun PluginsAddonsTab(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Settings,
+                                    imageVector = TavroIconSet.Outlined.Settings,
                                     contentDescription = "Configure Addon",
                                     tint = TavroColors.TextWhite72,
                                     modifier = Modifier.size(Dimens.iconM)
@@ -1469,7 +1466,7 @@ private fun PluginsAddonsTab(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Sync,
+                                imageVector = TavroIconSet.Outlined.Sync,
                                 contentDescription = "Update Addon",
                                 tint = TavroColors.TextWhite72,
                                 modifier = Modifier.size(Dimens.iconM)
@@ -1486,7 +1483,7 @@ private fun PluginsAddonsTab(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Delete,
+                                imageVector = TavroIconSet.Outlined.Delete,
                                 contentDescription = "Uninstall Addon",
                                 tint = TavroColors.TextWhite45,
                                 modifier = Modifier.size(Dimens.iconM)
@@ -1554,7 +1551,7 @@ private fun PluginsScrapersTab(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Search,
+                        imageVector = TavroIconSet.Outlined.Search,
                         contentDescription = null,
                         tint = TavroColors.TextWhite45,
                         modifier = Modifier.size(Dimens.iconM)
@@ -1592,7 +1589,7 @@ private fun PluginsScrapersTab(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Close,
+                                imageVector = TavroIconSet.Outlined.Close,
                                 contentDescription = "Clear search",
                                 tint = TavroColors.TextWhite72,
                                 modifier = Modifier.size(Dimens.iconS)
@@ -1632,7 +1629,7 @@ private fun PluginsScrapersTab(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Extension,
+                                imageVector = TavroIconSet.Outlined.Extension,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(28.dp)
@@ -1699,7 +1696,7 @@ private fun PluginsScrapersTab(
                         horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Extension,
+                            imageVector = TavroIconSet.Outlined.Extension,
                             contentDescription = null,
                             tint = TavroColors.TextWhite82,
                             modifier = Modifier.size(Dimens.iconM)
@@ -1760,7 +1757,7 @@ private fun PluginsScrapersTab(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Delete,
+                                imageVector = TavroIconSet.Outlined.Delete,
                                 contentDescription = "Uninstall",
                                 tint = TavroColors.TextWhite45,
                                 modifier = Modifier.size(Dimens.iconM)
@@ -1825,7 +1822,7 @@ private fun PluginsScrapersTab(
                                         )
                                     } else {
                                         Icon(
-                                            imageVector = Icons.Outlined.Speed,
+                                            imageVector = TavroIconSet.Outlined.Speed,
                                             contentDescription = null,
                                             tint = TavroColors.TextWhite72,
                                             modifier = Modifier.size(Dimens.iconS)
@@ -1846,7 +1843,7 @@ private fun PluginsScrapersTab(
                             ) {
                                 if (health.isWorking) {
                                     Icon(
-                                        imageVector = Icons.Outlined.CheckCircle,
+                                        imageVector = TavroIconSet.Outlined.CheckCircle,
                                         contentDescription = null,
                                         tint = Color.White.copy(alpha = 0.85f),
                                         modifier = Modifier.size(14.dp)
@@ -1859,7 +1856,7 @@ private fun PluginsScrapersTab(
                                     )
                                 } else {
                                     Icon(
-                                        imageVector = Icons.Outlined.ErrorOutline,
+                                        imageVector = TavroIconSet.Outlined.ErrorOutline,
                                         contentDescription = null,
                                         tint = Color.White.copy(alpha = 0.60f),
                                         modifier = Modifier.size(14.dp)

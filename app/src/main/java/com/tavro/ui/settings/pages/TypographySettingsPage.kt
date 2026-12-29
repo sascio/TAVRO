@@ -24,11 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -73,6 +68,7 @@ import com.tavro.data.preferences.FontImportResult
 import com.tavro.data.preferences.PreferencesRepository
 import com.tavro.data.preferences.TypographyPreferencesState
 import com.tavro.ui.components.TavroGlassDialog
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.settings.components.CustomGlassToggle
 import com.tavro.ui.settings.components.OpenSettingsSectionHeader
 import com.tavro.ui.settings.components.SettingsScaffold
@@ -329,7 +325,7 @@ fun TypographySettingsPage(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Outlined.UploadFile,
+                            imageVector = TavroIconSet.Outlined.UploadFile,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(18.dp)
@@ -397,7 +393,7 @@ fun TypographySettingsPage(
                 verticalAlignment = Alignment.Top
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.ErrorOutline,
+                    imageVector = TavroIconSet.Outlined.ErrorOutline,
                     contentDescription = null,
                     tint = Color(0xFFFF8F88),
                     modifier = Modifier.size(16.dp).padding(top = 1.dp)
@@ -429,7 +425,7 @@ fun TypographySettingsPage(
                 verticalAlignment = Alignment.Top
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Info,
+                    imageVector = TavroIconSet.Outlined.Info,
                     contentDescription = null,
                     tint = Color(0xFFFFC96B),
                     modifier = Modifier.size(16.dp).padding(top = 1.dp)
@@ -1053,7 +1049,7 @@ private fun SavedCustomFontRow(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Close,
+                    imageVector = TavroIconSet.Outlined.Close,
                     contentDescription = "Delete font",
                     tint = Color(0xFFFF8B84),
                     modifier = Modifier.size(13.dp)

@@ -30,10 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tavro.R
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.AppSmallFontFamily
 import com.tavro.ui.theme.Dimens
@@ -306,7 +303,7 @@ fun MediaDetailsBackSearchOrb(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = TavroIconSet.AutoMirrored.Filled.ArrowBack,
                     contentDescription = backLabel,
                     tint = Color.White.copy(alpha = 0.96f),
                     modifier = Modifier.size(18.dp)
@@ -337,7 +334,7 @@ fun MediaDetailsBackSearchOrb(
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Search,
+                    imageVector = TavroIconSet.Outlined.Search,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.78f),
                     modifier = Modifier.size(14.dp)
@@ -405,7 +402,7 @@ fun MediaDetailsBackSearchOrb(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        imageVector = TavroIconSet.Filled.Close,
                         contentDescription = closeSearchLabel,
                         tint = Color.White.copy(alpha = 0.90f),
                         modifier = Modifier.size(12.dp)

@@ -16,13 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,6 +58,7 @@ import com.tavro.ui.components.IsolateSeparateWindowOverlayLocals
 import com.tavro.ui.components.RegisterInWindowGlassOverlay
 import com.tavro.ui.components.rememberWindowSafeGlassOverlayHost
 import com.tavro.ui.components.tvFocusable
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.AppTypography
@@ -362,7 +356,7 @@ fun SettingsScaffold(
                         reduceMotion = reduceMotion
                     ) { pressProgress ->
                         Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            imageVector = TavroIconSet.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = "Back",
                             tint = SettingsTokens.TextWhite96,
                             modifier = Modifier
@@ -438,7 +432,7 @@ fun SettingsScaffold(
                     reduceMotion = reduceMotion
                 ) { pressProgress ->
                     Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        imageVector = TavroIconSet.AutoMirrored.Outlined.ArrowBack,
                         contentDescription = "Back",
                         tint = SettingsTokens.TextWhite96,
                         modifier = Modifier
@@ -989,7 +983,7 @@ fun <T> FrostedGlassDropdown(
                 Spacer(modifier = Modifier.width(Dimens.spacing8))
 
                 Icon(
-                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    imageVector = TavroIconSet.Outlined.KeyboardArrowDown,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.75f),
                     modifier = Modifier
@@ -1197,7 +1191,7 @@ private fun <T> FrostedGlassDropdownOptionRow(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Check,
+                            imageVector = TavroIconSet.Outlined.Check,
                             contentDescription = "Selected",
                             tint = SettingsTokens.TextDark,
                             modifier = Modifier.size(Dimens.iconXS)
@@ -1262,7 +1256,7 @@ fun CustomGlassStepper(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Remove,
+                        imageVector = TavroIconSet.Outlined.Remove,
                         contentDescription = "Decrease",
                         tint = if (canDecrease) Color.White.copy(alpha = 0.85f) else SettingsTokens.TextWhite30,
                         modifier = Modifier.size(Dimens.iconS)
@@ -1300,7 +1294,7 @@ fun CustomGlassStepper(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Add,
+                        imageVector = TavroIconSet.Outlined.Add,
                         contentDescription = "Increase",
                         tint = if (canIncrease) Color.White.copy(alpha = 0.85f) else SettingsTokens.TextWhite30,
                         modifier = Modifier.size(Dimens.iconS)
@@ -1428,7 +1422,7 @@ fun SettingsResetPill(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Refresh,
+                        imageVector = TavroIconSet.Outlined.Refresh,
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(Dimens.iconS)

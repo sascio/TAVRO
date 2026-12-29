@@ -53,20 +53,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Undo
-import androidx.compose.material.icons.outlined.AcUnit
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Bookmark
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.LocalFlorist
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -140,6 +126,7 @@ import com.tavro.data.recommender.RefinementShift
 import com.tavro.data.recommender.RuntimeFilter
 import com.tavro.data.recommender.UserTasteProfile
 import com.tavro.ui.components.LocalSnackbarController
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
@@ -406,7 +393,7 @@ fun RecommenderScreen(
                     onClickLabel = stringResource(R.string.onboarding_back)
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        imageVector = TavroIconSet.AutoMirrored.Outlined.ArrowBack,
                         contentDescription = stringResource(R.string.onboarding_back),
                         tint = TavroColors.TextWhite96,
                         modifier = Modifier.size(20.dp)
@@ -453,7 +440,7 @@ fun RecommenderScreen(
                                 onClickLabel = prevPicksDesc
                             ) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.Undo,
+                                    imageVector = TavroIconSet.AutoMirrored.Outlined.Undo,
                                     contentDescription = prevPicksDesc,
                                     tint = TavroColors.TextWhite88,
                                     modifier = Modifier.size(18.dp)
@@ -493,7 +480,7 @@ fun RecommenderScreen(
                             onClickLabel = stringResource(R.string.recommender_api_key_settings_desc)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Key,
+                                imageVector = TavroIconSet.Outlined.Key,
                                 contentDescription = stringResource(R.string.recommender_api_key_desc),
                                 tint = TavroColors.TextWhite88,
                                 modifier = Modifier.size(18.dp)
@@ -840,7 +827,7 @@ private fun SeasonGlassToggle(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.LocalFlorist,
+                    imageVector = TavroIconSet.Outlined.LocalFlorist,
                     contentDescription = stringResource(R.string.recommender_season_sakura),
                     tint = if (isSakura) Color(0xFFFFDCE7) else TavroColors.TextWhite45,
                     modifier = Modifier.size(17.dp)
@@ -861,7 +848,7 @@ private fun SeasonGlassToggle(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.AcUnit,
+                    imageVector = TavroIconSet.Outlined.AcUnit,
                     contentDescription = stringResource(R.string.recommender_season_winter),
                     tint = if (!isSakura) Color(0xFFDEF0FF) else TavroColors.TextWhite45,
                     modifier = Modifier.size(17.dp)
@@ -1041,7 +1028,7 @@ private fun ComposerStage(
                         onClickLabel = stringResource(R.string.recommender_clear_vibe_desc)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Close,
+                            imageVector = TavroIconSet.Outlined.Close,
                             contentDescription = stringResource(R.string.action_clear),
                             tint = TavroColors.TextWhite72,
                             modifier = Modifier.size(14.dp)
@@ -1081,7 +1068,7 @@ private fun ComposerStage(
                 ) {
                     if (moodState.seeds.isEmpty()) {
                         Icon(
-                            imageVector = Icons.Outlined.Add,
+                            imageVector = TavroIconSet.Outlined.Add,
                             contentDescription = null,
                             tint = TavroColors.TextWhite82,
                             modifier = Modifier.size(17.dp)
@@ -1159,7 +1146,7 @@ private fun ComposerStage(
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Tune,
+                        imageVector = TavroIconSet.Outlined.Tune,
                         contentDescription = null,
                         tint = TavroColors.TextWhite88,
                         modifier = Modifier.size(16.dp)
@@ -2258,7 +2245,7 @@ private fun FocusedPickGlassPanel(
                 onClickLabel = stringResource(R.string.recommender_hide_title_desc, item.title)
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.VisibilityOff,
+                    imageVector = TavroIconSet.Outlined.VisibilityOff,
                     contentDescription = stringResource(R.string.recommender_hide_desc),
                     tint = TavroColors.TextWhite72,
                     modifier = Modifier.size(15.dp)
@@ -2298,7 +2285,7 @@ private fun FocusedPickGlassPanel(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.PlayArrow,
+                        imageVector = TavroIconSet.Outlined.PlayArrow,
                         contentDescription = null,
                         tint = Color(0xFF0A0B0E),
                         modifier = Modifier.size(19.dp)
@@ -2325,7 +2312,7 @@ private fun FocusedPickGlassPanel(
                 )
             ) {
                 Icon(
-                    imageVector = if (isBookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                    imageVector = if (isBookmarked) TavroIconSet.Outlined.Bookmark else TavroIconSet.Outlined.BookmarkBorder,
                     contentDescription = stringResource(R.string.recommender_save_desc),
                     tint = TavroColors.TextWhite96,
                     modifier = Modifier
@@ -2417,7 +2404,7 @@ private fun MoodFiltersSheet(
                         onClickLabel = closeLabel
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Close,
+                            imageVector = TavroIconSet.Outlined.Close,
                             contentDescription = closeLabel,
                             tint = TavroColors.TextWhite88,
                             modifier = Modifier.size(17.dp)
@@ -2668,7 +2655,7 @@ private fun ErrorStage(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Refresh,
+                            imageVector = TavroIconSet.Outlined.Refresh,
                             contentDescription = null,
                             tint = if (needsKeySetup) TavroColors.TextWhite96 else Color(0xFF0A0B0E),
                             modifier = Modifier.size(16.dp)

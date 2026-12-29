@@ -32,11 +32,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -75,6 +70,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.tavro.data.preferences.GlassStyle
 import com.tavro.ui.components.tvFocusable
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.ApplyWindowBlurEffect
@@ -176,7 +172,7 @@ fun ProfileGlassChip(
         ) {
             if (showLockIcon) {
                 Icon(
-                    imageVector = Icons.Outlined.Lock,
+                    imageVector = TavroIconSet.Outlined.Lock,
                     contentDescription = "PIN Protected",
                     tint = Color.White,
                     modifier = Modifier.size(Dimens.iconXS)
@@ -489,7 +485,7 @@ fun SettingsHairlineRow(
         Spacer(modifier = Modifier.width(Dimens.spacing12))
 
         Icon(
-            imageVector = Icons.Outlined.ChevronRight,
+            imageVector = TavroIconSet.Outlined.ChevronRight,
             contentDescription = null,
             tint = TavroColors.TextWhite42,
             modifier = Modifier.size(Dimens.iconM)
@@ -541,7 +537,7 @@ fun DashedCircleButton(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Outlined.Add,
+                imageVector = TavroIconSet.Outlined.Add,
                 contentDescription = contentDescription,
                 tint = TavroColors.TextWhite72,
                 modifier = Modifier.size(iconSize)
@@ -641,7 +637,7 @@ fun AvatarWithThinRing(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Check,
+                    imageVector = TavroIconSet.Outlined.Check,
                     contentDescription = "Selected",
                     tint = ProfileGlassTokens.TextDarkButton,
                     modifier = Modifier.size(Dimens.iconXS)

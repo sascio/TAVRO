@@ -39,20 +39,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CheckCircleOutline
-import androidx.compose.material.icons.outlined.CastConnected
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.DownloadForOffline
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.PlaylistAdd
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.ViewCarousel
-import androidx.compose.material.icons.outlined.ViewStream
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -109,6 +95,7 @@ import com.tavro.ui.components.AnchoredInWindowGlassPopup
 import com.tavro.ui.components.AppAsyncImage
 import com.tavro.ui.components.formatImdbScoreValue
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroGlassTokens
@@ -707,7 +694,7 @@ private fun EpisodeShelfHeaderRow(
                     modifier = Modifier.semantics { heading() }
                 )
                 Icon(
-                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    imageVector = TavroIconSet.Outlined.KeyboardArrowDown,
                     contentDescription = null,
                     tint = TextPrimary.copy(alpha = 0.64f),
                     modifier = Modifier.size(19.dp)
@@ -765,9 +752,9 @@ private fun EpisodeShelfHeaderRow(
                 ) { style ->
                     Icon(
                         imageVector = if (style == EpisodeLayoutStyle.HORIZONTAL) {
-                            Icons.Outlined.ViewStream
+                            TavroIconSet.Outlined.ViewStream
                         } else {
-                            Icons.Outlined.ViewCarousel
+                            TavroIconSet.Outlined.ViewCarousel
                         },
                         contentDescription = stringResource(R.string.details_episodes_layout_title),
                         tint = TextPrimary.copy(alpha = 0.78f),
@@ -819,7 +806,7 @@ private fun EpisodeShelfHeaderRow(
                         )
                     }
                     Icon(
-                        imageVector = Icons.Outlined.KeyboardArrowDown,
+                        imageVector = TavroIconSet.Outlined.KeyboardArrowDown,
                         contentDescription = null,
                         tint = TextPrimary.copy(alpha = 0.80f),
                         modifier = Modifier
@@ -1172,7 +1159,7 @@ private fun EpisodeShelfBatchFooterRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.DownloadForOffline,
+                    imageVector = TavroIconSet.Outlined.DownloadForOffline,
                     contentDescription = null,
                     tint = TextWhite54,
                     modifier = Modifier.size(16.dp)
@@ -1216,7 +1203,7 @@ private fun EpisodeShelfBatchFooterRow(
                     )
                 )
                 Icon(
-                    imageVector = Icons.Outlined.ChevronRight,
+                    imageVector = TavroIconSet.Outlined.ChevronRight,
                     contentDescription = null,
                     tint = TextWhite54,
                     modifier = Modifier.size(16.dp)
@@ -1501,7 +1488,7 @@ private fun PrebakedGpuMorphCard(
                 onDownload = {},
                 overflowContent = {
                     Icon(
-                        imageVector = Icons.Outlined.MoreVert,
+                        imageVector = TavroIconSet.Outlined.MoreVert,
                         contentDescription = null,
                         tint = TextWhite72,
                         modifier = Modifier.size(16.dp)
@@ -1543,7 +1530,7 @@ private fun PrebakedGpuMorphCard(
             }
             Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
                 Icon(
-                    imageVector = Icons.Outlined.MoreVert,
+                    imageVector = TavroIconSet.Outlined.MoreVert,
                     contentDescription = null,
                     tint = TextWhite72,
                     modifier = Modifier.size(16.dp)
@@ -1694,7 +1681,7 @@ private fun UnifiedEpisodeMorphCard(
                         onDownload = {},
                         overflowContent = {
                             Icon(
-                                imageVector = Icons.Outlined.MoreVert,
+                                imageVector = TavroIconSet.Outlined.MoreVert,
                                 contentDescription = null,
                                 tint = TextWhite72,
                                 modifier = Modifier.size(16.dp)
@@ -1759,7 +1746,7 @@ private fun UnifiedEpisodeMorphCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.MoreVert,
+                            imageVector = TavroIconSet.Outlined.MoreVert,
                             contentDescription = stringResource(R.string.details_episode_options_desc),
                             tint = TextWhite72,
                             modifier = Modifier.size(16.dp)
@@ -1923,7 +1910,7 @@ private fun EpisodeShelfCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.MoreVert,
+                        imageVector = TavroIconSet.Outlined.MoreVert,
                         contentDescription = stringResource(R.string.details_episode_options_desc),
                         tint = TextWhite72,
                         modifier = Modifier.size(16.dp)
@@ -2056,7 +2043,7 @@ private fun EpisodeWatchedChip(
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.Outlined.Check,
+            imageVector = TavroIconSet.Outlined.Check,
             contentDescription = stringResource(R.string.details_watched_desc),
             tint = Color.White,
             modifier = Modifier.size(if (compact) 11.dp else 12.dp)
@@ -2338,11 +2325,11 @@ private fun EpisodeFooterRow(
 }
 
 private fun resolveDownloadIcon(dlState: DownloadState?): androidx.compose.ui.graphics.vector.ImageVector = when (dlState) {
-    DownloadState.COMPLETED -> Icons.Outlined.Check
+    DownloadState.COMPLETED -> TavroIconSet.Outlined.Check
     DownloadState.DOWNLOADING, DownloadState.QUEUED -> LucideIcons.Pause
     DownloadState.PAUSED -> LucideIcons.Play
-    DownloadState.FAILED -> Icons.Outlined.Refresh
-    else -> Icons.Outlined.Download
+    DownloadState.FAILED -> TavroIconSet.Outlined.Refresh
+    else -> TavroIconSet.Outlined.Download
 }
 
 private fun buildMetaSuffix(
@@ -2396,7 +2383,7 @@ private fun EpisodeOptionsMenu(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
             ) {
-                Icon(Icons.Outlined.CastConnected, null, tint = Color.White, modifier = Modifier.size(Dimens.iconM))
+                Icon(TavroIconSet.Outlined.CastConnected, null, tint = Color.White, modifier = Modifier.size(Dimens.iconM))
                 Text(
                     text = "Play on ${connectedTvName ?: "TV"}",
                     style = AppTypography.bodyMedium,
@@ -2417,7 +2404,7 @@ private fun EpisodeOptionsMenu(
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
         ) {
             Icon(
-                imageVector = if (isWatched) Icons.Filled.CheckCircleOutline else Icons.Filled.CheckCircle,
+                imageVector = if (isWatched) TavroIconSet.Filled.CheckCircleOutline else TavroIconSet.Filled.CheckCircle,
                 contentDescription = null,
                 tint = if (isWatched) TextWhite72 else Color.White,
                 modifier = Modifier.size(Dimens.iconM)
@@ -2438,7 +2425,7 @@ private fun EpisodeOptionsMenu(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
         ) {
-            Icon(Icons.Outlined.PlaylistAdd, null, tint = Color.White, modifier = Modifier.size(Dimens.iconM))
+            Icon(TavroIconSet.Outlined.PlaylistAdd, null, tint = Color.White, modifier = Modifier.size(Dimens.iconM))
             Text(
                 text = stringResource(R.string.details_add_to_playlist_ellipsis),
                 style = AppTypography.bodyMedium,

@@ -24,6 +24,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.EaseInOutCubic
 import androidx.compose.ui.text.style.TextAlign
+import com.tavro.ui.icons.TavroIconSet
 import kotlinx.coroutines.delay
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -37,7 +38,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -85,38 +85,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import android.net.ConnectivityManager
 import android.os.PowerManager
-import androidx.compose.material.icons.Icons
 import com.tavro.ui.icons.LucideIcons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.VolumeMute
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CheckCircleOutline
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.material.icons.outlined.BookmarkAdd
-import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.PlaylistAdd
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material.icons.outlined.Tv
-import androidx.compose.material.icons.outlined.CastConnected
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.MoreVert
 import com.tavro.download.DownloadItem
 import com.tavro.download.DownloadRepository
 import com.tavro.download.DownloadState
@@ -1009,7 +982,7 @@ fun MediaDetailsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     MediaDetailsGlassIconButton(
-                                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                        icon = TavroIconSet.AutoMirrored.Filled.ArrowBack,
                                         contentDescription = stringResource(R.string.onboarding_back),
                                         onClick = { safeNavigate(onBack) },
                                         size = 40.dp,
@@ -1020,7 +993,7 @@ fun MediaDetailsScreen(
                                     )
                                     if (depth >= 3 && onCloseToRoot != null) {
                                         MediaDetailsGlassIconButton(
-                                            icon = Icons.Filled.Close,
+                                            icon = TavroIconSet.Filled.Close,
                                             contentDescription = stringResource(R.string.details_close_to_root_desc),
                                             onClick = { safeNavigate { onCloseToRoot() } },
                                             size = 40.dp,
@@ -1740,7 +1713,7 @@ fun MediaDetailsScreen(
                                 ) {
                                     if (onCloseToRoot != null) {
                                         MediaDetailsGlassIconButton(
-                                            icon = Icons.Filled.Close,
+                                            icon = TavroIconSet.Filled.Close,
                                             contentDescription = stringResource(R.string.details_close_to_root_desc),
                                             onClick = { safeNavigate { onCloseToRoot() } },
                                             size = 40.dp,
@@ -2260,7 +2233,7 @@ fun MediaDetailsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 MediaDetailsGlassIconButton(
-                                    icon = Icons.Outlined.OpenInNew,
+                                    icon = TavroIconSet.Outlined.OpenInNew,
                                     contentDescription = stringResource(R.string.details_open_trailer_external_desc),
                                     onClick = {
                                         try {
@@ -2274,7 +2247,7 @@ fun MediaDetailsScreen(
                                     isOverArtwork = true
                                 )
                                 MediaDetailsGlassIconButton(
-                                    icon = Icons.Filled.Close,
+                                    icon = TavroIconSet.Filled.Close,
                                     contentDescription = stringResource(R.string.details_close_trailer_desc),
                                     onClick = { closeTrailerOverlay() },
                                     size = 40.dp,
@@ -2494,7 +2467,7 @@ fun MediaDetailsGlassIconButton(
                 .size(iconSize)
                 .liquidButtonIconMotion(
                     pressProgress = pressProgress,
-                    nudgeX = if (icon == Icons.AutoMirrored.Filled.ArrowBack) (-2).dp else 0.dp,
+                    nudgeX = if (icon == TavroIconSet.AutoMirrored.Filled.ArrowBack) (-2).dp else 0.dp,
                     scaleBoost = 0.16f,
                     reduceMotion = reduceMotion
                 )
@@ -2892,7 +2865,7 @@ private fun MediaDetailsLoadingView(
                 .zIndex(10f)
         ) {
             MediaDetailsGlassIconButton(
-                icon = Icons.AutoMirrored.Filled.ArrowBack,
+                icon = TavroIconSet.AutoMirrored.Filled.ArrowBack,
                 contentDescription = stringResource(R.string.onboarding_back),
                 onClick = onBack,
                 hazeState = loadingBackdropHaze,
@@ -3197,11 +3170,11 @@ private fun rememberResolvedDetailsActionState(
         else -> stringResource(R.string.details_download)
     }
     val downloadIcon = when {
-        isDownloaded -> Icons.Outlined.Check
+        isDownloaded -> TavroIconSet.Outlined.Check
         isDownloading -> LucideIcons.Pause
         isPaused -> LucideIcons.Play
-        isDownloadFailed -> Icons.Outlined.Refresh
-        else -> Icons.Outlined.Download
+        isDownloadFailed -> TavroIconSet.Outlined.Refresh
+        else -> TavroIconSet.Outlined.Download
     }
     val watchlistLabel = when {
         !isInWatchlist -> stringResource(R.string.details_add_to_watchlist)
@@ -3357,7 +3330,7 @@ private fun DetailsActionBlock(
         val playlistButtonLabel = stringResource(R.string.details_playlist)
         val shareButtonLabel = stringResource(R.string.details_share)
         val tvButtonLabel = stringResource(if (isTvConnected) R.string.details_on_tv else R.string.details_tv)
-        val watchlistIcon = if (isInWatchlist) Icons.Outlined.Check else LucideIcons.Bookmark
+        val watchlistIcon = if (isInWatchlist) TavroIconSet.Outlined.Check else LucideIcons.Bookmark
 
         // Action Buttons Row: 5 equal columns, glass rounded squares (up to 46x46dp, 15dp radius)
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
@@ -3379,7 +3352,7 @@ private fun DetailsActionBlock(
                     )
                     if (onPlaylist != null) {
                         ActionButtonItem(
-                            icon = Icons.Outlined.PlaylistAdd,
+                            icon = TavroIconSet.Outlined.PlaylistAdd,
                             label = playlistButtonLabel,
                             onClick = onPlaylist,
                             showDot = isInPlaylist,
@@ -3402,7 +3375,7 @@ private fun DetailsActionBlock(
                         )
                     }
                     ActionButtonItem(
-                        icon = Icons.Outlined.Share,
+                        icon = TavroIconSet.Outlined.Share,
                         label = shareButtonLabel,
                         onClick = onShare,
                         hazeState = hazeState,
@@ -3410,7 +3383,7 @@ private fun DetailsActionBlock(
                     )
                     if (onPlayOnTv != null) {
                         ActionButtonItem(
-                            icon = if (isTvConnected) Icons.Outlined.CastConnected else Icons.Outlined.Tv,
+                            icon = if (isTvConnected) TavroIconSet.Outlined.CastConnected else TavroIconSet.Outlined.Tv,
                             label = tvButtonLabel,
                             onClick = onPlayOnTv,
                             isActive = isTvConnected,
@@ -3436,7 +3409,7 @@ private fun DetailsActionBlock(
                     )
                     if (onPlaylist != null) {
                         ActionButtonItem(
-                            icon = Icons.Outlined.PlaylistAdd,
+                            icon = TavroIconSet.Outlined.PlaylistAdd,
                             label = playlistButtonLabel,
                             onClick = onPlaylist,
                             showDot = isInPlaylist,
@@ -3459,7 +3432,7 @@ private fun DetailsActionBlock(
                         )
                     }
                     ActionButtonItem(
-                        icon = Icons.Outlined.Share,
+                        icon = TavroIconSet.Outlined.Share,
                         label = shareButtonLabel,
                         onClick = onShare,
                         hazeState = hazeState,
@@ -3467,7 +3440,7 @@ private fun DetailsActionBlock(
                     )
                     if (onPlayOnTv != null) {
                         ActionButtonItem(
-                            icon = if (isTvConnected) Icons.Outlined.CastConnected else Icons.Outlined.Tv,
+                            icon = if (isTvConnected) TavroIconSet.Outlined.CastConnected else TavroIconSet.Outlined.Tv,
                             label = tvButtonLabel,
                             onClick = onPlayOnTv,
                             isActive = isTvConnected,
@@ -3812,7 +3785,7 @@ private fun EpisodesTabContent(
                             }
 
                             Icon(
-                                imageVector = Icons.Outlined.KeyboardArrowDown,
+                                imageVector = TavroIconSet.Outlined.KeyboardArrowDown,
                                 contentDescription = null,
                                 tint = TextPrimary.copy(alpha = 0.85f),
                                 modifier = Modifier.size(16.dp)
@@ -3911,7 +3884,7 @@ private fun EpisodesTabContent(
                                 )
                             } else {
                                 Icon(
-                                    imageVector = Icons.Outlined.Download,
+                                    imageVector = TavroIconSet.Outlined.Download,
                                     contentDescription = null,
                                     tint = TextPrimary.copy(alpha = 0.90f),
                                     modifier = Modifier.size(15.dp)
@@ -4062,7 +4035,7 @@ internal fun EpisodesPaginationButtons(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = TavroIconSet.AutoMirrored.Filled.ArrowBack,
                         contentDescription = null,
                         tint = TextPrimary,
                         modifier = Modifier.size(16.dp)
@@ -4127,7 +4100,7 @@ internal fun EpisodesPaginationButtons(
                         overflow = TextOverflow.Ellipsis
                     )
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        imageVector = TavroIconSet.AutoMirrored.Filled.ArrowForward,
                         contentDescription = null,
                         tint = TextPrimary,
                         modifier = Modifier.size(16.dp)
@@ -4214,9 +4187,9 @@ private fun EpisodeRowItem(
     )
 
     val epDownloadIcon = when {
-        isEpDownloaded -> Icons.Outlined.Check
-        isEpDownloadFailed -> Icons.Outlined.Refresh
-        else -> Icons.Outlined.Download
+        isEpDownloaded -> TavroIconSet.Outlined.Check
+        isEpDownloadFailed -> TavroIconSet.Outlined.Refresh
+        else -> TavroIconSet.Outlined.Download
     }
 
     // Clean title to avoid "1. 1. Title" or duplicate numbering
@@ -4311,7 +4284,7 @@ private fun EpisodeRowItem(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Check,
+                                imageVector = TavroIconSet.Outlined.Check,
                                 contentDescription = stringResource(R.string.details_watched_desc),
                                 tint = Color.White,
                                 modifier = Modifier.size(12.dp)
@@ -4401,7 +4374,7 @@ private fun EpisodeRowItem(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.CastConnected,
+                                imageVector = TavroIconSet.Outlined.CastConnected,
                                 contentDescription = "Play on TV",
                                 tint = Color.White,
                                 modifier = Modifier.size(16.dp)
@@ -4457,7 +4430,7 @@ private fun EpisodeRowItem(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.MoreVert,
+                        imageVector = TavroIconSet.Outlined.MoreVert,
                         contentDescription = epOptionsDesc,
                         tint = Color.White.copy(alpha = 0.70f),
                         modifier = Modifier.size(18.dp)
@@ -4497,7 +4470,7 @@ private fun EpisodeRowItem(
                                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.CastConnected,
+                                        imageVector = TavroIconSet.Outlined.CastConnected,
                                         contentDescription = null,
                                         tint = Color.White,
                                         modifier = Modifier.size(Dimens.iconM)
@@ -4524,7 +4497,7 @@ private fun EpisodeRowItem(
                                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
                             ) {
                                 Icon(
-                                    imageVector = if (isWatched) Icons.Filled.CheckCircleOutline else Icons.Filled.CheckCircle,
+                                    imageVector = if (isWatched) TavroIconSet.Filled.CheckCircleOutline else TavroIconSet.Filled.CheckCircle,
                                     contentDescription = null,
                                     tint = if (isWatched) Color.White.copy(alpha = 0.70f) else Color.White,
                                     modifier = Modifier.size(Dimens.iconM)
@@ -4550,7 +4523,7 @@ private fun EpisodeRowItem(
                                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.PlaylistAdd,
+                                    imageVector = TavroIconSet.Outlined.PlaylistAdd,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(Dimens.iconM)

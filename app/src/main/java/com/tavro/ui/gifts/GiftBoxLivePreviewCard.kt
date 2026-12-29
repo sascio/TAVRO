@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tavro.data.gifts.PixelArtCatalog
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.profile.GiftedAvatarThumbnail
 import com.tavro.ui.settings.components.settingsGlass
 import com.tavro.ui.theme.AppFontFamily
@@ -178,7 +177,7 @@ fun GiftBoxLivePreviewCard(
                         ),
                     )
                     Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
+                        imageVector = TavroIconSet.Outlined.ChevronRight,
                         contentDescription = null,
                         tint = TavroColors.TextWhite72,
                         modifier = Modifier.size(12.dp),
