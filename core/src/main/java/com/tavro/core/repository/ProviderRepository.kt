@@ -3,7 +3,9 @@ package com.tavro.core.repository
 import com.tavro.core.addons.*
 import com.tavro.core.matcher.MatchScorer
 import com.tavro.core.model.*
-import com.tavro.core.network.DohDns
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.network.TavroHttpRequest
+import com.tavro.core.network.metadataTavroHttp
 import com.tavro.core.registry.PluginRegistry
 import com.tavro.core.util.TmdbBridge
 import kotlinx.coroutines.*
@@ -15,14 +17,7 @@ import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import okhttp3.Call
-import okhttp3.Callback
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
-import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.resume
 
 private const val GLOBAL_TMDB_SEARCH_TIMEOUT_MS = 4_800L
 private const val GLOBAL_PLUGIN_SEARCH_TIMEOUT_MS = 3_500L
@@ -139,7 +134,10 @@ open class ProviderRepository(
     private val searchCacheLock = Any()
     private val searchCache = ConcurrentHashMap<String, CachedSearchEntry>()
     private val inFlightSearches = ConcurrentHashMap<String, CompletableDeferred<CachedSearchEntry?>>()
-    internal var metadataClientFactory: () -> OkHttpClient = { DohDns.metadataClient }
+    // Networking Wave 4: seam transport over DohDns.metadataClient
+    // (resolved per call so the disk-cache client is picked up after
+    // initHttpCache, exactly as the old getter-per-call did).
+    internal var metadataClientFactory: () -> TavroHttp = { metadataTavroHttp() }
     internal var addonHttpGet: suspend (String) -> AddonHttpResult = { url ->
         executeMediatorHttpGet(metadataClientFactory(), url)
     }
@@ -785,37 +783,29 @@ open class ProviderRepository(
             ?.filter { it.enabled && it.manifest != null }
             .orEmpty()
 
-    private suspend fun executeMediatorHttpGet(client: OkHttpClient, url: String): AddonHttpResult =
-        suspendCancellableCoroutine { cont ->
-            val request = try {
-                Request.Builder()
-                    .url(url)
-                    .header("User-Agent", TmdbBridge.DEFAULT_USER_AGENT)
-                    .build()
-            } catch (_: Exception) {
-                if (cont.isActive) cont.resume(AddonHttpResult(0, ""))
-                return@suspendCancellableCoroutine
-            }
-            val call = client.newCall(request)
-            cont.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    if (cont.isActive) cont.resume(AddonHttpResult(0, ""))
-                }
-
-                override fun onResponse(call: Call, response: Response) {
-                    response.use { resp ->
-                        val bodyStr = try {
-                            resp.body?.string().orEmpty()
-                        } catch (_: Exception) {
-                            ""
-                        }
-                        if (cont.isActive) {
-                            cont.resume(AddonHttpResult(resp.code, bodyStr))
-                        }
-                    }
-                }
-            })
+    /**
+     * Mediator/suggestion GET through the TavroHttp seam (Wave 4; this
+     * was the codebase's only OkHttp `enqueue` call site). Semantics
+     * preserved: any transport failure or unusable URL is
+     * AddonHttpResult(0, ""), non-2xx is data, and cancellation now
+     * propagates through the seam instead of cancelling the call
+     * manually. The seam's sanitized exception never reaches a log or
+     * result, so a credential-bearing addon URL cannot leak here.
+     */
+    private suspend fun executeMediatorHttpGet(client: TavroHttp, url: String): AddonHttpResult =
+        try {
+            val resp = client.execute(
+                TavroHttpRequest(
+                    method = "GET",
+                    url = url,
+                    headers = mapOf("User-Agent" to TmdbBridge.DEFAULT_USER_AGENT),
+                ),
+            )
+            AddonHttpResult(resp.statusCode, resp.bodyText())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            AddonHttpResult(0, "")
         }
 
     private fun CoroutineScope.launchTmdbGlobalSearch(query: String): Deferred<TmdbBridge.TmdbSearchResult> =
