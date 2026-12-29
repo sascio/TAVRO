@@ -368,62 +368,20 @@ object PlayerPlaybackNetworking {
             }
         }.toMap()
 
-    private fun canonicalHeaderName(name: String): String {
-        return when (name.lowercase()) {
-            "user-agent" -> "User-Agent"
-            "referer" -> "Referer"
-            "origin" -> "Origin"
-            "cookie" -> "Cookie"
-            "authorization" -> "Authorization"
-            "accept" -> "Accept"
-            "range" -> "Range"
-            "content-type" -> "Content-Type"
-            else -> name.trim()
-        }
-    }
-
     // Implementation lives in commonMain (StreamUrlSanitizer) so the
     // matcher can use it on every platform; this stays as the Android
     // entry point existing callers already use.
     fun sanitizeHttpStreamUrl(rawUrl: String): String =
         StreamUrlSanitizer.sanitizeHttpStreamUrl(rawUrl)
 
+    // Implementation lives in commonMain (InlineHeaderUrlParser) so
+    // the stream parser can use it on every platform; this stays as
+    // the Android entry point existing callers already use.
     fun extractUrlAndInlineHeaders(
         rawUrl: String,
         existingHeaders: Map<String, String> = emptyMap()
-    ): Pair<String, Map<String, String>> {
-        val rawCleanUrl = if (rawUrl.contains('|')) rawUrl.substringBefore('|').trim() else rawUrl.trim()
-        val cleanUrl = sanitizeHttpStreamUrl(rawCleanUrl)
-        val inlineHeadersString = if (rawUrl.contains('|')) rawUrl.substringAfter('|').trim() else ""
-
-        val normalized = LinkedHashMap<String, Pair<String, String>>()
-        for ((k, v) in existingHeaders) {
-            val trimmedKey = k.trim()
-            if (trimmedKey.isNotBlank() && v.isNotBlank()) {
-                val canonicalKey = canonicalHeaderName(trimmedKey)
-                normalized[canonicalKey.lowercase()] = canonicalKey to v.trim()
-            }
-        }
-
-        if (inlineHeadersString.isNotEmpty()) {
-            inlineHeadersString.split('&').forEach { param ->
-                val idx = param.indexOf('=')
-                if (idx > 0) {
-                    val rawK = param.substring(0, idx).trim()
-                    val rawV = param.substring(idx + 1).trim()
-                    val k = try { java.net.URLDecoder.decode(rawK, "UTF-8") } catch (_: Exception) { rawK }
-                    val v = try { java.net.URLDecoder.decode(rawV, "UTF-8") } catch (_: Exception) { rawV }
-                    if (k.isNotBlank() && v.isNotBlank()) {
-                        val canonicalKey = canonicalHeaderName(k)
-                        normalized[canonicalKey.lowercase()] = canonicalKey to v
-                    }
-                }
-            }
-        }
-
-        val resultHeaders = normalized.values.associate { it.first to it.second }
-        return Pair(cleanUrl, resultHeaders)
-    }
+    ): Pair<String, Map<String, String>> =
+        InlineHeaderUrlParser.extractUrlAndInlineHeaders(rawUrl, existingHeaders)
 
     fun createClient(cookieJar: CookieJar? = null): OkHttpClient {
         val builder = baseClient.newBuilder()
