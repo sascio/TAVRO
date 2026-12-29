@@ -63,7 +63,6 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
             println("MPVKit: downloading " + name)
             val client = java.net.http.HttpClient.newBuilder()
                 .followRedirects(java.net.http.HttpClient.Redirect.ALWAYS)
-                .proxy(java.net.ProxySelector.getDefault())
                 .build()
             val request = java.net.http.HttpRequest.newBuilder()
                 .uri(java.net.URI(urls[index]))
