@@ -1,7 +1,13 @@
 package com.tavro.core.sync.supabase
 
-import com.tavro.core.BuildConfig
+import com.tavro.core.config.TavroConfig
 import com.tavro.core.network.DohDns
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.network.TavroHttpProfiles
+import com.tavro.core.network.TavroHttpRequest
+import com.tavro.core.network.TavroHttpResponse
+import com.tavro.core.network.createAndroidTavroHttp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
@@ -14,22 +20,26 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.net.URLEncoder
 
 class SupabaseRestClient(
-    private val supabaseUrl: String = BuildConfig.SUPABASE_URL.trimEnd('/'),
-    private val anonKey: String = BuildConfig.SUPABASE_ANON_KEY,
+    private val supabaseUrl: String = TavroConfig.supabaseUrl.trimEnd('/'),
+    private val anonKey: String = TavroConfig.supabaseAnonKey,
     private val tokenAuthenticator: SupabaseTokenAuthenticator,
-    baseClient: OkHttpClient = DohDns.createOkHttpClient()
+    // Networking Wave 3: transport via the TavroHttp seam, still over the
+    // same DohDns-configured OkHttpClient on Android (connect 30s / read
+    // 45s via TavroHttpProfiles.metadata). The 401 refresh that used to
+    // be an OkHttp Authenticator on a derived client is now the manual
+    // single-flight wrapper in SupabaseTokenAuthenticator — same
+    // semantics, no runBlocking. BuildConfig reads moved behind
+    // TavroConfig. The class stays in androidMain until URLEncoder and
+    // android.util.Log get common equivalents.
+    private val http: TavroHttp = createAndroidTavroHttp(
+        TavroHttpProfiles.metadata,
+        DohDns.createOkHttpClient(),
+    )
 ) {
-    private val httpClient: OkHttpClient = baseClient.newBuilder()
-        .authenticator(tokenAuthenticator)
-        .build()
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -75,38 +85,44 @@ class SupabaseRestClient(
 
     private fun <T> encodeUniformPostgrestBatchString(items: List<T>, serializer: KSerializer<T>): String =
         encodeUniformPostgrestBatch(items, serializer).toString()
-    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
-
-    private suspend fun buildAuthorizedRequest(builder: Request.Builder): Request.Builder {
-        val token = tokenAuthenticator.getValidAccessToken()
-        return builder
-            .header("apikey", anonKey)
-            .apply {
-                if (!token.isNullOrBlank()) {
-                    header("Authorization", "Bearer $token")
-                }
-            }
-    }
+    /**
+     * One authorized PostgREST request through the seam. The apikey
+     * header is set here; Authorization (and the one 401-refresh retry)
+     * is owned by [SupabaseTokenAuthenticator.executeWithTokenRefresh],
+     * exactly where the OkHttp authenticator used to sit.
+     */
+    private suspend fun executeAuthorized(
+        method: String,
+        url: String,
+        body: String? = null,
+        prefer: String? = null,
+    ): TavroHttpResponse = tokenAuthenticator.executeWithTokenRefresh(
+        http,
+        TavroHttpRequest(
+            method = method,
+            url = url,
+            headers = buildMap {
+                put("apikey", anonKey)
+                if (prefer != null) put("Prefer", prefer)
+            },
+            body = body?.encodeToByteArray(),
+            contentType = body?.let { "application/json; charset=utf-8" },
+        ),
+    )
 
     suspend fun upsertAccount(account: CloudUserAccount): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             val body = encodePostgrestObject(account, CloudUserAccount.serializer())
-            val request = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$supabaseUrl/rest/v1/user_accounts?on_conflict=user_id")
-                    .header("Content-Type", "application/json")
-                    .header("Prefer", "resolution=merge-duplicates")
-                    .post(body.toRequestBody(jsonMediaType))
-            ).build()
-
-            httpClient.newCall(request).execute().use { response ->
+            executeAuthorized(method = "POST", url = "$supabaseUrl/rest/v1/user_accounts?on_conflict=user_id", body = body, prefer = "resolution=merge-duplicates").let { response ->
                 if (!response.isSuccessful) {
-                    val err = response.body?.string() ?: ""
-                    android.util.Log.e("SupabaseRestClient", "Upsert account failed [${response.code}]: $err")
-                    return@withContext Result.failure(IOException("Upsert account failed [${response.code}]: $err"))
+                    val err = response.bodyText()
+                    android.util.Log.e("SupabaseRestClient", "Upsert account failed [${response.statusCode}]: $err")
+                    return@withContext Result.failure(IOException("Upsert account failed [${response.statusCode}]: $err"))
                 }
                 Result.success(Unit)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             android.util.Log.e("SupabaseRestClient", "Upsert account exception", e)
             Result.failure(e)
@@ -117,6 +133,8 @@ class SupabaseRestClient(
         try {
             val body = encodePostgrestObject(profile, CloudUserProfile.serializer())
             postProfilesWithSchemaFallback(body, "Upsert profile")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             android.util.Log.e("SupabaseRestClient", "Upsert profile exception", e)
             Result.failure(e)
@@ -129,6 +147,8 @@ class SupabaseRestClient(
             val deduped = profiles.associateBy { "${it.userId}::${it.profileId}" }.values.toList()
             val body = encodeUniformPostgrestBatchString(deduped, CloudUserProfile.serializer())
             postProfilesWithSchemaFallback(body, "Upsert profiles batch")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             android.util.Log.e("SupabaseRestClient", "Upsert profiles batch exception", e)
             Result.failure(e)
@@ -137,16 +157,9 @@ class SupabaseRestClient(
 
     private suspend fun postProfilesWithSchemaFallback(bodyJson: String, label: String): Result<Unit> {
         suspend fun executePost(payload: String): Pair<Int, String> {
-            val request = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$supabaseUrl/rest/v1/profiles?on_conflict=user_id,profile_id")
-                    .header("Content-Type", "application/json")
-                    .header("Prefer", "resolution=merge-duplicates")
-                    .post(payload.toRequestBody(jsonMediaType))
-            ).build()
-            return httpClient.newCall(request).execute().use { response ->
-                val raw = response.body?.string() ?: ""
-                if (response.isSuccessful) 200 to "" else response.code to raw
+            return executeAuthorized(method = "POST", url = "$supabaseUrl/rest/v1/profiles?on_conflict=user_id,profile_id", body = payload, prefer = "resolution=merge-duplicates").let { response ->
+                val raw = response.bodyText()
+                if (response.isSuccessful) 200 to "" else response.statusCode to raw
             }
         }
 
@@ -177,18 +190,12 @@ class SupabaseRestClient(
     suspend fun pullProfiles(userId: String): Result<List<CloudUserProfile>> = withContext(Dispatchers.IO) {
         try {
             val encodedUserId = URLEncoder.encode(userId, Charsets.UTF_8.name())
-            val request = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$supabaseUrl/rest/v1/profiles?user_id=eq.$encodedUserId&order=client_updated_at_ms.asc")
-                    .get()
-            ).build()
-
-            httpClient.newCall(request).execute().use { response ->
+            executeAuthorized(method = "GET", url = "$supabaseUrl/rest/v1/profiles?user_id=eq.$encodedUserId&order=client_updated_at_ms.asc").let { response ->
                 if (!response.isSuccessful) {
-                    val err = response.body?.string() ?: ""
-                    return@withContext Result.failure(IOException("Pull profiles failed [${response.code}]: $err"))
+                    val err = response.bodyText()
+                    return@withContext Result.failure(IOException("Pull profiles failed [${response.statusCode}]: $err"))
                 }
-                val raw = response.body?.string() ?: "[]"
+                val raw = response.bodyText().ifEmpty { "[]" }
                 val arr = runCatching { json.parseToJsonElement(raw) as? JsonArray }.getOrNull()
                 val profiles = if (arr != null) {
                     decodeCloudProfilesWithPresence(arr)
@@ -197,6 +204,8 @@ class SupabaseRestClient(
                 }
                 Result.success(profiles)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -220,20 +229,15 @@ class SupabaseRestClient(
             val payload = buildJsonObject {
                 put("p_incoming_settings", json.encodeToJsonElement(entriesMap))
             }
-            val request = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$supabaseUrl/rest/v1/rpc/merge_user_settings")
-                    .header("Content-Type", "application/json")
-                    .post(payload.toString().toRequestBody(jsonMediaType))
-            ).build()
-
-            httpClient.newCall(request).execute().use { response ->
+            executeAuthorized(method = "POST", url = "$supabaseUrl/rest/v1/rpc/merge_user_settings", body = payload.toString()).let { response ->
                 if (!response.isSuccessful) {
-                    val err = response.body?.string() ?: ""
-                    return@withContext Result.failure(IOException("Merge settings failed [${response.code}]: $err"))
+                    val err = response.bodyText()
+                    return@withContext Result.failure(IOException("Merge settings failed [${response.statusCode}]: $err"))
                 }
                 Result.success(Unit)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -242,21 +246,17 @@ class SupabaseRestClient(
     suspend fun pullUserSettings(userId: String): Result<CloudUserSettings?> = withContext(Dispatchers.IO) {
         try {
             val encodedUserId = URLEncoder.encode(userId, Charsets.UTF_8.name())
-            val request = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$supabaseUrl/rest/v1/user_settings?user_id=eq.$encodedUserId&limit=1")
-                    .get()
-            ).build()
-
-            httpClient.newCall(request).execute().use { response ->
+            executeAuthorized(method = "GET", url = "$supabaseUrl/rest/v1/user_settings?user_id=eq.$encodedUserId&limit=1").let { response ->
                 if (!response.isSuccessful) {
-                    val err = response.body?.string() ?: ""
-                    return@withContext Result.failure(IOException("Pull settings failed [${response.code}]: $err"))
+                    val err = response.bodyText()
+                    return@withContext Result.failure(IOException("Pull settings failed [${response.statusCode}]: $err"))
                 }
-                val raw = response.body?.string() ?: "[]"
+                val raw = response.bodyText().ifEmpty { "[]" }
                 val list = json.decodeFromString<List<CloudUserSettings>>(raw)
                 Result.success(list.firstOrNull())
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -285,15 +285,9 @@ class SupabaseRestClient(
 
             val uniformRows = encodeUniformPostgrestBatch(deduped, CloudPlaybackItem.serializer())
             val rpcPayload = buildJsonObject { put("p_rows", uniformRows) }
-            val ackRequest = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$supabaseUrl/rest/v1/rpc/upsert_playback_history_batch_ack")
-                    .header("Content-Type", "application/json")
-                    .post(rpcPayload.toString().toRequestBody(jsonMediaType))
-            ).build()
-            httpClient.newCall(ackRequest).execute().use { ackResponse ->
+            executeAuthorized(method = "POST", url = "$supabaseUrl/rest/v1/rpc/upsert_playback_history_batch_ack", body = rpcPayload.toString()).let { ackResponse ->
                 if (ackResponse.isSuccessful) {
-                    val raw = ackResponse.body?.string().orEmpty()
+                    val raw = ackResponse.bodyText()
                     if (raw.startsWith("[")) {
                         val accepted = json.decodeFromString<List<String>>(raw).toSet()
                         return@withContext Result.success(accepted)
@@ -306,22 +300,15 @@ class SupabaseRestClient(
                     }
                     return@withContext Result.failure(IOException("Invalid playback acknowledgement response"))
                 }
-                if (ackResponse.code != 404) {
-                    return@withContext Result.failure(IOException("Playback acknowledgement failed [${ackResponse.code}]"))
+                if (ackResponse.statusCode != 404) {
+                    return@withContext Result.failure(IOException("Playback acknowledgement failed [${ackResponse.statusCode}]"))
                 }
             }
             // Old hosted schemas expose a void RPC. Preserve compatibility
             // until the additional migration is deployed.
-            val rpcRequest = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$supabaseUrl/rest/v1/rpc/upsert_playback_history_batch")
-                    .header("Content-Type", "application/json")
-                    .post(rpcPayload.toString().toRequestBody(jsonMediaType))
-            ).build()
-
-            httpClient.newCall(rpcRequest).execute().use { rpcResponse ->
+            executeAuthorized(method = "POST", url = "$supabaseUrl/rest/v1/rpc/upsert_playback_history_batch", body = rpcPayload.toString()).let { rpcResponse ->
                 if (rpcResponse.isSuccessful) {
-                    val raw = rpcResponse.body?.string().orEmpty()
+                    val raw = rpcResponse.bodyText()
                     val accepted = if (raw.isBlank() || raw == "null") {
                         deduped.map { "${it.profileId}|${it.provider.trim().lowercase()}|${it.mediaId}" }.toSet()
                     } else {
@@ -339,23 +326,17 @@ class SupabaseRestClient(
 
             // Fallback to direct REST upsert if RPC is unavailable
             val body = uniformRows.toString()
-            val request = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$supabaseUrl/rest/v1/playback_history?on_conflict=user_id,profile_id,provider,media_id")
-                    .header("Content-Type", "application/json")
-                    .header("Prefer", "resolution=merge-duplicates")
-                    .post(body.toRequestBody(jsonMediaType))
-            ).build()
-
-            httpClient.newCall(request).execute().use { response ->
+            executeAuthorized(method = "POST", url = "$supabaseUrl/rest/v1/playback_history?on_conflict=user_id,profile_id,provider,media_id", body = body, prefer = "resolution=merge-duplicates").let { response ->
                 if (!response.isSuccessful) {
-                    val err = response.body?.string() ?: ""
-                    android.util.Log.e("SupabaseRestClient", "Upsert playback batch failed [${response.code}]: $err")
-                    return@withContext Result.failure(IOException("Upsert playback batch failed [${response.code}]: $err"))
+                    val err = response.bodyText()
+                    android.util.Log.e("SupabaseRestClient", "Upsert playback batch failed [${response.statusCode}]: $err")
+                    return@withContext Result.failure(IOException("Upsert playback batch failed [${response.statusCode}]: $err"))
                 }
                 val allKeys = deduped.map { "${it.profileId}|${it.provider.trim().lowercase()}|${it.mediaId}" }.toSet()
                 Result.success(allKeys)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             android.util.Log.e("SupabaseRestClient", "Upsert playback batch exception", e)
             Result.failure(e)
@@ -383,17 +364,13 @@ class SupabaseRestClient(
                 }
                 url += "&order=updated_at.asc&limit=$pageSize"
 
-                val request = buildAuthorizedRequest(
-                    Request.Builder().url(url).get()
-                ).build()
-
-                val pageList = httpClient.newCall(request).execute().use { response ->
+                val pageList = executeAuthorized(method = "GET", url = url).let { response ->
                     if (!response.isSuccessful) {
-                        val err = response.body?.string() ?: ""
-                        android.util.Log.e("SupabaseRestClient", "Pull playback failed [${response.code}]: $err")
-                        return@withContext Result.failure(IOException("Pull playback failed [${response.code}]: $err"))
+                        val err = response.bodyText()
+                        android.util.Log.e("SupabaseRestClient", "Pull playback failed [${response.statusCode}]: $err")
+                        return@withContext Result.failure(IOException("Pull playback failed [${response.statusCode}]: $err"))
                     }
-                    val raw = response.body?.string() ?: "[]"
+                    val raw = response.bodyText().ifEmpty { "[]" }
                     json.decodeFromString<List<CloudPlaybackItem>>(raw)
                 }
 
@@ -406,6 +383,8 @@ class SupabaseRestClient(
             }
 
             Result.success(allResults)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             android.util.Log.e("SupabaseRestClient", "Pull playback exception", e)
             Result.failure(e)
@@ -423,22 +402,16 @@ class SupabaseRestClient(
                 .values
                 .toList()
             val body = encodeUniformPostgrestBatchString(deduped, CloudWatchlistItem.serializer())
-            val request = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$supabaseUrl/rest/v1/watchlist?on_conflict=user_id,profile_id,media_id")
-                    .header("Content-Type", "application/json")
-                    .header("Prefer", "resolution=merge-duplicates")
-                    .post(body.toRequestBody(jsonMediaType))
-            ).build()
-
-            httpClient.newCall(request).execute().use { response ->
+            executeAuthorized(method = "POST", url = "$supabaseUrl/rest/v1/watchlist?on_conflict=user_id,profile_id,media_id", body = body, prefer = "resolution=merge-duplicates").let { response ->
                 if (!response.isSuccessful) {
-                    val err = response.body?.string() ?: ""
-                    android.util.Log.e("SupabaseRestClient", "Upsert watchlist batch failed [${response.code}]: $err")
-                    return@withContext Result.failure(IOException("Upsert watchlist batch failed [${response.code}]: $err"))
+                    val err = response.bodyText()
+                    android.util.Log.e("SupabaseRestClient", "Upsert watchlist batch failed [${response.statusCode}]: $err")
+                    return@withContext Result.failure(IOException("Upsert watchlist batch failed [${response.statusCode}]: $err"))
                 }
                 Result.success(Unit)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             android.util.Log.e("SupabaseRestClient", "Upsert watchlist batch exception", e)
             Result.failure(e)
@@ -466,17 +439,13 @@ class SupabaseRestClient(
                 }
                 url += "&order=updated_at.asc&limit=$pageSize"
 
-                val request = buildAuthorizedRequest(
-                    Request.Builder().url(url).get()
-                ).build()
-
-                val pageList = httpClient.newCall(request).execute().use { response ->
+                val pageList = executeAuthorized(method = "GET", url = url).let { response ->
                     if (!response.isSuccessful) {
-                        val err = response.body?.string() ?: ""
-                        android.util.Log.e("SupabaseRestClient", "Pull watchlist failed [${response.code}]: $err")
-                        return@withContext Result.failure(IOException("Pull watchlist failed [${response.code}]: $err"))
+                        val err = response.bodyText()
+                        android.util.Log.e("SupabaseRestClient", "Pull watchlist failed [${response.statusCode}]: $err")
+                        return@withContext Result.failure(IOException("Pull watchlist failed [${response.statusCode}]: $err"))
                     }
-                    val raw = response.body?.string() ?: "[]"
+                    val raw = response.bodyText().ifEmpty { "[]" }
                     json.decodeFromString<List<CloudWatchlistItem>>(raw)
                 }
 
@@ -489,6 +458,8 @@ class SupabaseRestClient(
             }
 
             Result.success(allResults)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             android.util.Log.e("SupabaseRestClient", "Pull watchlist exception", e)
             Result.failure(e)
@@ -506,21 +477,15 @@ class SupabaseRestClient(
                 .values
                 .toList()
             val body = encodeUniformPostgrestBatchString(deduped, CloudPlaylist.serializer())
-            val request = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$supabaseUrl/rest/v1/user_playlists?on_conflict=user_id,profile_id,playlist_id")
-                    .header("Content-Type", "application/json")
-                    .header("Prefer", "resolution=merge-duplicates")
-                    .post(body.toRequestBody(jsonMediaType))
-            ).build()
-
-            httpClient.newCall(request).execute().use { response ->
+            executeAuthorized(method = "POST", url = "$supabaseUrl/rest/v1/user_playlists?on_conflict=user_id,profile_id,playlist_id", body = body, prefer = "resolution=merge-duplicates").let { response ->
                 if (!response.isSuccessful) {
-                    val err = response.body?.string() ?: ""
-                    return@withContext Result.failure(IOException("Upsert playlists batch failed [${response.code}]: $err"))
+                    val err = response.bodyText()
+                    return@withContext Result.failure(IOException("Upsert playlists batch failed [${response.statusCode}]: $err"))
                 }
                 Result.success(Unit)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -547,16 +512,12 @@ class SupabaseRestClient(
                 }
                 url += "&order=updated_at.asc&limit=$pageSize"
 
-                val request = buildAuthorizedRequest(
-                    Request.Builder().url(url).get()
-                ).build()
-
-                val pageList = httpClient.newCall(request).execute().use { response ->
+                val pageList = executeAuthorized(method = "GET", url = url).let { response ->
                     if (!response.isSuccessful) {
-                        val err = response.body?.string() ?: ""
-                        return@withContext Result.failure(IOException("Pull playlists failed [${response.code}]: $err"))
+                        val err = response.bodyText()
+                        return@withContext Result.failure(IOException("Pull playlists failed [${response.statusCode}]: $err"))
                     }
-                    val raw = response.body?.string() ?: "[]"
+                    val raw = response.bodyText().ifEmpty { "[]" }
                     json.decodeFromString<List<CloudPlaylist>>(raw)
                 }
 
@@ -569,6 +530,8 @@ class SupabaseRestClient(
             }
 
             Result.success(allResults)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -590,14 +553,7 @@ class SupabaseRestClient(
             val rpcPayload = buildJsonObject {
                 put("p_rows", uniformRows)
             }
-            val rpcRequest = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$supabaseUrl/rest/v1/rpc/upsert_user_addons_batch")
-                    .header("Content-Type", "application/json")
-                    .post(rpcPayload.toString().toRequestBody(jsonMediaType))
-            ).build()
-
-            httpClient.newCall(rpcRequest).execute().use { rpcResponse ->
+            executeAuthorized(method = "POST", url = "$supabaseUrl/rest/v1/rpc/upsert_user_addons_batch", body = rpcPayload.toString()).let { rpcResponse ->
                 if (rpcResponse.isSuccessful) {
                     return@withContext Result.success(Unit)
                 }
@@ -605,22 +561,16 @@ class SupabaseRestClient(
 
             // Fallback to direct REST upsert if RPC is unavailable
             val body = uniformRows.toString()
-            val request = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$supabaseUrl/rest/v1/user_addons?on_conflict=user_id,manifest_url")
-                    .header("Content-Type", "application/json")
-                    .header("Prefer", "resolution=merge-duplicates")
-                    .post(body.toRequestBody(jsonMediaType))
-            ).build()
-
-            httpClient.newCall(request).execute().use { response ->
+            executeAuthorized(method = "POST", url = "$supabaseUrl/rest/v1/user_addons?on_conflict=user_id,manifest_url", body = body, prefer = "resolution=merge-duplicates").let { response ->
                 if (!response.isSuccessful) {
-                    val err = response.body?.string() ?: ""
-                    android.util.Log.e("SupabaseRestClient", "Upsert addons batch failed [${response.code}]: $err")
-                    return@withContext Result.failure(IOException("Upsert addons batch failed [${response.code}]: $err"))
+                    val err = response.bodyText()
+                    android.util.Log.e("SupabaseRestClient", "Upsert addons batch failed [${response.statusCode}]: $err")
+                    return@withContext Result.failure(IOException("Upsert addons batch failed [${response.statusCode}]: $err"))
                 }
                 Result.success(Unit)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             android.util.Log.e("SupabaseRestClient", "Upsert addons batch exception", e)
             Result.failure(e)
@@ -648,17 +598,13 @@ class SupabaseRestClient(
                 }
                 url += "&order=updated_at.asc&limit=$pageSize"
 
-                val request = buildAuthorizedRequest(
-                    Request.Builder().url(url).get()
-                ).build()
-
-                val pageList = httpClient.newCall(request).execute().use { response ->
+                val pageList = executeAuthorized(method = "GET", url = url).let { response ->
                     if (!response.isSuccessful) {
-                        val err = response.body?.string() ?: ""
-                        android.util.Log.e("SupabaseRestClient", "Pull addons failed [${response.code}]: $err")
-                        return@withContext Result.failure(IOException("Pull addons failed [${response.code}]: $err"))
+                        val err = response.bodyText()
+                        android.util.Log.e("SupabaseRestClient", "Pull addons failed [${response.statusCode}]: $err")
+                        return@withContext Result.failure(IOException("Pull addons failed [${response.statusCode}]: $err"))
                     }
-                    val raw = response.body?.string() ?: "[]"
+                    val raw = response.bodyText().ifEmpty { "[]" }
                     json.decodeFromString<List<CloudUserAddon>>(raw)
                 }
 
@@ -671,6 +617,8 @@ class SupabaseRestClient(
             }
 
             Result.success(allResults)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             android.util.Log.e("SupabaseRestClient", "Pull addons exception", e)
             Result.failure(e)
@@ -699,20 +647,13 @@ class SupabaseRestClient(
                 put("p_include_profiles", includeProfiles)
                 put("p_include_settings", includeSettings)
             }
-            val request = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$supabaseUrl/rest/v1/rpc/pull_sync_bundle")
-                    .header("Content-Type", "application/json")
-                    .post(payload.toString().toRequestBody(jsonMediaType))
-            ).build()
-
-            httpClient.newCall(request).execute().use { response ->
-                val raw = response.body?.string() ?: ""
-                if (response.code == 404 || (response.code == 400 && raw.contains("PGRST202"))) {
+            executeAuthorized(method = "POST", url = "$supabaseUrl/rest/v1/rpc/pull_sync_bundle", body = payload.toString()).let { response ->
+                val raw = response.bodyText()
+                if (response.statusCode == 404 || (response.statusCode == 400 && raw.contains("PGRST202"))) {
                     return@withContext Result.success(null)
                 }
                 if (!response.isSuccessful) {
-                    return@withContext Result.failure(IOException("Pull sync bundle failed [${response.code}]: $raw"))
+                    return@withContext Result.failure(IOException("Pull sync bundle failed [${response.statusCode}]: $raw"))
                 }
                 if (raw.isBlank() || raw == "null") {
                     return@withContext Result.success(CloudSyncBundle())
@@ -728,6 +669,8 @@ class SupabaseRestClient(
                 }
                 Result.success(bundle.copy(profiles = resolvedProfiles))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
