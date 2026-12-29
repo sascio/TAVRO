@@ -10,6 +10,15 @@
 // Toolchain: same Kotlin as the rest of the project (libs.versions.toml),
 // no version bump for the spike.
 
+import File
+import URI
+import HttpClient
+import HttpRequest
+import HttpResponse
+import Files
+import MessageDigest
+import ZipInputStream
+
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.library)
@@ -36,7 +45,7 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
       try {
         val manifestFile = project.file("mpvkit-lgpl.properties")
         val root = layout.buildDirectory.dir("mpvkit").get().asFile
-        val xcDir = java.io.File(root, "xcframeworks")
+        val xcDir = File(root, "xcframeworks")
         root.deleteRecursively()
         xcDir.mkdirs()
 
@@ -60,19 +69,19 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
 
         for (index in names.indices) {
             val name = names[index]
-            val zip = java.io.File(root, "downloads/" + name + ".xcframework.zip")
+            val zip = File(root, "downloads/" + name + ".xcframework.zip")
             zip.parentFile.mkdirs()
             println("MPVKit: downloading " + name)
-            val client = java.net.http.HttpClient.newBuilder()
-                .followRedirects(java.net.http.HttpClient.Redirect.ALWAYS)
+            val client = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.ALWAYS)
                 .build()
-            val request = java.net.http.HttpRequest.newBuilder()
-                .uri(java.net.URI(urls[index]))
+            val request = HttpRequest.newBuilder()
+                .uri(URI(urls[index]))
                 .GET()
                 .build()
             val response = client.send(
                 request,
-                java.net.http.HttpResponse.BodyHandlers.ofFile(zip.toPath())
+                HttpResponse.BodyHandlers.ofFile(zip.toPath())
             )
             if (response.statusCode() != 200) {
                 throw org.gradle.api.GradleException(
@@ -80,7 +89,7 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
                 )
             }
 
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            val digest = MessageDigest.getInstance("SHA-256")
             val zipInput = zip.inputStream()
             val buffer = ByteArray(65536)
             while (true) {
@@ -100,10 +109,10 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
                 )
             }
 
-            val unzip = java.util.zip.ZipInputStream(zip.inputStream())
+            val unzip = ZipInputStream(zip.inputStream())
             var entry = unzip.nextEntry
             while (entry != null) {
-                val outFile = java.io.File(xcDir, entry.name).normalize()
+                val outFile = File(xcDir, entry.name).normalize()
                 if (!outFile.path.startsWith(xcDir.normalize().path)) {
                     throw org.gradle.api.GradleException("Unsafe zip entry in " + name + ": " + entry.name)
                 }
@@ -124,11 +133,11 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
         var deviceSliceBytes = 0L
         val targetNames = listOf("iosArm64", "iosSimulatorArm64")
         for (targetName in targetNames) {
-            val frameworksDir = java.io.File(root, "frameworks/" + targetName)
+            val frameworksDir = File(root, "frameworks/" + targetName)
             frameworksDir.mkdirs()
             for (name in names) {
-                val xcframework = java.io.File(xcDir, name + ".xcframework")
-                var slice: java.io.File? = null
+                val xcframework = File(xcDir, name + ".xcframework")
+                var slice: File? = null
                 val children = xcframework.listFiles()
                 if (children != null) {
                     for (child in children) {
@@ -144,7 +153,7 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
                 if (slice == null) {
                     throw org.gradle.api.GradleException("No " + targetName + " slice in " + name + ".xcframework")
                 }
-                var framework: java.io.File? = null
+                var framework: File? = null
                 val sliceChildren = slice.listFiles()
                 if (sliceChildren != null) {
                     for (child in sliceChildren) {
@@ -167,8 +176,8 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
                         "No .framework or .a in " + name + " slice " + slice.name
                     )
                 }
-                java.nio.file.Files.createSymbolicLink(
-                    java.io.File(frameworksDir, framework.name).toPath(),
+                Files.createSymbolicLink(
+                    File(frameworksDir, framework.name).toPath(),
                     framework.toPath()
                 )
                 if (targetName == "iosArm64") {
@@ -193,10 +202,10 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
                 " MiB (" + deviceSliceBytes + " bytes, before app thinning/embedding)"
         )
 
-        val headersDir = java.io.File(root, "headers/mpv")
+        val headersDir = File(root, "headers/mpv")
         headersDir.mkdirs()
-        var clientHeader: java.io.File? = null
-        val libmpvDir = java.io.File(xcDir, "Libmpv.xcframework")
+        var clientHeader: File? = null
+        val libmpvDir = File(xcDir, "Libmpv.xcframework")
         val stack = mutableListOf(libmpvDir)
         while (stack.isNotEmpty()) {
             val current = stack.removeAt(stack.size - 1)
@@ -218,11 +227,11 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
         if (headerFiles != null) {
             for (header in headerFiles) {
                 if (header.isFile && header.name.endsWith(".h")) {
-                    header.copyTo(java.io.File(headersDir, header.name), overwrite = true)
+                    header.copyTo(File(headersDir, header.name), overwrite = true)
                 }
             }
         }
-        if (!java.io.File(headersDir, "client.h").exists()) {
+        if (!File(headersDir, "client.h").exists()) {
             throw org.gradle.api.GradleException("mpv/client.h was not staged")
         }
       } catch (e: Throwable) {
