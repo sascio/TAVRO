@@ -78,7 +78,12 @@ kotlin {
             // moved the MediaModels keystone (without @Immutable),
             // AniListModels, StreamEmission, HomeCatalog definitions/
             // parser, HeroTrailerSelector, ExtractorApi and MatchScorer
-            // (behind a small expect/actual seam for its three JDK calls).
+            // (behind a small expect/actual seam for its three JDK calls);
+            // batch 3 moved the remaining pure models (Debrid, Simkl,
+            // Trakt, Supabase, Gift + CosmeticSanitizer,
+            // ContentRegionPreset, MediaIdentity, TelemetrySanitizer)
+            // behind clock/lock seams for System.currentTimeMillis and
+            // synchronized.
             kotlin.srcDirs("src/main/java", "src/androidMain/kotlin")
             dependencies {
                 api(files("libs/quickjs-kt.jar"))
