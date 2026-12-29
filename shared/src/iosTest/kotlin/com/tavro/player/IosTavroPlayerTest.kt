@@ -176,8 +176,26 @@ class IosTavroPlayerTest {
             player.state.value.audioTracks.size >= 2,
             "expected paired audio track, state=${player.state.value}",
         )
-        assertTrue(player.state.value.muted)
+        assertTrue(
+            player.state.value.muted,
+            "hero trailer must stay muted, state=${player.state.value}",
+        )
         player.release()
+    }
+
+    /** Phase 5 hardening: repeated create/load/release must not leak or crash. */
+    @Test
+    fun createLoadReleaseCyclesAreStable() {
+        val wav = writeSilentWav("tavro-cycle.wav")
+        repeat(10) {
+            val player = IosTavroPlayer(PlaybackMode.HERO_HOME)
+            assertIs<PlayerLoadOutcome.Accepted>(
+                player.load(PlaybackRequest.heroTrailer(url = wav)),
+            )
+            player.detachSurface()
+            player.release()
+            player.release()
+        }
     }
 
     @OptIn(ExperimentalForeignApi::class)

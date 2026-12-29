@@ -57,6 +57,13 @@ class IosTavroPlayer(
     private var fadeJob: Job? = null
     private var loadMark: TimeSource.Monotonic.ValueTimeMark? = null
 
+    // Last mute value we asked mpv for. The observer's initial event
+    // (mute=false at engine creation) is delivered asynchronously and can
+    // land after load() set muted=true, clobbering state; stale values
+    // that disagree with what we requested are ignored.
+    @Volatile
+    private var desiredMuted: Boolean? = null
+
     /** Measured load -> first-frame time of the latest load (Phase 3 metric). */
     var lastFirstFrameMs: Long? = null
         private set
@@ -106,6 +113,7 @@ class IosTavroPlayer(
             }
             DrmSupportDecision.Supported -> Unit
         }
+        desiredMuted = request.startMuted
 
         if (!ensureEngine(request)) {
             val error = PlayerError(
@@ -137,6 +145,7 @@ class IosTavroPlayer(
         // first frame is not gated on precise seeking / deep buffering.
         bridge.setPropertyString("cache-secs", if (fastStart) "2" else "30")
         bridge.setPropertyString("hr-seek", if (mode != PlaybackMode.MAIN) "no" else "default")
+        desiredMuted = request.startMuted
         bridge.setPropertyFlag("mute", request.startMuted)
         bridge.setPropertyFlag("pause", !request.autoPlay)
         if (request.startPositionMs > 0) {
@@ -220,6 +229,7 @@ class IosTavroPlayer(
 
     override fun setMuted(muted: Boolean) {
         if (released) return
+        desiredMuted = muted
         bridge.setPropertyFlag("mute", muted)
         _state.update { it.copy(muted = muted) }
     }
@@ -358,6 +368,9 @@ class IosTavroPlayer(
         if (bridge.isCreated) return true
         val created = bridge.create {
             setOption("vo", if (surfaceLayer != null) "gpu-next" else "null")
+            // Start muted at engine level too, so the observer's initial
+            // mute event already agrees with a muted-autoplay request.
+            setOption("mute", if (request.startMuted) "yes" else "no")
             setOption("hwdec", "videotoolbox")
             setOption("cache", "yes")
             setOption(
@@ -436,7 +449,13 @@ class IosTavroPlayer(
             "demuxer-cache-time" -> doubleValue?.let { seconds ->
                 _state.update { it.copy(bufferedPositionMs = (seconds * 1000).toLong().coerceAtLeast(0L)) }
             }
-            "mute" -> flagValue?.let { muted -> _state.update { it.copy(muted = muted) } }
+            "mute" -> flagValue?.let { muted ->
+                // Ignore stale initial/change events that predate our
+                // latest requested value (see desiredMuted).
+                if (desiredMuted == null || desiredMuted == muted) {
+                    _state.update { it.copy(muted = muted) }
+                }
+            }
             "volume" -> doubleValue?.let { v -> _state.update { it.copy(volume = (v / 100.0).toFloat().coerceIn(0f, 1f)) } }
             "speed" -> doubleValue?.let { s -> _state.update { it.copy(speed = s.toFloat()) } }
             "seekable" -> flagValue?.let { seekable -> _state.update { it.copy(isSeekable = seekable) } }
