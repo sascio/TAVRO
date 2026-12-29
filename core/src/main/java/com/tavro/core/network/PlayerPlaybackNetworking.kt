@@ -1,5 +1,7 @@
 package com.tavro.core.network
 
+import com.tavro.core.security.LocalNetworkAccessSettings
+import com.tavro.core.security.PrivateHostPolicy
 import okhttp3.ConnectionPool
 import okhttp3.CookieJar
 import okhttp3.Dns
@@ -35,46 +37,101 @@ object PlayerPlaybackNetworking {
     val sharedConnectionPool = ConnectionPool(20, 5, TimeUnit.MINUTES)
 
     private data class CachedDnsEntry(val addresses: List<InetAddress>, val timestampMs: Long)
-    private val dnsCache = ConcurrentHashMap<String, CachedDnsEntry>()
     private const val DNS_CACHE_TTL_MS = 180_000L // 3 minutes floor TTL
 
     /**
      * Domain-Tiered Split-Horizon DNS with IPv4-first interleaving and in-memory TTL cache.
+     *
+     * SSRF/LAN policy (MEDIUM-2): stream and segment hosts come from
+     * plugins/addons, so while the owner local-network opt-in is OFF
+     * a private/local hostname is refused before any resolver runs,
+     * and private answers for a public name (DNS rebinding through
+     * system DNS, which DohDns never sees) are dropped on every exit
+     * — fresh, fallback, and cached — so toggling the opt-in takes
+     * effect immediately. Mixed answers keep only the public ones;
+     * all-private fails closed. The app's own loopback daemon hosts
+     * ([PrivateHostPolicy.isAppLoopbackHost]) are exempt in both
+     * states. CGNAT/Tailscale answers are private by the same policy
+     * as plugin fetch, so they need the opt-in too.
      */
     class SplitHorizonDns(
-        private val fallbackDns: Dns = DohDns.DEFAULT
+        private val fallbackDns: Dns = DohDns.DEFAULT,
+        private val systemDns: Dns = Dns.SYSTEM,
+        private val allowLocalNetwork: () -> Boolean = { LocalNetworkAccessSettings.isAllowed() },
     ) : Dns {
+        private val dnsCache = ConcurrentHashMap<String, CachedDnsEntry>()
+
         override fun lookup(hostname: String): List<InetAddress> {
+            val allowLocal = allowLocalNetwork()
+            if (!allowLocal &&
+                !PrivateHostPolicy.isAppLoopbackHost(hostname) &&
+                PrivateHostPolicy.isPrivateOrLocalHost(hostname)
+            ) {
+                throw UnknownHostException("Local/private playback host blocked (local-network access is off)")
+            }
+
             val now = System.currentTimeMillis()
             dnsCache[hostname]?.let { cached ->
                 if (now - cached.timestampMs < DNS_CACHE_TTL_MS && cached.addresses.isNotEmpty()) {
-                    return cached.addresses
+                    val usable = filterPrivateAnswers(hostname, cached.addresses, allowLocal)
+                    if (usable.isNotEmpty()) return usable
+                    dnsCache.remove(hostname)
                 }
             }
 
             if (isLoopbackHost(hostname)) {
-                val loopbackAddrs = Dns.SYSTEM.lookup(hostname)
+                val loopbackAddrs = systemDns.lookup(hostname)
                 dnsCache[hostname] = CachedDnsEntry(loopbackAddrs, now)
                 return loopbackAddrs
             }
 
-            val resolved: List<InetAddress> = try {
-                val systemResult = Dns.SYSTEM.lookup(hostname)
-                if (systemResult.isEmpty() || isSinkhole(systemResult)) {
-                    fallbackDns.lookup(hostname)
-                } else {
-                    systemResult
-                }
+            var fallbackResult: List<InetAddress>? = null
+            val systemResult: List<InetAddress>? = try {
+                systemDns.lookup(hostname)
             } catch (e: UnknownHostException) {
-                fallbackDns.lookup(hostname)
+                null
             } catch (t: Throwable) {
-                try { fallbackDns.lookup(hostname) } catch (_: Throwable) { throw t }
+                fallbackResult = try {
+                    fallbackDns.lookup(hostname)
+                } catch (_: Throwable) {
+                    throw t
+                }
+                null
+            }
+            val resolved: List<InetAddress> = fallbackResult ?: if (
+                systemResult.isNullOrEmpty() || isSinkhole(systemResult) ||
+                (!allowLocal && systemResult.all { PrivateHostPolicy.isPrivateAddress(it.address) })
+            ) {
+                // Empty/sinkholed, or system DNS answered only LAN
+                // addresses for a public name: give DoH (which
+                // filters private answers itself) the chance to
+                // return the public answer instead.
+                fallbackDns.lookup(hostname)
+            } else {
+                systemResult
             }
 
             val ordered = interleaveIpv4First(resolved)
+            // Cache the raw answers; the private filter runs on every
+            // return, so an opt-in toggle is honoured either way.
             dnsCache[hostname] = CachedDnsEntry(ordered, now)
-            return ordered
+            val usable = filterPrivateAnswers(hostname, ordered, allowLocal)
+            if (usable.isEmpty()) {
+                throw UnknownHostException("Local/private playback host blocked (local-network access is off)")
+            }
+            return usable
         }
+
+        private fun filterPrivateAnswers(
+            hostname: String,
+            addresses: List<InetAddress>,
+            allowLocal: Boolean,
+        ): List<InetAddress> =
+            if (allowLocal || PrivateHostPolicy.isAppLoopbackHost(hostname)) {
+                addresses
+            } else {
+                addresses.filterNot { PrivateHostPolicy.isPrivateAddress(it.address) }
+            }
 
         private fun isSinkhole(addresses: List<InetAddress>): Boolean =
             addresses.all { it.isLoopbackAddress || it.isAnyLocalAddress }
@@ -204,6 +261,23 @@ object PlayerPlaybackNetworking {
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
             .addInterceptor { chain ->
                 val originalRequest = chain.request()
+                // SSRF/LAN policy (MEDIUM-2): stream/segment hosts come
+                // from plugins/addons. Refuse a private/local host
+                // before any connection while the owner local-network
+                // opt-in is OFF; the app loopback daemon always passes
+                // and public cleartext is untouched (owner decision).
+                // Derived clients (probe, downloads, cookie-jar) inherit
+                // this seam, so no playback caller can bypass it by
+                // choosing a different client.
+                if (PrivateHostPolicy.shouldBlockPlaybackRequest(
+                        originalRequest.url.toString(),
+                        LocalNetworkAccessSettings.isAllowed(),
+                    )
+                ) {
+                    throw java.io.IOException(
+                        "Blocked playback request to local/private network URL (local-network access is off)"
+                    )
+                }
                 val isLoopback = isLoopbackHost(originalRequest.url.host)
                 val requestChain = if (isLoopback) {
                     chain.withConnectTimeout(65, TimeUnit.SECONDS)
@@ -270,6 +344,20 @@ object PlayerPlaybackNetworking {
             }
             .addNetworkInterceptor { chain ->
                 val request = chain.request()
+                // Every redirect hop re-checks the host policy: a public
+                // stream/manifest host must not redirect playback into
+                // the LAN while the opt-in is OFF. (The connection for
+                // this hop may already exist; the request itself, with
+                // its headers, is never sent.)
+                if (PrivateHostPolicy.shouldBlockPlaybackRequest(
+                        request.url.toString(),
+                        LocalNetworkAccessSettings.isAllowed(),
+                    )
+                ) {
+                    throw java.io.IOException(
+                        "Blocked playback request to local/private network URL (local-network access is off)"
+                    )
+                }
                 val meta = request.tag(OriginRequestMetadata::class.java)
                 val isPreSigned = isPreSignedStorageUrl(request.url)
                 val isSameOrigin = meta != null && request.url.scheme == meta.originalOrigin.scheme &&

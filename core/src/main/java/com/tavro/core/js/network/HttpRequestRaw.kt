@@ -1,12 +1,15 @@
 package com.tavro.core.js.network
 
 import com.tavro.core.network.DohDns
+import com.tavro.core.security.LocalNetworkAccessSettings
+import com.tavro.core.security.PrivateHostPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.RequestBody.Companion.toRequestBody
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -35,6 +38,29 @@ private val noRedirectClient: okhttp3.OkHttpClient by lazy {
         .build()
 }
 
+/**
+ * Raw HTTP for the plugin surface and plugin supply chain.
+ *
+ * SSRF/LAN block (MEDIUM-2): unless the owner opted in to local-network
+ * access ([allowPrivateHosts]), the initial URL and every redirect hop
+ * must not point at a private/local host ([PrivateHostPolicy]) — a
+ * public URL redirecting into the LAN is blocked at that hop.
+ *
+ * The opt-in lifts ONLY the private-host block. In both states
+ * redirects are followed manually (bounded by
+ * [PrivateHostPolicy.MAX_REDIRECTS]) instead of by OkHttp, whose own
+ * following would skip the per-hop policy hook
+ * ([PrivateHostPolicy.redirectBlockReason] /
+ * [PrivateHostPolicy.shouldStripCredentialsOnRedirect]): an
+ * HTTPS -> HTTP downgrade hop is always refused, and a cross-host
+ * hop always strips the `api_key` query parameter and credential
+ * headers so secrets cannot be carried off-host. When [httpsOnly]
+ * is set (plugin manifest/script downloads and host-key-carrying
+ * TMDB requests) the initial URL must also be HTTPS. An initial
+ * cleartext URL otherwise still goes through — public-cleartext
+ * plugin fetch is the owner's pending consent decision, not changed
+ * here.
+ */
 suspend fun httpRequestRaw(
     method: String,
     url: String,
@@ -42,7 +68,100 @@ suspend fun httpRequestRaw(
     body: String,
     followRedirects: Boolean,
     maxResponseBodyBytes: Int = 10 * 1024 * 1024,
-    bodyBytes: ByteArray? = null
+    bodyBytes: ByteArray? = null,
+    httpsOnly: Boolean = false,
+    allowPrivateHosts: Boolean = LocalNetworkAccessSettings.isAllowed()
+): RawHttpResponse {
+    if (PrivateHostPolicy.isBlockedUrl(url, allowPrivateHosts)) {
+        return RawHttpResponse(
+            status = 0,
+            statusText = "Blocked local/private network URL",
+            url = url,
+            body = "",
+            bodyBytes = ByteArray(0),
+            headers = emptyMap()
+        )
+    }
+    if (httpsOnly && url.toHttpUrlOrNull()?.scheme != "https") {
+        return RawHttpResponse(
+            status = 0,
+            statusText = "Blocked non-HTTPS URL",
+            url = url,
+            body = "",
+            bodyBytes = ByteArray(0),
+            headers = emptyMap()
+        )
+    }
+    var currentMethod = method.uppercase()
+    var currentUrl = url
+    var currentHeaders = headers
+    var currentBody = body
+    var currentBodyBytes = bodyBytes
+    var redirects = 0
+    while (true) {
+        val response = httpRequestRawOnce(
+            currentMethod, currentUrl, currentHeaders, currentBody,
+            maxResponseBodyBytes = maxResponseBodyBytes,
+            bodyBytes = currentBodyBytes,
+        )
+        val location = response.headers["location"]
+        if (!followRedirects || response.status !in REDIRECT_STATUSES || location.isNullOrBlank()) {
+            return response
+        }
+        if (PrivateHostPolicy.exceedsRedirectLimit(++redirects)) {
+            return response.copy(status = 0, statusText = "Too many redirects")
+        }
+        val blockReason = PrivateHostPolicy.redirectBlockReason(
+            currentUrl, location, httpsOnly, allowPrivateHosts
+        )
+        if (blockReason != null) {
+            return response.copy(status = 0, statusText = blockReason)
+        }
+        val next = currentUrl.toHttpUrlOrNull()?.resolve(location)
+        if (next == null) {
+            return response.copy(status = 0, statusText = "Blocked unparseable redirect")
+        }
+        val crossHost = PrivateHostPolicy.shouldStripCredentialsOnRedirect(currentUrl, location)
+        currentUrl = if (crossHost) {
+            next.newBuilder().removeAllQueryParameters("api_key").build().toString()
+        } else {
+            next.toString()
+        }
+        if (crossHost) {
+            currentHeaders = currentHeaders.filterKeys { key ->
+                !key.equals("Authorization", ignoreCase = true) &&
+                    !key.equals("Cookie", ignoreCase = true)
+            }
+        }
+        if (response.status == 303 ||
+            ((response.status == 301 || response.status == 302) && currentMethod == "POST")
+        ) {
+            currentMethod = "GET"
+            currentBody = ""
+            currentBodyBytes = null
+            currentHeaders = currentHeaders.filterKeys { key ->
+                !key.equals("Content-Type", ignoreCase = true) &&
+                    !key.equals("Content-Length", ignoreCase = true)
+            }
+        }
+    }
+}
+
+private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
+
+/**
+ * One hop only: redirects are never followed here, so no caller can
+ * bypass the per-hop policy hook in [httpRequestRaw] by flipping a
+ * flag. When plugin fetch moves to the `TavroHttp` seam, the seam
+ * must keep the same hook (see [PrivateHostPolicy.redirectBlockReason]).
+ */
+private suspend fun httpRequestRawOnce(
+    method: String,
+    url: String,
+    headers: Map<String, String>,
+    body: String,
+    maxResponseBodyBytes: Int,
+    bodyBytes: ByteArray?
 ): RawHttpResponse = withContext(Dispatchers.IO) {
     val normalizedMethod = method.uppercase()
     val builder = Request.Builder().url(url)
@@ -63,11 +182,7 @@ suspend fun httpRequestRaw(
         builder.method(normalizedMethod, null)
     }.build()
 
-    val client = if (followRedirects) {
-        baseRawClient
-    } else {
-        noRedirectClient
-    }
+    val client = noRedirectClient
 
     val call = client.newCall(request)
     val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->

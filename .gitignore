@@ -98,3 +98,16 @@ plugin-repo-staging/
 *.cer
 credentials.json
 service-account*.json
+
+# Canonical credential-host list + its checker are tracked despite the
+# broad docs/ and scripts/ ignores above (same pattern as the iOS shell
+# scripts). The list is the single source of truth both platform
+# cleartext configs are checked against; it must be in the repo for CI.
+!docs/
+docs/*
+!docs/security/
+docs/security/*
+!docs/security/credential-hosts.txt
+!scripts/
+scripts/*
+!scripts/check-credential-hosts.py

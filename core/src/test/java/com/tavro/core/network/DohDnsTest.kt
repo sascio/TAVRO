@@ -3,7 +3,10 @@ package com.tavro.core.network
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import java.net.InetAddress
+import java.net.UnknownHostException
 
 class DohDnsTest {
 
@@ -25,6 +28,96 @@ class DohDnsTest {
         assertEquals("image.tmdb.org", addresses[0].hostName)
         assertEquals("104.16.61.155", addresses[0].hostAddress)
         assertEquals("104.16.62.155", addresses[1].hostAddress)
+    }
+
+    private fun addr(host: String, ip: String): InetAddress =
+        InetAddress.getByAddress(host, InetAddress.getByName(ip).address)
+
+    @Test
+    fun parseDnsJson_dropsPrivateAnswersForPublicName() {
+        // DNS rebinding shape: public name, private + public answers.
+        val payload = """
+            {
+              "Status": 0,
+              "Answer": [
+                { "name": "evil.example.com.", "type": 1, "TTL": 60, "data": "192.168.1.1" },
+                { "name": "evil.example.com.", "type": 1, "TTL": 60, "data": "127.0.0.1" },
+                { "name": "evil.example.com.", "type": 1, "TTL": 60, "data": "93.184.216.34" }
+              ]
+            }
+        """.trimIndent()
+
+        val addresses = DohDns().parseDnsJson(payload, "evil.example.com")
+        assertEquals(1, addresses.size)
+        assertEquals("93.184.216.34", addresses[0].hostAddress)
+    }
+
+    @Test
+    fun parseDnsJson_allPrivateAnswersYieldEmptySoRaceContinues() {
+        val payload = """{"Status":0,"Answer":[{"name":"evil.example.com.","type":1,"TTL":60,"data":"10.0.0.5"}]}"""
+        assertTrue(DohDns().parseDnsJson(payload, "evil.example.com").isEmpty())
+        // Owner opt-in to local-network access lifts the filter.
+        val optedIn = DohDns(allowLocalNetwork = { true }).parseDnsJson(payload, "evil.example.com")
+        assertEquals(1, optedIn.size)
+        assertEquals("10.0.0.5", optedIn[0].hostAddress)
+    }
+
+    @Test
+    fun filterAnswers_mixedAnswersKeepOnlyPublic() {
+        val dns = DohDns()
+        val filtered = dns.filterAnswers(
+            "cdn.example.com",
+            listOf(addr("cdn.example.com", "192.168.0.9"), addr("cdn.example.com", "8.8.8.8")),
+        )
+        assertEquals(1, filtered.size)
+        assertEquals("8.8.8.8", filtered[0].hostAddress)
+    }
+
+    @Test
+    fun filterAnswers_allPrivateFailsClosed() {
+        val dns = DohDns()
+        try {
+            dns.filterAnswers("evil.example.com", listOf(addr("evil.example.com", "169.254.1.1")))
+            fail("expected UnknownHostException")
+        } catch (e: UnknownHostException) {
+            assertTrue(e.message!!.contains("Blocked DNS answer"))
+        }
+        // Local name resolving into the LAN is blocked too, until opt-in.
+        try {
+            dns.filterAnswers("nas.local", listOf(addr("nas.local", "192.168.1.50")))
+            fail("expected UnknownHostException")
+        } catch (e: UnknownHostException) {
+            assertTrue(e.message!!.contains("Blocked DNS answer"))
+        }
+    }
+
+    @Test
+    fun filterAnswers_ipv6PrivateAnswerDropped() {
+        val dns = DohDns()
+        val ula = InetAddress.getByAddress(
+            "evil.example.com",
+            byteArrayOf(0xFD.toByte(), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1),
+        )
+        val filtered = dns.filterAnswers(
+            "evil.example.com",
+            listOf(ula, addr("evil.example.com", "1.1.1.1")),
+        )
+        assertEquals(1, filtered.size)
+        assertEquals("1.1.1.1", filtered[0].hostAddress)
+    }
+
+    @Test
+    fun filterAnswers_literalsLocalhostAndOptInPassThrough() {
+        val dns = DohDns()
+        // Explicit literals are judged as written at each seam, not here.
+        val literal = listOf(addr("192.168.1.1", "192.168.1.1"))
+        assertEquals(literal, dns.filterAnswers("192.168.1.1", literal))
+        val loopback = listOf(addr("localhost", "127.0.0.1"))
+        assertEquals(loopback, dns.filterAnswers("localhost", loopback))
+        // Owner opt-in lifts the answer filter entirely.
+        val optedIn = DohDns(allowLocalNetwork = { true })
+        val lan = listOf(addr("nas.local", "192.168.1.50"))
+        assertEquals(lan, optedIn.filterAnswers("nas.local", lan))
     }
 
     @Test

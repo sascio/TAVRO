@@ -158,5 +158,8 @@ private val trailerHttpClient by lazy {
         .readTimeout(15, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
+        // Every hop (redirects included) obeys the trailer segment
+        // policy: no LAN/private or cleartext segment hosts.
+        .addNetworkInterceptor(com.tavro.ui.components.trailerSegmentGuardInterceptor)
         .build()
 }

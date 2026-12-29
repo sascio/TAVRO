@@ -26,13 +26,27 @@ val pluginDispatcher: CoroutineDispatcher =
 class JsRuntime {
     suspend fun <T> use(
         timeoutMs: Long = PLUGIN_TIMEOUT_MS,
+        measure: PluginMemoryMeasure? = null,
         block: suspend QuickJs.() -> T
     ): T {
         val dispatcher = (coroutineContext[ContinuationInterceptor] as? CoroutineDispatcher)
             ?: pluginDispatcher
         return quickJs(dispatcher) {
             evaluationTimeoutMillis = timeoutMs
-            block()
+            // Measure-only: no memoryLimit/maxStackSize is set here yet.
+            // Boundary samples feed the later limit decision; see
+            // PluginMemoryMeasure for why the peak is a lower bound.
+            recordMemorySample(measure)
+            try {
+                block()
+            } finally {
+                recordMemorySample(measure)
+                if (measure != null && measure.sampleCount > 0) {
+                    runCatching {
+                        android.util.Log.i("PluginMemoryMeasure", measure.summaryLine())
+                    }
+                }
+            }
         }
     }
 

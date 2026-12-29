@@ -891,6 +891,17 @@ private fun PluginsRepositoriesTab(
         }
 
         item {
+            val localNetworkAllowed by viewModel.localNetworkAccessAllowed.collectAsState()
+            LocalNetworkPreferenceCard(
+                allowed = localNetworkAllowed,
+                onToggle = { enabled ->
+                    try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+                    viewModel.setLocalNetworkAccessAllowed(enabled)
+                }
+            )
+        }
+
+        item {
             P2pStreamPreferenceCard(
                 p2pEnabled = p2pStreamsEnabled,
                 hasActiveDebrid = hasActiveDebrid,
@@ -2057,6 +2068,53 @@ private fun P2pStreamPreferenceCard(
 
         PluginsGlassToggle(
             checked = p2pEnabled,
+            onCheckedChange = onToggle
+        )
+    }
+}
+
+@Composable
+private fun LocalNetworkPreferenceCard(
+    allowed: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val subtitle = if (allowed) {
+        "Plugins, browser resolve, playback, downloads, and trailer segments may reach devices on your local network. Only turn this on for a local server you run yourself."
+    } else {
+        "Plugins, browser resolve, playback, downloads, and trailer segments cannot reach your local network (router, NAS, other devices). Recommended."
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(ShapeL)
+            .background(TavroColors.SurfaceLow)
+            .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, ShapeL)
+            .pluginsPressable(role = Role.Switch) { onToggle(!allowed) }
+            .padding(horizontal = Dimens.spacing16, vertical = Dimens.spacing12),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacing2)
+        ) {
+            Text(
+                text = "Allow local network access",
+                style = AppTypography.bodyMedium.copy(
+                    color = TavroColors.TextWhite96,
+                    fontWeight = FontWeight.Medium
+                )
+            )
+            Text(
+                text = subtitle,
+                style = AppTypography.bodySmall.copy(
+                    color = TavroColors.TextWhite54
+                )
+            )
+        }
+        PluginsGlassToggle(
+            checked = allowed,
             onCheckedChange = onToggle
         )
     }

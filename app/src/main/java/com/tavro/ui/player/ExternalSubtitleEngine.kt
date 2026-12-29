@@ -29,7 +29,37 @@ import java.net.URLEncoder
 object ExternalSubtitleEngine {
 
     private val httpClient: OkHttpClient by lazy {
+        // Addon manifest/subtitle hosts are third-party supplied:
+        // refuse private/local hosts while the owner local-network
+        // opt-in is OFF (DohDns already filters private DNS answers;
+        // this covers host-as-written LAN literals and redirect hops).
         DohDns.createOkHttpClient(connectTimeoutSeconds = 8, readTimeoutSeconds = 12)
+            .newBuilder()
+            .addInterceptor { chain ->
+                if (com.tavro.core.security.PrivateHostPolicy.shouldBlockPlaybackRequest(
+                        chain.request().url.toString(),
+                        com.tavro.core.security.LocalNetworkAccessSettings.isAllowed(),
+                    )
+                ) {
+                    throw java.io.IOException(
+                        "Blocked subtitle request to local/private network URL (local-network access is off)"
+                    )
+                }
+                chain.proceed(chain.request())
+            }
+            .addNetworkInterceptor { chain ->
+                if (com.tavro.core.security.PrivateHostPolicy.shouldBlockPlaybackRequest(
+                        chain.request().url.toString(),
+                        com.tavro.core.security.LocalNetworkAccessSettings.isAllowed(),
+                    )
+                ) {
+                    throw java.io.IOException(
+                        "Blocked subtitle request to local/private network URL (local-network access is off)"
+                    )
+                }
+                chain.proceed(chain.request())
+            }
+            .build()
     }
 
     /**

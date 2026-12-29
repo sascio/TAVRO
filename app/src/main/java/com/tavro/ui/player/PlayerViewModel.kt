@@ -390,7 +390,12 @@ class PlayerViewModel(
     private val loadingSelectorSeasons = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     private var streamResult: StreamResult? = null
 
-    private val streamingHttpClient = OkHttpClient.Builder()
+    // Derived from the playback client so the sequential engine and
+    // the server-health probe inherit its SSRF/LAN host guard, DNS
+    // answer filter, redirect-downgrade block, and credential strip
+    // instead of bypassing them with a bare client. Pool/timeouts
+    // below keep this client's previous shape.
+    private val streamingHttpClient = com.tavro.core.network.PlayerPlaybackNetworking.playbackHttpClient.newBuilder()
         .connectionPool(ConnectionPool(12, 5, TimeUnit.MINUTES))
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)

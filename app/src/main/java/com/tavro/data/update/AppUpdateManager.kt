@@ -307,7 +307,12 @@ class AppUpdateManager private constructor(private val context: Context) {
         val changelog = json.optString("body", "").ifBlank { "Bug fixes and performance improvements." }
         val rawPublishedAt = json.optString("published_at", "")
         val publishedAt = formatPublishedDate(rawPublishedAt)
-        val htmlUrl = json.optString("html_url", AppUpdateConfig.GITHUB_RELEASES_URL)
+        // Sanitize at parse time so every caller only ever sees an official
+        // release page; anything else falls back to the releases list.
+        val htmlUrl = ApkUpdateTrustPolicy.sanitizeReleasePageUrl(
+            json.optString("html_url", ""),
+            AppUpdateConfig.GITHUB_RELEASES_URL
+        )
         val isPrerelease = json.optBoolean("prerelease", false)
 
         val assetCandidates = mutableListOf<ApkAssetCandidate>()
@@ -432,8 +437,9 @@ class AppUpdateManager private constructor(private val context: Context) {
                     }
                 }
 
-                if (!isTrustedUpdateApk(apkFile)) {
-                    _downloadState.value = ApkDownloadState.Error("Update package or signing certificate did not match TAVRO")
+                val trust = checkUpdateApkTrust(apkFile)
+                if (trust != UpdateApkTrust.Trusted) {
+                    _downloadState.value = ApkDownloadState.Error(trust.errorMessage())
                     return@launch
                 }
                 verified = true
@@ -459,25 +465,52 @@ class AppUpdateManager private constructor(private val context: Context) {
         }.toSet()
     }
 
+    private enum class UpdateApkTrust {
+        Trusted, IdentityMismatch, NotUpgrade;
+
+        fun errorMessage(): String = when (this) {
+            Trusted -> ""
+            IdentityMismatch -> "Update package or signing certificate did not match TAVRO"
+            NotUpgrade -> "Update is not newer than the installed TAVRO version"
+        }
+    }
+
     @Suppress("DEPRECATION")
-    private fun isTrustedUpdateApk(apkFile: File): Boolean = runCatching {
-        if (!ApkUpdateTrustPolicy.isOwnedApkFile(File(context.cacheDir, "updates"), apkFile)) return false
+    private fun PackageInfo.versionCodeLong(): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) longVersionCode
+        else versionCode.toLong()
+
+    @Suppress("DEPRECATION")
+    private fun checkUpdateApkTrust(apkFile: File): UpdateApkTrust = runCatching {
+        if (!ApkUpdateTrustPolicy.isOwnedApkFile(File(context.cacheDir, "updates"), apkFile)) {
+            return UpdateApkTrust.IdentityMismatch
+        }
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES
             else PackageManager.GET_SIGNATURES
         val manager = context.packageManager
         val installed = manager.getPackageInfo(context.packageName, flags)
-        val archive = manager.getPackageArchiveInfo(apkFile.canonicalPath, flags) ?: return false
-        ApkUpdateTrustPolicy.matchesInstalledIdentity(context.packageName, archive.packageName,
-            installed.signerDigests(), archive.signerDigests())
-    }.getOrDefault(false)
+        val archive = manager.getPackageArchiveInfo(apkFile.canonicalPath, flags)
+            ?: return UpdateApkTrust.IdentityMismatch
+        if (!ApkUpdateTrustPolicy.matchesInstalledIdentity(context.packageName, archive.packageName,
+                installed.signerDigests(), archive.signerDigests())) {
+            return UpdateApkTrust.IdentityMismatch
+        }
+        // Downgrade guard: the archive itself must be strictly newer than
+        // what is installed, whatever the release tag claimed.
+        if (!ApkUpdateTrustPolicy.isVersionUpgrade(installed.versionCodeLong(), archive.versionCodeLong())) {
+            return UpdateApkTrust.NotUpgrade
+        }
+        UpdateApkTrust.Trusted
+    }.getOrDefault(UpdateApkTrust.IdentityMismatch)
 
     @Suppress("UNUSED_PARAMETER")
     fun triggerInstallApk(apkFile: File, fallbackUrl: String) {
         scope.launch(Dispatchers.IO) {
             try {
                 // Recheck the exact file on every retry, including return from unknown-app settings.
-                if (!isTrustedUpdateApk(apkFile)) {
-                    _downloadState.value = ApkDownloadState.Error("Update package or signing certificate did not match TAVRO")
+                val trust = checkUpdateApkTrust(apkFile)
+                if (trust != UpdateApkTrust.Trusted) {
+                    _downloadState.value = ApkDownloadState.Error(trust.errorMessage())
                     return@launch
                 }
                 withContext(Dispatchers.Main) {
@@ -507,8 +540,13 @@ class AppUpdateManager private constructor(private val context: Context) {
     }
 
     fun openInBrowser(url: String) {
+        // Second layer behind parse-time sanitizing: this entry point only
+        // ever opens the official releases pages, never an arbitrary URL.
+        val safeUrl = ApkUpdateTrustPolicy.sanitizeReleasePageUrl(
+            url, AppUpdateConfig.GITHUB_RELEASES_URL
+        )
         try {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(safeUrl)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)

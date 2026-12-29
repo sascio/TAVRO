@@ -14,6 +14,7 @@ import com.tavro.data.local.WatchlistEntity
 import com.tavro.data.preferences.preferencesDataStore
 import com.tavro.data.profile.ProfileManager
 import com.tavro.data.profile.UserProfile
+import com.tavro.data.profile.hashPin
 import com.tavro.data.repository.Playlist
 import com.tavro.data.repository.PlaylistRepository
 import kotlinx.coroutines.Dispatchers
@@ -55,7 +56,7 @@ data class BackupInspectionResult(
  * Enterprise-grade Configuration Backup & Restore Manager for Tavro.
  *
  * Architectural Guarantees:
- * 1. Comprehensive State Coverage: Backs up Preferences, User Profiles & Passwords (PINs & pinHash),
+ * 1. Comprehensive State Coverage: Backs up Preferences, User Profiles (pinHash only, never a plaintext PIN),
  *    Per-profile Search Histories, User Playlists, Saved Watchlist, and Playback History / Continue Watching.
  * 2. Type-Safe Preferences Coercion: Enforces strict data types matching PreferencesRepository keys
  *    to prevent DataStore ClassCastException.
@@ -162,12 +163,47 @@ class ConfigurationBackupManager(private val context: Context) {
             if (lower.startsWith("supabase_sync_") || lower == "supabase_cloud_sync_enabled") {
                 return false
             }
+            // Segment match for short words so innocent keys that merely
+            // contain the letters (e.g. a "shipping" style name) stay
+            // exportable, while pin/auth as a name segment is refused.
+            val segments = lower.split('_')
             return lower.contains("token") ||
                 lower.contains("secret") ||
                 lower.contains("api_key") ||
                 lower.contains("code_verifier") ||
-                lower.startsWith("supabase_")
+                lower.contains("password") ||
+                lower.contains("passwd") ||
+                lower.contains("credential") ||
+                lower.contains("cookie") ||
+                lower.contains("session") ||
+                lower.contains("private_key") ||
+                lower.contains("gift_code") ||
+                lower.startsWith("supabase_") ||
+                lower.startsWith("receipt_") ||
+                "pin" in segments ||
+                "auth" in segments
         }
+
+        /**
+         * Profiles as they may leave the device in an export file: the
+         * plaintext PIN never serializes. Stored profiles already carry
+         * `pin = null` with only [UserProfile.pinHash] persisted, so the
+         * normal case is byte-identical; a legacy in-memory profile that
+         * still holds a plaintext PIN exports its hash instead, keeping
+         * the restored profile locked exactly as before.
+         */
+        internal fun profilesForExport(profiles: List<UserProfile>): List<UserProfile> =
+            profiles.map { profile ->
+                if (profile.pin.isNullOrBlank()) {
+                    if (profile.pin == null) profile else profile.copy(pin = null)
+                } else {
+                    profile.copy(
+                        pin = null,
+                        pinHash = profile.pinHash?.takeIf { it.isNotBlank() }
+                            ?: hashPin(profile.pin)
+                    )
+                }
+            }
     }
 
     /**
@@ -215,10 +251,10 @@ class ConfigurationBackupManager(private val context: Context) {
                 }
             }
 
-            // 2. Gather User Profiles (including passwords/PINs and pinHash)
+            // 2. Gather User Profiles (pinHash only; plaintext PIN never exports)
             val profileManager = ProfileManager.getInstance(context)
             val rawProfiles = profileManager.profiles.value
-            val profilesJsonString = json.encodeToString(rawProfiles)
+            val profilesJsonString = json.encodeToString(profilesForExport(rawProfiles))
             val jsonProfilesArray = JSONArray(profilesJsonString)
 
             // 3. Gather Per-Profile Search Histories

@@ -69,6 +69,10 @@ class GiftCoreEngineTest {
 
         assertEquals("EUTH-7K9P-M2XQ-4VTR", CosmeticSanitizer.normalizeGiftCode("  euth 7k9p m2xq 4vtr "))
         assertEquals("EUTH-7K9P-M2XQ", CosmeticSanitizer.normalizeGiftCode("7k9p-m2xq"))
+        // Absurd-length deep-link/manual values normalize to blank so they
+        // are never stashed or sent as a redeem attempt.
+        assertEquals("", CosmeticSanitizer.normalizeGiftCode("EUTH-" + "A".repeat(64)))
+        assertEquals("", CosmeticSanitizer.normalizeGiftCode("B".repeat(64)))
         assertEquals("#46D2FF", CosmeticSanitizer.sanitizeHexColor("#46D2FF"))
         assertEquals("#46D2FF", CosmeticSanitizer.sanitizeHexColor("red;color:blue", "#46D2FF"))
     }
@@ -152,6 +156,39 @@ class GiftCoreEngineTest {
         // Expired receipt must fail even with valid signature
         val expired = verifier.verify(envelope, expectedUserId = "user-google-123", nowMs = receipt.expMs + 1L)
         assertEquals(ReceiptVerificationResult.Rejected("RECEIPT_EXPIRED"), expired)
+
+        // Envelope metadata disagreeing with the signed payload is rejected;
+        // legacy envelopes without kid/version stay readable.
+        assertEquals(
+            ReceiptVerificationResult.Rejected("KID_MISMATCH"),
+            verifier.verify(envelope.copy(kid = "other-kid"), "user-google-123", nowMs),
+        )
+        assertEquals(
+            ReceiptVerificationResult.Rejected("VERSION_MISMATCH"),
+            verifier.verify(envelope.copy(entitlementVersion = 8), "user-google-123", nowMs),
+        )
+        assertTrue(
+            verifier.verify(envelope.copy(kid = "", entitlementVersion = 0), "user-google-123", nowMs)
+                is ReceiptVerificationResult.Verified
+        )
+
+        // Oversized payload/signature is refused before decode/verify work.
+        assertEquals(
+            ReceiptVerificationResult.Rejected("RECEIPT_TOO_LARGE"),
+            verifier.verify(
+                envelope.copy(payloadB64 = "A".repeat(Es256ReceiptVerifier.MAX_PAYLOAD_B64_CHARS + 1)),
+                "user-google-123",
+                nowMs,
+            ),
+        )
+        assertEquals(
+            ReceiptVerificationResult.Rejected("RECEIPT_TOO_LARGE"),
+            verifier.verify(
+                envelope.copy(signatureB64 = "A".repeat(Es256ReceiptVerifier.MAX_SIGNATURE_B64_CHARS + 1)),
+                "user-google-123",
+                nowMs,
+            ),
+        )
 
         // Entitlement resolution filters by app build & extracts cosmetics cleanly
         val snapshot = GiftEntitlementResolver.resolveFromReceipt(

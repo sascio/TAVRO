@@ -208,6 +208,28 @@ class DownloadEngine(private val context: Context) {
             return id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         }
 
+        /**
+         * Exact ownership test for one entry in the download directory.
+         * The directory may be a user-chosen shared folder, so removal
+         * must never use substring matching: an id like "123" must not
+         * delete "Title-1234.mkv" or an unrelated user file that merely
+         * contains the id. Only the shapes this engine creates count:
+         * the HLS item directory, the partial file, the finished
+         * "<title>-<safeId>.<ext>" file (plus its .idx sidecar), and the
+         * legacy unsanitized directory/partial names.
+         */
+        fun isOwnedDownloadEntry(fileName: String, id: String): Boolean {
+            if (id.isBlank() || fileName.isBlank()) return false
+            val safeId = sanitizeFileId(id)
+            if (fileName == safeId || fileName == "$safeId.part") return true
+            if (safeId != id && (fileName == id || fileName == "$id.part")) return true
+            val suffix = "-$safeId."
+            val idx = fileName.lastIndexOf(suffix)
+            if (idx <= 0) return false
+            val ext = fileName.substring(idx + suffix.length).lowercase()
+            return ext in setOf("mkv", "mp4", "webm", "ts", "mkv.idx", "mp4.idx", "webm.idx", "ts.idx")
+        }
+
         fun resolveTreeUriToPath(uri: android.net.Uri): String {
             return try {
                 val docId = android.provider.DocumentsContract.getTreeDocumentId(uri)
@@ -1212,10 +1234,9 @@ class DownloadEngine(private val context: Context) {
 
         try {
             val dir = getDownloadDirectory()
-            val safeId = sanitizeFileId(id)
             val files = dir.listFiles() ?: return
             for (file in files) {
-                if (file.name.contains(id) || file.name.contains(safeId)) {
+                if (isOwnedDownloadEntry(file.name, id)) {
                     if (file.isDirectory) file.deleteRecursively() else file.delete()
                 }
             }

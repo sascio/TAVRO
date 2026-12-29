@@ -543,4 +543,93 @@ class PlayerPlaybackNetworkingTest {
             secondarySocket.close()
         }
     }
+
+    private fun addr(vararg bytes: Int): java.net.InetAddress =
+        java.net.InetAddress.getByAddress(ByteArray(bytes.size) { bytes[it].toByte() })
+
+    @Test
+    fun testPlaybackDnsFiltersPrivateAnswersWhileOptInOff() {
+        val public = addr(93, 184, 216, 34)
+        val lan = addr(192, 168, 1, 50)
+        // Mixed system-DNS answers for a public name: only the public
+        // answer may be used (DNS rebinding into the LAN is dropped).
+        val mixed = PlayerPlaybackNetworking.SplitHorizonDns(
+            fallbackDns = okhttp3.Dns { listOf(public) },
+            systemDns = okhttp3.Dns { listOf(lan, public) },
+            allowLocalNetwork = { false },
+        )
+        assertEquals(listOf(public), mixed.lookup("cdn.example.com"))
+
+        // All-private system answers fall back to DoH for the public
+        // answer instead of connecting into the LAN.
+        val rebinding = PlayerPlaybackNetworking.SplitHorizonDns(
+            fallbackDns = okhttp3.Dns { listOf(public) },
+            systemDns = okhttp3.Dns { listOf(lan) },
+            allowLocalNetwork = { false },
+        )
+        assertEquals(listOf(public), rebinding.lookup("cdn.example.com"))
+
+        // All-private everywhere fails closed.
+        val allPrivate = PlayerPlaybackNetworking.SplitHorizonDns(
+            fallbackDns = okhttp3.Dns { listOf(lan) },
+            systemDns = okhttp3.Dns { listOf(lan) },
+            allowLocalNetwork = { false },
+        )
+        try {
+            allPrivate.lookup("cdn.example.com")
+            fail("all-private answers must fail closed while the opt-in is OFF")
+        } catch (expected: java.net.UnknownHostException) {
+            // expected
+        }
+    }
+
+    @Test
+    fun testPlaybackDnsOptInAndLocalHostname() {
+        val lan = addr(192, 168, 1, 50)
+        var systemCalls = 0
+        val system = okhttp3.Dns { systemCalls++; listOf(lan) }
+        val fallback = okhttp3.Dns { listOf(addr(93, 184, 216, 34)) }
+
+        // A local hostname is refused before any resolver runs.
+        val off = PlayerPlaybackNetworking.SplitHorizonDns(
+            fallbackDns = fallback,
+            systemDns = system,
+            allowLocalNetwork = { false },
+        )
+        try {
+            off.lookup("nas.local")
+            fail("local hostname must be refused while the opt-in is OFF")
+        } catch (expected: java.net.UnknownHostException) {
+            // expected
+        }
+        assertEquals(0, systemCalls)
+
+        // With the opt-in ON a LAN answer is kept, and turning it OFF
+        // again filters the cached answer immediately.
+        val public = addr(93, 184, 216, 34)
+        var allowed = true
+        val toggling = PlayerPlaybackNetworking.SplitHorizonDns(
+            fallbackDns = fallback,
+            systemDns = okhttp3.Dns { listOf(lan, public) },
+            allowLocalNetwork = { allowed },
+        )
+        assertEquals(listOf(lan, public), toggling.lookup("cdn.example.com"))
+        allowed = false
+        assertEquals(listOf(public), toggling.lookup("cdn.example.com"))
+    }
+
+    @Test
+    fun testPlaybackClientRefusesLanHostWhileOptInOff() {
+        // The application interceptor refuses before any connection;
+        // the local-network setting defaults OFF in unit tests.
+        val request = Request.Builder()
+            .url("http://192.168.1.50:8096/Videos/1/stream.mkv")
+            .build()
+        try {
+            PlayerPlaybackNetworking.playbackHttpClient.newCall(request).execute()
+            fail("LAN playback host must be refused while the opt-in is OFF")
+        } catch (expected: java.io.IOException) {
+            assertTrue(expected.message!!.contains("local/private"))
+        }
+    }
 }

@@ -1500,7 +1500,7 @@ class SupabaseSyncManager private constructor(
                 try {
                     pluginService.installAllFromRepo(url)
                 } catch (e: Exception) {
-                    Log.w(TAG, "Could not auto-install restored repo $url: ${e.message}")
+                    Log.w(TAG, "Could not auto-install restored repo ${CloudSyncUrlSanitizer.redactedHostForLog(url)}: ${e.message}")
                 }
             }
         }
@@ -1765,14 +1765,8 @@ class SupabaseSyncManager private constructor(
         }
     }
 
-    private fun sanitizeCloudUrl(url: String?): String? {
-        if (url.isNullOrBlank()) return null
-        val trimmed = url.trim()
-        if (trimmed.startsWith("data:", ignoreCase = true) || trimmed.length > 500) {
-            return null
-        }
-        return trimmed
-    }
+    private fun sanitizeCloudUrl(url: String?): String? =
+        CloudSyncUrlSanitizer.sanitizeCloudUrl(url)
     companion object {
         @Volatile
         private var instance: SupabaseSyncManager? = null

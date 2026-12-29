@@ -126,18 +126,40 @@ class PluginRepositoryService(
      */
     suspend fun downloadAndInstallPlugin(manifest: PluginManifest): Boolean = withContext(Dispatchers.IO) {
         try {
-            var dlUrl = manifest.downloadUrl
-            if (!dlUrl.isNullOrBlank() && !dlUrl.startsWith("http") && manifest.siteUrl.isNotBlank()) {
-                val baseUrl = manifest.siteUrl.substringBeforeLast("/") + "/"
-                dlUrl = baseUrl + dlUrl
-            } else if (dlUrl.isNullOrBlank() && manifest.siteUrl.isNotBlank()) {
-                val baseUrl = manifest.siteUrl.substringBeforeLast("/") + "/"
-                dlUrl = baseUrl + manifest.id + ".js"
-            }
+            // HTTPS-only script download: relative filenames resolve
+            // against the HTTPS manifest URL, cleartext is rejected, and
+            // redirects cannot downgrade the scheme.
+            val dlUrl = com.tavro.core.js.PluginSecurityPolicy.resolvePluginScriptUrl(
+                manifest.siteUrl,
+                manifest.downloadUrl?.takeIf { it.isNotBlank() } ?: (manifest.id + ".js"),
+            )
             if (!dlUrl.isNullOrBlank()) {
                 val noCacheHeaders = mapOf("Cache-Control" to "no-cache, no-store, must-revalidate", "Pragma" to "no-cache")
-                val res = com.tavro.core.js.network.httpRequestRaw("GET", dlUrl, noCacheHeaders, "", followRedirects = true)
-                if (res.status in 200..299 && res.body.isNotBlank() && com.tavro.core.js.isValidJsPluginCode(res.body)) {
+                val res = com.tavro.core.js.network.httpRequestRaw(
+                    "GET", dlUrl, noCacheHeaders, "",
+                    followRedirects = true, httpsOnly = true,
+                )
+                // SHA-256 pin, when the manifest carries one, must match
+                // the exact downloaded bytes or the install is rejected.
+                // Pin continuity: replacing an installed plugin that
+                // carries a pin with a manifest that dropped it is
+                // rejected too (uninstall first for a deliberate
+                // unpinned reinstall).
+                val repoId = com.tavro.core.js.computeCanonicalRepoId(manifest.siteUrl)
+                val cleanId = manifest.id.substringAfter(":")
+                val installedPin = storage.scrapersFlow.value.firstOrNull {
+                    it.canonicalRepoId == repoId &&
+                        (it.id == cleanId || it.id.substringAfter(":") == cleanId)
+                }?.sha256
+                val pinResult = com.tavro.core.js.PluginScriptPin.verifyUpdate(
+                    res.bodyBytes, manifest.sha256, installedPin
+                )
+                if (pinResult is com.tavro.core.js.PluginScriptPin.Result.Reject) {
+                    android.util.Log.w("PluginRepositoryService", "Rejected plugin ${manifest.id}: ${pinResult.reason}")
+                }
+                if (res.status in 200..299 && res.body.isNotBlank() && com.tavro.core.js.isValidJsPluginCode(res.body) &&
+                    pinResult !is com.tavro.core.js.PluginScriptPin.Result.Reject
+                ) {
                     storage.installScraper(
                         id = manifest.id,
                         name = manifest.name,
@@ -147,7 +169,8 @@ class PluginRepositoryService(
                         filename = manifest.downloadUrl ?: "${manifest.id}.js",
                         supportedTypes = manifest.supportedTypes,
                         logo = manifest.iconUrl,
-                        code = res.body
+                        code = res.body,
+                        sha256 = manifest.sha256
                     )
                     return@withContext true
                 }

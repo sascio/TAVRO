@@ -4,6 +4,7 @@ import android.util.Base64
 import android.util.Log
 import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.asyncFunction
+import com.tavro.core.js.PluginSecurityPolicy
 import com.tavro.core.js.host.HostModule
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
@@ -30,13 +31,16 @@ class FetchBridge : HostModule {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (t: Throwable) {
-                Log.e("FetchBridge", "Fetch bridge error for $method $url", t)
+                val key = com.tavro.core.util.TmdbBridge.DEFAULT_API_KEY
+                Log.e("FetchBridge", "Fetch bridge error for $method ${PluginSecurityPolicy.scrubApiKey(url, key)}")
                 JsonObject(
                     mapOf(
                         "ok" to JsonPrimitive(false),
                         "status" to JsonPrimitive(0),
-                        "statusText" to JsonPrimitive(t.message ?: "Fetch failed"),
-                        "url" to JsonPrimitive(url),
+                        "statusText" to JsonPrimitive(
+                            PluginSecurityPolicy.scrubSecretText(t.message ?: "Fetch failed", key)
+                        ),
+                        "url" to JsonPrimitive(PluginSecurityPolicy.scrubApiKey(url, key)),
                         "body" to JsonPrimitive(""),
                         "bodyBase64" to JsonPrimitive(""),
                         "headers" to JsonObject(emptyMap())
@@ -54,60 +58,31 @@ class FetchBridge : HostModule {
         body: String,
         followRedirects: Boolean
     ): String {
-        val isTmdb = url.contains("api.themoviedb.org/3", ignoreCase = true) ||
-                url.contains("euthopiar-vault.sehgalvansh716.workers.dev/3", ignoreCase = true) ||
-                url.contains("api.themoviedb.org", ignoreCase = true)
-
-        val routedUrl = when {
-            url.contains("api.themoviedb.org/3", ignoreCase = true) -> {
-                url.replace(Regex("""^(?:https?:)?(?://)?api\.themoviedb\.org/3""", RegexOption.IGNORE_CASE), com.tavro.core.util.TmdbBridge.BASE_URL)
-            }
-            url.contains("euthopiar-vault.sehgalvansh716.workers.dev/3", ignoreCase = true) -> {
-                url.replace(Regex("""^(?:https?:)?(?://)?euthopiar-vault\.sehgalvansh716\.workers\.dev/3""", RegexOption.IGNORE_CASE), com.tavro.core.util.TmdbBridge.BASE_URL)
-            }
-            else -> url
-        }
-
-        val effectiveUrl = if (isTmdb) {
-            val key = com.tavro.core.util.TmdbBridge.DEFAULT_API_KEY
-            if (key.isNotBlank()) {
-                when {
-                    !routedUrl.contains("api_key=", ignoreCase = true) -> {
-                        val sep = if (routedUrl.contains("?")) "&" else "?"
-                        "$routedUrl${sep}api_key=$key"
-                    }
-                    Regex("""api_key=(?:undefined|null|)(?:&|$)""", RegexOption.IGNORE_CASE).containsMatchIn(routedUrl) -> {
-                        routedUrl.replace(Regex("""api_key=(?:undefined|null|)(?:&|$)""", RegexOption.IGNORE_CASE), "api_key=$key&").trimEnd('&')
-                    }
-                    else -> routedUrl
-                }
-            } else {
-                if (Regex("""[?&]api_key=(?:undefined|null|)(?:&|$)""", RegexOption.IGNORE_CASE).containsMatchIn(routedUrl)) {
-                    routedUrl.replace(Regex("""([?&])api_key=(?:undefined|null|)(?:&|$)""", RegexOption.IGNORE_CASE)) { mr ->
-                        if (mr.groupValues[1] == "?") {
-                            if (mr.value.endsWith("&")) "?" else ""
-                        } else {
-                            if (mr.value.endsWith("&")) "&" else ""
-                        }
-                    }.trimEnd('?', '&')
-                } else {
-                    routedUrl
-                }
-            }
-        } else {
-            routedUrl
-        }
+        // Exact-host + HTTPS decision only: a substring match would let
+        // api.themoviedb.org.evil.example (or a query mentioning the host)
+        // receive the host API key. See PluginSecurityPolicy.
+        val apiKey = com.tavro.core.util.TmdbBridge.DEFAULT_API_KEY
+        val prepared = PluginSecurityPolicy.prepareTmdbFetch(
+            rawUrl = url,
+            apiKey = apiKey,
+            baseUrl = com.tavro.core.util.TmdbBridge.BASE_URL,
+            // Legacy vault host: recognized only to route it to the
+            // configured base, never as a runtime API dependency.
+            extraTmdbHosts = setOf("euthopiar-vault.sehgalvansh716.workers.dev"),
+        )
+        val isTmdb = prepared.isTmdb
+        val effectiveUrl = prepared.requestUrl
 
         val tmdbMatch = if (method.equals("GET", ignoreCase = true)) {
-            Regex("""^https?://(?:api\.themoviedb\.org|euthopiar-vault\.sehgalvansh716\.workers\.dev)/3/(movie|tv)/(\d+)(?:/(external_ids))?/?(?:\?.*)?$""", RegexOption.IGNORE_CASE).find(effectiveUrl)
+            Regex("""^https://(?:api\.themoviedb\.org|euthopiar-vault\.sehgalvansh716\.workers\.dev)/3/(movie|tv)/(\d+)(?:/(external_ids))?/?(?:\?.*)?$""", RegexOption.IGNORE_CASE).find(prepared.publicUrl)
         } else null
 
         val tmdbFindMatch = if (method.equals("GET", ignoreCase = true)) {
-            Regex("""^https?://(?:api\.themoviedb\.org|euthopiar-vault\.sehgalvansh716\.workers\.dev)/3/find/([^/?]+)/?(?:\?.*)?$""", RegexOption.IGNORE_CASE).find(effectiveUrl)
+            Regex("""^https://(?:api\.themoviedb\.org|euthopiar-vault\.sehgalvansh716\.workers\.dev)/3/find/([^/?]+)/?(?:\?.*)?$""", RegexOption.IGNORE_CASE).find(prepared.publicUrl)
         } else null
 
         val isExternalIds = tmdbMatch?.groupValues?.getOrNull(3).equals("external_ids", ignoreCase = true)
-        val hasAppendToResponse = effectiveUrl.contains("append_to_response=", ignoreCase = true)
+        val hasAppendToResponse = prepared.publicUrl.contains("append_to_response=", ignoreCase = true)
 
         if (tmdbMatch != null && (isExternalIds || !hasAppendToResponse)) {
             val endpointType = tmdbMatch.groupValues[1].lowercase()
@@ -127,7 +102,7 @@ class FetchBridge : HostModule {
                     mapOf(
                         "ok" to JsonPrimitive(true),
                         "status" to JsonPrimitive(200),
-                        "url" to JsonPrimitive(effectiveUrl),
+                        "url" to JsonPrimitive(prepared.publicUrl),
                         "statusText" to JsonPrimitive("OK"),
                         "body" to JsonPrimitive(cachedJson),
                         "bodyBase64" to JsonPrimitive(encodeBase64(cachedJson.toByteArray(Charsets.UTF_8))),
@@ -151,7 +126,10 @@ class FetchBridge : HostModule {
             headers = headers,
             body = if (bodyKind == "text") body else "",
             followRedirects = followRedirects,
-            bodyBytes = decodeBinaryBody(bodyKind, body)
+            bodyBytes = decodeBinaryBody(bodyKind, body),
+            // TMDB requests carry the host key: redirects must stay HTTPS
+            // and must not carry the key to a different host.
+            httpsOnly = isTmdb,
         )
 
         if (isTmdb && response.status in 200..299 && response.body.isNotBlank()) {
@@ -194,16 +172,28 @@ class FetchBridge : HostModule {
             }
         }
 
+        // Nothing plugin-visible may carry the host key: scrub the final
+        // URL, status text, headers (e.g. Location), and body. If the body
+        // changed under scrubbing, re-encode it so bodyBase64 cannot leak
+        // the original either.
+        val scrubbedBody = PluginSecurityPolicy.scrubSecretText(response.body, apiKey)
+        val scrubbedBytes = if (scrubbedBody == response.body) {
+            response.bodyBytes
+        } else {
+            scrubbedBody.toByteArray(Charsets.UTF_8)
+        }
         val responseHeaders = response.headers.mapKeys { (key, _) -> key.lowercase() }
-            .mapValues { (_, value) -> truncateString(value, MAX_FETCH_HEADER_VALUE_CHARS) }
+            .mapValues { (_, value) ->
+                truncateString(PluginSecurityPolicy.scrubSecretText(value, apiKey), MAX_FETCH_HEADER_VALUE_CHARS)
+            }
         val result = JsonObject(
             mapOf(
                 "ok" to JsonPrimitive(response.status in 200..299),
                 "status" to JsonPrimitive(response.status),
-                "url" to JsonPrimitive(response.url),
-                "statusText" to JsonPrimitive(response.statusText),
-                "body" to JsonPrimitive(response.body),
-                "bodyBase64" to JsonPrimitive(encodeBase64(response.bodyBytes)),
+                "url" to JsonPrimitive(PluginSecurityPolicy.scrubApiKey(response.url, apiKey)),
+                "statusText" to JsonPrimitive(PluginSecurityPolicy.scrubSecretText(response.statusText, apiKey)),
+                "body" to JsonPrimitive(scrubbedBody),
+                "bodyBase64" to JsonPrimitive(encodeBase64(scrubbedBytes)),
                 "headers" to JsonObject(responseHeaders.mapValues { JsonPrimitive(it.value) })
             )
         )

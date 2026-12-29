@@ -208,7 +208,10 @@ private fun AmbientBackdropPlayerSurface(
     var hasRenderedFirstFrame by remember(source) { mutableStateOf(false) }
 
     val exoPlayer = remember(source) {
-        val dataSourceFactory = DefaultDataSource.Factory(context, YoutubeChunkedDataSourceFactory())
+        val dataSourceFactory = DefaultDataSource.Factory(
+            context,
+            com.tavro.ui.components.TrailerSegmentGuardDataSourceFactory(YoutubeChunkedDataSourceFactory())
+        )
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
         ExoPlayer.Builder(context)
             .setMediaSourceFactory(mediaSourceFactory)

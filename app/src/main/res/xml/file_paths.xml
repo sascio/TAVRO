@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider scope: only the in-app update APK cache. The update
+     manager writes to internal cacheDir/updates and grants read on that
+     one URI for the installer; no external-cache, files, or root path is
+     exposed, so a leaked content URI can never reach downloads,
+     metadata, or plugin files. -->
 <paths>
     <cache-path name="update_cache" path="updates/" />
-    <external-cache-path name="external_update_cache" path="updates/" />
 </paths>

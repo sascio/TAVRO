@@ -25,12 +25,13 @@ val localProperties = Properties().apply {
  *   2. git-ignored `local.properties` (developer machines; also supplies the
  *      placeholder that keeps keyless CI tests green)
  *   3. supplied default (empty unless noted)
- * Blank/missing values fall through to the next source.
+ * Blank/missing values fall through to the next source. Values are trimmed,
+ * so stray whitespace from a secret store or properties file is never baked.
  * Secrets are never hardcoded in this file or anywhere in the repository.
  */
 fun credentialValue(name: String, default: String = ""): String =
-    System.getenv(name)?.takeIf { it.isNotBlank() }
-        ?: localProperties.getProperty(name)?.takeIf { it.isNotBlank() }
+    System.getenv(name)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: localProperties.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
         ?: default
 
 android {
@@ -52,17 +53,24 @@ android {
         // The original project's private vault proxy must never be the default again;
         // a deployer may point this at their own proxy via local.properties.
         buildConfigField("String", "TMDB_API_BASE_URL", "\"${credentialValue("TMDB_API_BASE_URL", "https://api.themoviedb.org/3")}\"")
-        buildConfigField("String", "FREEKZ_KEY_TOKEN", "\"${credentialValue("FREEKZ_KEY_TOKEN", "")}\"")
+        // No FREEKZ_KEY_TOKEN field: nothing reads it since the plugin
+        // key globals/host functions were closed (PluginSecurityPolicy),
+        // so baking it would only put an unused credential in the binary.
+        // Do not re-add without a host-side consumer and a security review.
         buildConfigField("String", "SUPABASE_URL", "\"${credentialValue("SUPABASE_URL", "")}\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${credentialValue("SUPABASE_ANON_KEY", "")}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${credentialValue("GOOGLE_WEB_CLIENT_ID", "")}\"")
         buildConfigField("String", "GIFT_RECEIPT_PUBLIC_KEY", "\"${credentialValue("GIFT_RECEIPT_PUBLIC_KEY", "")}\"")
         // Ownership: empty defaults — original-owner workers.dev/github.io hosts are NOT used.
-        // GIFT_WORKER_BASE_URL is retained for deployer overrides (currently unused at runtime);
         // STATIC_CATALOG_BASE_URL enables the static catalog CDN when a TAVRO-owned mirror is hosted.
-        buildConfigField("String", "GIFT_WORKER_BASE_URL", "\"${credentialValue("GIFT_WORKER_BASE_URL", "")}\"")
         buildConfigField("String", "STATIC_CATALOG_BASE_URL", "\"${credentialValue("STATIC_CATALOG_BASE_URL", "")}\"")
-        buildConfigField("boolean", "IS_SIDELOAD_BUILD", (credentialValue("IS_SIDELOAD_BUILD", "true").trim().lowercase() == "true").toString())
+        // No GIFT_WORKER_BASE_URL / IS_SIDELOAD_BUILD fields: repo-wide audit
+        // found zero runtime readers for either (gift flow uses Supabase;
+        // nothing gates on a sideload flag), and no workflow wires them.
+        // Baking unused config only widens the binary's surface. Do not
+        // re-add without a host-side consumer and a security review; a
+        // future sideload flag should be a platform constant with a real
+        // consumer, not an environment-fed credential-style field.
     }
 
     buildFeatures {
@@ -115,23 +123,103 @@ dependencies {
 }
 
 // ---------------------------------------------------------------------------
-// Production-release integrity: a release APK must never bake blank OAuth or
-// TMDB identifiers (they are injected at the release Assemble step only).
-// Fail fast during release assembly when any required credential is missing.
-// The message lists credential NAMES only — never values.
+// Production-release integrity: a release artifact must never bake blank,
+// placeholder, or malformed OAuth/TMDB identifiers (they are injected at the
+// release Assemble step only). Every message lists credential NAMES and a
+// problem category only — never values, never lengths.
+//
+// How the guard triggers (task-name bypass closed):
+//  * Fast path: an explicitly requested release-artifact task fails during
+//    configuration, before anything runs.
+//  * Catch-all: the resolved task graph is checked before execution, so
+//    lifecycle routes (assemble, build, bundle), abbreviated task names, and
+//    transitive routes (installRelease) are caught by the release-artifact
+//    task they put in the graph — the requested spelling no longer matters.
+//  * Debug/test/lint graphs contain no release-artifact task, so keyless PR
+//    CI (testDebugUnitTest, assembleDebug, lintDebug) is untouched. The
+//    keyless-CI placeholder in local.properties stays valid for those builds
+//    and is refused only when a release artifact would bake it.
+//  * Dry runs produce no artifact and are not blocked.
+// Validity (a real-looking but wrong/expired key) is NOT proven here; that
+// needs an API call and is a workflow/owner decision, not a Gradle check.
+// Note: taskGraph.whenReady is incompatible with configuration cache; if
+// that is ever enabled, move this check into a verify task wired as a
+// dependency of the release-artifact tasks instead.
 // ---------------------------------------------------------------------------
-val releaseAssemblySuffixes = listOf("assembleRelease", "bundleRelease")
-if (gradle.startParameter.taskNames.any { task ->
-        releaseAssemblySuffixes.any { suffix -> task.endsWith(suffix) }
+
+// BEGIN pure release-credential guard logic (no Gradle APIs; harness-tested verbatim)
+
+/** True for known dummy values that must never ship in a release artifact. */
+fun isPlaceholderCredentialValue(value: String): Boolean {
+    val normalized = value.trim().lowercase()
+    if (normalized.isEmpty()) return false
+    if (normalized.contains("placeholder")) return true
+    if (normalized.startsWith("your-") || normalized.startsWith("your_") ||
+        normalized.startsWith("your ") || normalized.startsWith("insert-") ||
+        normalized.startsWith("insert_") || normalized.startsWith("<") ||
+        normalized.startsWith("\${")
+    ) {
+        return true
     }
-) {
-    val requiredReleaseCredentials = listOf("TRAKT_CLIENT_ID", "SIMKL_CLIENT_ID", "TMDB_API_KEY")
-    val missingReleaseCredentials = requiredReleaseCredentials.filter { name -> credentialValue(name).isBlank() }
-    if (missingReleaseCredentials.isNotEmpty()) {
+    if (normalized.length >= 4 && normalized.all { it == normalized[0] }) return true
+    return normalized in setOf(
+        "changeme", "change-me", "change_me",
+        "replaceme", "replace-me", "replace_me",
+        "todo", "tbd", "null", "undefined", "none", "n/a",
+        "example", "dummy", "test", "testing", "sample",
+        "123456", "12345678", "123456789", "abcdef", "abcdefgh",
+    )
+}
+
+/**
+ * Problem category for a required release credential, or null when usable:
+ * "missing" (blank), "placeholder" (known dummy), or "malformed" (contains
+ * whitespace, a quote, a backslash, or a control character, which would
+ * corrupt the generated BuildConfig string literal). Category only — the
+ * value itself is never returned or logged.
+ */
+fun releaseCredentialProblem(value: String): String? = when {
+    value.isBlank() -> "missing"
+    isPlaceholderCredentialValue(value) -> "placeholder"
+    value.any { it.isWhitespace() || it == '"' || it == '\\' || it.isISOControl() } -> "malformed"
+    else -> null
+}
+
+/**
+ * True for tasks that package or install the release variant (flavour infix
+ * allowed for future product flavours). Deliberately not "any *Release task":
+ * testReleaseUnitTest, lintRelease, compileReleaseKotlin and friends produce
+ * no shipped artifact and must stay runnable keyless.
+ */
+fun isReleaseArtifactTaskName(taskName: String): Boolean {
+    val simpleName = taskName.substringAfterLast(':')
+    return Regex("^(assemble|bundle|install|package|sign)([A-Z][A-Za-z0-9]*)?Release(Bundle|UniversalApk|Aar)?$")
+        .matches(simpleName)
+}
+
+// END pure release-credential guard logic
+
+val requiredReleaseCredentials = listOf("TRAKT_CLIENT_ID", "SIMKL_CLIENT_ID", "TMDB_API_KEY")
+
+fun enforceReleaseCredentials() {
+    if (gradle.startParameter.isDryRun) return
+    val problems = requiredReleaseCredentials.mapNotNull { name ->
+        releaseCredentialProblem(credentialValue(name))?.let { problem -> "$name ($problem)" }
+    }
+    if (problems.isNotEmpty()) {
         throw GradleException(
-            "Release build blocked: missing non-blank credentials (names only): " +
-                missingReleaseCredentials.joinToString(", ") +
-                ". Provide them via the release workflow secrets (Assemble step) or local.properties.",
+            "Release build blocked: required credentials are missing, placeholder, or malformed " +
+                "(names and category only): " + problems.joinToString(", ") +
+                ". Provide real values via the release workflow secrets (Assemble step) or local.properties.",
         )
+    }
+}
+
+if (gradle.startParameter.taskNames.any { task -> isReleaseArtifactTaskName(task) }) {
+    enforceReleaseCredentials()
+}
+gradle.taskGraph.whenReady {
+    if (allTasks.any { task -> isReleaseArtifactTaskName(task.name) }) {
+        enforceReleaseCredentials()
     }
 }

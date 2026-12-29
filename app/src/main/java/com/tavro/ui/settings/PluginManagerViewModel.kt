@@ -108,6 +108,13 @@ class PluginManagerViewModel(
         enabled && provider != "NONE" && (rdKey.isNotBlank() || adKey.isNotBlank() || tbKey.isNotBlank())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+    val localNetworkAccessAllowed: StateFlow<Boolean> =
+        com.tavro.core.security.LocalNetworkAccessSettings.allowed
+
+    fun setLocalNetworkAccessAllowed(enabled: Boolean) {
+        com.tavro.core.security.LocalNetworkAccessSettings.setAllowed(enabled)
+    }
+
     fun setP2pStreamsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setP2pStreamsEnabled(enabled)

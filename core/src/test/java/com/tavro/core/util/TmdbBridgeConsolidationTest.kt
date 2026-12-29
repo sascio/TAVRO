@@ -191,12 +191,12 @@ class TmdbBridgeConsolidationTest {
     }
 
     @Test
-    fun testHostFunctionsUsesTmdbBridgeDefaultKey() {
-        val hostFunctions = HostFunctions(scraperId = "test-scraper", onResult = {})
-        // HostFunctions private field inspection via reflection to guarantee consistency
-        val field = HostFunctions::class.java.getDeclaredField("tmdbApiKey").apply { isAccessible = true }
-        val key = field.get(hostFunctions) as String
-        assertEquals(TmdbBridge.DEFAULT_API_KEY, key)
+    fun testHostFunctionsDoesNotCarryApiKey() {
+        // Security: plugin JS must never read the host TMDB key, so
+        // HostFunctions carries no key field at all; injection is
+        // host-side in FetchBridge via PluginSecurityPolicy.
+        val fieldNames = HostFunctions::class.java.declaredFields.map { it.name }
+        assertTrue("tmdbApiKey" !in fieldNames)
     }
 
     @Test

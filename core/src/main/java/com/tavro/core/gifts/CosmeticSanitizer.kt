@@ -3,6 +3,7 @@ package com.tavro.core.gifts
 import java.net.URI
 
 object CosmeticSanitizer {
+    const val MAX_GIFT_CODE_BODY_CHARS = 32
     private val HEX_COLOR_REGEX = Regex("^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$")
     private val KEY_REGEX = Regex("^[a-z0-9][a-z0-9._:-]{1,62}[a-z0-9]$")
     private val IPV4_LITERAL_REGEX = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
@@ -55,6 +56,9 @@ object CosmeticSanitizer {
         }
         if (alnum.length < 6) return alnum
         val body = if (alnum.startsWith("EUTH")) alnum.removePrefix("EUTH") else alnum
+        // Real codes are short grouped bodies; an absurd deep-link/manual
+        // value must never be stashed or sent as a redeem attempt.
+        if (body.length > MAX_GIFT_CODE_BODY_CHARS) return ""
         return "EUTH-" + body.chunked(4).joinToString("-")
     }
 }

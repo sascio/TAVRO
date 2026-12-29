@@ -29,7 +29,9 @@ data class JsScraperMeta(
     val hasSettings: Boolean = false,
     val logo: String? = null,
     @SerialName("contentLanguage") val contentLanguage: List<String>? = null,
-    val formats: List<String>? = null
+    val formats: List<String>? = null,
+    /** Optional SHA-256 pin (hex) of the script bytes; enforced when present. */
+    @SerialName("sha256") val sha256: String? = null
 )
 
 fun computeCanonicalRepoId(repoUrl: String): String {
@@ -43,10 +45,13 @@ fun computeCanonicalRepoId(repoUrl: String): String {
 const val OFFICIAL_TAVRO_REPO_URL =
     "https://raw.githubusercontent.com/TheARCreactorGUY/Plugins/main/manifest.json"
 
-fun isOfficialTavroRepo(repoUrl: String): Boolean {
-    val norm = repoUrl.trim().lowercase()
-    return norm.contains("thearcreactorguy/plugins")
-}
+/**
+ * Exact official-repository identity (scheme + host + path). A substring
+ * check would let any host serve a URL containing the official path and
+ * claim official trust treatment.
+ */
+fun isOfficialTavroRepo(repoUrl: String): Boolean =
+    PluginSecurityPolicy.isOfficialRepoUrl(repoUrl)
 
 private val ANIME_OR_CARTOON_SPECIALIST_IDS = setOf(
     "allanime", "allwish", "animekai", "anizone", "anikototv", "anidb",
@@ -69,7 +74,9 @@ data class PluginScraper(
     val logo: String? = null,
     val formats: List<String>? = null,
     val code: String = "",
-    val repoId: String = ""
+    val repoId: String = "",
+    /** Manifest SHA-256 pin this installed script was verified against, if any. */
+    val sha256: String? = null
 ) {
     val canonicalRepoId: String
         get() = if (repoId.isNotBlank()) repoId else computeCanonicalRepoId(repositoryUrl)
@@ -148,6 +155,7 @@ fun PluginScraper.toPluginManifest(): PluginManifest {
         downloadUrl = filename,
         isBuiltIn = false,
         isEnabled = enabled,
+        sha256 = sha256,
         supportedTypes = supportedTypes,
         isAdult = isAdult,
         isVault = false
@@ -156,9 +164,9 @@ fun PluginScraper.toPluginManifest(): PluginManifest {
 
 fun JsScraperMeta.toPluginManifest(repoUrl: String): PluginManifest {
     val isAdult = supportedTypes.any { it.equals("adult", ignoreCase = true) || it.equals("vault", ignoreCase = true) }
-    val fullDownloadUrl = if (filename.startsWith("http")) filename else {
-        repoUrl.substringBeforeLast("/") + "/" + filename
-    }
+    // HTTPS-only script resolution; a cleartext or non-HTTPS filename
+    // resolves to empty so the download path rejects it.
+    val fullDownloadUrl = PluginSecurityPolicy.resolvePluginScriptUrl(repoUrl, filename) ?: ""
     return PluginManifest(
         id = id,
         name = name,
@@ -172,6 +180,7 @@ fun JsScraperMeta.toPluginManifest(repoUrl: String): PluginManifest {
         downloadUrl = fullDownloadUrl,
         isBuiltIn = false,
         isEnabled = enabled,
+        sha256 = sha256,
         supportedTypes = supportedTypes,
         isAdult = isAdult,
         isVault = false

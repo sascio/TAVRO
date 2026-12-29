@@ -21,6 +21,29 @@ class JsPluginStorage(private val context: Context) {
     private val mutex = Mutex()
     private val noCacheHeaders = mapOf("Cache-Control" to "no-cache, no-store, must-revalidate", "Pragma" to "no-cache")
 
+    /**
+     * SHA-256 pin gate for downloaded scripts: a manifest pin, when
+     * present, must match the exact downloaded bytes or the script is
+     * rejected (any installed version stays untouched). Pin
+     * continuity: when the installed plugin already carries a pin
+     * ([installedPin]), a manifest that drops the pin is rejected
+     * too, so a silent auto-update can never downgrade a verified
+     * install to unverified code.
+     */
+    private fun pinAccepted(
+        bytes: ByteArray,
+        pin: String?,
+        pluginName: String,
+        installedPin: String? = null,
+    ): Boolean {
+        val result = PluginScriptPin.verifyUpdate(bytes, pin, installedPin)
+        if (result is PluginScriptPin.Result.Reject) {
+            android.util.Log.w("JsPluginStorage", "Rejected plugin $pluginName: ${result.reason}")
+            return false
+        }
+        return true
+    }
+
     private fun writeTextAtomically(targetFile: File, content: String) {
         targetFile.parentFile?.mkdirs()
         val tempFile = File(targetFile.parentFile, "${targetFile.name}.tmp")
@@ -44,14 +67,27 @@ class JsPluginStorage(private val context: Context) {
         get() = File(pluginsRootDir, "repositories.json")
 
     fun getRepoDir(repoId: String): File {
-        return File(pluginsRootDir, repoId).apply { if (!exists()) mkdirs() }
+        // Sanitized: a crafted repo id can never escape the plugins root.
+        val dir = File(pluginsRootDir, PluginSecurityPolicy.safeStorageName(repoId))
+        check(dir.canonicalFile.parentFile == pluginsRootDir.canonicalFile) {
+            "Repository directory escapes plugin storage"
+        }
+        return dir.apply { if (!exists()) mkdirs() }
     }
 
     fun getPluginScriptFile(repoId: String, pluginId: String): File {
-        val cleanPluginId = pluginId.substringAfter(":")
-        val namespacedFile = File(getRepoDir(repoId), "$cleanPluginId.js")
+        // Sanitized file name: a manifest plugin id such as
+        // "../../js_plugins/other" becomes a hash name inside this
+        // repository's own folder instead of overwriting another
+        // repository's plugin script.
+        val safeName = PluginSecurityPolicy.safeStorageName(pluginId) + ".js"
+        val repoDir = getRepoDir(repoId)
+        val namespacedFile = File(repoDir, safeName)
+        check(namespacedFile.canonicalFile.parentFile == repoDir.canonicalFile) {
+            "Plugin script path escapes repository storage"
+        }
         if (namespacedFile.exists()) return namespacedFile
-        val legacyFile = File(legacyPluginsDir, "$cleanPluginId.js")
+        val legacyFile = File(legacyPluginsDir, safeName)
         if (legacyFile.exists()) return legacyFile
         return namespacedFile
     }
@@ -100,7 +136,7 @@ class JsPluginStorage(private val context: Context) {
             val cleanId = scraper.id.substringAfter(":")
             val namespacedId = if (scraper.id.contains(":")) scraper.id else getStorageKey(rId, cleanId)
             val namespacedFile = getPluginScriptFile(rId, cleanId)
-            val legacyFile = File(legacyPluginsDir, "$cleanId.js")
+            val legacyFile = File(legacyPluginsDir, PluginSecurityPolicy.safeStorageName(cleanId) + ".js")
             val code = when {
                 namespacedFile.exists() -> namespacedFile.readText()
                 legacyFile.exists() -> {
@@ -134,7 +170,15 @@ class JsPluginStorage(private val context: Context) {
 
     suspend fun fetchRepositoryManifest(manifestUrl: String): Result<JsRepoManifest> = withContext(Dispatchers.IO) {
         runCatching {
-            val response = httpRequestRaw("GET", manifestUrl, noCacheHeaders, "", followRedirects = true)
+            // HTTPS-only: plugin code supply chain must never travel
+            // cleartext, and redirects must not downgrade the scheme.
+            require(PluginSecurityPolicy.isHttpsUrl(manifestUrl)) {
+                "Plugin repository manifest URL must be HTTPS"
+            }
+            val response = httpRequestRaw(
+                "GET", manifestUrl, noCacheHeaders, "",
+                followRedirects = true, httpsOnly = true,
+            )
             if (response.status !in 200..299 || response.body.isBlank()) {
                 error("Failed to load manifest: HTTP ${response.status}")
             }
@@ -147,22 +191,28 @@ class JsPluginStorage(private val context: Context) {
         if (manifestResult.isFailure) return@withContext manifestResult
 
         val manifest = manifestResult.getOrThrow()
-        val baseUrl = manifestUrl.substringBeforeLast("/") + "/"
         val repoId = computeCanonicalRepoId(manifestUrl)
 
         val distinctScrapers = manifest.scrapers.distinctBy { it.id.lowercase().trim() }
         val downloadedScrapers = coroutineScope {
             distinctScrapers.map { scraperMeta ->
                 async(Dispatchers.IO) {
-                    val scriptUrl = if (scraperMeta.filename.startsWith("http")) {
-                        scraperMeta.filename
-                    } else {
-                        baseUrl + scraperMeta.filename
-                    }
+                    val scriptUrl = PluginSecurityPolicy.resolvePluginScriptUrl(manifestUrl, scraperMeta.filename)
+                        ?: return@async null
 
                     try {
-                        val scriptResponse = httpRequestRaw("GET", scriptUrl, noCacheHeaders, "", followRedirects = true)
-                        if (scriptResponse.status in 200..299 && scriptResponse.body.isNotBlank() && isValidJsPluginCode(scriptResponse.body)) {
+                        val scriptResponse = httpRequestRaw(
+                            "GET", scriptUrl, noCacheHeaders, "",
+                            followRedirects = true, httpsOnly = true,
+                        )
+                        val cleanMetaId = scraperMeta.id.substringAfter(":")
+                        val installedPin = _scrapersFlow.value.firstOrNull {
+                            it.canonicalRepoId == repoId &&
+                                (it.id == cleanMetaId || it.id.substringAfter(":") == cleanMetaId)
+                        }?.sha256
+                        if (scriptResponse.status in 200..299 && scriptResponse.body.isNotBlank() && isValidJsPluginCode(scriptResponse.body) &&
+                            pinAccepted(scriptResponse.bodyBytes, scraperMeta.sha256, scraperMeta.name, installedPin)
+                        ) {
                             Pair(scraperMeta, scriptResponse.body)
                         } else null
                     } catch (e: Exception) {
@@ -206,7 +256,8 @@ class JsPluginStorage(private val context: Context) {
                     hasSettings = scraperMeta.hasSettings,
                     logo = scraperMeta.logo,
                     formats = scraperMeta.formats,
-                    code = code
+                    code = code,
+                    sha256 = scraperMeta.sha256
                 )
 
                 if (existingIndex >= 0) {
@@ -254,7 +305,7 @@ class JsPluginStorage(private val context: Context) {
 
             // Cleanly delete the partitioned directory for this repo
             try {
-                val repoDir = File(pluginsRootDir, targetRepoId)
+                val repoDir = File(pluginsRootDir, PluginSecurityPolicy.safeStorageName(targetRepoId))
                 if (repoDir.exists()) {
                     repoDir.deleteRecursively()
                 }
@@ -271,7 +322,8 @@ class JsPluginStorage(private val context: Context) {
         filename: String,
         supportedTypes: List<String>,
         logo: String?,
-        code: String
+        code: String,
+        sha256: String? = null
     ): PluginScraper = withContext(Dispatchers.IO) {
         if (!isValidJsPluginCode(code)) {
             throw IllegalArgumentException("Invalid JavaScript plugin code for $name")
@@ -300,7 +352,8 @@ class JsPluginStorage(private val context: Context) {
                 enabled = preservedEnabled,
                 hasSettings = false,
                 logo = logo,
-                code = code
+                code = code,
+                sha256 = sha256
             )
 
             val updated = (_scrapersFlow.value.filterNot {
@@ -329,7 +382,7 @@ class JsPluginStorage(private val context: Context) {
                 name = name,
                 description = "Local provider script",
                 version = "1.0.0",
-                filename = "$cleanId.js",
+                filename = PluginSecurityPolicy.safeStorageName(cleanId) + ".js",
                 supportedTypes = listOf("movie", "tv"),
                 enabled = true,
                 hasSettings = false,
@@ -385,8 +438,8 @@ class JsPluginStorage(private val context: Context) {
                 getPluginScriptFile(rId, target.id).delete()
                 getPluginScriptFile(rId, cleanId).delete()
             }
-            File(legacyPluginsDir, "$targetId.js").delete()
-            File(legacyPluginsDir, "$cleanId.js").delete()
+            File(legacyPluginsDir, PluginSecurityPolicy.safeStorageName(targetId) + ".js").delete()
+            File(legacyPluginsDir, PluginSecurityPolicy.safeStorageName(cleanId) + ".js").delete()
             val updated = _scrapersFlow.value.filterNot {
                 it.id == targetId || it.id == id
             }
@@ -415,7 +468,9 @@ class JsPluginStorage(private val context: Context) {
         installNewFromRepos: Boolean = false
     ): Int = withContext(Dispatchers.IO) {
         val repoUrls = (_repositoriesFlow.value + extraRepoUrls + _scrapersFlow.value.map { it.repositoryUrl })
-            .filter { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }
+            // HTTPS-only: cleartext repositories are no longer fetched
+            // or auto-updated; their installed plugins keep running.
+            .filter { PluginSecurityPolicy.isHttpsUrl(it) }
             .distinct()
 
         if (repoUrls.isEmpty()) return@withContext 0
@@ -433,7 +488,6 @@ class JsPluginStorage(private val context: Context) {
         for ((manifestUrl, manifest) in fetchedManifests) {
             if (manifest == null) continue
             val repoId = computeCanonicalRepoId(manifestUrl)
-            val baseUrl = manifestUrl.substringBeforeLast("/") + "/"
             val currentInstalled = _scrapersFlow.value
 
             val distinctScrapers = manifest.scrapers.distinctBy { it.id.lowercase().trim() }
@@ -456,14 +510,16 @@ class JsPluginStorage(private val context: Context) {
             val downloaded = coroutineScope {
                 toDownload.map { (meta, existing, _) ->
                     async(Dispatchers.IO) {
-                        val scriptUrl = if (meta.filename.startsWith("http")) {
-                            meta.filename
-                        } else {
-                            baseUrl + meta.filename
-                        }
+                        val scriptUrl = PluginSecurityPolicy.resolvePluginScriptUrl(manifestUrl, meta.filename)
+                            ?: return@async null
                         try {
-                            val scriptResponse = httpRequestRaw("GET", scriptUrl, noCacheHeaders, "", followRedirects = true)
-                            if (scriptResponse.status in 200..299 && scriptResponse.body.isNotBlank() && isValidJsPluginCode(scriptResponse.body)) {
+                            val scriptResponse = httpRequestRaw(
+                                "GET", scriptUrl, noCacheHeaders, "",
+                                followRedirects = true, httpsOnly = true,
+                            )
+                            if (scriptResponse.status in 200..299 && scriptResponse.body.isNotBlank() && isValidJsPluginCode(scriptResponse.body) &&
+                                pinAccepted(scriptResponse.bodyBytes, meta.sha256, meta.name, existing?.sha256)
+                            ) {
                                 Triple(meta, existing, scriptResponse.body)
                             } else null
                         } catch (e: Exception) {
@@ -503,7 +559,8 @@ class JsPluginStorage(private val context: Context) {
                         hasSettings = meta.hasSettings,
                         logo = meta.logo,
                         formats = meta.formats,
-                        code = code
+                        code = code,
+                        sha256 = meta.sha256
                     )
 
                     if (existingIndex >= 0) {

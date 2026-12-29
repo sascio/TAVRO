@@ -162,7 +162,8 @@ object PluginRuntime {
                             romajiTitle = romajiTitle,
                             englishTitle = englishTitle,
                             seasonSpecificTitle = seasonSpecificTitle,
-                            timeoutMs = timeoutMs
+                            timeoutMs = timeoutMs,
+                            isOfficial = isOfficial
                         )
                         if (results.isNotEmpty()) {
                             recordScraperSuccess(scraperId)
@@ -201,7 +202,8 @@ object PluginRuntime {
         romajiTitle: String? = null,
         englishTitle: String? = null,
         seasonSpecificTitle: String? = null,
-        timeoutMs: Long = PLUGIN_TIMEOUT_MS
+        timeoutMs: Long = PLUGIN_TIMEOUT_MS,
+        isOfficial: Boolean = false
     ): List<PluginRuntimeResult> {
         val jsRuntime = JsRuntime()
         val deferred = CompletableDeferred<String>()
@@ -247,11 +249,15 @@ object PluginRuntime {
         }
 
         try {
-            jsRuntime.use(timeoutMs = timeoutMs) {
+            val measure = PluginMemoryMeasure(scraperId, isOfficial)
+            jsRuntime.use(timeoutMs = timeoutMs, measure = measure) {
                 hostRegistry.registerAll(this)
                 evaluateCached({ JsRuntime.polyfillBytecode(this) }, JsBindings.staticPolyfillCode)
+                recordMemorySample(measure)
                 evaluate<Any?>(wrapPluginModule(code))
+                recordMemorySample(measure)
                 evaluateCached({ JsRuntime.callBytecode(this) }, JsBindings.staticCallCode)
+                recordMemorySample(measure)
                 deferred.await()
             }
             return parseJsonResults(deferred.await(), scraperId, targetTitle = title)
