@@ -49,16 +49,157 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
             val url = rest.substringBefore('|')
             val sha256 = rest.substringAfter('|')
             if (name.contains("GPL") || name == "Libsmbclient") {
-                throw GradleException("GPL MPVKit targets must never be fetched for TAVRO")
+                throw org.gradle.api.GradleException("GPL MPVKit targets must never be fetched for TAVRO")
             }
             names.add(name)
             urls.add(url)
             checksums.add(sha256)
         }
 
-        println("MPVKit manifest parsed: ")
-    }
+        for (index in names.indices) {
+            val name = names[index]
+            val zip = java.io.File(root, "downloads/" + name + ".xcframework.zip")
+            zip.parentFile.mkdirs()
+            println("MPVKit: downloading " + name)
+            val input = java.net.URI(urls[index]).toURL().openStream()
+            val output = zip.outputStream()
+            input.copyTo(output)
+            output.close()
+            input.close()
 
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            val zipInput = zip.inputStream()
+            val buffer = ByteArray(65536)
+            while (true) {
+                val read = zipInput.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+            zipInput.close()
+            val hex = StringBuilder()
+            for (byte in digest.digest()) {
+                hex.append(String.format("%02x", byte))
+            }
+            if (hex.toString() != checksums[index]) {
+                throw org.gradle.api.GradleException(
+                    "MPVKit checksum mismatch for " + name +
+                        ": expected " + checksums[index] + ", got " + hex.toString()
+                )
+            }
+
+            val unzip = java.util.zip.ZipInputStream(zip.inputStream())
+            var entry = unzip.nextEntry
+            while (entry != null) {
+                val outFile = java.io.File(xcDir, entry.name).normalize()
+                if (!outFile.path.startsWith(xcDir.normalize().path)) {
+                    throw org.gradle.api.GradleException("Unsafe zip entry in " + name + ": " + entry.name)
+                }
+                if (entry.isDirectory) {
+                    outFile.mkdirs()
+                } else {
+                    outFile.parentFile.mkdirs()
+                    val fileOut = outFile.outputStream()
+                    unzip.copyTo(fileOut)
+                    fileOut.close()
+                }
+                unzip.closeEntry()
+                entry = unzip.nextEntry
+            }
+            unzip.close()
+        }
+
+        var deviceSliceBytes = 0L
+        val targetNames = listOf("iosArm64", "iosSimulatorArm64")
+        for (targetName in targetNames) {
+            val frameworksDir = java.io.File(root, "frameworks/" + targetName)
+            frameworksDir.mkdirs()
+            for (name in names) {
+                val xcframework = java.io.File(xcDir, name + ".xcframework")
+                var slice: java.io.File? = null
+                val children = xcframework.listFiles()
+                if (children != null) {
+                    for (child in children) {
+                        if (!child.isDirectory) continue
+                        if (!child.name.startsWith("ios-")) continue
+                        val isSimulator = child.name.contains("simulator")
+                        if (targetName == "iosSimulatorArm64" && isSimulator) slice = child
+                        if (targetName == "iosArm64" && !isSimulator) slice = child
+                    }
+                }
+                if (slice == null) {
+                    throw org.gradle.api.GradleException("No " + targetName + " slice in " + name + ".xcframework")
+                }
+                var framework: java.io.File? = null
+                val sliceChildren = slice.listFiles()
+                if (sliceChildren != null) {
+                    for (child in sliceChildren) {
+                        if (child.isDirectory && child.name.endsWith(".framework")) {
+                            framework = child
+                        }
+                    }
+                }
+                if (framework == null) {
+                    throw org.gradle.api.GradleException("No .framework in " + name + " slice " + slice.name)
+                }
+                java.nio.file.Files.createSymbolicLink(
+                    java.io.File(frameworksDir, framework.name).toPath(),
+                    framework.toPath()
+                )
+                if (targetName == "iosArm64") {
+                    val stack = mutableListOf(framework)
+                    while (stack.isNotEmpty()) {
+                        val current = stack.removeAt(stack.size - 1)
+                        if (current.isFile) {
+                            deviceSliceBytes += current.length()
+                        } else {
+                            val kids = current.listFiles()
+                            if (kids != null) {
+                                for (kid in kids) stack.add(kid)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        println(
+            "MPVKit LGPL: " + names.size + " XCFrameworks fetched; " +
+                "device-slice frameworks total " + (deviceSliceBytes / (1024 * 1024)) +
+                " MiB (" + deviceSliceBytes + " bytes, before app thinning/embedding)"
+        )
+
+        val headersDir = java.io.File(root, "headers/mpv")
+        headersDir.mkdirs()
+        var clientHeader: java.io.File? = null
+        val libmpvDir = java.io.File(xcDir, "Libmpv.xcframework")
+        val stack = mutableListOf(libmpvDir)
+        while (stack.isNotEmpty()) {
+            val current = stack.removeAt(stack.size - 1)
+            if (current.isFile && current.name == "client.h" &&
+                current.parentFile != null && current.parentFile.name == "mpv"
+            ) {
+                clientHeader = current
+            } else if (current.isDirectory) {
+                val kids = current.listFiles()
+                if (kids != null) {
+                    for (kid in kids) stack.add(kid)
+                }
+            }
+        }
+        if (clientHeader == null) {
+            throw org.gradle.api.GradleException("mpv/client.h not found in Libmpv.xcframework")
+        }
+        val headerFiles = clientHeader.parentFile.listFiles()
+        if (headerFiles != null) {
+            for (header in headerFiles) {
+                if (header.isFile && header.name.endsWith(".h")) {
+                    header.copyTo(java.io.File(headersDir, header.name), overwrite = true)
+                }
+            }
+        }
+        if (!java.io.File(headersDir, "client.h").exists()) {
+            throw org.gradle.api.GradleException("mpv/client.h was not staged")
+        }
+    }
 }
 
 // Cinterop needs the fetched headers/frameworks; JVM/Android builds don't.
