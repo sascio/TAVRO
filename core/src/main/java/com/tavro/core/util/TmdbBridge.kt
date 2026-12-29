@@ -1,10 +1,12 @@
 package com.tavro.core.util
 
-import com.tavro.core.BuildConfig
-
+import com.tavro.core.config.TavroConfig
 import com.tavro.core.matcher.MatchScorer
 import com.tavro.core.model.*
-import com.tavro.core.network.DohDns
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.network.TavroHttpRequest
+import com.tavro.core.network.metadataTavroHttp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -18,10 +20,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
 import java.net.URLEncoder
@@ -48,17 +46,17 @@ object TmdbBridge {
 
     /**
      * TMDB API base URL. Defaults to the OFFICIAL public TMDB API
-     * (`BuildConfig.TMDB_API_BASE_URL`, `https://api.themoviedb.org/3`) so TAVRO
+     * (`TavroConfig.tmdbApiBaseUrl`, `https://api.themoviedb.org/3`) so TAVRO
      * has no runtime dependency on the original project's private vault proxy.
      * Tests (and deployers overriding local.properties) may point this at a
      * proxy; the FetchBridge vault→BASE_URL rewrite neutralizes any vault URL
      * a third-party plugin might still supply.
      */
     @Volatile
-    var BASE_URL: String = BuildConfig.TMDB_API_BASE_URL
+    var BASE_URL: String = TavroConfig.tmdbApiBaseUrl
         internal set
 
-    val DEFAULT_API_KEY: String = BuildConfig.TMDB_API_KEY
+    val DEFAULT_API_KEY: String = TavroConfig.tmdbApiKey
     const val DEFAULT_USER_AGENT: String =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 
@@ -635,24 +633,28 @@ object TmdbBridge {
         hydrateLogosFromRows(bundle.rows)
     }
 
-    private fun fetchStaticBundleJson(client: OkHttpClient, relativePath: String): String? {
+    private suspend fun fetchStaticBundleJson(client: TavroHttp, relativePath: String): String? {
         if (!isStaticCatalogActive()) return null
         val url = "$staticCatalogBaseUrl/${relativePath.trimStart('/')}"
         return try {
-            val req = Request.Builder().url(url).header("User-Agent", DEFAULT_USER_AGENT).build()
-            val fastClient = client.newBuilder()
-                .callTimeout(java.time.Duration.ofMillis(9_000L))
-                .build()
-            fastClient.newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
+            val req = TavroHttpRequest(
+                method = "GET",
+                url = url,
+                headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+            )
+            val fastReq = req.copy(requestTimeoutMs = 9_000L)
+            client.execute(fastReq).let { resp ->
+                val body = resp.bodyText()
                 if (resp.isSuccessful && body.isNotBlank()) {
                     body
                 } else {
-                    android.util.Log.w("TmdbBridge", "Static catalog HTTP ${resp.code} for $relativePath")
+                    android.util.Log.w("TmdbBridge", "Static catalog HTTP ${resp.statusCode} for $relativePath")
                     staticCatalogBackoffUntilMs = System.currentTimeMillis() + STATIC_CATALOG_BACKOFF_MS
                     null
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             android.util.Log.w("TmdbBridge", "Static catalog fetch failed for $relativePath: ${e.message}")
             staticCatalogBackoffUntilMs = System.currentTimeMillis() + STATIC_CATALOG_BACKOFF_MS
@@ -660,7 +662,7 @@ object TmdbBridge {
         }
     }
 
-    private fun loadStaticCatalogBundle(client: OkHttpClient, relativePath: String): StaticCatalogBundle? {
+    private suspend fun loadStaticCatalogBundle(client: TavroHttp, relativePath: String): StaticCatalogBundle? {
         val raw = fetchStaticBundleJson(client, relativePath) ?: return null
         val bundle = runCatching {
             json.decodeFromString(StaticCatalogBundle.serializer(), raw)
@@ -675,7 +677,7 @@ object TmdbBridge {
         return null
     }
 
-    private suspend fun loadStaticTopTenBundle(client: OkHttpClient): StaticTopTenBundle? {
+    private suspend fun loadStaticTopTenBundle(client: TavroHttp): StaticTopTenBundle? {
         val now = System.currentTimeMillis()
         cachedStaticTopTen?.let { (cachedTime, bundle) ->
             if (now - cachedTime < CATALOG_CACHE_TTL_MS && isSnapshotFresh(bundle.generatedAtMs, now)) {
@@ -1216,7 +1218,7 @@ object TmdbBridge {
      * Finds a TMDB ID using an IMDb ID (e.g. "tt0944947").
      */
     suspend fun findTmdbIdByImdb(
-        client: OkHttpClient,
+        client: TavroHttp,
         imdbId: String,
         isTv: Boolean,
         apiKey: String = DEFAULT_API_KEY
@@ -1227,11 +1229,15 @@ object TmdbBridge {
         if (isQuotaLimited() && isVaultUrl(BASE_URL)) return@withContext null
         try {
             val url = appendApiKey("$BASE_URL/find/$cleanImdb?external_source=imdb_id", apiKey)
-            val req = Request.Builder().url(url).header("User-Agent", DEFAULT_USER_AGENT).build()
-            client.newCall(req).execute().use { resp ->
-                val body = resp.body?.string() ?: ""
+            val req = TavroHttpRequest(
+                method = "GET",
+                url = url,
+                headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+            )
+            client.execute(req).let { resp ->
+                val body = resp.bodyText()
                 if (!resp.isSuccessful) {
-                    inspectResponseForQuotaLimit(url, resp.code, body)
+                    inspectResponseForQuotaLimit(url, resp.statusCode, body)
                     return@withContext null
                 }
                 if (body.isBlank()) return@withContext null
@@ -1250,6 +1256,8 @@ object TmdbBridge {
                     return@withContext found
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {}
 
         if (isQuotaLimited() && isVaultUrl(BASE_URL)) return@withContext null
@@ -1258,10 +1266,14 @@ object TmdbBridge {
         try {
             val cinemetaType = if (isTv) "series" else "movie"
             val cinemetaUrl = "https://v3-cinemeta.strem.io/meta/$cinemetaType/$cleanImdb.json"
-            val cinemetaReq = Request.Builder().url(cinemetaUrl).header("User-Agent", DEFAULT_USER_AGENT).build()
-            val metaName = client.newCall(cinemetaReq).execute().use { resp ->
-                if (!resp.isSuccessful) return@use null
-                val body = resp.body?.string() ?: return@use null
+            val cinemetaReq = TavroHttpRequest(
+                method = "GET",
+                url = cinemetaUrl,
+                headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+            )
+            val metaName = client.execute(cinemetaReq).let { resp ->
+                if (!resp.isSuccessful) return@let null
+                val body = resp.bodyText()
                 val root = json.parseToJsonElement(body).jsonObject
                 root["meta"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull
             }
@@ -1269,14 +1281,18 @@ object TmdbBridge {
                 val encodedQuery = java.net.URLEncoder.encode(metaName, "UTF-8")
                 val searchEndpoint = if (isTv) "tv" else "movie"
                 val searchUrl = appendApiKey("$BASE_URL/search/$searchEndpoint?query=$encodedQuery", apiKey)
-                val searchReq = Request.Builder().url(searchUrl).header("User-Agent", DEFAULT_USER_AGENT).build()
-                client.newCall(searchReq).execute().use { resp ->
-                    val body = resp.body?.string() ?: ""
+                val searchReq = TavroHttpRequest(
+                    method = "GET",
+                    url = searchUrl,
+                    headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+                )
+                client.execute(searchReq).let { resp ->
+                    val body = resp.bodyText()
                     if (!resp.isSuccessful) {
-                        inspectResponseForQuotaLimit(searchUrl, resp.code, body)
-                        return@use
+                        inspectResponseForQuotaLimit(searchUrl, resp.statusCode, body)
+                        return@let
                     }
-                    if (body.isBlank()) return@use
+                    if (body.isBlank()) return@let
                     val root = json.parseToJsonElement(body).jsonObject
                     val firstMatch = root["results"]?.jsonArray?.firstOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull
                     if (firstMatch != null) {
@@ -1285,6 +1301,8 @@ object TmdbBridge {
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {}
         null
     }
@@ -1294,7 +1312,7 @@ object TmdbBridge {
      * Resolves an IMDb ID (e.g. "tt0944947") from a numeric TMDB ID.
      */
     suspend fun resolveImdbId(
-        client: OkHttpClient = DohDns.metadataClient,
+        client: TavroHttp = metadataTavroHttp(),
         tmdbId: String,
         isTv: Boolean,
         apiKey: String = DEFAULT_API_KEY
@@ -1319,6 +1337,8 @@ object TmdbBridge {
                     recordIdMapping(clean, found, isTv)
                     return@withContext found
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {}
         }
 
@@ -1328,11 +1348,15 @@ object TmdbBridge {
                 val endpoint = if (isTv) "tv" else "movie"
                 val url = appendApiKey("$BASE_URL/$endpoint/$clean/external_ids", apiKey)
                 if (isQuotaLimited() && isVaultUrl(url)) return@coalesceInFlight null
-                val req = Request.Builder().url(url).header("User-Agent", DEFAULT_USER_AGENT).build()
-                client.newCall(req).execute().use { resp ->
-                    val body = resp.body?.string() ?: ""
+                val req = TavroHttpRequest(
+                    method = "GET",
+                    url = url,
+                    headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+                )
+                client.execute(req).let { resp ->
+                    val body = resp.bodyText()
                     if (!resp.isSuccessful) {
-                        inspectResponseForQuotaLimit(url, resp.code, body)
+                        inspectResponseForQuotaLimit(url, resp.statusCode, body)
                         return@coalesceInFlight null
                     }
                     if (body.isBlank()) return@coalesceInFlight null
@@ -1344,6 +1368,8 @@ object TmdbBridge {
                         return@coalesceInFlight found
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Throwable) {}
             null
         }
@@ -1355,7 +1381,7 @@ object TmdbBridge {
     suspend fun resolveImdbId(
         type: String,
         tmdbId: String,
-        client: OkHttpClient = DohDns.metadataClient,
+        client: TavroHttp = metadataTavroHttp(),
         apiKey: String = DEFAULT_API_KEY
     ): String? {
         val norm = type.trim().lowercase(Locale.US)
@@ -1370,7 +1396,7 @@ object TmdbBridge {
     suspend fun resolveImdbId(
         type: MediaType,
         tmdbId: String,
-        client: OkHttpClient = DohDns.metadataClient,
+        client: TavroHttp = metadataTavroHttp(),
         apiKey: String = DEFAULT_API_KEY
     ): String? {
         val isTv = type == MediaType.TV_SERIES || type == MediaType.ANIME
@@ -1385,7 +1411,7 @@ object TmdbBridge {
      */
     suspend fun fetchAnimeTopTen(
         language: String = "en-US",
-        client: OkHttpClient = DohDns.metadataClient,
+        client: TavroHttp = metadataTavroHttp(),
         apiKey: String = DEFAULT_API_KEY,
         dispatcher: CoroutineDispatcher = Dispatchers.IO
     ): List<MediaItem> = withContext(dispatcher) {
@@ -1411,7 +1437,7 @@ object TmdbBridge {
         type: MediaType,
         language: String = "en-US",
         preset: ContentRegionPreset = activeRegionPreset,
-        client: OkHttpClient = DohDns.metadataClient,
+        client: TavroHttp = metadataTavroHttp(),
         apiKey: String = DEFAULT_API_KEY,
         dispatcher: CoroutineDispatcher = Dispatchers.IO
     ): List<MediaItem> = withContext(dispatcher) {
@@ -1454,7 +1480,7 @@ object TmdbBridge {
         type: MediaType,
         language: String = "en-US",
         presets: List<ContentRegionPreset> = activeRegionPresets,
-        client: OkHttpClient = DohDns.metadataClient,
+        client: TavroHttp = metadataTavroHttp(),
         apiKey: String = DEFAULT_API_KEY,
         dispatcher: CoroutineDispatcher = Dispatchers.IO,
         maxItems: Int = 10
@@ -1516,23 +1542,23 @@ object TmdbBridge {
         return result
     }
 
-    private fun fetchTopTenFromUrl(
+    private suspend fun fetchTopTenFromUrl(
         url: String,
         type: MediaType,
-        client: OkHttpClient
+        client: TavroHttp
     ): List<MediaItem> {
         if (isQuotaLimited() && isVaultUrl(url)) return emptyList()
         return try {
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", DEFAULT_USER_AGENT)
-                .get()
-                .build()
+            val request = TavroHttpRequest(
+                method = "GET",
+                url = url,
+                headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+            )
 
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string() ?: ""
+            client.execute(request).let { response ->
+                val body = response.bodyText()
                 if (!response.isSuccessful) {
-                    inspectResponseForQuotaLimit(url, response.code, body)
+                    inspectResponseForQuotaLimit(url, response.statusCode, body)
                     return emptyList()
                 }
                 if (body.isBlank()) return emptyList()
@@ -1580,6 +1606,8 @@ object TmdbBridge {
                 }
                 items
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             emptyList()
         }
@@ -1591,7 +1619,7 @@ object TmdbBridge {
     suspend fun fetchTrendingAll(
         timeWindow: String = "day",
         language: String = "en-US",
-        client: OkHttpClient = DohDns.metadataClient,
+        client: TavroHttp = metadataTavroHttp(),
         apiKey: String = DEFAULT_API_KEY,
         dispatcher: CoroutineDispatcher = Dispatchers.IO
     ): List<MediaItem> = withContext(dispatcher) {
@@ -1605,16 +1633,16 @@ object TmdbBridge {
         try {
             val url = appendApiKey("$BASE_URL/trending/all/$timeWindow?language=$language", apiKey)
             if (isQuotaLimited() && isVaultUrl(url)) return@withContext emptyList()
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", DEFAULT_USER_AGENT)
-                .get()
-                .build()
+            val request = TavroHttpRequest(
+                method = "GET",
+                url = url,
+                headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+            )
 
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string() ?: ""
+            client.execute(request).let { response ->
+                val body = response.bodyText()
                 if (!response.isSuccessful) {
-                    inspectResponseForQuotaLimit(url, response.code, body)
+                    inspectResponseForQuotaLimit(url, response.statusCode, body)
                     return@withContext emptyList()
                 }
                 if (body.isBlank()) return@withContext emptyList()
@@ -1666,6 +1694,8 @@ object TmdbBridge {
                 }
                 items
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             emptyList()
         }
@@ -1753,7 +1783,7 @@ object TmdbBridge {
         year: String? = null,
         limit: Int = 20,
         language: String = "en-US",
-        client: OkHttpClient = DohDns.metadataClient,
+        client: TavroHttp = metadataTavroHttp(),
         apiKey: String = DEFAULT_API_KEY,
         dispatcher: CoroutineDispatcher = Dispatchers.IO
     ): List<MediaItem> = withContext(dispatcher) {
@@ -1773,15 +1803,15 @@ object TmdbBridge {
         )
         if (isQuotaLimited() && isVaultUrl(url)) return@withContext emptyList()
         try {
-            val request = Request.Builder()
-                .url(url)
-                .header("User-Agent", DEFAULT_USER_AGENT)
-                .get()
-                .build()
-            client.newCall(request).execute().use { response ->
-                val body = response.body?.string() ?: ""
+            val request = TavroHttpRequest(
+                method = "GET",
+                url = url,
+                headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+            )
+            client.execute(request).let { response ->
+                val body = response.bodyText()
                 if (!response.isSuccessful) {
-                    inspectResponseForQuotaLimit(url, response.code, body)
+                    inspectResponseForQuotaLimit(url, response.statusCode, body)
                     return@withContext emptyList()
                 }
                 if (body.isBlank()) return@withContext emptyList()
@@ -1829,6 +1859,8 @@ object TmdbBridge {
                 }
                 items
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             emptyList()
         }
@@ -1847,7 +1879,7 @@ object TmdbBridge {
      */
     suspend fun fetchOnboardingShowcasePosters(
         language: String = "en-US",
-        client: OkHttpClient = DohDns.metadataClient,
+        client: TavroHttp = metadataTavroHttp(),
         apiKey: String = DEFAULT_API_KEY,
         dispatcher: CoroutineDispatcher = Dispatchers.IO
     ): OnboardingShowcase = coroutineScope {
@@ -1922,7 +1954,7 @@ object TmdbBridge {
      * Fetches AniZip mappings and caches the result across all mapped IDs.
      */
     suspend fun fetchAniZipMappings(
-        client: OkHttpClient = DohDns.metadataClient,
+        client: TavroHttp = metadataTavroHttp(),
         tmdbId: String? = null,
         malId: Int? = null,
         anilistId: Int? = null,
@@ -1948,17 +1980,16 @@ object TmdbBridge {
 
         try {
             val url = "https://api.ani.zip/mappings?$queryParam"
-            val req = Request.Builder()
-                .url(url)
-                .header("User-Agent", DEFAULT_USER_AGENT)
-                .build()
-            val fastClient = client.newBuilder()
-                .callTimeout(java.time.Duration.ofMillis(2500))
-                .build()
+            val req = TavroHttpRequest(
+                method = "GET",
+                url = url,
+                headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+            )
+            val fastReq = req.copy(requestTimeoutMs = 2500L)
 
-            fastClient.newCall(req).execute().use { resp ->
+            client.execute(fastReq).let { resp ->
                 if (!resp.isSuccessful) return@withContext null
-                val body = resp.body?.string().orEmpty()
+                val body = resp.bodyText()
                 if (body.isBlank()) return@withContext null
 
                 val root = json.parseToJsonElement(body).jsonObject
@@ -2027,6 +2058,8 @@ object TmdbBridge {
                 }
                 return@withContext data
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Throwable) {
             null
         }
@@ -2036,7 +2069,7 @@ object TmdbBridge {
      * Queries AniList GraphQL to enrich Romaji, English, Native titles, synonyms, and season sequels.
      */
     suspend fun fetchAniListGraphQL(
-        client: OkHttpClient = DohDns.metadataClient,
+        client: TavroHttp = metadataTavroHttp(),
         anilistId: Int? = null,
         malId: Int? = null,
         searchTitle: String? = null
@@ -2127,7 +2160,7 @@ object TmdbBridge {
      * Fallback lookup against Jikan v4 (MyAnimeList) API.
      */
     suspend fun fetchJikanDetails(
-        client: OkHttpClient = DohDns.metadataClient,
+        client: TavroHttp = metadataTavroHttp(),
         malId: Int
     ): AnimeEnrichmentResult? = withContext(Dispatchers.IO) {
         if (malId <= 0) return@withContext null
@@ -2135,17 +2168,18 @@ object TmdbBridge {
         animeEnrichCache[cacheKey]?.let { return@withContext it }
 
         try {
-            val req = Request.Builder()
-                .url("https://api.jikan.moe/v4/anime/$malId")
-                .header("User-Agent", DEFAULT_USER_AGENT)
-                .build()
-            val fastClient = client.newBuilder().callTimeout(java.time.Duration.ofMillis(2500)).build()
-            fastClient.newCall(req).execute().use { resp ->
+            val req = TavroHttpRequest(
+                method = "GET",
+                url = "https://api.jikan.moe/v4/anime/$malId",
+                headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+            )
+            val fastReq = req.copy(requestTimeoutMs = 2500L)
+            client.execute(fastReq).let { resp ->
                 if (resp.isSuccessful) {
-                    val body = resp.body?.string().orEmpty()
+                    val body = resp.bodyText()
                     if (body.isNotBlank()) {
                         val root = json.parseToJsonElement(body).jsonObject
-                        val data = root["data"]?.jsonObject ?: return@use null
+                        val data = root["data"]?.jsonObject ?: return@let null
                         val title = data["title"]?.jsonPrimitive?.contentOrNull
                         val titleEn = data["title_english"]?.jsonPrimitive?.contentOrNull
                         val titleJa = data["title_japanese"]?.jsonPrimitive?.contentOrNull
@@ -2167,6 +2201,8 @@ object TmdbBridge {
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Throwable) {}
         null
     }
@@ -2176,7 +2212,7 @@ object TmdbBridge {
      * Tries AniZip API first (with memory cache), with offline fallback: episode + sum(prior seasons episode counts).
      */
     suspend fun resolveAnimeAbsoluteEpisode(
-        client: OkHttpClient = DohDns.metadataClient,
+        client: TavroHttp = metadataTavroHttp(),
         tmdbId: String,
         imdbId: String? = null,
         season: Int,
@@ -2207,7 +2243,7 @@ object TmdbBridge {
      * Searches TMDB by title and optional year to find the best matching TMDB ID using MatchScorer.
      */
     suspend fun searchTmdbId(
-        client: OkHttpClient,
+        client: TavroHttp,
         title: String,
         year: Int?,
         isTv: Boolean,
@@ -2248,14 +2284,18 @@ object TmdbBridge {
         queryBestTmdbId(client, multiUrl, hints)
     }
 
-    private fun queryBestTmdbId(client: OkHttpClient, url: String, hints: MatchHints): String? {
+    private suspend fun queryBestTmdbId(client: TavroHttp, url: String, hints: MatchHints): String? {
         if (isQuotaLimited() && isVaultUrl(url)) return null
         return try {
-            val req = Request.Builder().url(url).header("User-Agent", DEFAULT_USER_AGENT).build()
-            client.newCall(req).execute().use { resp ->
-                val body = resp.body?.string() ?: ""
+            val req = TavroHttpRequest(
+                method = "GET",
+                url = url,
+                headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+            )
+            client.execute(req).let { resp ->
+                val body = resp.bodyText()
                 if (!resp.isSuccessful) {
-                    inspectResponseForQuotaLimit(url, resp.code, body)
+                    inspectResponseForQuotaLimit(url, resp.statusCode, body)
                     return null
                 }
                 if (body.isBlank()) return null
@@ -2295,6 +2335,8 @@ object TmdbBridge {
 
                 scoredList.maxByOrNull { it.score }?.takeIf { it.score >= 0.45 }?.id
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             null
         }
@@ -2305,7 +2347,7 @@ object TmdbBridge {
      * Prioritizes English PNG logos with high community vote scores, with fallback to Metahub.
      */
     suspend fun resolveLogo(
-        client: OkHttpClient,
+        client: TavroHttp,
         tmdbId: String,
         isTv: Boolean,
         imdbId: String? = null,
@@ -2331,9 +2373,13 @@ object TmdbBridge {
             var sawSuccessfulEmptyResponse = false
             // 1. Primary: TMDB Images API with English priority
             try {
-                val req = Request.Builder().url(url).header("User-Agent", DEFAULT_USER_AGENT).build()
-                client.newCall(req).execute().use { resp ->
-                    val body = resp.body?.string() ?: ""
+                val req = TavroHttpRequest(
+                    method = "GET",
+                    url = url,
+                    headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+                )
+                client.execute(req).let { resp ->
+                    val body = resp.bodyText()
                     if (resp.isSuccessful) {
                         if (body.isNotBlank()) {
                             val root = json.parseToJsonElement(body).jsonObject
@@ -2365,9 +2411,11 @@ object TmdbBridge {
                         }
                         sawSuccessfulEmptyResponse = true
                     } else {
-                        inspectResponseForQuotaLimit(url, resp.code, body)
+                        inspectResponseForQuotaLimit(url, resp.statusCode, body)
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {}
 
             // 2. Metahub fallback
@@ -2390,7 +2438,7 @@ object TmdbBridge {
      * Enriches media details with full TMDB metadata contract compliance.
      */
     suspend fun fetchEnrichedDetails(
-        client: OkHttpClient,
+        client: TavroHttp,
         tmdbId: String,
         isTv: Boolean,
         providerName: String,
@@ -2472,9 +2520,13 @@ object TmdbBridge {
                             if (isTv) "content_ratings" else "release_dates"
                     var activeUrl = appendApiKey("$BASE_URL/$endpoint/$numericTmdbId?append_to_response=$append&include_image_language=en,ja,null", apiKey)
 
-                    val req = Request.Builder().url(activeUrl).header("User-Agent", DEFAULT_USER_AGENT).build()
-                    var (statusCode, body) = client.newCall(req).execute().use { resp ->
-                        resp.code to (resp.body?.string() ?: "")
+                    val req = TavroHttpRequest(
+                        method = "GET",
+                        url = activeUrl,
+                        headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+                    )
+                    var (statusCode, body) = client.execute(req).let { resp ->
+                        resp.statusCode to (resp.bodyText())
                     }
 
                     if (statusCode == 429) {
@@ -2489,9 +2541,13 @@ object TmdbBridge {
                         val altAppend = "credits,external_ids,videos,recommendations,images,alternative_titles,translations," +
                                 if (altEndpoint == "tv") "content_ratings" else "release_dates"
                         val altUrl = appendApiKey("$BASE_URL/$altEndpoint/$numericTmdbId?append_to_response=$altAppend&include_image_language=en,ja,null", apiKey)
-                        val altReq = Request.Builder().url(altUrl).header("User-Agent", DEFAULT_USER_AGENT).build()
-                        val (altStatus, altBody) = client.newCall(altReq).execute().use { resp ->
-                            resp.code to (resp.body?.string() ?: "")
+                        val altReq = TavroHttpRequest(
+                            method = "GET",
+                            url = altUrl,
+                            headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+                        )
+                        val (altStatus, altBody) = client.execute(altReq).let { resp ->
+                            resp.statusCode to (resp.bodyText())
                         }
                         if (altStatus in 200..299 && altBody.isNotBlank()) {
                             endpoint = altEndpoint
@@ -3006,6 +3062,8 @@ object TmdbBridge {
                     scheduleLogoMapPersist()
                 }
                 return@coalesceInFlight enriched
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 if (attempt < 3) delay(250L * attempt)
             }
@@ -3030,7 +3088,7 @@ object TmdbBridge {
      * for specified TV seasons.
      */
     suspend fun fetchTmdbSeasons(
-        client: OkHttpClient,
+        client: TavroHttp,
         tmdbId: String,
         seasons: List<Int>,
         apiKey: String = DEFAULT_API_KEY
@@ -3073,9 +3131,13 @@ object TmdbBridge {
 
                         for (attempt in 1..3) {
                             try {
-                                val req = Request.Builder().url(url).header("User-Agent", DEFAULT_USER_AGENT).build()
-                                val (statusCode, body) = client.newCall(req).execute().use { resp ->
-                                    resp.code to (resp.body?.string() ?: "")
+                                val req = TavroHttpRequest(
+                                    method = "GET",
+                                    url = url,
+                                    headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+                                )
+                                val (statusCode, body) = client.execute(req).let { resp ->
+                                    resp.statusCode to (resp.bodyText())
                                 }
                                 if (statusCode == 429) {
                                     lastFailedUrl = url
@@ -3124,6 +3186,8 @@ object TmdbBridge {
                                 }
                                 writeDiskSeasonSnapshot(cleanId, sNum, resultMap)
                                 return@coalesceInFlight resultMap
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (_: Exception) {
                                 if (attempt < 3) delay(250L * attempt)
                             }
@@ -3153,7 +3217,7 @@ object TmdbBridge {
      * for candidate items to satisfy the Home Hero Carousel requirement.
      */
     suspend fun fetchCatalogRow(
-        client: OkHttpClient,
+        client: TavroHttp,
         title: String,
         url: String,
         providerName: String,
@@ -3170,11 +3234,15 @@ object TmdbBridge {
             else -> null
         }
         try {
-            val req = Request.Builder().url(url).header("User-Agent", DEFAULT_USER_AGENT).build()
-            client.newCall(req).execute().use { resp ->
-                val body = resp.body?.string() ?: ""
+            val req = TavroHttpRequest(
+                method = "GET",
+                url = url,
+                headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+            )
+            client.execute(req).let { resp ->
+                val body = resp.bodyText()
                 if (!resp.isSuccessful) {
-                    inspectResponseForQuotaLimit(url, resp.code, body)
+                    inspectResponseForQuotaLimit(url, resp.statusCode, body)
                     return@withContext null
                 }
                 if (body.isBlank()) return@withContext null
@@ -3270,6 +3338,8 @@ object TmdbBridge {
                     )
                 } else null
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             null
         }
@@ -3538,7 +3608,7 @@ object TmdbBridge {
      * total Home row count strictly bounded to [MAX_MULTI_REGION_ROWS].
      */
     suspend fun fetchHomeCatalogForRegions(
-        client: OkHttpClient,
+        client: TavroHttp,
         presets: List<ContentRegionPreset> = activeRegionPresets,
         apiKey: String = DEFAULT_API_KEY
     ): List<CatalogRow> = withContext(Dispatchers.IO) {
@@ -3552,6 +3622,8 @@ object TmdbBridge {
                 async {
                     try {
                         fetchHomeCatalog(client = client, preset = preset, apiKey = apiKey)
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (_: Exception) {
                         emptyList()
                     }
@@ -3568,7 +3640,7 @@ object TmdbBridge {
      * remaining rails paginate smoothly via [fetchProgressiveRails].
      */
     suspend fun fetchHomeCatalog(
-        client: OkHttpClient,
+        client: TavroHttp,
         preset: ContentRegionPreset = activeRegionPreset,
         apiKey: String = DEFAULT_API_KEY
     ): List<CatalogRow> = withContext(Dispatchers.IO) {
@@ -3640,8 +3712,9 @@ object TmdbBridge {
                         }
                     }.awaitAll().filterNotNull()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
                 emptyList()
             }
 
@@ -3707,7 +3780,7 @@ object TmdbBridge {
     )
 
     suspend fun fetchAnimeCatalog(
-        client: OkHttpClient,
+        client: TavroHttp,
         apiKey: String = DEFAULT_API_KEY
     ): List<CatalogRow> = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
@@ -3762,8 +3835,9 @@ object TmdbBridge {
                         }
                     }.awaitAll().filterNotNull()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
                 emptyList()
             }
             if (result.isNotEmpty()) {
@@ -3779,7 +3853,7 @@ object TmdbBridge {
      * Progressively fetches a batch of extra catalog rails without impacting the initial load time.
      */
     suspend fun fetchProgressiveRails(
-        client: OkHttpClient,
+        client: TavroHttp,
         offset: Int,
         limit: Int = 4,
         apiKey: String = DEFAULT_API_KEY
@@ -3875,7 +3949,7 @@ object TmdbBridge {
     data class TmdbSearchResult(val items: List<MediaItem>, val failed: Boolean)
 
     suspend fun searchMulti(
-        client: OkHttpClient,
+        client: TavroHttp,
         query: String,
         apiKey: String = DEFAULT_API_KEY
     ): List<MediaItem> = searchMultiDetailed(client, query, apiKey).items
@@ -3895,7 +3969,7 @@ object TmdbBridge {
      * disk results with `failed = true`.
      */
     suspend fun searchMultiDetailed(
-        client: OkHttpClient,
+        client: TavroHttp,
         query: String,
         apiKey: String = DEFAULT_API_KEY
     ): TmdbSearchResult = withContext(Dispatchers.IO) {
@@ -3963,9 +4037,9 @@ object TmdbBridge {
         return q
     }
 
-    /** One HTTP attempt against TMDB `/search/multi`. Never throws. */
+    /** One HTTP attempt against TMDB `/search/multi`. Never throws except cancellation. */
     private suspend fun executeSearchOnce(
-        client: OkHttpClient,
+        client: TavroHttp,
         q: String,
         apiKey: String,
     ): TmdbSearchResult = withContext(Dispatchers.IO) {
@@ -3974,11 +4048,15 @@ object TmdbBridge {
         if (isQuotaLimited() && isVaultUrl(url)) return@withContext TmdbSearchResult(emptyList(), failed = true)
 
         try {
-            val req = Request.Builder().url(url).header("User-Agent", DEFAULT_USER_AGENT).build()
-            client.newCall(req).execute().use { resp ->
-                val body = resp.body?.string() ?: ""
+            val req = TavroHttpRequest(
+                method = "GET",
+                url = url,
+                headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+            )
+            client.execute(req).let { resp ->
+                val body = resp.bodyText()
                 if (!resp.isSuccessful) {
-                    inspectResponseForQuotaLimit(url, resp.code, body)
+                    inspectResponseForQuotaLimit(url, resp.statusCode, body)
                     return@withContext TmdbSearchResult(emptyList(), failed = true)
                 }
                 if (body.isBlank()) return@withContext TmdbSearchResult(emptyList(), failed = true)
@@ -4039,6 +4117,8 @@ object TmdbBridge {
                 }
                 TmdbSearchResult(items, failed = false)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             TmdbSearchResult(emptyList(), failed = true)
         }
@@ -4058,7 +4138,7 @@ object TmdbBridge {
      * Resolves external ratings (IMDb score e.g. "8.4" and Rotten Tomatoes percentage e.g. "93%").
      */
     private suspend fun fetchExternalRatings(
-        client: OkHttpClient,
+        client: TavroHttp,
         imdbId: String?,
         title: String,
         year: Int?
@@ -4071,13 +4151,14 @@ object TmdbBridge {
             val omdbKeys = listOf("b97036f5", "trilogy", "e88f57dc", "562e0867")
             for (key in omdbKeys) {
                 try {
-                    val req = Request.Builder()
-                        .url("https://www.omdbapi.com/?i=$imdbId&apikey=$key")
-                        .header("User-Agent", DEFAULT_USER_AGENT)
-                        .build()
-                    client.newCall(req).execute().use { resp ->
+                    val req = TavroHttpRequest(
+                        method = "GET",
+                        url = "https://www.omdbapi.com/?i=$imdbId&apikey=$key",
+                        headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+                    )
+                    client.execute(req).let { resp ->
                         if (resp.isSuccessful) {
-                            val body = resp.body?.string().orEmpty()
+                            val body = resp.bodyText()
                             if (body.contains("\"Response\":\"True\"")) {
                                 val json = JSONObject(body)
                                 val imdbVal = json.optString("imdbRating").takeIf { it != "N/A" && it.isNotBlank() }
@@ -4097,6 +4178,8 @@ object TmdbBridge {
                         }
                     }
                     if (imdbScore != null && rtScore != null) break
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (_: Exception) {}
             }
         }
@@ -4105,13 +4188,14 @@ object TmdbBridge {
         if (rtScore == null) {
             try {
                 val encodedTitle = URLEncoder.encode(title, "UTF-8")
-                val req = Request.Builder()
-                    .url("https://www.rottentomatoes.com/napi/search/all?query=$encodedTitle")
-                    .header("User-Agent", DEFAULT_USER_AGENT)
-                    .build()
-                client.newCall(req).execute().use { resp ->
+                val req = TavroHttpRequest(
+                    method = "GET",
+                    url = "https://www.rottentomatoes.com/napi/search/all?query=$encodedTitle",
+                    headers = mapOf("User-Agent" to DEFAULT_USER_AGENT),
+                )
+                client.execute(req).let { resp ->
                     if (resp.isSuccessful) {
-                        val body = resp.body?.string().orEmpty()
+                        val body = resp.bodyText()
                         val json = JSONObject(body)
                         val movies = json.optJSONArray("movies") ?: json.optJSONArray("tvSeries")
                         if (movies != null && movies.length() > 0) {
@@ -4126,6 +4210,8 @@ object TmdbBridge {
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {}
         }
 
