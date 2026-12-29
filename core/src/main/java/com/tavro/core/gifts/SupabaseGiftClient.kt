@@ -1,6 +1,13 @@
 package com.tavro.core.gifts
 
+import com.tavro.core.config.TavroConfig
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.network.TavroHttpProfiles
+import com.tavro.core.network.TavroHttpRequest
+import com.tavro.core.network.TavroHttpResponse
+import com.tavro.core.network.createAndroidTavroHttp
 import com.tavro.core.sync.supabase.SupabaseTokenAuthenticator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -10,11 +17,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
 import java.io.IOException
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -37,17 +40,29 @@ private data class AccountVersionRow(
 )
 
 class SupabaseGiftClient(
-    private val supabaseUrl: String,
-    private val anonKey: String,
+    supabaseUrl: String = TavroConfig.supabaseUrl,
+    private val anonKey: String = TavroConfig.supabaseAnonKey,
     private val tokenAuthenticator: SupabaseTokenAuthenticator,
-    private val baseClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .writeTimeout(15, TimeUnit.SECONDS)
-        .build(),
+    // Networking Wave 3: transport via the TavroHttp seam, still over
+    // this exact plain OkHttpClient on Android (connect 15s / read 20s
+    // via TavroHttpProfiles.gift). Deliberately NOT the DohDns client —
+    // this client never used DoH — and deliberately no 401-refresh
+    // retry: unlike SupabaseRestClient it never had the OkHttp
+    // authenticator attached, so adding one here would change
+    // behaviour. A 401 still surfaces as GOOGLE_SIGNIN_REQUIRED via
+    // parseApiException. BuildConfig reads moved behind TavroConfig
+    // (constructor defaults). The class stays in androidMain until
+    // URLEncoder/SimpleDateFormat get common equivalents.
+    private val http: TavroHttp = createAndroidTavroHttp(
+        TavroHttpProfiles.gift,
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .build(),
+    ),
 ) {
     private val cleanUrl = supabaseUrl.trim().trimEnd('/')
-    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -69,25 +84,21 @@ class SupabaseGiftClient(
         }
         try {
             val encodedUid = URLEncoder.encode(userId, Charsets.UTF_8.name())
-            val request = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$cleanUrl/rest/v1/user_accounts?user_id=eq.$encodedUid&select=entitlement_version&limit=1")
-                    .get()
-            ).build()
-
-            baseClient.newCall(request).execute().use { response ->
+            executeAuthorized(method = "GET", url = "$cleanUrl/rest/v1/user_accounts?user_id=eq.$encodedUid&select=entitlement_version&limit=1").let { response ->
                 updateClockSkew(response)
-                val raw = response.body?.string().orEmpty()
+                val raw = response.bodyText()
                 if (!response.isSuccessful) {
                     // Gracefully degrade if migration 006 hasn't been applied on backend yet.
-                    if (response.code == 400 && raw.contains("PGRST204") && raw.contains("entitlement_version")) {
+                    if (response.statusCode == 400 && raw.contains("PGRST204") && raw.contains("entitlement_version")) {
                         return@withContext Result.success(null)
                     }
-                    return@withContext Result.failure(parseApiException(response.code, raw))
+                    return@withContext Result.failure(parseApiException(response.statusCode, raw))
                 }
                 val rows = json.decodeFromString<List<AccountVersionRow>>(raw.ifBlank { "[]" })
                 Result.success(rows.firstOrNull()?.entitlement_version)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -134,20 +145,16 @@ class SupabaseGiftClient(
             return@withContext Result.failure(GiftApiException("NOT_CONFIGURED", 0, "Supabase is not configured"))
         }
         try {
-            val request = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$cleanUrl/rest/v1/cosmetic_catalog_items?is_active=eq.true&select=slot,cosmetic_key,label,art_url,thumbnail_url,exclusive_per_profile")
-                    .get()
-            ).build()
-
-            baseClient.newCall(request).execute().use { response ->
+            executeAuthorized(method = "GET", url = "$cleanUrl/rest/v1/cosmetic_catalog_items?is_active=eq.true&select=slot,cosmetic_key,label,art_url,thumbnail_url,exclusive_per_profile").let { response ->
                 updateClockSkew(response)
-                val raw = response.body?.string().orEmpty()
+                val raw = response.bodyText()
                 if (!response.isSuccessful) {
-                    return@withContext Result.failure(parseApiException(response.code, raw))
+                    return@withContext Result.failure(parseApiException(response.statusCode, raw))
                 }
                 Result.success(json.decodeFromString<List<CosmeticCatalogEntry>>(raw.ifBlank { "[]" }))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -158,21 +165,16 @@ class SupabaseGiftClient(
             return@withContext Result.failure(GiftApiException("NOT_CONFIGURED", 0, "Supabase is not configured"))
         }
         try {
-            val request = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$cleanUrl/functions/v1/mint-gift-receipt")
-                    .header("Content-Type", "application/json")
-                    .post("{}".toRequestBody(jsonMediaType))
-            ).build()
-
-            baseClient.newCall(request).execute().use { response ->
+            executeAuthorized(method = "POST", url = "$cleanUrl/functions/v1/mint-gift-receipt", body = "{}").let { response ->
                 updateClockSkew(response)
-                val raw = response.body?.string().orEmpty()
+                val raw = response.bodyText()
                 if (!response.isSuccessful) {
-                    return@withContext Result.failure(parseApiException(response.code, raw))
+                    return@withContext Result.failure(parseApiException(response.statusCode, raw))
                 }
                 Result.success(json.decodeFromString<MintGiftReceiptEnvelope>(raw))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -186,35 +188,48 @@ class SupabaseGiftClient(
             return@withContext Result.failure(GiftApiException("NOT_CONFIGURED", 0, "Supabase is not configured"))
         }
         try {
-            val request = buildAuthorizedRequest(
-                Request.Builder()
-                    .url("$cleanUrl/rest/v1/rpc/$rpcName")
-                    .header("Content-Type", "application/json")
-                    .post(payload.toString().toRequestBody(jsonMediaType))
-            ).build()
-
-            baseClient.newCall(request).execute().use { response ->
+            executeAuthorized(method = "POST", url = "$cleanUrl/rest/v1/rpc/$rpcName", body = payload.toString()).let { response ->
                 updateClockSkew(response)
-                val raw = response.body?.string().orEmpty()
+                val raw = response.bodyText()
                 if (!response.isSuccessful) {
-                    return@withContext Result.failure(parseApiException(response.code, raw))
+                    return@withContext Result.failure(parseApiException(response.statusCode, raw))
                 }
                 Result.success(json.decodeFromString<T>(raw))
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    private suspend fun buildAuthorizedRequest(builder: Request.Builder): Request.Builder {
+    /**
+     * One authorized gift request through the seam. A missing token is
+     * the same GOOGLE_SIGNIN_REQUIRED failure as before; there is no
+     * 401 retry here (see the constructor note).
+     */
+    private suspend fun executeAuthorized(
+        method: String,
+        url: String,
+        body: String? = null,
+    ): TavroHttpResponse {
         val token = tokenAuthenticator.getValidAccessToken()
             ?: throw GiftApiException("GOOGLE_SIGNIN_REQUIRED", 401, "Google sign-in required")
-        return builder
-            .header("apikey", anonKey)
-            .header("Authorization", "Bearer $token")
+        return http.execute(
+            TavroHttpRequest(
+                method = method,
+                url = url,
+                headers = mapOf(
+                    "apikey" to anonKey,
+                    "Authorization" to "Bearer $token",
+                ),
+                body = body?.encodeToByteArray(),
+                contentType = body?.let { "application/json; charset=utf-8" },
+            )
+        )
     }
 
-    private fun updateClockSkew(response: Response) {
+    private fun updateClockSkew(response: TavroHttpResponse) {
         val dateHeader = response.header("Date") ?: return
         val serverMs = parseHttpDateMs(dateHeader) ?: return
         serverClockSkewMs = serverMs - System.currentTimeMillis()
