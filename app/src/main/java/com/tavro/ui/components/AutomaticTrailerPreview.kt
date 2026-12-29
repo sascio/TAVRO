@@ -60,9 +60,6 @@ import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
-=======
-import kotlinx.coroutines.withTimeoutOrNull
->>>>>>> remote
 import dev.chrisbanes.haze.HazeState
 
 /** Only the foreground, visible destination may own an autoplay player. */
