@@ -144,6 +144,16 @@ class TavroHttpTest {
     }
 
     @Test
+    fun wave5ExtractorProfileMatchesPreMigrationClients() {
+        // FilemoonExtractor / StreamTapeExtractor plain client: 10s/10s,
+        // redirects followed, no request cap (none before Wave 5 either).
+        assertEquals(10_000, TavroHttpProfiles.extractor.connectTimeoutMs)
+        assertEquals(10_000, TavroHttpProfiles.extractor.socketTimeoutMs)
+        assertNull(TavroHttpProfiles.extractor.requestTimeoutMs)
+        assertEquals(true, TavroHttpProfiles.extractor.followRedirects)
+    }
+
+    @Test
     fun perRequestTimeoutCapFiresAndFailureStaysSanitized() = runTest {
         val engine = MockEngine {
             delay(10_000)

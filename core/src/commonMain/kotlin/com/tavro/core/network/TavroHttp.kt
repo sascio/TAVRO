@@ -169,6 +169,18 @@ object TavroHttpProfiles {
         connectTimeoutMs = 5_000,
         socketTimeoutMs = 8_000,
     )
+
+    /**
+     * FilemoonExtractor / StreamTapeExtractor plain OkHttpClient:
+     * connect 10s, read 10s, redirects followed, deliberately no
+     * DohDns/DoH (embed hosts are fetched as-is, exactly as before
+     * Wave 5). No write timeout was set, so OkHttp's 10s write default
+     * applied; the socket timeout covers write inactivity at 10s.
+     */
+    val extractor = TavroHttpProfile(
+        connectTimeoutMs = 10_000,
+        socketTimeoutMs = 10_000,
+    )
 }
 
 /** Ktor-backed [TavroHttp]. The engine is chosen by the platform factory. */
