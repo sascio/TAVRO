@@ -65,7 +65,24 @@ class IosTavroPlayer(
     private var loadMark: TimeSource.Monotonic.ValueTimeMark? = null
     @Volatile
     private var pendingSubtitles: List<ExternalSubtitle> = emptyList()
+    @Volatile
     private var pendingAudioUrl: String? = null
+    @Volatile
+    private var subtitleMpvIds: Map<String, String> = emptyMap()
+    @Volatile
+    private var declaredSubtitles: List<ExternalSubtitle> = emptyList()
+    @Volatile
+    private var qualityAuto: Boolean = true
+    @Volatile
+    private var fadeTarget: Float? = null
+    @Volatile
+    private var pendingSpeed: Float? = null
+    @Volatile
+    private var pendingVolume: Float? = null
+    @Volatile
+    private var explicitMute: Boolean = false
+    @Volatile
+    private var lastHttpLogLine: String? = null
 
     // Last mute value we asked mpv for. The observer's initial event
     // (mute=false at engine creation) is delivered asynchronously and can
@@ -84,9 +101,12 @@ class IosTavroPlayer(
     private var recentLogs: List<String> = emptyList()
 
     private val bridge = MpvBridge(
-        onProperty = { name, doubleValue, flagValue -> onMpvProperty(name, doubleValue, flagValue) },
+        onProperty = { name, d, f, l -> onMpvProperty(name, d, f, l) },
         onEvent = { eventId, endReason, endError -> onMpvEvent(eventId, endReason, endError) },
-        onLog = { line -> recentLogs = (recentLogs + line).takeLast(30) },
+        onLog = { line ->
+            if (line.contains("HTTP")) lastHttpLogLine = line
+            recentLogs = (recentLogs + line).takeLast(30)
+        },
     )
 
     /**
@@ -127,7 +147,7 @@ class IosTavroPlayer(
             }
             DrmSupportDecision.Supported -> Unit
         }
-        desiredMuted = request.startMuted
+        if (!explicitMute) desiredMuted = request.startMuted
 
         if (!ensureEngine(request)) {
             val error = PlayerError(
@@ -142,6 +162,10 @@ class IosTavroPlayer(
 
         currentRequest = request
         recentLogs = emptyList()
+        lastHttpLogLine = null
+        qualityAuto = true
+        subtitleMpvIds = emptyMap()
+        fadeJob?.cancel(); fadeJob = null; fadeTarget = null
         previewCapFired = false
         firstFrameFired = false
         loadMark = TimeSource.Monotonic.markNow()
@@ -161,8 +185,12 @@ class IosTavroPlayer(
         // first frame is not gated on precise seeking / deep buffering.
         bridge.setPropertyString("cache-secs", if (fastStart) "2" else "30")
         bridge.setPropertyString("hr-seek", if (mode != PlaybackMode.MAIN) "no" else "default")
-        desiredMuted = request.startMuted
-        bridge.setPropertyFlag("mute", request.startMuted)
+        val startMuted = if (explicitMute) (desiredMuted ?: request.startMuted) else request.startMuted
+        desiredMuted = startMuted
+        explicitMute = false
+        bridge.setPropertyFlag("mute", startMuted)
+        pendingSpeed?.let { bridge.setPropertyDouble("speed", it.toDouble()) }
+        pendingVolume?.let { bridge.setPropertyDouble("volume", it * 100.0) }
         bridge.setPropertyFlag("pause", !request.autoPlay)
         if (request.startPositionMs > 0) {
             bridge.setPropertyString("start", (request.startPositionMs / 1000.0).toString())
@@ -181,7 +209,7 @@ class IosTavroPlayer(
             positionMs = request.startPositionMs.coerceAtLeast(0L),
             isLive = request.isLive,
             isSeekable = !request.isLive,
-            muted = request.startMuted,
+            muted = startMuted,
             subtitleTracks = request.externalSubtitles.map { sub ->
                 PlayerSubtitleTrack(
                     id = sub.id,
@@ -195,7 +223,7 @@ class IosTavroPlayer(
         val rc = bridge.command("loadfile", request.url, "replace")
         if (rc < 0) {
             val error = MpvMapping.mapError(
-                rc, recentLogs,
+                rc, recentLogs + listOfNotNull(lastHttpLogLine),
                 request.url, bridge.errorString(rc),
             )
             _state.update { it.copy(phase = PlaybackPhase.ERROR, error = error) }
@@ -204,6 +232,7 @@ class IosTavroPlayer(
         // sub-add deferred to FILE_LOADED: issued now it could apply to the
         // previous file or fail silently; on loadfile failure skip entirely.
         pendingSubtitles = if (rc < 0) emptyList() else request.externalSubtitles
+        declaredSubtitles = pendingSubtitles
         pendingAudioUrl = if (rc < 0) null else request.audioUrl
         return PlayerLoadOutcome.Accepted
     }
@@ -231,6 +260,7 @@ class IosTavroPlayer(
 
     override fun seekTo(positionMs: Long) {
         if (released || currentRequest == null) return
+        if (currentRequest?.isLive == true && !_state.value.isSeekable) return
         val max = _state.value.durationMs ?: Long.MAX_VALUE
         val target = positionMs.coerceIn(0L, max)
         bridge.command("seek", (target / 1000.0).toString(), "absolute")
@@ -242,6 +272,7 @@ class IosTavroPlayer(
     override fun setSpeed(speed: Float) {
         if (released) return
         val clamped = speed.coerceIn(MIN_SPEED, MAX_SPEED)
+        if (!bridge.isCreated) pendingSpeed = clamped
         bridge.setPropertyDouble("speed", clamped.toDouble())
         _state.update { it.copy(speed = clamped) }
     }
@@ -249,6 +280,7 @@ class IosTavroPlayer(
     override fun setMuted(muted: Boolean) {
         if (released) return
         desiredMuted = muted
+        explicitMute = true
         bridge.setPropertyFlag("mute", muted)
         _state.update { it.copy(muted = muted) }
     }
@@ -256,7 +288,9 @@ class IosTavroPlayer(
     override fun setVolume(volume: Float, fadeMs: Long) {
         if (released) return
         val clamped = volume.coerceIn(0f, 1f)
+        if (!bridge.isCreated) pendingVolume = clamped
         fadeJob?.cancel()
+        fadeTarget = if (fadeMs > 0L) clamped else null
         if (fadeMs <= 0L) {
             bridge.setPropertyDouble("volume", clamped * 100.0)
             _state.update { it.copy(volume = clamped) }
@@ -273,6 +307,7 @@ class IosTavroPlayer(
                 _state.update { it.copy(volume = value) }
                 if (step < steps) delay(fadeMs / steps)
             }
+            fadeTarget = null
         }
     }
 
@@ -300,7 +335,8 @@ class IosTavroPlayer(
 
     override fun selectSubtitleTrack(id: String?) {
         if (released) return
-        bridge.setPropertyString("sid", id ?: "no")
+        val mpvId = id?.let { subtitleMpvIds[it] ?: it }
+        bridge.setPropertyString("sid", mpvId ?: "no")
         _state.update { st ->
             st.copy(
                 selectedSubtitleId = id,
@@ -311,6 +347,7 @@ class IosTavroPlayer(
 
     override fun addExternalSubtitle(subtitle: ExternalSubtitle, select: Boolean) {
         if (released) return
+        declaredSubtitles = declaredSubtitles.filterNot { it.id == subtitle.id } + subtitle
         bridge.command(
             "sub-add",
             subtitle.url,
@@ -345,6 +382,7 @@ class IosTavroPlayer(
 
     override fun selectQuality(id: String) {
         if (released) return
+        qualityAuto = id == PlayerVideoQuality.AUTO_ID
         bridge.setPropertyString("vid", if (id == PlayerVideoQuality.AUTO_ID) "auto" else id)
         _state.update { st ->
             st.copy(qualities = st.qualities.map { it.copy(isSelected = it.id == id) })
@@ -365,8 +403,12 @@ class IosTavroPlayer(
 
     override fun requestPictureInPicture(): Boolean = false
 
+    internal fun debugHttpHeaderFields(): String? =
+        bridge.getPropertyString("http-header-fields")
+
     override fun stop() {
         if (released) return
+        fadeJob?.cancel(); fadeJob = null; fadeTarget = null
         bridge.command("stop")
         currentRequest = null
         previewCapFired = false
@@ -377,7 +419,7 @@ class IosTavroPlayer(
     override fun release() {
         if (released) return
         released = true
-        fadeJob?.cancel()
+        fadeJob?.cancel(); fadeTarget = null
         currentRequest = null
         bridge.destroy()
         _state.value = PlayerState()
@@ -418,8 +460,8 @@ class IosTavroPlayer(
                 "demuxer-cache-time" to MPV_FORMAT_DOUBLE,
                 "speed" to MPV_FORMAT_DOUBLE,
                 "volume" to MPV_FORMAT_DOUBLE,
-                "width" to MPV_FORMAT_DOUBLE,
-                "height" to MPV_FORMAT_DOUBLE,
+                "width" to MPV_FORMAT_INT64,
+                "height" to MPV_FORMAT_INT64,
                 "track-list/count" to MPV_FORMAT_INT64,
             ).forEach { (name, format) -> bridge.observe(name, format) }
             applySurface()
@@ -434,15 +476,22 @@ class IosTavroPlayer(
         bridge.setOptionInt64("wid", layer.objcPtr().toLong())
     }
 
-    private fun onMpvProperty(name: String, doubleValue: Double?, flagValue: Boolean?) {
+    private fun onMpvProperty(name: String, doubleValue: Double?, flagValue: Boolean?, longValue: Long?) {
         if (released) return
+        // F8: late playback events after stop()/DRM-reject must not resurrect.
+        if (currentRequest == null && name in setOf(
+                "pause", "paused-for-cache", "time-pos", "duration",
+                "demuxer-cache-time", "eof-reached", "track-list/count",
+            )
+        ) return
         when (name) {
             "pause" -> flagValue?.let { paused ->
                 _state.update {
                     it.copy(
                         playWhenReady = !paused,
                         phase = when {
-                            it.phase == PlaybackPhase.ERROR || it.phase == PlaybackPhase.ENDED -> it.phase
+                            it.phase == PlaybackPhase.ERROR || it.phase == PlaybackPhase.ENDED ||
+                                it.phase == PlaybackPhase.IDLE -> it.phase
                             paused -> PlaybackPhase.PAUSED
                             it.firstFrameRendered -> PlaybackPhase.PLAYING
                             else -> PlaybackPhase.LOADING
@@ -454,7 +503,8 @@ class IosTavroPlayer(
                 _state.update {
                     it.copy(
                         phase = when {
-                            it.phase == PlaybackPhase.ERROR || it.phase == PlaybackPhase.ENDED -> it.phase
+                            it.phase == PlaybackPhase.ERROR || it.phase == PlaybackPhase.ENDED ||
+                                it.phase == PlaybackPhase.IDLE -> it.phase
                             buffering -> PlaybackPhase.BUFFERING
                             it.playWhenReady && it.firstFrameRendered -> PlaybackPhase.PLAYING
                             else -> it.phase
@@ -480,18 +530,22 @@ class IosTavroPlayer(
                     _state.update { it.copy(muted = muted) }
                 }
             }
-            "volume" -> doubleValue?.let { v -> _state.update { it.copy(volume = (v / 100.0).toFloat().coerceIn(0f, 1f)) } }
+            "volume" -> doubleValue?.let { v ->
+                if (fadeTarget == null) {
+                    _state.update { it.copy(volume = (v / 100.0).toFloat().coerceIn(0f, 1f)) }
+                }
+            }
             "speed" -> doubleValue?.let { s -> _state.update { it.copy(speed = s.toFloat()) } }
             "seekable" -> flagValue?.let { seekable -> _state.update { it.copy(isSeekable = seekable) } }
-            "width" -> doubleValue?.let { w -> if (w > 0) _state.update { it.copy(videoWidth = w.toInt()) } }
-            "height" -> doubleValue?.let { h -> if (h > 0) _state.update { it.copy(videoHeight = h.toInt()) } }
+            "width" -> longValue?.let { w -> if (w > 0) _state.update { it.copy(videoWidth = w.toInt()) } }
+            "height" -> longValue?.let { h -> if (h > 0) _state.update { it.copy(videoHeight = h.toInt()) } }
             "eof-reached" -> if (flagValue == true) onEnded()
             "track-list/count" -> refreshTracks()
         }
     }
 
     private fun onMpvEvent(eventId: Int, endReason: Int, endError: Int) {
-        if (released) return
+        if (released || currentRequest == null) return
         when (eventId) {
             MPV_EVENT_FILE_LOADED.toInt() -> {
                 val subs = pendingSubtitles
@@ -532,7 +586,7 @@ class IosTavroPlayer(
                 MpvBridge.END_FILE_REASON_EOF -> onEnded()
                 MpvBridge.END_FILE_REASON_ERROR -> {
                     val error = MpvMapping.mapError(
-                        endError, recentLogs,
+                        endError, recentLogs + listOfNotNull(lastHttpLogLine),
                         currentRequest?.url, bridge.errorString(endError),
                     )
                     _state.update { it.copy(phase = PlaybackPhase.ERROR, error = error) }
@@ -565,22 +619,33 @@ class IosTavroPlayer(
                 external = bridge.getPropertyString("track-list/$i/external") == "yes",
                 demuxHeight = bridge.getPropertyLong("track-list/$i/demux-h")?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt(),
                 demuxBitrate = bridge.getPropertyLong("track-list/$i/demux-bitrate")?.coerceIn(0L, Int.MAX_VALUE.toLong())?.toInt(),
+                externalFilename = bridge.getPropertyString("track-list/$i/external-filename"),
             )
         }
-        val mapped = MpvMapping.mapTracks(entries)
+        val mapped = MpvMapping.mapTracks(entries, autoSelected = qualityAuto)
         val before = _state.value
-        // Keep request-declared external subtitles mpv has not listed yet.
+        // F5: resolve app subtitle ids to mpv sids, dedup merged list.
+        val resolved = declaredSubtitles.mapNotNull { sub ->
+            entries.firstOrNull { e ->
+                e.type == "sub" && e.external &&
+                    (e.externalFilename == sub.url || e.title == sub.label || e.title == sub.id)
+            }?.let { sub.id to it.id.toString() }
+        }.toMap()
+        if (resolved.isNotEmpty()) subtitleMpvIds = subtitleMpvIds + resolved
+        val mappedIds = mapped.subtitleTracks.map { it.id }.toSet()
         val mergedSubs = mapped.subtitleTracks +
             before.subtitleTracks.filter { sub ->
                 sub.origin == SubtitleOrigin.EXTERNAL &&
-                    mapped.subtitleTracks.none { it.id == sub.id }
+                    sub.id !in mappedIds && subtitleMpvIds[sub.id] !in mappedIds
             }
         _state.update {
             it.copy(
                 audioTracks = mapped.audioTracks,
                 subtitleTracks = mergedSubs,
                 qualities = mapped.qualities,
-                selectedSubtitleId = mapped.selectedSubtitleId ?: it.selectedSubtitleId,
+                selectedSubtitleId = subtitleMpvIds.entries
+                    .firstOrNull { e -> e.value == mapped.selectedSubtitleId }?.key
+                    ?: mapped.selectedSubtitleId ?: it.selectedSubtitleId,
             )
         }
         if (before.audioTracks != mapped.audioTracks ||

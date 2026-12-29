@@ -199,6 +199,164 @@ class IosTavroPlayerTest {
         }
     }
 
+
+    private fun awaitState(
+        player: IosTavroPlayer,
+        timeoutMs: Long = 5_000,
+        condition: (PlayerState) -> Boolean,
+    ): PlayerState = runBlocking {
+        var waited = 0L
+        while (!condition(player.state.value) && waited < timeoutMs) {
+            delay(100); waited += 100
+        }
+        player.state.value
+    }
+
+    @Test
+    fun failoverFromWidevineToPlayableSourceOnSameInstance() {
+        val wav = writeSilentWav("tavro-failover.wav", seconds = 30)
+        val player = IosTavroPlayer(PlaybackMode.MAIN)
+        val rejected = assertIs<PlayerLoadOutcome.Rejected>(
+            player.load(PlaybackRequest(
+                url = "https://example.invalid/manifest.mpd",
+                drm = PlayerDrm(scheme = DrmScheme.WIDEVINE, licenseUrl = "https://example.invalid/lic"),
+            )),
+        )
+        assertEquals(PlayerErrorAction.TRY_NEXT_SOURCE, rejected.error.suggestedAction)
+        assertIs<PlayerLoadOutcome.Accepted>(player.load(PlaybackRequest(url = wav, isLocalFile = true)))
+        val state = awaitState(player) {
+            it.phase == PlaybackPhase.PLAYING || it.phase == PlaybackPhase.BUFFERING
+        }
+        assertTrue(state.error == null, "failover must clear error, state=$state")
+        assertTrue(
+            state.phase == PlaybackPhase.PLAYING || state.phase == PlaybackPhase.BUFFERING,
+            "fallback must start, state=$state",
+        )
+        player.release()
+    }
+
+    @Test
+    fun drmRejectWhilePlayingStopsPreviousSource() {
+        val wav = writeSilentWav("tavro-drm-stop.wav", seconds = 30)
+        val player = IosTavroPlayer(PlaybackMode.MAIN)
+        assertIs<PlayerLoadOutcome.Accepted>(player.load(PlaybackRequest(url = wav, isLocalFile = true)))
+        awaitState(player) { it.phase == PlaybackPhase.PLAYING || it.phase == PlaybackPhase.BUFFERING }
+        assertIs<PlayerLoadOutcome.Rejected>(
+            player.load(PlaybackRequest(
+                url = "https://example.invalid/m.mpd",
+                drm = PlayerDrm(scheme = DrmScheme.PLAYREADY),
+            )),
+        )
+        assertEquals(PlaybackPhase.ERROR, player.state.value.phase)
+        assertFalse(player.state.value.playWhenReady)
+        player.release()
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    private fun writeTextFile(name: String, content: String): String {
+        val path = NSTemporaryDirectory() + name
+        val bytes = content.encodeToByteArray()
+        val fp = fopen(path, "wb") ?: error("cannot open $path")
+        bytes.usePinned { fwrite(it.addressOf(0), 1uL, bytes.size.toULong(), fp) }
+        fclose(fp)
+        return path
+    }
+
+    @Test
+    fun externalSubtitleAppIdSelectsWithoutDuplicates() {
+        val wav = writeSilentWav("tavro-sub-main.wav", seconds = 30)
+        val srt = writeTextFile("tavro-sub-en.srt", "1\n00:00:00,000 --> 00:00:05,000\nHello\n\n")
+        val player = IosTavroPlayer(PlaybackMode.MAIN)
+        assertIs<PlayerLoadOutcome.Accepted>(
+            player.load(PlaybackRequest(
+                url = wav, isLocalFile = true,
+                externalSubtitles = listOf(
+                    ExternalSubtitle(id = "en-1", url = srt, language = "en", label = "English"),
+                ),
+            )),
+        )
+        val loaded = awaitState(player) {
+            it.subtitleTracks.any { t -> t.origin == SubtitleOrigin.EXTERNAL && t.id != "en-1" }
+        }
+        assertEquals(
+            1, loaded.subtitleTracks.count { it.origin == SubtitleOrigin.EXTERNAL },
+            "same sub must not appear twice, state=$loaded",
+        )
+        player.selectSubtitleTrack("en-1")
+        assertEquals("en-1", player.state.value.selectedSubtitleId)
+        player.selectSubtitleTrack(null)
+        assertEquals(null, player.state.value.selectedSubtitleId)
+        player.release()
+    }
+
+    @Test
+    fun qualityAutoSelectionSurvivesTrackRefresh() {
+        val entries = listOf(
+            MpvTrackEntry(id = 1, type = "video", selected = true, demuxHeight = 720, demuxBitrate = 2_000_000),
+            MpvTrackEntry(id = 2, type = "video", demuxHeight = 360, demuxBitrate = 800_000),
+        )
+        val auto = MpvMapping.mapTracks(entries, autoSelected = true)
+        assertTrue(auto.qualities.single { it.isAuto }.isSelected, "AUTO selected: ${auto.qualities}")
+        assertTrue(auto.qualities.none { !it.isAuto && it.isSelected })
+        val manual = MpvMapping.mapTracks(entries, autoSelected = false)
+        assertFalse(manual.qualities.single { it.isAuto }.isSelected)
+        // F13: bare status lines + no false NETWORK on plain "Connection".
+        assertEquals(403, MpvMapping.mapError(-13, listOf("HTTP/1.1 403 Forbidden"), null, "x").httpStatusCode)
+        assertEquals(404, MpvMapping.mapError(-13, listOf("404 Not Found"), null, "x").httpStatusCode)
+        assertEquals(
+            PlayerErrorKind.UNKNOWN,
+            MpvMapping.mapError(-13, listOf("Connection established"), null, "x").kind,
+        )
+    }
+
+    @Test
+    fun stopThenLateEventsDoNotResurrectState() {
+        val wav = writeSilentWav("tavro-stop.wav", seconds = 30)
+        val player = IosTavroPlayer(PlaybackMode.MAIN)
+        assertIs<PlayerLoadOutcome.Accepted>(player.load(PlaybackRequest(url = wav, isLocalFile = true)))
+        awaitState(player) { it.phase == PlaybackPhase.PLAYING || it.phase == PlaybackPhase.BUFFERING }
+        player.stop()
+        assertEquals(PlaybackPhase.IDLE, player.state.value.phase)
+        runBlocking { delay(800) }
+        assertEquals(
+            PlaybackPhase.IDLE, player.state.value.phase,
+            "late events must not resurrect, state=${player.state.value}",
+        )
+        assertFalse(player.state.value.playWhenReady)
+        player.release()
+    }
+
+    @Test
+    fun pauseFromIdleIsNoOp() {
+        val player = IosTavroPlayer(PlaybackMode.MAIN)
+        player.pause()
+        assertEquals(PlaybackPhase.IDLE, player.state.value.phase)
+        player.release()
+    }
+
+    @Test
+    fun staleHeadersClearedOnSecondLoad() {
+        val wav = writeSilentWav("tavro-headers.wav", seconds = 30)
+        val player = IosTavroPlayer(PlaybackMode.MAIN)
+        assertIs<PlayerLoadOutcome.Accepted>(
+            player.load(PlaybackRequest(
+                url = wav, isLocalFile = true,
+                headers = mapOf("Referer" to "https://example.invalid/", "Authorization" to "Bearer secret"),
+            )),
+        )
+        assertTrue(
+            player.debugHttpHeaderFields()?.contains("secret") == true,
+            "first load headers set, got=${player.debugHttpHeaderFields()}",
+        )
+        assertIs<PlayerLoadOutcome.Accepted>(player.load(PlaybackRequest(url = wav, isLocalFile = true)))
+        val cleared = player.debugHttpHeaderFields()
+        assertTrue(
+            cleared.isNullOrEmpty() || !cleared.contains("secret"),
+            "second load must not inherit auth, got=$cleared",
+        )
+        player.release()
+    }
+
     @OptIn(ExperimentalForeignApi::class)
     private fun writeSilentWav(name: String, seconds: Int = 1): String {
         val sampleRate = 8000

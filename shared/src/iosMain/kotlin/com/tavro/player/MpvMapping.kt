@@ -10,6 +10,7 @@ internal data class MpvTrackEntry(
     val external: Boolean = false,
     val demuxHeight: Int? = null,
     val demuxBitrate: Int? = null,
+    val externalFilename: String? = null,
 )
 
 internal data class MappedTracks(
@@ -22,7 +23,7 @@ internal data class MappedTracks(
 /** Pure mpv track-list -> API models mapping (Phase 4), unit-tested. */
 internal object MpvMapping {
 
-    fun mapTracks(entries: List<MpvTrackEntry>): MappedTracks {
+    fun mapTracks(entries: List<MpvTrackEntry>, autoSelected: Boolean = false): MappedTracks {
         val audio = entries.filter { it.type == "audio" }.map {
             PlayerAudioTrack(
                 id = it.id.toString(),
@@ -53,6 +54,7 @@ internal object MpvMapping {
                         id = PlayerVideoQuality.AUTO_ID,
                         label = "Auto",
                         isAuto = true,
+                        isSelected = autoSelected,
                     ),
                 )
             }
@@ -65,7 +67,7 @@ internal object MpvMapping {
                             ?: "Video ${it.id}",
                         height = it.demuxHeight?.takeIf { h -> h > 0 },
                         bitrate = it.demuxBitrate?.takeIf { b -> b > 0 },
-                        isSelected = it.selected,
+                        isSelected = it.selected && !autoSelected,
                     ),
                 )
             }
@@ -78,7 +80,9 @@ internal object MpvMapping {
         )
     }
 
-    private val httpStatus = Regex("""(?:HTTP error|Server returned|http error)\s+(\d{3})""")
+    private val httpStatus = Regex(
+        """(?:HTTP error|Server returned|http error|HTTP/\d(?:\.\d)?)\s+(\d{3})|(\d{3})\s+(?:Forbidden|Not Found|Unauthorized|Internal Server Error)""",
+    )
 
     /**
      * mpv end-file/load error -> typed [PlayerError] (Phase 4). Log lines are
@@ -88,7 +92,7 @@ internal object MpvMapping {
      */
     fun mapError(code: Int, logLines: List<String>, url: String?, mpvMessage: String): PlayerError {
         val logs = logLines.joinToString("\n")
-        val status = httpStatus.find(logs)?.groupValues?.get(1)?.toIntOrNull()
+        val status = httpStatus.find(logs)?.groupValues?.drop(1)?.firstOrNull { it.isNotEmpty() }?.toIntOrNull()
         val kind = when {
             status != null -> PlayerErrorKind.HTTP
             code == -17 -> PlayerErrorKind.CONTAINER_UNSUPPORTED
@@ -103,7 +107,10 @@ internal object MpvMapping {
                     logs.contains("unsupported", ignoreCase = true)) ->
                 PlayerErrorKind.CODEC_UNSUPPORTED
             logs.contains("Failed to open", ignoreCase = true) ||
-                logs.contains("Connection", ignoreCase = true) ||
+                logs.contains("Connection refused", ignoreCase = true) ||
+                logs.contains("Connection reset", ignoreCase = true) ||
+                logs.contains("Connection timed out", ignoreCase = true) ||
+                logs.contains("Could not resolve", ignoreCase = true) ||
                 logs.contains("Name or service not known", ignoreCase = true) ||
                 logs.contains("TLS", ignoreCase = true) ||
                 logs.contains("timed out", ignoreCase = true) ->

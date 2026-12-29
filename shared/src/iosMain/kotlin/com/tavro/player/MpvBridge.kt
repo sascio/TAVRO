@@ -63,7 +63,7 @@ import kotlin.concurrent.Volatile
  */
 @OptIn(ExperimentalForeignApi::class)
 internal class MpvBridge(
-    private val onProperty: (name: String, doubleValue: Double?, flagValue: Boolean?) -> Unit,
+    private val onProperty: (name: String, doubleValue: Double?, flagValue: Boolean?, longValue: Long?) -> Unit,
     private val onEvent: (eventId: Int, endFileReason: Int, endFileError: Int) -> Unit,
     private val onLog: (String) -> Unit = {},
 ) {
@@ -257,7 +257,12 @@ internal class MpvBridge(
                         } else {
                             null
                         }
-                        onProperty(name, doubleValue, flagValue)
+                        val longValue = if (data.format == MPV_FORMAT_INT64) {
+                            data.data?.reinterpret<LongVar>()?.pointed?.value
+                        } else {
+                            null
+                        }
+                        onProperty(name, doubleValue, flagValue, longValue)
                     }
                     MPV_EVENT_END_FILE -> {
                         val data = pointed.data?.reinterpret<mpv_event_end_file>()?.pointed
