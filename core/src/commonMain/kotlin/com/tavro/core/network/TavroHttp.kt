@@ -223,6 +223,37 @@ object TavroHttpProfiles {
         requestTimeoutMs = 28_000,
         followRedirects = false,
     )
+
+    /**
+     * Trailer extraction (`TrailerExtractionPlatform.performRequest`,
+     * Wave 8): the old IPv4-first OkHttpClient — call/connect/read/
+     * write all 20s, redirects followed. The per-request cap the
+     * caller passes (`timeoutMillis`, 20s at all three call sites)
+     * rides on [TavroHttpRequest.requestTimeoutMs], matching the old
+     * derived-client callTimeout; connect/socket stay at the profile
+     * 20s, so a cap above 20s would still be bounded by them (no
+     * caller does that). On Android the same IPv4-first client is
+     * injected underneath; on iOS the Darwin system resolver replaces
+     * it (IPv4-first is part of the accepted custom-DNS feature loss,
+     * and the Innertube TLS fingerprint on Darwin is a device gate).
+     */
+    val trailer = TavroHttpProfile(
+        connectTimeoutMs = 20_000,
+        socketTimeoutMs = 20_000,
+    )
+
+    /**
+     * Trailer host probe (`resolvePlayableUrl` reachability check,
+     * Wave 8): the old probe client — call/connect/read all 2s,
+     * redirects followed, Range bytes=0-0 GET. The 2s overall cap is
+     * the old callTimeout; the 3s tier cap around the whole race
+     * stays in the caller.
+     */
+    val trailerProbe = TavroHttpProfile(
+        connectTimeoutMs = 2_000,
+        socketTimeoutMs = 2_000,
+        requestTimeoutMs = 2_000,
+    )
 }
 
 /** Ktor-backed [TavroHttp]. The engine is chosen by the platform factory. */
