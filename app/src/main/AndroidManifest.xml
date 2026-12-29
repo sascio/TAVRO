@@ -54,10 +54,6 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|locale|layoutDirection"
             android:theme="@style/Theme.Tavro">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
@@ -129,15 +125,88 @@
             </intent-filter>
         </activity>
 
+        <!-- Launcher icon aliases, all free and TAVRO-branded -->
+        <activity-alias
+            android:name="com.tavro.MainActivityAliasDefault"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="@string/app_name"
+            android:targetActivity="com.tavro.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.tavro.MainActivityAliasArcticSlate"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_arctic_slate"
+            android:roundIcon="@mipmap/ic_launcher_arctic_slate_round"
+            android:label="@string/app_name"
+            android:targetActivity="com.tavro.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name="com.tavro.MainActivityAliasMidnightSapphire"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_midnight_sapphire"
+            android:roundIcon="@mipmap/ic_launcher_midnight_sapphire_round"
+            android:label="@string/app_name"
+            android:targetActivity="com.tavro.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name="com.tavro.MainActivityAliasGlacierCyan" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_glacier_cyan" android:roundIcon="@mipmap/ic_launcher_glacier_cyan_round" android:label="@string/app_name" android:targetActivity="com.tavro.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name="com.tavro.MainActivityAliasEmeraldMint" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_emerald_mint" android:roundIcon="@mipmap/ic_launcher_emerald_mint_round" android:label="@string/app_name" android:targetActivity="com.tavro.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name="com.tavro.MainActivityAliasAmethystGlow" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_amethyst_glow" android:roundIcon="@mipmap/ic_launcher_amethyst_glow_round" android:label="@string/app_name" android:targetActivity="com.tavro.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name="com.tavro.MainActivityAliasImperialGold" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_imperial_gold" android:roundIcon="@mipmap/ic_launcher_imperial_gold_round" android:label="@string/app_name" android:targetActivity="com.tavro.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias android:name="com.tavro.MainActivityAliasRoseCrimson" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_rose_crimson" android:roundIcon="@mipmap/ic_launcher_rose_crimson_round" android:label="@string/app_name" android:targetActivity="com.tavro.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <service
             android:name="com.tavro.download.TavroDownloadService"
             android:exported="false"
-            android:foregroundServiceType="dataSync">
-            <intent-filter>
-                <action android:name="androidx.media3.exoplayer.downloadService.action.RESTART"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-            </intent-filter>
-        </service>
+            android:foregroundServiceType="dataSync" />
 
         <service
             android:name="com.tavro.download.TavroDownloadJobService"

@@ -401,10 +401,10 @@ data class EntitlementSnapshot(
 
     fun unlockedAvatars(): List<UnlockedCosmeticItem> = unlockedCosmetics(CosmeticSlot.AVATAR_PRESET)
 
-    fun unlockedPixelBanners(): List<UnlockedCosmeticItem> = unlockedCosmetics(CosmeticSlot.PIXEL_BANNER)
+    fun unlockedPixelBanners(): List<UnlockedCosmeticItem> = (unlockedCosmetics(CosmeticSlot.PIXEL_BANNER) + FREE_STARTER_BANNER_ITEM).distinctBy { it.key }
 
     fun hasCosmetic(slot: CosmeticSlot, key: String): Boolean =
-        unlockedCosmetics(slot).any { it.key == key }
+        (slot == CosmeticSlot.PIXEL_BANNER && key == FREE_STARTER_BANNER_KEY) || unlockedCosmetics(slot).any { it.key == key }
 
     fun findCosmetic(slot: CosmeticSlot, key: String?): UnlockedCosmeticItem? =
         if (key.isNullOrBlank()) null else unlockedCosmetics(slot).firstOrNull { it.key == key }
@@ -445,6 +445,8 @@ data class EntitlementSnapshot(
     }
 
     companion object {
+        const val FREE_STARTER_BANNER_KEY = "scene.summer_meadow"
+        val FREE_STARTER_BANNER_ITEM = UnlockedCosmeticItem(slot = CosmeticSlot.PIXEL_BANNER, key = FREE_STARTER_BANNER_KEY, label = "Summer Meadow", sourceTitle = "TAVRO", grantCategory = GiftCategory.GOODWILL)
         const val CREATOR_ALL_ACCESS_FEATURE = "creator_all_access"
         const val ALL_COSMETICS_ACCESS_FEATURE = "all_cosmetics_access"
         val EMPTY = EntitlementSnapshot()

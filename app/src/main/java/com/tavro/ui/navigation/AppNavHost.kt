@@ -324,7 +324,13 @@ fun AppNavHost(
         com.tavro.core.network.VaultCallTelemetry.markScreen(currentRoute)
     }
     val isFullscreenRoute: (String?) -> Boolean = { route ->
-        route != null && (route.startsWith("details") || route.startsWith("player") || (route.startsWith("settings/") && route != "settings/account") || route.startsWith("recommender"))
+        route != null && (
+            route.startsWith("details") ||
+            route.startsWith("player") ||
+            (route.startsWith("settings/") && route != "settings/account") ||
+            route.startsWith("recommender") ||
+            route.startsWith("catalog_rail")
+        )
     }
     val isFullscreen = isFullscreenRoute(currentRoute)
     val isAnyFullscreenVisible = isFullscreen || visibleEntries.any { isFullscreenRoute(it.destination.route) }
@@ -339,6 +345,7 @@ fun AppNavHost(
     val isAmoledMode by preferencesRepository.amoledMode.collectAsState(initial = true)
     val isUiBlurEnabled by preferencesRepository.uiBlurEnabled.collectAsState(initial = true)
     val glassStyle by preferencesRepository.glassStyle.collectAsState(initial = com.tavro.data.preferences.GlassStyle.LIQUID)
+    val isGlassPerfMode by preferencesRepository.glassPerformanceMode.collectAsState(initial = false)
     val giftManager = remember(context) { com.tavro.data.gifts.GiftManager.getInstance(context) }
     val giftEntitlements by giftManager.entitlements.collectAsState()
     val pendingEquipPromptGrant by giftManager.pendingEquipPromptGrant.collectAsState()
@@ -656,6 +663,7 @@ fun AppNavHost(
             ) { innerPadding ->
                 val isLowEndDevice = remember(context) { context.isLowEndHardware() }
                 val captureLiquidBackdrop = isUiBlurEnabled &&
+                    !isGlassPerfMode &&
                     glassStyle == com.tavro.data.preferences.GlassStyle.LIQUID &&
                     android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
                     !isLowEndDevice
@@ -788,6 +796,20 @@ fun AppNavHost(
                     liquidBackdropController = if (captureLiquidBackdrop && isHomeActiveRoute) liquidBackdropController else null,
                     onOpenGiftBox = { navController.navigateSafely("settings/gifts") },
                     onOpenRecommender = { navController.navigateSafely("recommender") },
+                    onOpenCatalogRail = { title, items, provider, presets ->
+                        val key = "${provider.id}|$title"
+                        com.tavro.ui.home.CatalogRailSession.payload =
+                            com.tavro.ui.home.CatalogRailSession.Payload(
+                                key = key,
+                                title = title,
+                                initialItems = items,
+                                provider = provider,
+                                presets = presets
+                            )
+                        navController.navigateSafely(
+                            "catalog_rail?key=${rfc3986Encode(key)}&title=${rfc3986Encode(title)}&provider=${rfc3986Encode(provider.id)}"
+                        )
+                    },
                     modifier = Modifier
                         .fillMaxSize()
                         .then(navbarHazeModifier),
@@ -795,7 +817,7 @@ fun AppNavHost(
                         navController.navigateSafely(
                             buildDetailsRoute(
                                 mediaId = item.id,
-                                provider = item.provider,
+                                provider = item.provider ?: "tmdb",
                                 type = item.type.name,
                                 title = item.title,
                                 posterUrl = item.posterUrl ?: item.backdropUrl,
@@ -901,7 +923,7 @@ fun AppNavHost(
                         navController.navigateSafely(
                             buildDetailsRoute(
                                 mediaId = item.id,
-                                provider = item.provider,
+                                provider = item.provider ?: "tmdb",
                                 type = item.type.name,
                                 title = item.title,
                                 posterUrl = item.posterUrl ?: item.backdropUrl,
@@ -1470,6 +1492,47 @@ fun AppNavHost(
                 popExitTransition = { TavroNavTransitions.lateralPopExit(reduceMotion) }
             ) {
                 com.tavro.ui.settings.pages.PlaybackSettingsPage(
+                    onBack = { navController.popBackStack() },
+                    onOpenSubtitleStudio = { navController.navigateSafely("settings/playback/subtitles") },
+                    onOpenAudioLanguage = { navController.navigateSafely("settings/playback/audio_language") },
+                    onOpenSubtitleLanguage = { navController.navigateSafely("settings/playback/subtitle_language") }
+                )
+            }
+
+            composable(
+                route = "settings/playback/audio_language",
+                enterTransition = { TavroNavTransitions.lateralPushEnter(reduceMotion) },
+                exitTransition = { TavroNavTransitions.lateralPushExit(reduceMotion) },
+                popEnterTransition = { TavroNavTransitions.lateralPopEnter(reduceMotion) },
+                popExitTransition = { TavroNavTransitions.lateralPopExit(reduceMotion) }
+            ) {
+                com.tavro.ui.settings.pages.SettingsLanguagePickerPage(
+                    kind = com.tavro.ui.settings.pages.LanguagePickerKind.AUDIO,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                route = "settings/playback/subtitle_language",
+                enterTransition = { TavroNavTransitions.lateralPushEnter(reduceMotion) },
+                exitTransition = { TavroNavTransitions.lateralPushExit(reduceMotion) },
+                popEnterTransition = { TavroNavTransitions.lateralPopEnter(reduceMotion) },
+                popExitTransition = { TavroNavTransitions.lateralPopExit(reduceMotion) }
+            ) {
+                com.tavro.ui.settings.pages.SettingsLanguagePickerPage(
+                    kind = com.tavro.ui.settings.pages.LanguagePickerKind.SUBTITLE,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                route = "settings/playback/subtitles",
+                enterTransition = { TavroNavTransitions.lateralPushEnter(reduceMotion) },
+                exitTransition = { TavroNavTransitions.lateralPushExit(reduceMotion) },
+                popEnterTransition = { TavroNavTransitions.lateralPopEnter(reduceMotion) },
+                popExitTransition = { TavroNavTransitions.lateralPopExit(reduceMotion) }
+            ) {
+                com.tavro.ui.settings.pages.SubtitleStudioPage(
                     onBack = { navController.popBackStack() }
                 )
             }
@@ -1483,8 +1546,13 @@ fun AppNavHost(
             ) {
                 com.tavro.ui.settings.pages.AppearanceSettingsPage(
                     onBack = { navController.popBackStack() },
-                    onOpenTypography = { navController.navigateSafely("settings/appearance/typography") }
+                    onOpenTypography = { navController.navigateSafely("settings/appearance/typography") },
+                    onOpenAppLanguage = { navController.navigateSafely("settings/appearance/language") }
                 )
+            }
+
+            composable(route = "settings/appearance/language") {
+                com.tavro.ui.settings.pages.SettingsLanguagePickerPage(kind = com.tavro.ui.settings.pages.LanguagePickerKind.APP, onBack = { navController.popBackStack() })
             }
 
             // Register the Layout hub and each settings destination with the same
@@ -1637,7 +1705,15 @@ fun AppNavHost(
             ) {
                 com.tavro.ui.settings.pages.HelpAndFeedbackSettingsPage(
                     onBack = { navController.popBackStack() },
-                    onShowMessage = { snackbarController.show(it) }
+                    onShowMessage = { snackbarController.show(it) },
+                    onNavigateHome = {
+                        navController.navigate("home") {
+                            popUpTo(navController.graph.startDestinationId) {
+                                inclusive = false
+                            }
+                            launchSingleTop = true
+                        }
+                    }
                 )
             }
 
@@ -1664,7 +1740,48 @@ fun AppNavHost(
             ) {
                 com.tavro.ui.gifts.GiftBoxScreen(
                     onBack = { navController.popBackStack() },
-                    onShowMessage = { snackbarController.show(it) },
+                    onShowMessage = { snackbarController.show(it) }
+                )
+            }
+
+            composable(
+                route = "catalog_rail?key={key}&title={title}&provider={provider}",
+                arguments = listOf(
+                    navArgument("key") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("title") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("provider") { type = NavType.StringType; defaultValue = "all" }
+                ),
+                enterTransition = { TavroNavTransitions.lateralPushEnter(reduceMotion, isRtl = isRtl) },
+                exitTransition = { TavroNavTransitions.lateralPushExit(reduceMotion, isRtl = isRtl) },
+                popEnterTransition = { TavroNavTransitions.lateralPopEnter(reduceMotion, isRtl = isRtl) },
+                popExitTransition = { TavroNavTransitions.lateralPopExit(reduceMotion, isRtl = isRtl) }
+            ) { backStackEntry ->
+                val routeKey = backStackEntry.arguments?.getString("key").orEmpty()
+                val fallbackTitle = backStackEntry.arguments?.getString("title").orEmpty()
+                val fallbackProvider = backStackEntry.arguments?.getString("provider").orEmpty()
+                com.tavro.ui.home.CatalogRailScreen(
+                    routeKey = routeKey,
+                    fallbackTitle = fallbackTitle,
+                    fallbackProviderId = fallbackProvider,
+                    onBack = {
+                        val currentEntry = navController.currentBackStackEntry
+                        if (currentEntry != null && currentEntry.lifecycle.currentState != Lifecycle.State.RESUMED) {
+                            return@CatalogRailScreen
+                        }
+                        navController.popBackStack()
+                    },
+                    onMediaClick = { item: MediaItem ->
+                        navController.navigateSafely(
+                            buildDetailsRoute(
+                                mediaId = item.id,
+                                provider = item.provider ?: "tmdb",
+                                type = item.type.name,
+                                title = item.title,
+                                posterUrl = item.posterUrl ?: item.backdropUrl,
+                                logoUrl = item.logoUrl
+                            )
+                        )
+                    }
                 )
             }
 
@@ -1732,6 +1849,10 @@ fun AppNavHost(
 
             var showNavbarProfileSwitcher by remember { mutableStateOf(false) }
             var showNavbarProfileManagement by remember { mutableStateOf(false) }
+            val feedbackUnreadCount = 0
+
+
+
 
             if (windowDimensions.useSideNavigationRail && !currentRoute.startsWith("player")) {
                 FrostedNavigationRail(
@@ -1741,6 +1862,7 @@ fun AppNavHost(
                     isVisible = navbarVisible.value && !isAnyFullscreenVisible,
                     profileAvatarId = activeProfile.avatarId,
                     profileName = activeProfile.name,
+                    showProfileUnreadDot = feedbackUnreadCount > 0,
                     onTabSelected = onSelectNavTab,
                     onTabReselected = onReselectNavTab,
                     onProfileLongPress = { showNavbarProfileSwitcher = true },
@@ -1760,6 +1882,7 @@ fun AppNavHost(
                     isVisible = navbarVisible.value && !isAnyFullscreenVisible,
                     profileAvatarId = activeProfile.avatarId,
                     profileName = activeProfile.name,
+                    showProfileUnreadDot = feedbackUnreadCount > 0,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .then(ignitionNavModifier)

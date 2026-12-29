@@ -22,6 +22,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +58,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.tavro.ui.theme.TavroDialogTokens
+import com.tavro.ui.theme.LocalGlassStyle
+import com.tavro.ui.theme.ShapeS
+import com.tavro.ui.theme.dialogContentMorph
+import com.tavro.ui.theme.tavroGlassCard
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -75,6 +83,7 @@ import androidx.compose.ui.zIndex
 import com.tavro.R
 import com.tavro.core.model.MediaItem
 import com.tavro.ui.components.AppAsyncImage
+import com.tavro.ui.components.LocalOverlayDepth
 import com.tavro.ui.components.formatImdbScoreValue
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
@@ -132,6 +141,10 @@ fun CastMemberDialog(
     var isClosing by remember(activeCastId) { mutableStateOf(false) }
     var keepMounted by remember { mutableStateOf(isVisible) }
 
+    val glassStyle = LocalGlassStyle.current
+    val motionSpec = TavroDialogTokens.motionFor(glassStyle)
+    val density = LocalDensity.current
+    val enterLiftPx = with(density) { motionSpec.enterLiftDp.toPx() }
     LaunchedEffect(isVisible, activeCastId, reduceMotion) {
         if (isVisible) {
             keepMounted = true
@@ -141,7 +154,7 @@ fun CastMemberDialog(
             } else {
                 enterProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = TavroMotionTokens.SpringDialogScale
+                    animationSpec = motionSpec.enterSpring
                 )
             }
         } else if (keepMounted) {
@@ -151,7 +164,7 @@ fun CastMemberDialog(
             } else if (enterProgress.value > 0.001f) {
                 enterProgress.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(Motion.DurationExit, easing = Motion.EaseOutQuint)
+                    animationSpec = tween(motionSpec.exitDurationMs, easing = TavroDialogTokens.ExitEasing)
                 )
             }
             keepMounted = false
@@ -176,7 +189,7 @@ fun CastMemberDialog(
         scope.launch {
             enterProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(Motion.DurationExit, easing = Motion.EaseOutQuint)
+                animationSpec = tween(motionSpec.exitDurationMs, easing = TavroDialogTokens.ExitEasing)
             )
             if (latestCastId == closingId) {
                 onDismiss()
@@ -214,13 +227,11 @@ fun CastMemberDialog(
         listOfNotNull(years, profile?.placeOfBirth?.takeIf { it.isNotBlank() }).joinToString(" · ")
     }
 
-    Box(
+    val overlayDepth = if (hazeState == null) 0 else LocalOverlayDepth.current
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(90f)
-            .drawBehind {
-                drawRect(Color.Black.copy(alpha = 0.65f * enterProgress.value.coerceIn(0f, 1f)))
-            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -229,37 +240,44 @@ fun CastMemberDialog(
             .adaptiveHorizontalSafePadding(baseStart = 16.dp, baseEnd = 16.dp, includeRailClearance = false),
         contentAlignment = Alignment.Center
     ) {
-        val canBlur = uiBlurEnabled && !isLowEnd && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
-        val cardSurfaceModifier = if (canBlur && hazeState != null) {
-            Modifier
-                .clip(ShapeDialog)
-                .hazeEffect(state = hazeState) {
-                    backgroundColor = cardBg
-                    blurRadius = 24.dp
-                    tints = listOf(HazeTint(cardBg.copy(alpha = 0.84f)))
-                }
-                .border(0.5.dp, Color.White.copy(alpha = 0.16f), ShapeDialog)
-        } else {
-            Modifier
-                .clip(ShapeDialog)
-                .background(cardBg.copy(alpha = 0.96f))
-                .border(0.5.dp, Color.White.copy(alpha = 0.14f), ShapeDialog)
+        val spotlightRadiusPx = with(density) { maxOf(maxWidth, maxHeight).toPx() * 0.65f }
+        val spotlightBrush = remember(glassStyle, spotlightRadiusPx, overlayDepth) {
+            TavroDialogTokens.spotlightScrimBrush(glassStyle, spotlightRadiusPx, overlayDepth = overlayDepth)
         }
-
-        val fixedDialogHeight = minOf(520f, screenHeightDp * 0.76f).dp
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = if (reduceMotion) 1f else enterProgress.value.coerceIn(0f, 1f)
+                }
+                .background(spotlightBrush)
+        )
+        val resolvedMaxHeight = TavroDialogTokens.maxDialogHeight(
+            availableHeight = maxHeight,
+            isCuratedHero = false,
+            imeVisible = false
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 400.dp)
-                .height(fixedDialogHeight)
+                .heightIn(max = resolvedMaxHeight)
                 .graphicsLayer {
                     val p = enterProgress.value
-                    val scale = 0.95f + 0.05f * p
+                    val scale = if (reduceMotion) 1f else motionSpec.initialScale + (1f - motionSpec.initialScale) * p
                     scaleX = scale
                     scaleY = scale
+                    translationY = if (reduceMotion) 0f else (1f - p).coerceIn(0f, 1f) * enterLiftPx
                     alpha = p.coerceIn(0f, 1f)
                 }
-                .then(cardSurfaceModifier)
+                .tavroGlassCard(
+                    shape = ShapeDialog,
+                    hazeState = hazeState,
+                    isAmoled = isAmoled,
+                    useSpecularBrush = true,
+                    scrimBacked = true
+                )
+                .dialogContentMorph(reduceMotion = reduceMotion)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -305,7 +323,7 @@ fun CastMemberDialog(
                         Text(
                             text = roleLine,
                             style = AppTypography.bodySmall.copy(fontSize = 12.5.sp),
-                            color = TextSecondary,
+                            color = TavroColors.TextWhite82,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -315,7 +333,7 @@ fun CastMemberDialog(
                         Text(
                             text = lifeLine,
                             style = AppTypography.labelSmall.copy(fontSize = 11.5.sp).tabularNumbers(),
-                            color = TextTertiary,
+                            color = TavroColors.TextWhite72,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -326,7 +344,7 @@ fun CastMemberDialog(
 
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(Dimens.minTouchTarget)
                         .pressable(
                             onClick = { dismissWithMotion() },
                             role = Role.Button,
@@ -338,8 +356,8 @@ fun CastMemberDialog(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .border(0.5.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                            .background(Color(0xFF0B0D14).copy(alpha = 0.48f))
+                            .border(0.5.dp, Color.White.copy(alpha = 0.20f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -357,10 +375,10 @@ fun CastMemberDialog(
                 color = Color.White.copy(alpha = 0.10f)
             )
 
-            // Scrollable body inside fixed outer height
+            // Scrollable body hugging short profiles and scrolling cleanly up to maxDialogHeight
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(1f, fill = false)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(top = 16.dp, bottom = 22.dp)
@@ -517,7 +535,7 @@ private fun CastCreditPosterCard(
     item: MediaItem,
     onClick: () -> Unit
 ) {
-    val posterShape = RoundedCornerShape(10.dp)
+    val posterShape = ShapeS
     val formattedScore = remember(item.rating) { formatImdbScoreValue(item.rating) }
     Column(
         modifier = Modifier
@@ -643,7 +661,7 @@ private fun CastDialogSkeleton(modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .width(92.dp)
                         .aspectRatio(2f / 3f)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(ShapeS)
                         .background(blockColor)
                 )
             }

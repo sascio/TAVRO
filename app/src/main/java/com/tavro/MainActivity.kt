@@ -185,6 +185,16 @@ class MainActivity : ComponentActivity() {
             val selectedLanguageTag by preferencesRepository.appLanguageTag.collectAsState(
                 initial = AppLocaleManager.readSavedTagSync(this@MainActivity)
             )
+            val baseConfigForDisplay = LocalConfiguration.current
+            androidx.compose.runtime.LaunchedEffect(
+                baseConfigForDisplay.screenWidthDp,
+                baseConfigForDisplay.screenHeightDp
+            ) {
+                com.tavro.ui.util.DisplayRefreshRates.applyRefreshRate(
+                    activity = this@MainActivity,
+                    targetHz = 0
+                )
+            }
             androidx.compose.runtime.LaunchedEffect(selectedLanguageTag) {
                 com.tavro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
                     appLanguageTag = selectedLanguageTag,

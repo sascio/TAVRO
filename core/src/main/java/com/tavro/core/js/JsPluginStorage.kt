@@ -12,12 +12,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeToSequence
+import kotlinx.serialization.json.encodeToStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 
 class JsPluginStorage(private val context: Context) {
-    private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
+    private val json = Json { ignoreUnknownKeys = true }
     private val mutex = Mutex()
     private val noCacheHeaders = mapOf("Cache-Control" to "no-cache, no-store, must-revalidate", "Pragma" to "no-cache")
 
@@ -27,6 +32,24 @@ class JsPluginStorage(private val context: Context) {
         tempFile.writeText(content)
         if (!tempFile.renameTo(targetFile)) {
             targetFile.writeText(content)
+            tempFile.delete()
+        }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun persistScrapersMetadata(scrapers: List<PluginScraper>) {
+        val targetFile = scrapersMetadataFile
+        targetFile.parentFile?.mkdirs()
+        // Plugin scripts live in individual .js files on disk; never embed full JS source in scrapers.json.
+        val metadataOnly = scrapers.distinctBy { it.id }.map { scraper ->
+            if (scraper.code.isNotEmpty()) scraper.copy(code = "") else scraper
+        }
+        val tempFile = File(targetFile.parentFile, "${targetFile.name}.tmp")
+        FileOutputStream(tempFile).buffered().use { out ->
+            json.encodeToStream(metadataOnly, out)
+        }
+        if (!tempFile.renameTo(targetFile)) {
+            tempFile.copyTo(targetFile, overwrite = true)
             tempFile.delete()
         }
     }
@@ -74,48 +97,67 @@ class JsPluginStorage(private val context: Context) {
         }
     }
 
+    @OptIn(ExperimentalSerializationApi::class)
     private fun loadInitialData() {
         // Migration from legacy directory if needed
         val legacyMeta = File(legacyPluginsDir, "scrapers.json")
         if (!scrapersMetadataFile.exists() && legacyMeta.exists()) {
             try {
-                scrapersMetadataFile.writeText(legacyMeta.readText())
+                legacyMeta.copyTo(scrapersMetadataFile, overwrite = false)
             } catch (_: Exception) {}
         }
         val legacyRepos = File(legacyPluginsDir, "repositories.json")
         if (!reposFile.exists() && legacyRepos.exists()) {
             try {
-                reposFile.writeText(legacyRepos.readText())
+                legacyRepos.copyTo(reposFile, overwrite = false)
             } catch (_: Exception) {}
         }
 
-        val scrapers = if (scrapersMetadataFile.exists()) {
-            runCatching {
-                json.decodeFromString<List<PluginScraper>>(scrapersMetadataFile.readText())
-            }.getOrElse { emptyList() }
-        } else emptyList()
+        var rawCount = 0
+        var hadInlineCode = false
+        val populatedList = mutableListOf<PluginScraper>()
 
-        val populated = scrapers.map { scraper ->
-            val rId = scraper.canonicalRepoId
-            val cleanId = scraper.id.substringAfter(":")
-            val namespacedId = if (scraper.id.contains(":")) scraper.id else getStorageKey(rId, cleanId)
-            val namespacedFile = getPluginScriptFile(rId, cleanId)
-            val legacyFile = File(legacyPluginsDir, "$cleanId.js")
-            val code = when {
-                namespacedFile.exists() -> namespacedFile.readText()
-                legacyFile.exists() -> {
-                    val content = legacyFile.readText()
-                    try { namespacedFile.writeText(content) } catch (_: Exception) {}
-                    content
+        if (scrapersMetadataFile.exists()) {
+            try {
+                FileInputStream(scrapersMetadataFile).buffered().use { input ->
+                    for (scraper in json.decodeToSequence<PluginScraper>(input)) {
+                        rawCount++
+                        if (scraper.code.isNotBlank()) {
+                            hadInlineCode = true
+                        }
+                        val rId = scraper.canonicalRepoId
+                        val cleanId = scraper.id.substringAfter(":")
+                        val namespacedId = if (scraper.id.contains(":")) scraper.id else getStorageKey(rId, cleanId)
+                        val namespacedFile = getPluginScriptFile(rId, cleanId)
+                        val legacyFile = File(legacyPluginsDir, "$cleanId.js")
+                        val code = when {
+                            namespacedFile.exists() -> namespacedFile.readText()
+                            legacyFile.exists() -> {
+                                val content = legacyFile.readText()
+                                try { writeTextAtomically(namespacedFile, content) } catch (_: Exception) {}
+                                content
+                            }
+                            else -> {
+                                if (scraper.code.isNotBlank()) {
+                                    try { writeTextAtomically(namespacedFile, scraper.code) } catch (_: Exception) {}
+                                }
+                                scraper.code
+                            }
+                        }
+                        val supported = if (scraper.supportedTypes.isEmpty()) listOf("movie", "tv") else scraper.supportedTypes
+                        populatedList.add(scraper.copy(id = namespacedId, code = code, supportedTypes = supported, repoId = rId))
+                    }
                 }
-                else -> scraper.code
+            } catch (_: OutOfMemoryError) {
+                android.util.Log.e("JsPluginStorage", "scrapers.json exceeded heap while loading; keeping entries decoded so far")
+            } catch (_: Exception) {
             }
-            val supported = if (scraper.supportedTypes.isEmpty()) listOf("movie", "tv") else scraper.supportedTypes
-            scraper.copy(id = namespacedId, code = code, supportedTypes = supported, repoId = rId)
-        }.distinctBy { it.id }
+        }
 
-        if (populated.size != scrapers.size) {
-            try { writeTextAtomically(scrapersMetadataFile, json.encodeToString(populated)) } catch (_: Exception) {}
+        val populated = populatedList.distinctBy { it.id }
+
+        if (populated.size != rawCount || hadInlineCode) {
+            try { persistScrapersMetadata(populated) } catch (_: Exception) {}
         }
         _scrapersFlow.value = populated
 
@@ -217,10 +259,10 @@ class JsPluginStorage(private val context: Context) {
             }
 
             val distinctUpdated = updatedScrapers.distinctBy { it.id }
-            writeTextAtomically(scrapersMetadataFile, json.encodeToString(distinctUpdated))
+            persistScrapersMetadata(distinctUpdated)
             _scrapersFlow.value = distinctUpdated
 
-            for (scraper in updatedScrapers) {
+            for (scraper in distinctUpdated) {
                 com.tavro.core.registry.PluginRegistry.Default.registerPlugin(JsUniversalPlugin(scraper))
                 com.tavro.core.registry.PluginRegistry.Default.setPluginEnabled(scraper.name, scraper.enabled)
             }
@@ -249,7 +291,7 @@ class JsPluginStorage(private val context: Context) {
                     false
                 } else true
             }
-            writeTextAtomically(scrapersMetadataFile, json.encodeToString(currentScrapers))
+            persistScrapersMetadata(currentScrapers)
             _scrapersFlow.value = currentScrapers
 
             // Cleanly delete the partitioned directory for this repo
@@ -306,7 +348,7 @@ class JsPluginStorage(private val context: Context) {
             val updated = (_scrapersFlow.value.filterNot {
                 it.id == namespacedId || (it.canonicalRepoId == repoId && (it.id == id || it.id.substringAfter(":") == cleanId))
             } + item).distinctBy { it.id }
-            writeTextAtomically(scrapersMetadataFile, json.encodeToString(updated))
+            persistScrapersMetadata(updated)
             _scrapersFlow.value = updated
             com.tavro.core.registry.PluginRegistry.Default.registerPlugin(JsUniversalPlugin(item))
             com.tavro.core.registry.PluginRegistry.Default.setPluginEnabled(item.name, preservedEnabled)
@@ -340,7 +382,7 @@ class JsPluginStorage(private val context: Context) {
             val updated = (_scrapersFlow.value.filterNot {
                 it.id == canonicalKey || (it.canonicalRepoId == repoId && (it.id == id || it.id.substringAfter(":") == cleanId))
             } + item).distinctBy { it.id }
-            writeTextAtomically(scrapersMetadataFile, json.encodeToString(updated))
+            persistScrapersMetadata(updated)
             _scrapersFlow.value = updated
             com.tavro.core.registry.PluginRegistry.Default.registerPlugin(JsUniversalPlugin(item))
             com.tavro.core.registry.PluginRegistry.Default.setPluginEnabled(item.name, true)
@@ -362,7 +404,7 @@ class JsPluginStorage(private val context: Context) {
                     it.copy(enabled = enabled)
                 } else it
             }
-            writeTextAtomically(scrapersMetadataFile, json.encodeToString(updated))
+            persistScrapersMetadata(updated)
             _scrapersFlow.value = updated
         }
     }
@@ -390,7 +432,7 @@ class JsPluginStorage(private val context: Context) {
             val updated = _scrapersFlow.value.filterNot {
                 it.id == targetId || it.id == id
             }
-            writeTextAtomically(scrapersMetadataFile, json.encodeToString(updated))
+            persistScrapersMetadata(updated)
             _scrapersFlow.value = updated
         }
     }
@@ -520,7 +562,7 @@ class JsPluginStorage(private val context: Context) {
 
                 if (updatedInRepo > 0) {
                     val distinctUpdated = updatedScrapers.distinctBy { it.id }
-                    writeTextAtomically(scrapersMetadataFile, json.encodeToString(distinctUpdated))
+                    persistScrapersMetadata(distinctUpdated)
                     _scrapersFlow.value = distinctUpdated
                     totalUpdatedCount += updatedInRepo
                 }

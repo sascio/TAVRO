@@ -78,7 +78,8 @@ fun CastPickerSheet(
     onDismiss: () -> Unit,
     handoffContext: TvHandoffPayload? = null,
     onPlaybackHandedOffToTv: (() -> Unit)? = null,
-    onOpenTvRemote: ((TvDevice?) -> Unit)? = null
+    onOpenTvRemote: ((TvDevice?) -> Unit)? = null,
+    isOverVideo: Boolean = true
 ) {
     val context = LocalContext.current
     val snackbarController = LocalSnackbarController.current
@@ -103,7 +104,10 @@ fun CastPickerSheet(
         tvManager.refreshDiscovery()
     }
 
-    PlayerGlassModalSheet(onDismissRequest = onDismiss) {
+    PlayerGlassModalSheet(
+        onDismissRequest = onDismiss,
+        isOverVideo = isOverVideo
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

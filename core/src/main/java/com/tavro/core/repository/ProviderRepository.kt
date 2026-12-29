@@ -153,40 +153,43 @@ open class ProviderRepository(
     val plugins: StateFlow<List<UniversalPlugin>> get() = registry.plugins
 
     /**
-     * Fetches the home catalog rows. Fetches canonical TMDB core rows first (Trending, Popular),
-     * then dynamically fetches and appends enabled Stremio addon catalog rails.
+     * Fetches the home catalog rows from GitHub Pages first so Ignition paints in <500ms
+     * without blocking on slow or unreachable Stremio addons (e.g. `catalog.nuvio.tv`).
+     * Only awaits Stremio rails as a fallback when static/TMDB rows come back empty.
+     * Callers merge enabled Stremio addon rails asynchronously via [getStremioHomeAddonRails].
      */
     open suspend fun getHomeCatalog(): List<CatalogRow> = withContext(Dispatchers.IO) {
-        coroutineScope {
-            val tmdbDeferred = async {
-                try {
-                    TmdbBridge.fetchHomeCatalogForRegions(metadataClientFactory())
-                } catch (_: Exception) {
-                    emptyList<CatalogRow>()
-                }
-            }
-            val stremioDeferred = async {
-                if (TmdbBridge.activeRegionPresets == listOf(com.tavro.core.model.ContentRegionPreset.GLOBAL)) {
-                    withTimeoutOrNull(5_000L) {
-                        fetchStremioCatalogRails(offset = 0, limit = 6, perCatalogTimeoutMs = 4_500L)
-                    } ?: emptyList()
-                } else {
-                    emptyList()
-                }
-            }
-            val tmdbRows = tmdbDeferred.await()
-            val stremioRows = stremioDeferred.await()
-            val fallbackRows = if (tmdbRows.isEmpty() && stremioRows.isEmpty()) {
-                withTimeoutOrNull(5_000L) {
-                    fetchStremioCatalogRails(offset = 0, limit = 6, perCatalogTimeoutMs = 4_500L)
-                } ?: emptyList()
-            } else {
-                emptyList()
-            }
-            val combined = tmdbRows + stremioRows + fallbackRows
-            CatalogMetadataMediator.registerCatalogItems(combined)
-            combined
+        val tmdbRows = try {
+            TmdbBridge.fetchHomeCatalogForRegions(metadataClientFactory())
+        } catch (_: Exception) {
+            emptyList()
         }
+        val combined = if (tmdbRows.isNotEmpty()) {
+            tmdbRows
+        } else {
+            withTimeoutOrNull(4_500L) {
+                fetchStremioCatalogRails(offset = 0, limit = 6, perCatalogTimeoutMs = 4_000L)
+            } ?: emptyList()
+        }
+        CatalogMetadataMediator.registerCatalogItems(combined)
+        combined
+    }
+
+    /**
+     * Fetches optional Stremio addon catalog rails in the background after initial Home paint.
+     */
+    suspend fun getStremioHomeAddonRails(
+        offset: Int = 0,
+        limit: Int = 6,
+        perCatalogTimeoutMs: Long = 4_000L
+    ): List<CatalogRow> = withContext(Dispatchers.IO) {
+        val rails = withTimeoutOrNull(perCatalogTimeoutMs + 500L) {
+            fetchStremioCatalogRails(offset = offset, limit = limit, perCatalogTimeoutMs = perCatalogTimeoutMs)
+        } ?: emptyList()
+        if (rails.isNotEmpty()) {
+            CatalogMetadataMediator.registerCatalogItems(rails)
+        }
+        rails
     }
 
     /**
@@ -1060,12 +1063,6 @@ open class ProviderRepository(
                                 detail = mergeAddonWithEnriched(detail, enriched)
                             }
                         }
-
-                        if (detail.recommendations.isEmpty()) {
-                            detail = detail.copy(
-                                recommendations = CatalogMetadataMediator.buildLocalRelatedItems(detail, limit = 12)
-                            )
-                        }
                     }
                     return@withContext detail
                 }
@@ -1156,12 +1153,7 @@ open class ProviderRepository(
                 val cachedSupp = if (localCacheKey != null) {
                     runCatching { TmdbBridge.loadCachedEnrichedDetails(localCacheKey, isTv) }.getOrNull()
                 } else null
-                var readyDetail = if (cachedSupp != null) mergeAddonWithEnriched(primaryDetail, cachedSupp) else primaryDetail
-                if (readyDetail.recommendations.isEmpty()) {
-                    readyDetail = readyDetail.copy(
-                        recommendations = CatalogMetadataMediator.buildLocalRelatedItems(readyDetail, limit = 12)
-                    )
-                }
+                val readyDetail = if (cachedSupp != null) mergeAddonWithEnriched(primaryDetail, cachedSupp) else primaryDetail
                 return@withContext readyDetail
             }
 
@@ -1231,11 +1223,7 @@ open class ProviderRepository(
                         )
                     }.getOrNull()
                     if (cinemetaDetail != null) {
-                        return@withContext if (cinemetaDetail.recommendations.isEmpty()) {
-                            cinemetaDetail.copy(
-                                recommendations = CatalogMetadataMediator.buildLocalRelatedItems(cinemetaDetail, limit = 12)
-                            )
-                        } else cinemetaDetail
+                        return@withContext cinemetaDetail
                     }
                 }
             }
@@ -1376,7 +1364,8 @@ open class ProviderRepository(
                                             title = epDetail.name.ifBlank { ep.title },
                                             thumbnail = epDetail.stillUrl ?: ep.thumbnail ?: enriched.backdropUrl,
                                             description = epDetail.overview ?: ep.description ?: enriched.synopsis,
-                                            duration = epDetail.duration ?: ep.duration
+                                            duration = epDetail.duration ?: ep.duration,
+                                            rating = ep.rating ?: epDetail.rating
                                         )
                                     } else {
                                         ep
@@ -1399,7 +1388,8 @@ open class ProviderRepository(
                                                     data = "$baseData?season=$sNum&episode=$eNum",
                                                     thumbnail = epDetail.stillUrl ?: enriched.backdropUrl,
                                                     description = epDetail.overview ?: enriched.synopsis,
-                                                    duration = epDetail.duration
+                                                    duration = epDetail.duration,
+                                                    rating = epDetail.rating
                                                 )
                                             )
                                         }
@@ -1580,7 +1570,8 @@ open class ProviderRepository(
                             title = epDetail.name.ifBlank { ep.title },
                             thumbnail = epDetail.stillUrl ?: ep.thumbnail,
                             description = epDetail.overview ?: ep.description,
-                            duration = epDetail.duration ?: ep.duration
+                            duration = epDetail.duration ?: ep.duration,
+                            rating = ep.rating ?: epDetail.rating
                         )
                     } else {
                         ep
@@ -1601,7 +1592,8 @@ open class ProviderRepository(
                         data = "$numericTmdbId:$seasonNumber:$eNum",
                         thumbnail = epDetail.stillUrl ?: detail.backdropUrl,
                         description = epDetail.overview,
-                        duration = epDetail.duration
+                        duration = epDetail.duration,
+                        rating = epDetail.rating
                     )
                 }
             mapped + extra
@@ -1617,7 +1609,8 @@ open class ProviderRepository(
                         data = "$numericTmdbId:$seasonNumber:$eNum",
                         thumbnail = epDetail.stillUrl ?: detail.backdropUrl,
                         description = epDetail.overview,
-                        duration = epDetail.duration
+                        duration = epDetail.duration,
+                        rating = epDetail.rating
                     )
                 }
             detail.episodes + generated
@@ -1855,7 +1848,10 @@ open class ProviderRepository(
                                 sourceType = stream.sourceType,
                                 tags = stream.tags,
                                 language = stream.audioLanguages.firstOrNull(),
-                                isOfficialProvider = stream.isOfficialProvider
+                                isOfficialProvider = stream.isOfficialProvider,
+                                isSequential = stream.isSequential,
+                                audioLanguages = stream.audioLanguages,
+                                isMultiAudio = stream.isMultiAudio
                             )
                             send(StreamEmission.SourceFound(src))
                             for (sub in subTracks) {
@@ -1997,7 +1993,7 @@ open class ProviderRepository(
         enriched: TmdbBridge.EnrichedMetadata
     ): MediaDetail = base.copy(
         cast = if (base.cast.isNotEmpty()) base.cast else enriched.cast,
-        recommendations = if (base.recommendations.isNotEmpty()) base.recommendations else enriched.recommendations,
+        recommendations = base.recommendations,
         trailerUrl = base.trailerUrl ?: enriched.trailerUrl,
         trailers = when {
             base.trailers.isNotEmpty() -> base.trailers
@@ -2008,7 +2004,8 @@ open class ProviderRepository(
         genres = if (base.genres.isNotEmpty()) base.genres else enriched.genres,
         directors = if (base.directors.isNotEmpty()) base.directors else enriched.directors,
         contentRating = base.contentRating ?: enriched.contentRating,
-        rottenTomatoesRating = base.rottenTomatoesRating ?: enriched.rottenTomatoesRating
+        rottenTomatoesRating = base.rottenTomatoesRating ?: enriched.rottenTomatoesRating,
+        originalLanguage = base.originalLanguage ?: enriched.originalLanguage
     )
 
     private fun buildEnrichedMediaDetail(
@@ -2033,7 +2030,8 @@ open class ProviderRepository(
                                 data = "$safeTmdbId:$sNum:$eNum",
                                 thumbnail = epDetail.stillUrl,
                                 description = epDetail.overview,
-                                duration = epDetail.duration
+                                duration = epDetail.duration,
+                                rating = epDetail.rating
                             )
                         )
                     }
@@ -2058,7 +2056,7 @@ open class ProviderRepository(
             epList
         } else emptyList()
 
-        val initialDetail = MediaDetail(
+        return MediaDetail(
             id = safeTmdbId,
             title = enriched.title,
             url = mediaItem.url,
@@ -2077,18 +2075,12 @@ open class ProviderRepository(
             logoUrl = enriched.logoUrl,
             imdbId = enriched.imdbId,
             rottenTomatoesRating = enriched.rottenTomatoesRating,
-            recommendations = enriched.recommendations,
+            recommendations = emptyList(),
             trailerUrl = enriched.trailerUrl,
             trailers = enriched.trailers,
-            directors = enriched.directors
+            directors = enriched.directors,
+            originalLanguage = enriched.originalLanguage
         )
-        return if (initialDetail.recommendations.isEmpty()) {
-            initialDetail.copy(
-                recommendations = CatalogMetadataMediator.buildLocalRelatedItems(initialDetail, limit = 12)
-            )
-        } else {
-            initialDetail
-        }
     }
 
     private fun cleanReleaseTitle(title: String): String {

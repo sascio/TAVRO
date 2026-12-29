@@ -1,6 +1,7 @@
 package com.tavro.data.sync
 
 import com.tavro.data.local.PlaybackHistoryEntity
+import com.tavro.data.local.WatchlistEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -161,6 +162,43 @@ class TrackerReconciliationTest {
                 remoteEventTsMs = serverEvent3sAhead,
                 remoteIsCompleted = false,
                 isSyntheticPlaceholder = false
+            )
+        )
+    }
+
+    @Test
+    fun watchlistTombstoneWithUnknownRemoteTimestampNeverDeletesRemote() {
+        val deletedWatchlistRow = WatchlistEntity(
+            mediaId = "550",
+            profileId = "default_user",
+            title = "Fight Club",
+            posterUrl = null,
+            backdropUrl = null,
+            mediaType = "MOVIE",
+            rating = 8.4,
+            year = 1999,
+            isDeleted = true,
+            clientUpdatedAtMs = 1_700_000_000_000L
+        )
+        assertEquals(
+            TrackerReconciliationPolicy.WatchlistPullAction.KEEP_LOCAL,
+            TrackerReconciliationPolicy.decideWatchlistPull(
+                local = deletedWatchlistRow,
+                remoteAddedAtMs = null
+            )
+        )
+        assertEquals(
+            TrackerReconciliationPolicy.WatchlistPullAction.SKIP_LOCAL_TOMBSTONE_AND_REMOVE_REMOTE,
+            TrackerReconciliationPolicy.decideWatchlistPull(
+                local = deletedWatchlistRow,
+                remoteAddedAtMs = 1_699_999_000_000L
+            )
+        )
+        assertEquals(
+            TrackerReconciliationPolicy.WatchlistPullAction.RESURRECT_REMOTE_NEWER,
+            TrackerReconciliationPolicy.decideWatchlistPull(
+                local = deletedWatchlistRow,
+                remoteAddedAtMs = 1_700_000_010_000L
             )
         )
     }

@@ -175,6 +175,7 @@ fun Modifier.settingsGlass(
 ): Modifier = composed {
     val isAmoled = LocalAmoledMode.current
     val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
+    val glassPerfMode = com.tavro.ui.theme.LocalGlassPerformanceMode.current
     val uiBlurEnabled = LocalUiBlurEnabled.current
     val isLowEnd = LocalContext.current.isLowEndHardware()
 
@@ -207,6 +208,9 @@ fun Modifier.settingsGlass(
                         )
                     }
                     noiseFactor = if (isLiquidGlass) 0f else TavroGlassTokens.AppleFrostNoiseFactor
+                    inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(
+                        TavroGlassTokens.effectiveHazeInputScale(glassPerfMode)
+                    )
                     fallbackTint = HazeTint(TavroGlassTokens.fallbackFill(isAmoled))
                 }
             } else {
@@ -683,12 +687,11 @@ fun OpenSettingsToggleRow(
                 }
             }
 
-            // Right Toggle Column
-            CustomGlassToggle(
+            // Right Toggle Column (row owns Role.Switch + toggle action — decorative switch avoids double TalkBack!)
+            com.tavro.ui.components.TavroSwitch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
-                enabled = enabled,
-                hazeState = hazeState
+                onCheckedChange = null,
+                enabled = enabled
             )
         }
 
@@ -712,74 +715,17 @@ fun CustomGlassToggle(
     enabled: Boolean = true,
     @Suppress("UNUSED_PARAMETER") hazeState: HazeState? = null
 ) {
-    val reduceMotion = LocalReduceMotion.current
-    val isAmoled = LocalAmoledMode.current
-    val density = LocalDensity.current
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-
-    val thumbProgress by rememberGpuToggleProgress(checked)
-    val thumbTravelPx = with(density) { Dimens.spacing20.toPx() }
-
-    val colorSpec = if (reduceMotion) snap<Color>() else tween<Color>(Motion.DurationPopoverEnter, easing = Motion.EaseOutQuint)
-
-    val trackBorderColor by animateColorAsState(
-        targetValue = if (checked) Color.White.copy(alpha = 0.35f) else SettingsTokens.HairlineBorder,
-        animationSpec = colorSpec,
-        label = "trackBorder"
+    com.tavro.ui.components.TavroSwitch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        size = com.tavro.ui.components.TavroSwitchSize.STANDARD
     )
-
-    val trackBgColor by animateColorAsState(
-        targetValue = when {
-            checked -> Color.White.copy(alpha = 0.72f)
-            isAmoled -> SettingsTokens.GlassFillAmoled
-            else -> SettingsTokens.GlassFillLcd
-        },
-        animationSpec = colorSpec,
-        label = "trackBg"
-    )
-
-    val thumbColor by animateColorAsState(
-        targetValue = if (checked) SettingsTokens.TextDark else Color.White.copy(alpha = 0.48f),
-        animationSpec = colorSpec,
-        label = "thumbColor"
-    )
-
-    Box(
-        modifier = modifier
-            .size(width = 54.dp, height = Dimens.minTouchTarget)
-            .settingsPressable(
-                enabled = enabled,
-                scaleDown = 1f,
-                role = Role.Switch,
-                onClick = { onCheckedChange(!checked) }
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .size(width = Dimens.spacing48, height = 28.dp)
-                .clip(CircleShape)
-                .background(trackBgColor, CircleShape)
-                .border(SettingsTokens.HairlineWidth, trackBorderColor, CircleShape)
-                .padding(Dimens.spacing4),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Box(
-                modifier = Modifier
-                    .graphicsLayer {
-                        val sign = if (isRtl) -1f else 1f
-                        translationX = sign * thumbProgress * thumbTravelPx
-                    }
-                    .size(Dimens.spacing20)
-                    .clip(CircleShape)
-                    .background(thumbColor)
-            )
-        }
-    }
 }
 
 /**
- * Monochrome Segmented Pill Row (48dp touch target wrappers, 36dp visual pills, 12dp radius).
+ * Monochrome Segmented Control (unified TavroSegmentedControl — enclosed track + sliding pearl plate).
  */
 @Composable
 fun <T> MonochromeSegmentedPillRow(
@@ -789,90 +735,26 @@ fun <T> MonochromeSegmentedPillRow(
     modifier: Modifier = Modifier,
     @Suppress("UNUSED_PARAMETER") hazeState: HazeState? = null,
     labelProvider: (T) -> String = { it.toString() },
-    isAllowed: (T) -> Boolean = { true }
+    isAllowed: (T) -> Boolean = { true },
+    equalWidth: Boolean = true
 ) {
-    val haptic = LocalHapticFeedback.current
-    val reduceMotion = LocalReduceMotion.current
-    val isAmoled = LocalAmoledMode.current
-    val colorSpec = if (reduceMotion) snap<Color>() else tween<Color>(Motion.DurationPopoverExit, easing = Motion.EaseOutQuint)
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = Dimens.spacing12),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
-    ) {
-        options.forEach { option ->
-            val isCurrentSelected = option == selected
-            val enabled = isAllowed(option)
-
-            val bgColor by animateColorAsState(
-                targetValue = when {
-                    !enabled -> Color.White.copy(alpha = 0.03f)
-                    isCurrentSelected -> Color.White
-                    isAmoled -> SettingsTokens.GlassFillAmoled
-                    else -> SettingsTokens.GlassFillLcd
-                },
-                animationSpec = colorSpec,
-                label = "segBg"
-            )
-
-            val borderColor by animateColorAsState(
-                targetValue = when {
-                    !enabled -> Color.White.copy(alpha = 0.05f)
-                    isCurrentSelected -> Color.White
-                    else -> SettingsTokens.HairlineBorder
-                },
-                animationSpec = colorSpec,
-                label = "segBorder"
-            )
-
-            val textColor by animateColorAsState(
-                targetValue = when {
-                    !enabled -> SettingsTokens.TextWhite30
-                    isCurrentSelected -> SettingsTokens.TextDark
-                    else -> SettingsTokens.TextWhite72
-                },
-                animationSpec = colorSpec,
-                label = "segText"
-            )
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = Dimens.minTouchTarget)
-                    .settingsPressable(
-                        enabled = enabled,
-                        role = Role.RadioButton,
-                        onClick = {
-                            if (enabled && !isCurrentSelected) {
-                                try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
-                                onSelected(option)
-                            }
-                        }
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(Dimens.chipHeight)
-                        .clip(ShapeM)
-                        .background(bgColor, ShapeM)
-                        .border(SettingsTokens.HairlineWidth, borderColor, ShapeM)
-                        .padding(horizontal = Dimens.spacing8),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = labelProvider(option),
-                        style = AppTypography.labelMedium.copy(color = textColor),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
+    val mapped = options.map { opt ->
+        com.tavro.ui.components.TavroSegmentOption(
+            value = opt,
+            label = labelProvider(opt),
+            enabled = isAllowed(opt)
+        )
     }
+    com.tavro.ui.components.TavroSegmentedControl(
+        options = mapped,
+        selectedValue = selected,
+        onSelect = onSelected,
+        modifier = modifier.padding(top = Dimens.spacing12),
+        shape = com.tavro.ui.components.TavroSegmentShape.ROUNDED,
+        size = com.tavro.ui.components.TavroSegmentSize.REGULAR,
+        equalWidth = equalWidth,
+        selectionRole = Role.RadioButton
+    )
 }
 
 /**
@@ -884,330 +766,6 @@ data class PopoverOption<T>(
     val description: String? = null,
     val colorSwatch: Color? = null
 )
-
-/**
- * Frosted Glass Dropdown Trigger Pill with origin-aware Floating Popover Menu (`TransformOrigin(1f, 0f)`).
- */
-@Composable
-fun <T> FrostedGlassDropdown(
-    options: List<PopoverOption<T>>,
-    selected: T,
-    onSelected: (T) -> Unit,
-    modifier: Modifier = Modifier,
-    hazeState: HazeState? = null,
-    popoverWidth: Dp = 240.dp
-) {
-    var expanded by remember { mutableStateOf(false) }
-    var dialogVisible by remember { mutableStateOf(false) }
-    val haptic = LocalHapticFeedback.current
-    val reduceMotion = LocalReduceMotion.current
-    val isAmoled = LocalAmoledMode.current
-    val uiBlurEnabled = LocalUiBlurEnabled.current
-    val scope = rememberCoroutineScope()
-
-    val currentOption = remember(options, selected) {
-        options.firstOrNull { it.value == selected }
-    }
-
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = if (reduceMotion) snap() else TavroMotionTokens.SpringSnappy,
-        label = "chevronRot"
-    )
-
-    val triggerBorderColor by animateColorAsState(
-        targetValue = if (expanded) SettingsTokens.HairlineBorderBright else SettingsTokens.HairlineBorder,
-        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationPopoverEnter, easing = Motion.EaseOutQuint),
-        label = "triggerBorder"
-    )
-
-    val dismissPopover: () -> Unit = {
-        if (reduceMotion) {
-            dialogVisible = false
-            expanded = false
-        } else {
-            scope.launch {
-                dialogVisible = false
-                delay(Motion.DurationPopoverExit.toLong())
-                expanded = false
-            }
-        }
-    }
-
-    // Trigger Pill (48dp touch target around 36dp visual pill)
-    Box(
-        modifier = modifier
-            .defaultMinSize(minHeight = Dimens.minTouchTarget)
-            .adaptiveGlassPressable(
-                liquidSwellScale = 1.04f,
-                frostedScaleDown = TavroMotionTokens.PressScaleLarge,
-                onClickLabel = "Change selection",
-                onClick = {
-                    try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
-                    if (expanded) {
-                        dismissPopover()
-                    } else {
-                        dialogVisible = reduceMotion
-                        expanded = true
-                    }
-                }
-            ),
-        contentAlignment = Alignment.CenterEnd
-    ) {
-        Box(
-            modifier = Modifier
-                .height(Dimens.chipHeight)
-                .clip(ShapeM)
-                .background(if (isAmoled) SettingsTokens.GlassFillAmoled else SettingsTokens.GlassFillLcd, ShapeM)
-                .border(SettingsTokens.HairlineWidth, triggerBorderColor, ShapeM)
-                .padding(start = Dimens.spacing12, end = Dimens.spacing12),
-            contentAlignment = Alignment.Center
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                if (currentOption?.colorSwatch != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(Dimens.spacing12 - Dimens.spacing2)
-                            .clip(RoundedCornerShape(TavroRadii.xs))
-                            .background(currentOption.colorSwatch)
-                            .border(SettingsTokens.HairlineWidth, Color.White.copy(alpha = 0.35f), RoundedCornerShape(TavroRadii.xs))
-                    )
-                    Spacer(modifier = Modifier.width(Dimens.spacing8))
-                }
-
-                Text(
-                    text = currentOption?.title ?: selected.toString(),
-                    style = AppTypography.labelMedium.copy(color = SettingsTokens.TextWhite96),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-
-                Spacer(modifier = Modifier.width(Dimens.spacing8))
-
-                Icon(
-                    imageVector = Icons.Outlined.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.75f),
-                    modifier = Modifier
-                        .size(Dimens.iconS)
-                        .graphicsLayer { rotationZ = chevronRotation }
-                )
-            }
-        }
-    }
-
-    // Origin-Aware Floating Popover Menu (renders in-window over real Haze when overlay host is present)
-    val overlayHost = rememberWindowSafeGlassOverlayHost()
-    val popoverKey = remember { Any() }
-
-    LaunchedEffect(expanded) {
-        if (expanded) {
-            dialogVisible = true
-        }
-    }
-
-    val scrimAlpha by animateFloatAsState(
-        targetValue = if (expanded && dialogVisible) 0.34f else 0f,
-        animationSpec = if (reduceMotion) snap() else tween(
-            if (dialogVisible) Motion.DurationPopoverEnter else Motion.DurationPopoverExit,
-            easing = Motion.EaseOutQuint
-        ),
-        label = "dropdownScrimAlpha"
-    )
-
-    val renderPopoverContent: @Composable (HazeState?) -> Unit = { hostHazeState ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = scrimAlpha))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = dismissPopover
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            val popoverWindowDims = rememberWindowDimensions()
-            Box(
-                modifier = Modifier
-                    .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing20, baseEnd = Dimens.spacing20, includeRailClearance = false)
-                    .widthIn(min = 200.dp, max = popoverWidth.coerceAtLeast(240.dp))
-                    .heightIn(max = popoverWindowDims.dialogMaxHeight(verticalMargin = Dimens.spacing32).coerceAtMost(390.dp))
-                    .originPopoverReveal(
-                        visible = dialogVisible,
-                        pivotFractionX = 1f,
-                        pivotFractionY = 0f
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {}
-                    )
-                    .glassElevationShadow(
-                        cornerRadius = TavroRadii.l,
-                        elevationAlpha = if (LocalGlassStyle.current == GlassStyle.LIQUID) 0.34f else 0.22f,
-                        ambientBlur = 18.dp,
-                        ambientDrop = 8.dp
-                    )
-                    .tavroGlassCard(
-                        shape = ShapeL,
-                        hazeState = hostHazeState ?: hazeState,
-                        isAmoled = isAmoled,
-                        blurRadius = TavroGlassTokens.AppleFrostBlurRadius,
-                        useSpecularBrush = true,
-                        cornerRadius = TavroRadii.l,
-                        useLiveRefraction = hostHazeState != null,
-                        surfaceRole = GlassSurfaceRole.COMPACT_PILL
-                    )
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(vertical = Dimens.spacing8)
-                ) {
-                    options.forEachIndexed { index, option ->
-                        FrostedGlassDropdownOptionRow(
-                            option = option,
-                            isSelected = option.value == selected,
-                            onSelect = {
-                                try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
-                                onSelected(option.value)
-                                dismissPopover()
-                            },
-                        )
-
-                        if (index < options.lastIndex) {
-                            HorizontalDivider(
-                                thickness = SettingsTokens.HairlineWidth,
-                                color = SettingsTokens.HairlineDividerSubtle
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (overlayHost != null) {
-        if (expanded) {
-            BackHandler { dismissPopover() }
-        }
-        RegisterInWindowGlassOverlay(
-            host = overlayHost,
-            key = popoverKey,
-            visible = expanded
-        ) { hostHaze ->
-            renderPopoverContent(hostHaze)
-        }
-    } else if (expanded) {
-        Dialog(
-            onDismissRequest = dismissPopover,
-            properties = DialogProperties(
-                dismissOnBackPress = true,
-                dismissOnClickOutside = true,
-                usePlatformDefaultWidth = false
-            )
-        ) {
-            IsolateSeparateWindowOverlayLocals {
-                ApplyWindowBlurEffect(
-                    enabled = uiBlurEnabled,
-                    blurRadiusPx = 76,
-                    dismissing = !dialogVisible
-                )
-                renderPopoverContent(null)
-            }
-        }
-    }
-}
-
-@Composable
-private fun <T> FrostedGlassDropdownOptionRow(
-    option: PopoverOption<T>,
-    isSelected: Boolean,
-    onSelect: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = Dimens.minTouchTarget)
-            .settingsPressable(onClick = onSelect)
-            .padding(vertical = Dimens.spacing12, horizontal = Dimens.spacing16)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = Dimens.spacing12)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
-                ) {
-                    if (option.colorSwatch != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(Dimens.spacing12 - Dimens.spacing2)
-                                .clip(RoundedCornerShape(TavroRadii.xs))
-                                .background(option.colorSwatch)
-                                .border(SettingsTokens.HairlineWidth, Color.White.copy(alpha = 0.35f), RoundedCornerShape(TavroRadii.xs))
-                        )
-                    }
-
-                    Text(
-                        text = option.title,
-                        style = AppTypography.bodyMedium.copy(
-                            fontWeight = FontWeight.Medium,
-                            color = SettingsTokens.TextWhite96
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                }
-
-                if (!option.description.isNullOrBlank()) {
-                    Spacer(modifier = Modifier.height(Dimens.spacing4))
-                    Text(
-                        text = option.description,
-                        style = AppGlassTypography.caption,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier.size(Dimens.spacing20),
-                contentAlignment = Alignment.Center
-            ) {
-                if (isSelected) {
-                    Box(
-                        modifier = Modifier
-                            .size(Dimens.spacing20)
-                            .clip(CircleShape)
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Check,
-                            contentDescription = "Selected",
-                            tint = SettingsTokens.TextDark,
-                            modifier = Modifier.size(Dimens.iconXS)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
 
 /**
  * Custom Frosted Glass Stepper (`− 10s +` and `− 18sp +`) with 48dp touch targets and tabular numerals.

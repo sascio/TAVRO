@@ -33,6 +33,7 @@ data class BundledPixelBanner(
     val frameHeight: Int = bitmap.height,
     val frameCount: Int = 1,
     val frameDurationMs: Int = 100,
+    val isSmoothArtwork: Boolean = false,
 )
 
 data class BundledGiftedAvatar(
@@ -140,6 +141,7 @@ object PixelArtCatalog {
         "pixel.ocean_observatory",
         "pixel.alpine_station",
         "pixel.zen_courtyard",
+        "scene.summer_meadow",
     )
 
     val bundledAvatarKeys: List<String> = listOf(
@@ -177,6 +179,7 @@ object PixelArtCatalog {
         val cleanKey = key?.trim()?.lowercase().orEmpty()
         if (cleanKey.isEmpty()) return null
         val relPath = animatedBannerSpecs[cleanKey]?.assetPath
+            ?: scenicBannerSpecs[cleanKey]?.assetPath
             ?: animatedAvatarSpecs[cleanKey]?.assetPath
             ?: bundledAvatarRelativePaths[cleanKey]
             ?: return null
@@ -256,7 +259,9 @@ object PixelArtCatalog {
             UnlockedCosmeticItem(
                 slot = CosmeticSlot.PIXEL_BANNER,
                 key = key,
-                label = animatedBannerSpecs[key]?.title ?: humanizeBundledAvatarLabel(key),
+                label = animatedBannerSpecs[key]?.title
+                    ?: scenicBannerSpecs[key]?.title
+                    ?: humanizeBundledAvatarLabel(key),
                 sourceTitle = "TAVRO Studio All-Access",
                 grantCategory = GiftCategory.GOODWILL,
             )
@@ -293,6 +298,7 @@ object PixelArtCatalog {
             return if (titleOverride.isNullOrBlank()) cached else cached.copy(title = titleOverride)
         }
         val built = animatedBannerSpecs[cleanKey]?.let { buildAnimatedSpriteBanner(cleanKey, it) }
+            ?: scenicBannerSpecs[cleanKey]?.let { buildScenicVaultBanner(cleanKey, it) }
             ?: buildProceduralFallbackBanner(cleanKey, titleOverride ?: cleanKey)
         bannerCache[cleanKey] = built
         return if (titleOverride.isNullOrBlank()) built else built.copy(title = titleOverride)
@@ -324,6 +330,27 @@ object PixelArtCatalog {
         peekCachedBannerFirstFrame(cleanKey)?.let { return it }
 
         val banner = resolveBanner(cleanKey)
+        if (banner.isSmoothArtwork) {
+            val opts = BitmapFactory.Options().apply {
+                inScaled = false
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = if (
+                cleanKey == com.tavro.core.gifts.EntitlementSnapshot.FREE_STARTER_BANNER_KEY &&
+                !banner.spriteSheetAssetPath.isNullOrBlank()
+            ) {
+                runCatching {
+                    context.assets.open(banner.spriteSheetAssetPath).use { stream ->
+                        BitmapFactory.decodeStream(stream, null, opts)?.asImageBitmap()
+                    }
+                }.getOrNull()
+            } else null
+            if (decoded != null) {
+                bannerFirstFrameCache[cleanKey] = decoded
+                return decoded
+            }
+            return banner.bitmap
+        }
         val assetPath = banner.spriteSheetAssetPath
         if (assetPath.isNullOrBlank() || banner.frameCount <= 1) {
             bannerFirstFrameCache[cleanKey] = banner.bitmap
@@ -393,6 +420,15 @@ object PixelArtCatalog {
         bannerFramesCache[cleanKey]?.let { return it }
 
         val banner = resolveBanner(cleanKey)
+        if (banner.isSmoothArtwork) {
+            val img = resolveBannerFirstFrame(context, cleanKey)
+            val single = listOf(img)
+            if (img !== banner.bitmap) {
+                bannerFramesCache[cleanKey] = single
+                bannerFirstFrameCache[cleanKey] = img
+            }
+            return single
+        }
         val assetPath = banner.spriteSheetAssetPath
         if (assetPath.isNullOrBlank() || banner.frameCount <= 1) {
             val single = listOf(banner.bitmap)
@@ -764,6 +800,72 @@ object PixelArtCatalog {
             ),
         ),
     )
+
+    private data class ScenicBannerSpec(
+        val title: String,
+        val subtitle: String,
+        val accentArgb: Long,
+        val scrimArgb: Long,
+        val midArgb: Int,
+        val assetPath: String,
+    )
+
+    fun isFreeStarterBanner(key: String?): Boolean =
+        key?.trim()?.lowercase() == com.tavro.core.gifts.EntitlementSnapshot.FREE_STARTER_BANNER_KEY
+
+    fun isScenicBanner(key: String?): Boolean =
+        scenicBannerSpecs.containsKey(key?.trim()?.lowercase().orEmpty())
+
+    /** Orders banners with Premium Scenic first, then Animated Pixel, then Free Starter. */
+    fun bannerSortRank(key: String?): Int {
+        val clean = key?.trim()?.lowercase().orEmpty()
+        return when {
+            isScenicBanner(clean) && !isFreeStarterBanner(clean) -> 0
+            clean.startsWith("pixel.") -> 1
+            isFreeStarterBanner(clean) -> 2
+            else -> 1
+        }
+    }
+
+    // Painterly 1260x400 (3.15:1) WebP banners — premium scenes are vault-only; summer_meadow is bundled free starter.
+    private val scenicBannerSpecs: Map<String, ScenicBannerSpec> = linkedMapOf(
+        "scene.summer_meadow" to ScenicBannerSpec(
+            title = "Summer Meadow",
+            subtitle = "Vintage camper overlooking the lake",
+            accentArgb = 0xFF6AC3E8,
+            scrimArgb = 0xFF091410,
+            midArgb = 0xFF173129.toInt(),
+            assetPath = "banners/scenic/summer_meadow.webp",
+        ),
+    )
+
+    private fun buildScenicVaultBanner(
+        key: String,
+        spec: ScenicBannerSpec,
+    ): BundledPixelBanner {
+        // Lightweight ambient placeholder used strictly while unauthorized or awaiting vault download.
+        val w = 16
+        val h = 6
+        val (bmp, c) = newPixelCanvas(w, h)
+        val p = Paint().apply { isAntiAlias = true }
+        p.pixelAt(c, 0, 0, spec.scrimArgb.toInt(), w, h)
+        p.pixelAt(c, 0, 1, spec.midArgb, w, 4)
+        p.pixelAt(c, 0, h - 1, spec.scrimArgb.toInt(), w, 1)
+        return BundledPixelBanner(
+            key = key,
+            title = spec.title,
+            subtitle = spec.subtitle,
+            accentColor = Color(spec.accentArgb),
+            scrimTint = Color(spec.scrimArgb),
+            bitmap = bmp.asImageBitmap(),
+            spriteSheetAssetPath = spec.assetPath,
+            frameWidth = 1260,
+            frameHeight = 400,
+            frameCount = 1,
+            frameDurationMs = 100,
+            isSmoothArtwork = true,
+        )
+    }
 
     private fun buildAnimatedSpriteBanner(
         key: String,

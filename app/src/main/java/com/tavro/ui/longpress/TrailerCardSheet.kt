@@ -3,19 +3,12 @@ package com.tavro.ui.longpress
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.PowerManager
-import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,16 +19,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
@@ -45,10 +38,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,14 +53,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -80,7 +67,7 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
 import com.tavro.core.repository.ProviderRepository
 import com.tavro.ui.components.AppAsyncImage
-import com.tavro.ui.components.TavroSheetDragHandle
+import com.tavro.ui.components.TavroSlideUpSheet
 import com.tavro.ui.components.PrimaryButton
 import com.tavro.ui.components.TrailerPlayerSurface
 import com.tavro.ui.components.rememberPosterTint
@@ -91,6 +78,7 @@ import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
 import com.tavro.ui.theme.TavroGlassTokens
 import com.tavro.ui.theme.TavroMotionTokens
+import com.tavro.ui.theme.TavroSlideUpTokens
 import com.tavro.ui.theme.GoldAccent
 import com.tavro.ui.theme.LiquidGlassVariant
 import com.tavro.ui.theme.LocalAmoledMode
@@ -102,13 +90,12 @@ import com.tavro.ui.theme.ShapeFull
 import com.tavro.ui.theme.ShapeL
 import com.tavro.ui.theme.adaptiveGlassPressable
 import com.tavro.ui.theme.adaptiveGlassSurface
-import com.tavro.ui.theme.adaptiveHorizontalSafePadding
 import com.tavro.ui.theme.animateLiquidPressProgress
 import com.tavro.ui.theme.glassElevationShadow
+import com.tavro.ui.theme.pressable
 import com.tavro.ui.theme.rememberLiquidPressState
 import com.tavro.ui.theme.tabularNumbers
 import dev.chrisbanes.haze.HazeState
-import kotlinx.coroutines.launch
 
 /**
  * Style B: Cinematic 16:9 Trailer Preview Sheet (Apple TV+ style)
@@ -128,14 +115,9 @@ fun TrailerCardSheet(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = LocalLongPressHazeState.current
 ) {
-    val coroutineScope = rememberCoroutineScope()
-    val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val reduceMotion = LocalReduceMotion.current
     val isAmoled = LocalAmoledMode.current
-    val openAnim = remember { Animatable(0f) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
-    var isDismissing by remember { mutableStateOf(false) }
 
     val posterTint = rememberPosterTint(
         itemId = item.id,
@@ -143,38 +125,8 @@ fun TrailerCardSheet(
         fallbackColor = Color.White
     )
 
-    LaunchedEffect(Unit) {
-        if (reduceMotion) {
-            openAnim.snapTo(1f)
-        } else {
-            openAnim.animateTo(
-                targetValue = 1f,
-                animationSpec = TavroMotionTokens.SpringSheet
-            )
-        }
-    }
-
-    val dismissWithAnim: () -> Unit = {
-        if (!isDismissing) {
-            isDismissing = true
-            coroutineScope.launch {
-                if (!reduceMotion) {
-                    openAnim.animateTo(
-                        targetValue = 0f,
-                        animationSpec = tween(durationMillis = Motion.DurationSheetExit, easing = Motion.DrawerCurve)
-                    )
-                }
-                onDismiss()
-            }
-        }
-    }
-
-    BackHandler { dismissWithAnim() }
-
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val maxHeight = (configuration.screenHeightDp * 0.88f).dp
-    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    val windowDimensions = LocalWindowDimensions.current
 
     val powerManager = remember { context.getSystemService(Context.POWER_SERVICE) as? PowerManager }
     val isPowerSaver = powerManager?.isPowerSaveMode == true
@@ -201,7 +153,7 @@ fun TrailerCardSheet(
 
     val hasTrailer = !resolvedTrailerUrl.isNullOrBlank()
     val canAutoplay = hasTrailer && !isPowerSaver && !isDataSaver
-    val isMuted = true
+    var isMuted by remember(item.id) { mutableStateOf(true) }
     var isVideoStopped by remember { mutableStateOf(!canAutoplay) }
 
     LaunchedEffect(resolvedTrailerUrl) {
@@ -210,68 +162,16 @@ fun TrailerCardSheet(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        val animProgress = openAnim.value
-        val slideOffset = (sheetHeightPx.takeIf { it > 0f } ?: with(density) { 460.dp.toPx() }) * (1f - animProgress)
-        val totalOffsetY = slideOffset + dragOffsetY
-
-        SharedScrim(
-            onDismiss = dismissWithAnim,
-            scrimAlpha = 0.72f,
-            progress = animProgress,
-            hazeState = hazeState
-        )
-
-        val windowDimensions = LocalWindowDimensions.current
-
-        Box(
+    TavroSlideUpSheet(
+        onDismiss = onDismiss,
+        modifier = modifier,
+        heightRatio = TavroSlideUpTokens.HeightRatioRichDetail,
+        hazeState = hazeState,
+        paneTitleText = sanitizeTitle(item.title)
+    ) { sheetScope ->
+        Column(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .adaptiveHorizontalSafePadding(includeRailClearance = false)
-                .widthIn(max = Dimens.maxSheetWidth)
                 .fillMaxWidth()
-                .heightIn(max = maxHeight)
-                .graphicsLayer {
-                    translationY = totalOffsetY
-                }
-                .onGloballyPositioned { coordinates ->
-                    sheetHeightPx = coordinates.size.height.toFloat()
-                }
-                .draggable(
-                    state = rememberDraggableState { delta ->
-                        dragOffsetY = if (dragOffsetY + delta < 0f) {
-                            (dragOffsetY + delta * 0.16f).coerceAtLeast(-24f)
-                        } else {
-                            (dragOffsetY + delta).coerceAtLeast(-24f)
-                        }
-                    },
-                    orientation = Orientation.Vertical,
-                    onDragStopped = { velocity ->
-                        val pastThreshold = sheetHeightPx > 0 && dragOffsetY > sheetHeightPx * 0.28f
-                        if (pastThreshold || (dragOffsetY > 40f && velocity > 950f)) {
-                            dismissWithAnim()
-                        } else {
-                            coroutineScope.launch {
-                                Animatable(dragOffsetY).animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMedium
-                                    ),
-                                    initialVelocity = velocity * 0.25f
-                                ) {
-                                    dragOffsetY = value
-                                }
-                            }
-                        }
-                    }
-                )
-                .longPressOpticalGlassSurface(
-                    shape = LongPressSheetShape,
-                    hazeState = hazeState,
-                    isAmoled = isAmoled,
-                    isBottomSheet = true
-                )
                 .drawBehind {
                     // Subtle poster-tinted ambient top bloom behind the 16:9 cinema stage
                     if (!isAmoled && size.width >= 2f && size.height >= 2f) {
@@ -288,53 +188,44 @@ fun TrailerCardSheet(
                         )
                     }
                 }
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = Dimens.spacing20)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(bottom = Dimens.spacing20)
-            ) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    TavroSheetDragHandle()
-                }
+            TrailerCinemaStage(
+                item = item,
+                isCompactHeight = windowDimensions.isCompactHeight,
+                hasTrailer = hasTrailer,
+                resolvedTrailerUrl = resolvedTrailerUrl,
+                isResolvingTrailer = isResolvingTrailer,
+                isVideoStopped = isVideoStopped,
+                isMuted = isMuted,
+                hazeState = hazeState,
+                isAmoled = isAmoled,
+                onStopVideo = { isVideoStopped = true },
+                onStartVideo = { isVideoStopped = false },
+                onToggleMute = {
+                    try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Throwable) {}
+                    isMuted = !isMuted
+                },
+            )
 
-                TrailerCinemaStage(
-                    item = item,
-                    isCompactHeight = windowDimensions.isCompactHeight,
-                    hasTrailer = hasTrailer,
-                    resolvedTrailerUrl = resolvedTrailerUrl,
-                    isResolvingTrailer = isResolvingTrailer,
-                    isVideoStopped = isVideoStopped,
-                    isMuted = isMuted,
-                    hazeState = hazeState,
-                    isAmoled = isAmoled,
-                    onStopVideo = { isVideoStopped = true },
-                    onStartVideo = { isVideoStopped = false },
-                )
+            Spacer(modifier = Modifier.height(16.dp))
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                TrailerSheetMetaAndActions(
-                    item = item,
-                    actions = actions,
-                    posterTint = posterTint,
-                    isInWatchlist = isInWatchlist,
-                    reduceMotion = reduceMotion,
-                    hazeState = hazeState,
-                    isAmoled = isAmoled,
-                    onToggleWatchlist = {
-                        try { haptic.performHapticFeedback(HapticFeedbackType.Confirm) } catch (_: Throwable) {}
-                        isInWatchlist = !isInWatchlist
-                        actions.onToggleWatchlist()
-                    },
-                    onDismissWithAnim = dismissWithAnim,
-                )
-            }
+            TrailerSheetMetaAndActions(
+                item = item,
+                actions = actions,
+                posterTint = posterTint,
+                isInWatchlist = isInWatchlist,
+                reduceMotion = reduceMotion,
+                hazeState = hazeState,
+                isAmoled = isAmoled,
+                onToggleWatchlist = {
+                    try { haptic.performHapticFeedback(HapticFeedbackType.Confirm) } catch (_: Throwable) {}
+                    isInWatchlist = !isInWatchlist
+                    actions.onToggleWatchlist()
+                },
+                onDismissWithAnim = { sheetScope.dismiss(onDismiss) },
+            )
         }
     }
 }
@@ -352,6 +243,7 @@ private fun TrailerCinemaStage(
     isAmoled: Boolean,
     onStopVideo: () -> Unit,
     onStartVideo: () -> Unit,
+    onToggleMute: () -> Unit,
 ) {
     Box(
         modifier = Modifier
@@ -394,23 +286,33 @@ private fun TrailerCinemaStage(
         )
 
         if (hasTrailer && !isVideoStopped && resolvedTrailerUrl != null) {
-            TrailerPlayerSurface(
-                trailerUrl = resolvedTrailerUrl,
-                modifier = Modifier.fillMaxSize(),
-                startMuted = isMuted,
-                autoPlay = true,
-                onCloseVideo = onStopVideo
-            )
+            androidx.compose.runtime.key(resolvedTrailerUrl, isMuted) {
+                TrailerPlayerSurface(
+                    trailerUrl = resolvedTrailerUrl,
+                    modifier = Modifier.fillMaxSize(),
+                    startMuted = isMuted,
+                    autoPlay = true,
+                    onCloseVideo = onStopVideo
+                )
+            }
 
-            Box(
+            Row(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
+                    .align(Alignment.TopStart)
                     .padding(10.dp)
                     .clip(ShapeFull)
-                    .background(Color.Black.copy(alpha = 0.56f))
-                    .border(TavroGlassTokens.HairlineWidth, Color.White.copy(alpha = 0.22f), ShapeFull)
-                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                    .background(Color.Black.copy(alpha = 0.58f))
+                    .border(TavroGlassTokens.HairlineWidth, Color.White.copy(alpha = 0.20f), ShapeFull)
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFF758F))
+                )
                 Text(
                     text = "Trailer",
                     style = TextStyle(
@@ -419,6 +321,25 @@ private fun TrailerCinemaStage(
                         fontWeight = FontWeight.Medium,
                         color = Color.White
                     )
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(10.dp)
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .border(TavroGlassTokens.HairlineWidth, Color.White.copy(alpha = 0.22f), CircleShape)
+                    .pressable(scaleDown = 0.90f, onClick = onToggleMute),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isMuted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
+                    contentDescription = if (isMuted) "Unmute trailer" else "Mute trailer",
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp)
                 )
             }
         } else if (hasTrailer && isVideoStopped) {

@@ -70,6 +70,9 @@ class MediaSyncManager private constructor(
         val activeToken: String = ""
     )
 
+    @Volatile
+    private var traktAuthExpiredInCurrentRun = false
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val db = AppDatabase.getInstance(context)
     private val watchlistDao = db.watchlistDao()
@@ -81,6 +84,7 @@ class MediaSyncManager private constructor(
     private val traktClient = TraktClient.getInstance()
     private val simklClient = SimklClient.getInstance()
     private val httpClient = DohDns.metadataClient.newBuilder()
+        .callTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
         .dispatcher(
             okhttp3.Dispatcher().apply {
                 maxRequests = 12
@@ -286,6 +290,7 @@ class MediaSyncManager private constructor(
         val altEndpoint = if (isTv) "movie" else "tv"
 
         for (attempt in 1..2) {
+            var notFoundCount = 0
             for (endpoint in listOf(primaryEndpoint, altEndpoint)) {
                 try {
                     val apiKey = TmdbBridge.DEFAULT_API_KEY
@@ -318,11 +323,13 @@ class MediaSyncManager private constructor(
                         break
                     }
                     if (code == 404) {
+                        notFoundCount++
                         continue
                     }
                     break
                 } catch (_: Exception) {}
             }
+            if (notFoundCount >= 2) break
         }
         null
     }
@@ -562,30 +569,54 @@ class MediaSyncManager private constructor(
         }
     }
 
+    private sealed interface TraktRefreshOutcome {
+        data class Refreshed(val accessToken: String) : TraktRefreshOutcome
+        data class AuthExpired(val reason: String) : TraktRefreshOutcome
+        data class TransientError(val reason: String) : TraktRefreshOutcome
+    }
+
     /**
      * Single-flight Trakt token refresh guarded against concurrent 401 storms and disconnect races.
      */
-    suspend fun refreshTraktTokenOnUnauthorized(failedAccessToken: String): String? {
+    suspend fun refreshTraktTokenOnUnauthorized(failedAccessToken: String): String? =
+        (refreshTraktTokenDetailed(failedAccessToken) as? TraktRefreshOutcome.Refreshed)?.accessToken
+
+    private suspend fun refreshTraktTokenDetailed(failedAccessToken: String): TraktRefreshOutcome {
         return traktRefreshMutex.withLock {
             val gen = traktAuthGeneration.get()
             val storedAccess = preferencesRepository.traktAccessToken.first()
-            if (storedAccess.isBlank()) return@withLock null
-            if (storedAccess != failedAccessToken) return@withLock storedAccess
+            if (storedAccess.isBlank()) return@withLock TraktRefreshOutcome.AuthExpired("Trakt session expired — reconnect Trakt in Settings.")
+            if (storedAccess != failedAccessToken) return@withLock TraktRefreshOutcome.Refreshed(storedAccess)
 
             val refreshToken = preferencesRepository.traktRefreshToken.first()
-            if (refreshToken.isBlank()) return@withLock null
+            if (refreshToken.isBlank()) return@withLock TraktRefreshOutcome.AuthExpired("Trakt session expired — reconnect Trakt in Settings.")
 
-            val refreshed = traktClient.refreshToken(refreshToken).getOrNull() ?: return@withLock null
-            if (refreshed.accessToken.isBlank()) return@withLock null
+            val refreshRes = traktClient.refreshToken(refreshToken)
+            if (refreshRes.isFailure) {
+                val err = refreshRes.exceptionOrNull()
+                val msg = err?.message.orEmpty()
+                val httpCode = (err as? TraktClient.TraktHttpException)?.code
+                val isAuthExpired = httpCode == 400 || httpCode == 401 || msg.contains("invalid_grant", ignoreCase = true)
+                Log.w(TAG, "Trakt token refresh failed (code=$httpCode): $msg")
+                return@withLock if (isAuthExpired) {
+                    TraktRefreshOutcome.AuthExpired("Trakt session expired — reconnect Trakt in Settings.")
+                } else {
+                    TraktRefreshOutcome.TransientError(msg.ifBlank { "Unable to reach Trakt right now." })
+                }
+            }
+            val refreshed = refreshRes.getOrThrow()
+            if (refreshed.accessToken.isBlank()) {
+                return@withLock TraktRefreshOutcome.AuthExpired("Trakt session expired — reconnect Trakt in Settings.")
+            }
             if (traktAuthGeneration.get() != gen || preferencesRepository.traktAccessToken.first().isBlank()) {
-                return@withLock null
+                return@withLock TraktRefreshOutcome.AuthExpired("Trakt account disconnected.")
             }
 
             val username = preferencesRepository.traktUsername.first().ifBlank { "Trakt User" }
             val newRefresh = refreshed.refreshToken.ifBlank { refreshToken }
             preferencesRepository.setTraktAuth(refreshed.accessToken, newRefresh, username)
             Log.i(TAG, "Successfully refreshed Trakt OAuth access token")
-            refreshed.accessToken
+            TraktRefreshOutcome.Refreshed(refreshed.accessToken)
         }
     }
 
@@ -595,14 +626,34 @@ class MediaSyncManager private constructor(
     ): Pair<String, Result<T>> {
         var activeToken = initialToken
         var res = block(activeToken)
-        if (res.isFailure && res.exceptionOrNull()?.message?.contains("401") == true) {
-            val refreshed = refreshTraktTokenOnUnauthorized(activeToken)
-            if (!refreshed.isNullOrBlank()) {
-                activeToken = refreshed
-                res = block(activeToken)
+        val err = res.exceptionOrNull()
+        val isUnauthorized = (err as? TraktClient.TraktHttpException)?.code == 401 ||
+            err?.message?.contains("HTTP 401") == true
+        if (res.isFailure && isUnauthorized) {
+            when (val outcome = refreshTraktTokenDetailed(activeToken)) {
+                is TraktRefreshOutcome.Refreshed -> {
+                    activeToken = outcome.accessToken
+                    res = block(activeToken)
+                }
+                is TraktRefreshOutcome.AuthExpired -> {
+                    traktAuthExpiredInCurrentRun = true
+                    res = Result.failure(java.io.IOException(outcome.reason))
+                }
+                is TraktRefreshOutcome.TransientError -> {
+                    res = Result.failure(java.io.IOException(outcome.reason))
+                }
             }
         }
         return activeToken to res
+    }
+
+    private fun drainPendingTargetAsync() {
+        val queuedTarget = pendingTarget.getAndSet(null)
+        if (queuedTarget != null) {
+            scope.launch {
+                syncTarget(queuedTarget, force = true)
+            }
+        }
     }
 
     suspend fun syncAll(force: Boolean = false): Result<Unit> =
@@ -619,6 +670,9 @@ class MediaSyncManager private constructor(
         force: Boolean
     ): Result<Unit> = withContext(Dispatchers.IO) {
         if (!isTrackerSyncAllowed()) {
+            if (target.includesTrakt()) {
+                _traktStatusMessage.value = "Sync is disabled on Guest and Kids profiles"
+            }
             return@withContext Result.success(Unit)
         }
 
@@ -633,17 +687,26 @@ class MediaSyncManager private constructor(
             }
         }
 
-        if (syncMutex.isLocked) {
+        if (!syncMutex.tryLock()) {
             enqueuePendingTarget(target)
+            if (syncMutex.tryLock()) {
+                syncMutex.unlock()
+                drainPendingTargetAsync()
+            }
             return@withContext Result.success(Unit)
         }
 
-        val result = syncMutex.withLock {
+        val result = try {
+            traktAuthExpiredInCurrentRun = false
             if (!isTrackerSyncAllowed()) {
-                return@withLock Result.success(Unit)
-            }
+                if (target.includesTrakt()) {
+                    _traktStatusMessage.value = "Sync is disabled on Guest and Kids profiles"
+                }
+                Result.success(Unit)
+            } else {
 
             var activeTraktToken = preferencesRepository.traktAccessToken.first()
+            val storedTraktUsername = preferencesRepository.traktUsername.first()
             val simklToken = preferencesRepository.simklAccessToken.first()
             val traktGen = traktAuthGeneration.get()
             val simklGen = simklAuthGeneration.get()
@@ -654,14 +717,18 @@ class MediaSyncManager private constructor(
             val syncProfileId = currentProfileId()
 
             if (!runTrakt && !runSimkl) {
+                if (target.includesTrakt() && activeTraktToken.isBlank() && storedTraktUsername.isNotBlank()) {
+                    _traktSyncError.value = "Trakt login token missing — please reconnect Trakt."
+                    _traktStatusMessage.value = "Reconnect Trakt to resume syncing"
+                }
                 if (target == TrackerSyncTarget.ALL && activeTraktToken.isBlank() && simklToken.isBlank()) {
                     SyncCoordinator.dataMutex.withLock {
                         repairMissingLocalPosters(syncProfileId)
                     }
                     _syncStatusMessage.value = "No cloud tracking accounts connected"
                 }
-                return@withLock Result.success(Unit)
-            }
+                Result.success(Unit)
+            } else {
 
             val traktWatchlistEnabled = preferencesRepository.traktSyncWatchlist.first()
             val traktPlaybackEnabled = preferencesRepository.traktSyncPlayback.first()
@@ -692,10 +759,12 @@ class MediaSyncManager private constructor(
             val traktErrors = mutableListOf<String>()
             val simklErrors = mutableListOf<String>()
             var didMutateLocal = false
+            var ranAnyTraktSubSync = false
 
             try {
                 SyncCoordinator.dataMutex.withLock {
                     if (runTrakt && traktWatchlistEnabled && isTraktSessionStillValid(traktGen) && preferencesRepository.traktAccessToken.first().isNotBlank()) {
+                        ranAnyTraktSubSync = true
                         _traktStatusMessage.value = "Syncing Trakt watchlist…"
                         _syncStatusMessage.value = "Syncing Trakt Watchlist…"
                         val out = syncTraktWatchlistInternal(activeTraktToken, syncProfileId, traktGen)
@@ -712,7 +781,8 @@ class MediaSyncManager private constructor(
                         if (out.didMutateLocal) didMutateLocal = true
                     }
 
-                    if (runTrakt && traktPlaybackEnabled && isTraktSessionStillValid(traktGen) && preferencesRepository.traktAccessToken.first().isNotBlank()) {
+                    if (runTrakt && !traktAuthExpiredInCurrentRun && traktPlaybackEnabled && isTraktSessionStillValid(traktGen) && preferencesRepository.traktAccessToken.first().isNotBlank()) {
+                        ranAnyTraktSubSync = true
                         _traktStatusMessage.value = "Syncing resume points…"
                         _syncStatusMessage.value = "Syncing Continue Watching…"
                         val out = syncTraktPlaybackInternal(activeTraktToken, syncProfileId, traktGen)
@@ -729,7 +799,8 @@ class MediaSyncManager private constructor(
                         if (out.didMutateLocal) didMutateLocal = true
                     }
 
-                    if (runTrakt && traktHistoryEnabled && isTraktSessionStillValid(traktGen) && preferencesRepository.traktAccessToken.first().isNotBlank()) {
+                    if (runTrakt && !traktAuthExpiredInCurrentRun && traktHistoryEnabled && isTraktSessionStillValid(traktGen) && preferencesRepository.traktAccessToken.first().isNotBlank()) {
+                        ranAnyTraktSubSync = true
                         _traktStatusMessage.value = "Syncing watch history…"
                         _syncStatusMessage.value = "Syncing Trakt Watch History…"
                         val out = syncTraktHistoryInternal(activeTraktToken, syncProfileId, traktGen)
@@ -746,7 +817,8 @@ class MediaSyncManager private constructor(
                         if (out.didMutateLocal) didMutateLocal = true
                     }
 
-                    if (runTrakt && traktListsEnabled && isTraktSessionStillValid(traktGen) && preferencesRepository.traktAccessToken.first().isNotBlank()) {
+                    if (runTrakt && !traktAuthExpiredInCurrentRun && traktListsEnabled && isTraktSessionStillValid(traktGen) && preferencesRepository.traktAccessToken.first().isNotBlank()) {
+                        ranAnyTraktSubSync = true
                         _traktStatusMessage.value = "Syncing custom playlists…"
                         _syncStatusMessage.value = "Syncing Custom Playlists…"
                         val out = syncTraktListsInternal(activeTraktToken, syncProfileId, traktGen)
@@ -767,15 +839,22 @@ class MediaSyncManager private constructor(
                 var anyTimestampSaved = false
 
                 if (runTrakt && isTraktSessionStillValid(traktGen) && preferencesRepository.traktAccessToken.first().isNotBlank()) {
-                    if (traktErrors.isEmpty()) {
+                    if (!ranAnyTraktSubSync) {
+                        _traktSyncError.value = null
+                        _traktStatusMessage.value = "All Trakt sync toggles are off."
+                    } else if (traktErrors.isEmpty()) {
                         preferencesRepository.setTraktLastSyncTimestamp(timestamp)
                         anyTimestampSaved = true
                         _traktSyncError.value = null
-                        _traktStatusMessage.value = null
+                        _traktStatusMessage.value = if (!traktWatchlistEnabled) {
+                            "Synced (watchlist sync is turned off)."
+                        } else {
+                            null
+                        }
                     } else {
                         val firstErr = traktErrors.first()
                         _traktSyncError.value = firstErr
-                        _traktStatusMessage.value = "Sync warning: $firstErr"
+                        _traktStatusMessage.value = null
                     }
                 }
 
@@ -812,7 +891,7 @@ class MediaSyncManager private constructor(
                 val msg = e.message ?: "Sync encountered an unexpected error"
                 if (runTrakt && isTraktSessionStillValid(traktGen)) {
                     _traktSyncError.value = msg
-                    _traktStatusMessage.value = "Sync failed: $msg"
+                    _traktStatusMessage.value = null
                 }
                 if (runSimkl && isSimklSessionStillValid(simklGen)) {
                     _simklSyncError.value = msg
@@ -832,13 +911,11 @@ class MediaSyncManager private constructor(
                     }
                 }
             }
-        }
-
-        val queuedTarget = pendingTarget.getAndSet(null)
-        if (queuedTarget != null) {
-            scope.launch {
-                syncTarget(queuedTarget, force = true)
             }
+            }
+        } finally {
+            syncMutex.unlock()
+            drainPendingTargetAsync()
         }
 
         result
@@ -853,7 +930,8 @@ class MediaSyncManager private constructor(
         profileId: String,
         traktGen: Long
     ): SubSyncOutcome {
-        val (activeToken, result) = withTraktTokenRetry(token) { t -> traktClient.getWatchlist(t) }
+        val (initialActiveToken, result) = withTraktTokenRetry(token) { t -> traktClient.getWatchlistPaginated(t) }
+        var activeToken = initialActiveToken
         if (result.isFailure) {
             val msg = result.exceptionOrNull()?.message ?: "Failed to fetch Trakt watchlist"
             Log.w(TAG, msg)
@@ -863,12 +941,14 @@ class MediaSyncManager private constructor(
             return SubSyncOutcome(activeToken = activeToken)
         }
 
-        val remoteItems = result.getOrNull() ?: emptyList()
+        val paginated = result.getOrNull() ?: TraktClient.TraktPaginatedResult(emptyList(), false)
+        val remoteItems = paginated.items.sortedByDescending { parseIsoTimestamp(it.listed_at) ?: 0L }
         val allLocal = watchlistDao.getAllWatchlistIncludingDeleted(profileId)
         val localByMediaId = allLocal.associateBy { it.mediaId }.toMutableMap()
 
         var mutated = false
-        val removedRemoteKeys = mutableSetOf<String>()
+        val warnings = mutableListOf<String>()
+        val removedRemoteKeys = mutableSetOf<Pair<Boolean, String>>()
         val removeMovies = mutableListOf<TraktMovie>()
         val removeShows = mutableListOf<TraktShow>()
 
@@ -883,18 +963,38 @@ class MediaSyncManager private constructor(
             val title = movie?.title ?: show?.title ?: continue
             val year = movie?.year ?: show?.year
 
-            val hydrated = hydrateMediaMeta(
-                rawMediaId = tmdbId?.toString() ?: imdbId,
+            val fallbackRawId = tmdbId?.toString() ?: imdbId ?: title
+            val hydrated = withTimeoutOrNull(8_000L) {
+                hydrateMediaMeta(
+                    rawMediaId = fallbackRawId,
+                    tmdbId = tmdbId,
+                    imdbId = imdbId,
+                    title = title,
+                    year = year,
+                    isTv = !isMovie,
+                    fetchRemoteIfUncached = (tmdbId == null)
+                )
+            } ?: HydratedMediaMeta(
+                mediaId = fallbackRawId,
                 tmdbId = tmdbId,
                 imdbId = imdbId,
                 title = title,
                 year = year,
-                isTv = !isMovie
+                posterUrl = null,
+                backdropUrl = null,
+                rating = null,
+                durationMs = null
             )
 
             val existing = localByMediaId[hydrated.mediaId]
                 ?: imdbId?.let { localByMediaId[it] }
                 ?: tmdbId?.toString()?.let { localByMediaId[it] }
+
+            // Guard against Room PK ["mediaId", "profileId"] overwrite ping-pong when movie & TV share an ID.
+            if (existing != null && isMovie != existing.mediaType.equals("MOVIE", ignoreCase = true)) {
+                Log.w(TAG, "Skipping cross-type Trakt watchlist collision for mediaId=${existing.mediaId} ($title)")
+                continue
+            }
 
             val addedEpoch = parseIsoTimestamp(item.listed_at)
             when (TrackerReconciliationPolicy.decideWatchlistPull(existing, addedEpoch)) {
@@ -941,9 +1041,9 @@ class MediaSyncManager private constructor(
                     mutated = true
                 }
                 TrackerReconciliationPolicy.WatchlistPullAction.SKIP_LOCAL_TOMBSTONE_AND_REMOVE_REMOTE -> {
-                    tmdbId?.let { removedRemoteKeys.add(it.toString()) }
-                    imdbId?.let { removedRemoteKeys.add(it) }
-                    removedRemoteKeys.add(hydrated.mediaId)
+                    tmdbId?.let { removedRemoteKeys.add(isMovie to it.toString()) }
+                    imdbId?.let { removedRemoteKeys.add(isMovie to it) }
+                    removedRemoteKeys.add(isMovie to hydrated.mediaId)
                     val ids = TraktIds(tmdb = tmdbId, imdb = imdbId)
                     if (isMovie) {
                         removeMovies.add(TraktMovie(title = title, year = year, ids = ids))
@@ -970,21 +1070,40 @@ class MediaSyncManager private constructor(
         }
 
         if ((removeMovies.isNotEmpty() || removeShows.isNotEmpty()) && isTraktSessionStillValid(traktGen)) {
-            traktClient.removeFromWatchlist(
-                activeToken,
-                TraktSyncItemsPayload(movies = removeMovies, shows = removeShows)
-            )
+            val (nextTok, remRes) = withTraktTokenRetry(activeToken) { t ->
+                traktClient.removeFromWatchlist(
+                    t,
+                    TraktSyncItemsPayload(movies = removeMovies, shows = removeShows)
+                )
+            }
+            activeToken = nextTok
+            if (remRes.isFailure) {
+                Log.w(TAG, "Failed to remove tombstoned items from Trakt watchlist: ${remRes.exceptionOrNull()?.message}")
+            }
         }
 
-        val remoteTmdbIds = remoteItems.mapNotNull { it.movie?.ids?.tmdb ?: it.show?.ids?.tmdb }
-            .map { it.toString() }.filterNot { it in removedRemoteKeys }.toSet()
-        val remoteImdbIds = remoteItems.mapNotNull { it.movie?.ids?.imdb ?: it.show?.ids?.imdb }
-            .filterNot { it in removedRemoteKeys }.toSet()
-        val remoteTitles = remoteItems.filter { item ->
+        if (paginated.isTruncated) {
+            val truncMsg = "Trakt watchlist is larger than sync cap; skipped upstream push to prevent duplicates."
+            Log.w(TAG, truncMsg)
+            warnings.add(truncMsg)
+            return SubSyncOutcome(error = warnings.firstOrNull(), didMutateLocal = mutated, activeToken = activeToken)
+        }
+
+        val remoteTmdbKeys = mutableSetOf<Pair<Boolean, String>>()
+        val remoteImdbKeys = mutableSetOf<Pair<Boolean, String>>()
+        val remoteTitleKeys = mutableSetOf<Pair<Boolean, String>>()
+        for (item in remoteItems) {
+            val isMovie = item.type.equals("movie", ignoreCase = true)
             val t = (item.movie?.ids?.tmdb ?: item.show?.ids?.tmdb)?.toString()
             val im = item.movie?.ids?.imdb ?: item.show?.ids?.imdb
-            t !in removedRemoteKeys && im !in removedRemoteKeys
-        }.mapNotNull { (it.movie?.title ?: it.show?.title)?.lowercase()?.trim() }.toSet()
+            val titleKey = (item.movie?.title ?: item.show?.title)?.lowercase()?.trim()
+            val wasRemoved = (t != null && (isMovie to t) in removedRemoteKeys) ||
+                (im != null && (isMovie to im) in removedRemoteKeys)
+            if (wasRemoved) continue
+            if (t != null) remoteTmdbKeys.add(isMovie to t)
+            if (im != null) remoteImdbKeys.add(isMovie to im)
+            if (!titleKey.isNullOrBlank()) remoteTitleKeys.add(isMovie to titleKey)
+        }
 
         val unsyncedMovies = mutableListOf<TraktMovie>()
         val unsyncedShows = mutableListOf<TraktShow>()
@@ -992,22 +1111,34 @@ class MediaSyncManager private constructor(
         for (local in allLocal) {
             if (local.isDeleted || local.status.equals("COMPLETED", ignoreCase = true)) continue
             val isMovie = local.mediaType.equals("MOVIE", ignoreCase = true)
-            val hydrated = hydrateMediaMeta(
-                rawMediaId = local.mediaId,
+            val hydrated = withTimeoutOrNull(8_000L) {
+                hydrateMediaMeta(
+                    rawMediaId = local.mediaId,
+                    tmdbId = local.mediaId.toLongOrNull(),
+                    imdbId = local.mediaId.takeIf { it.startsWith("tt") },
+                    title = local.title,
+                    year = local.year,
+                    isTv = !isMovie,
+                    fetchRemoteIfUncached = local.mediaId.toLongOrNull() == null && !local.mediaId.startsWith("tt")
+                )
+            } ?: HydratedMediaMeta(
+                mediaId = local.mediaId,
                 tmdbId = local.mediaId.toLongOrNull(),
                 imdbId = local.mediaId.takeIf { it.startsWith("tt") },
                 title = local.title,
                 year = local.year,
-                isTv = !isMovie,
-                fetchRemoteIfUncached = local.mediaId.toLongOrNull() == null && !local.mediaId.startsWith("tt")
+                posterUrl = null,
+                backdropUrl = null,
+                rating = null,
+                durationMs = null
             )
 
             val tmdbId = hydrated.tmdbId
             val imdbId = hydrated.imdbId
 
-            val alreadyRemote = (tmdbId != null && remoteTmdbIds.contains(tmdbId.toString())) ||
-                (imdbId != null && remoteImdbIds.contains(imdbId)) ||
-                remoteTitles.contains(local.title.lowercase().trim())
+            val alreadyRemote = (tmdbId != null && (isMovie to tmdbId.toString()) in remoteTmdbKeys) ||
+                (imdbId != null && (isMovie to imdbId) in remoteImdbKeys) ||
+                (isMovie to local.title.lowercase().trim()) in remoteTitleKeys
 
             if (!alreadyRemote) {
                 val ids = TraktIds(tmdb = tmdbId, imdb = imdbId)
@@ -1021,12 +1152,20 @@ class MediaSyncManager private constructor(
 
         if ((unsyncedMovies.isNotEmpty() || unsyncedShows.isNotEmpty()) && isTraktSessionStillValid(traktGen)) {
             val payload = TraktSyncItemsPayload(movies = unsyncedMovies, shows = unsyncedShows)
-            val (_, pushRes) = withTraktTokenRetry(activeToken) { t -> traktClient.addToWatchlist(t, payload) }
+            val (nextTok, pushRes) = withTraktTokenRetry(activeToken) { t -> traktClient.addToWatchlist(t, payload) }
+            activeToken = nextTok
             if (pushRes.isFailure) {
-                Log.w(TAG, "Failed to push local watchlist to Trakt: ${pushRes.exceptionOrNull()?.message}")
+                val err = pushRes.exceptionOrNull()
+                val msg = if ((err as? TraktClient.TraktHttpException)?.code == 420 || err?.message?.contains("HTTP 420") == true) {
+                    "Trakt watchlist limit reached (HTTP 420)"
+                } else {
+                    err?.message ?: "Failed to push local watchlist to Trakt"
+                }
+                Log.w(TAG, "Failed to push local watchlist to Trakt: $msg")
+                warnings.add(msg)
             }
         }
-        return SubSyncOutcome(didMutateLocal = mutated, activeToken = activeToken)
+        return SubSyncOutcome(error = warnings.firstOrNull(), didMutateLocal = mutated, activeToken = activeToken)
     }
 
     /* -------------------------------------------------------------------------- */
@@ -2428,10 +2567,19 @@ class MediaSyncManager private constructor(
 
             val slug = remoteList?.ids?.slug?.takeIf { it.isNotBlank() } ?: continue
             val (tok2, existingRemoteRes) = withTraktTokenRetry(activeToken) { t ->
-                traktClient.getListItems(t, slug)
+                traktClient.getListItemsPaginated(t, slug)
             }
             activeToken = tok2
-            val existingRemoteItems = existingRemoteRes.getOrNull() ?: emptyList()
+            if (existingRemoteRes.isFailure) {
+                Log.w(TAG, "Skipping push for Trakt list '$slug': ${existingRemoteRes.exceptionOrNull()?.message}")
+                continue
+            }
+            val listPageResult = existingRemoteRes.getOrNull() ?: continue
+            if (listPageResult.isTruncated) {
+                Log.w(TAG, "Skipping push for truncated Trakt list '$slug'")
+                continue
+            }
+            val existingRemoteItems = listPageResult.items
             val remoteTmdbIds = existingRemoteItems.mapNotNull { it.movie?.ids?.tmdb ?: it.show?.ids?.tmdb }.map { it.toString() }.toSet()
             val remoteImdbIds = existingRemoteItems.mapNotNull { it.movie?.ids?.imdb ?: it.show?.ids?.imdb }.toSet()
 
@@ -2528,7 +2676,11 @@ class MediaSyncManager private constructor(
         return try {
             Instant.parse(iso).toEpochMilli()
         } catch (_: Exception) {
-            null
+            try {
+                java.time.OffsetDateTime.parse(iso).toInstant().toEpochMilli()
+            } catch (_: Exception) {
+                null
+            }
         }
     }
 
@@ -2539,26 +2691,31 @@ class MediaSyncManager private constructor(
     fun notifyPlaylistsChanged() {
         scope.launch {
             if (!isTrackerSyncAllowed()) return@launch
-            try {
-                if (syncMutex.isLocked) {
-                    enqueuePendingTarget(TrackerSyncTarget.TRAKT)
-                    return@launch
+            if (!syncMutex.tryLock()) {
+                enqueuePendingTarget(TrackerSyncTarget.TRAKT)
+                if (syncMutex.tryLock()) {
+                    syncMutex.unlock()
+                    drainPendingTargetAsync()
                 }
-                syncMutex.withLock {
-                    val traktGen = traktAuthGeneration.get()
-                    val traktToken = preferencesRepository.traktAccessToken.first()
-                    val traktListsEnabled = preferencesRepository.traktSyncLists.first()
-                    if (traktToken.isNotBlank() && traktListsEnabled && isTraktSessionStillValid(traktGen)) {
-                        val didMutate = SyncCoordinator.dataMutex.withLock {
-                            syncTraktListsInternal(traktToken, currentProfileId(), traktGen).didMutateLocal
-                        }
-                        if (didMutate) {
-                            SupabaseSyncManager.getInstance(context).scheduleSync(1500L)
-                        }
+                return@launch
+            }
+            try {
+                val traktGen = traktAuthGeneration.get()
+                val traktToken = preferencesRepository.traktAccessToken.first()
+                val traktListsEnabled = preferencesRepository.traktSyncLists.first()
+                if (traktToken.isNotBlank() && traktListsEnabled && isTraktSessionStillValid(traktGen)) {
+                    val didMutate = SyncCoordinator.dataMutex.withLock {
+                        syncTraktListsInternal(traktToken, currentProfileId(), traktGen).didMutateLocal
+                    }
+                    if (didMutate) {
+                        SupabaseSyncManager.getInstance(context).scheduleSync(1500L)
                     }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Failed async playlist sync", e)
+            } finally {
+                syncMutex.unlock()
+                drainPendingTargetAsync()
             }
         }
     }

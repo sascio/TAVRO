@@ -131,10 +131,12 @@ import com.tavro.ui.theme.LocalUiBlurEnabled
 import com.tavro.ui.theme.Motion
 import com.tavro.ui.theme.animateLiquidPressProgress
 import com.tavro.ui.theme.appleFrostedEdgeIllumination
+import com.tavro.ui.theme.floatingBarFloorScrimBrush
 import com.tavro.ui.theme.glassElevationShadow
 import com.tavro.ui.theme.isLowEndHardware
 import com.tavro.ui.theme.liquidGlassButtonEdgeOverlay
 import com.tavro.ui.theme.rememberLiquidPressState
+import dev.chrisbanes.haze.HazeInputScale
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
@@ -209,6 +211,7 @@ fun FloatingNavbar(
     isVisible: Boolean = true,
     profileAvatarId: String = com.tavro.data.profile.DEFAULT_AVATAR_ID,
     profileName: String = "",
+    showProfileUnreadDot: Boolean = false,
     onProfileLongPress: (() -> Unit)? = null,
 ) {
     val hazeState = LocalNavbarHazeState.current
@@ -362,29 +365,52 @@ fun FloatingNavbar(
     }
     val effectiveBarHeight = Dimens.navBarHeight
 
+    val floorScrimBase = TavroGlassTokens.backdropBaseColor(LocalAmoledMode.current)
+    val floorScrimBrush = remember(floorScrimBase) {
+        floatingBarFloorScrimBrush(baseColor = floorScrimBase, maxAlpha = 0.68f)
+    }
+
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .graphicsLayer {
-                val t = visibilityProgress.coerceIn(0f, 1f)
-                val smoothT = t * t * (3f - 2f * t)
-                translationY = (1f - t) * hideDistancePx
-                alpha = if (reduceMotion) {
-                    t
-                } else {
-                    val low = if (style == NavbarStyle.FLOATING) 0.20f else 0.14f
-                    val span = if (style == NavbarStyle.FLOATING) 0.72f else 0.76f
-                    ((t - low) / span).coerceIn(0f, 1f)
-                }
-                if (!reduceMotion && style == NavbarStyle.FLOATING) {
-                    val s = 0.88f + 0.12f * smoothT
-                    scaleX = s
-                    scaleY = s
-                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.85f)
-                }
-            },
+        modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.BottomCenter
     ) {
+        // Full-width floor scrim stays edge-to-edge without scaling inward during hide/show
+        if (style == NavbarStyle.FLOATING) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        val t = visibilityProgress.coerceIn(0f, 1f)
+                        if (t > 0.005f) {
+                            drawRect(brush = floorScrimBrush, alpha = t)
+                        }
+                    }
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val t = visibilityProgress.coerceIn(0f, 1f)
+                    val smoothT = t * t * (3f - 2f * t)
+                    translationY = (1f - t) * hideDistancePx
+                    alpha = if (reduceMotion) {
+                        t
+                    } else {
+                        val low = if (style == NavbarStyle.FLOATING) 0.20f else 0.14f
+                        val span = if (style == NavbarStyle.FLOATING) 0.72f else 0.76f
+                        ((t - low) / span).coerceIn(0f, 1f)
+                    }
+                    if (!reduceMotion && style == NavbarStyle.FLOATING) {
+                        val s = 0.88f + 0.12f * smoothT
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.85f)
+                    }
+                },
+            contentAlignment = Alignment.BottomCenter
+        ) {
         val barVerticalMargin = when (style) {
             NavbarStyle.FLOATING -> Dimens.spacing12
             NavbarStyle.DOCKED -> 0.dp
@@ -411,7 +437,21 @@ fun FloatingNavbar(
                 modifier = Modifier
                     .navigationBarsPadding()
                     .padding(horizontal = Dimens.spacing16, vertical = barVerticalMargin)
-                    .widthIn(max = 420.dp),
+                    .widthIn(max = 420.dp)
+                    // Swallow only unconsumed near-miss releases inside the pill dead-zone gap
+                    .pointerInput(effectivelyVisible) {
+                        if (!effectivelyVisible) return@pointerInput
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                                event.changes.forEach { change ->
+                                    if (!change.isConsumed && !change.pressed && change.previousPressed) {
+                                        change.consume()
+                                    }
+                                }
+                            }
+                        }
+                    },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -482,6 +522,7 @@ fun FloatingNavbar(
                     visibilityProgress = visibilityProgress,
                     isLiquidGlass = isLiquidGlass,
                     reduceMotion = reduceMotion,
+                    showUnreadDot = showProfileUnreadDot,
                     onClick = {
                         if (isProfileSelected) {
                             onTabReselected?.invoke(NavTab.PROFILE)
@@ -556,6 +597,7 @@ fun FloatingNavbar(
             }
         }
     }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -570,6 +612,7 @@ private fun DetachedProfileAvatarOrb(
     visibilityProgress: Float,
     isLiquidGlass: Boolean,
     reduceMotion: Boolean,
+    showUnreadDot: Boolean = false,
     reportWalkthroughTarget: Boolean = true,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
@@ -634,83 +677,101 @@ private fun DetachedProfileAvatarOrb(
                         pressProgress = orbPressProgress
                     )
                 } else Modifier
-            )
-            .registerAsOverlayHazeSource(
-                hazeState = overlayHaze,
-                zIndex = 2f,
-                active = visibilityProgress > 0.01f
-            )
-            .clip(CircleShape)
-            .then(
-                if (!isLiquidGlass) {
-                    Modifier.frostedGlassSurface(shape = CircleShape, hazeState = hazeState)
-                } else Modifier
             ),
         contentAlignment = Alignment.Center
     ) {
-        if (isLiquidGlass && visibilityProgress > 0.01f) {
-            LiquidGlassBackdropLayer(
-                shape = CircleShape,
-                cornerRadius = cornerRadius,
-                hazeState = hazeState,
-                lensCenterNormalized = Offset(0.5f, 0.5f),
-                pressProgress = orbPressProgress,
-                preset = LiquidGlassPreset.COMPACT_PILL,
-                modifier = Modifier.matchParentSize()
-            )
-        }
-
         Box(
             modifier = Modifier
                 .matchParentSize()
+                .registerAsOverlayHazeSource(
+                    hazeState = overlayHaze,
+                    zIndex = 2f,
+                    active = visibilityProgress > 0.01f
+                )
+                .clip(CircleShape)
                 .then(
-                    if (isLiquidGlass) {
-                        Modifier.liquidGlassButtonEdgeOverlay(
-                            shape = CircleShape,
-                            isAmoled = isAmoled,
-                            variant = LiquidGlassVariant.DARK_CRYSTAL,
-                            pressProgress = orbPressProgress,
-                            lightState = lightState
-                        )
+                    if (!isLiquidGlass) {
+                        Modifier.frostedGlassSurface(shape = CircleShape, hazeState = hazeState)
                     } else Modifier
-                )
-                .semantics {
-                    this.role = Role.Tab
-                    this.selected = isSelected
-                    this.contentDescription = a11yLabel
-                }
-                .combinedClickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    role = Role.Tab,
-                    onClick = handleActivate,
-                    onLongClickLabel = if (onLongClick != null) "Switch profile" else null,
-                    onLongClick = if (onLongClick != null) {
-                        {
-                            try {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            } catch (_: Exception) {}
-                            onLongClick()
-                        }
-                    } else {
-                        null
-                    }
-                )
-                .tvFocusable(
-                    shape = CircleShape,
-                    focusedScale = 1.04f,
-                    onClick = handleActivate
                 ),
             contentAlignment = Alignment.Center
         ) {
-            ProfileAvatarImage(
-                avatarId = profileAvatarId,
-                size = innerAvatarSize,
-                borderColor = if (isSelected) Color.White.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.18f),
-                borderWidth = if (isSelected) 2.dp else 0.75.dp,
-                contentDescription = null,
-                animate = false,
-                modifier = Modifier.clip(CircleShape)
+            if (isLiquidGlass && visibilityProgress > 0.01f) {
+                LiquidGlassBackdropLayer(
+                    shape = CircleShape,
+                    cornerRadius = cornerRadius,
+                    hazeState = hazeState,
+                    lensCenterNormalized = Offset(0.5f, 0.5f),
+                    pressProgress = orbPressProgress,
+                    preset = LiquidGlassPreset.COMPACT_PILL,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .then(
+                        if (isLiquidGlass) {
+                            Modifier.liquidGlassButtonEdgeOverlay(
+                                shape = CircleShape,
+                                isAmoled = isAmoled,
+                                variant = LiquidGlassVariant.DARK_CRYSTAL,
+                                pressProgress = orbPressProgress,
+                                lightState = lightState
+                            )
+                        } else Modifier
+                    )
+                    .semantics {
+                        this.role = Role.Tab
+                        this.selected = isSelected
+                        this.contentDescription = a11yLabel
+                    }
+                    .combinedClickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Tab,
+                        onClick = handleActivate,
+                        onLongClickLabel = if (onLongClick != null) "Switch profile" else null,
+                        onLongClick = if (onLongClick != null) {
+                            {
+                                try {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                } catch (_: Exception) {}
+                                onLongClick()
+                            }
+                        } else {
+                            null
+                        }
+                    )
+                    .tvFocusable(
+                        shape = CircleShape,
+                        focusedScale = 1.04f,
+                        onClick = handleActivate
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                ProfileAvatarImage(
+                    avatarId = profileAvatarId,
+                    size = innerAvatarSize,
+                    borderColor = if (isSelected) Color.White.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.18f),
+                    borderWidth = if (isSelected) 2.dp else 0.75.dp,
+                    contentDescription = null,
+                    animate = false,
+                    modifier = Modifier.clip(CircleShape)
+                )
+            }
+        }
+        // Rendered as an unclipped sibling so the circular orb mask never cuts off the unread dot.
+        if (showUnreadDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 2.dp, end = 2.dp)
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF6EF2B7))
+                    .border(1.5.dp, Color(0xFF0A0A0D), CircleShape)
             )
         }
     }
@@ -1446,6 +1507,7 @@ private fun Modifier.frostedGlassSurface(
     hazeState: HazeState?
 ): Modifier = composed {
     val uiBlurEnabled = LocalUiBlurEnabled.current
+    val glassPerfMode = com.tavro.ui.theme.LocalGlassPerformanceMode.current
     val isAmoled = LocalAmoledMode.current
     val isLowEnd = LocalContext.current.isLowEndHardware()
     val fallbackColor = GlassDefaults.navbarFallback(isAmoled)
@@ -1460,6 +1522,9 @@ private fun Modifier.frostedGlassSurface(
                     blurRadius = TavroGlassTokens.AppleFrostBlurRadius
                     tints = GlassDefaults.appleNavbarTints(isAmoled)
                     noiseFactor = TavroGlassTokens.AppleFrostNoiseFactor
+                    inputScale = HazeInputScale.Fixed(
+                        TavroGlassTokens.effectiveHazeInputScale(glassPerfMode)
+                    )
                     fallbackTint = HazeTint(fallbackColor)
                 }
             } else {
@@ -1507,6 +1572,7 @@ fun FrostedNavigationRail(
     modifier: Modifier = Modifier,
     profileAvatarId: String = com.tavro.data.profile.DEFAULT_AVATAR_ID,
     profileName: String = "",
+    showProfileUnreadDot: Boolean = false,
     onProfileLongPress: (() -> Unit)? = null,
 ) {
     val hazeState = LocalNavbarHazeState.current
@@ -1715,6 +1781,7 @@ fun FrostedNavigationRail(
                         visibilityProgress = visibilityProgress,
                         isLiquidGlass = isLiquidGlass,
                         reduceMotion = reduceMotion,
+                        showUnreadDot = showProfileUnreadDot,
                         reportWalkthroughTarget = true,
                         onClick = {
                             if (isProfileSelected) {

@@ -289,6 +289,14 @@
     <string name="settings_haptic_feedback_subtitle">Tactile vibration on taps, toggles, and gestures</string>
     <string name="settings_glass_blur_title">Glass blur effects</string>
     <string name="settings_glass_blur_subtitle">Frosted blur behind menus and dialogs</string>
+    <string name="settings_glass_perf_title">Glass performance mode</string>
+    <string name="settings_glass_perf_subtitle">Lighter blur without lens refraction for smoother scrolling &amp; battery</string>
+    <string name="settings_progressive_blur_title">Progressive header blur</string>
+    <string name="settings_progressive_blur_subtitle">Feathers the top scroll edge smoothly into content</string>
+    <string name="settings_refresh_rate_title">Display refresh rate</string>
+    <string name="settings_refresh_rate_auto">Auto</string>
+    <string name="settings_refresh_rate_auto_desc">Follows system adaptive refresh rate</string>
+    <string name="settings_refresh_rate_fixed_desc">Prefers %1$d Hz when supported</string>
     <string name="settings_amoled_title">AMOLED true black</string>
     <string name="settings_amoled_subtitle">Pure black background without ambient haze for OLED screens</string>
     <string name="settings_appearance_reset_pill">Reset interface defaults</string>
@@ -308,9 +316,21 @@
 
     <!-- Settings Root & Categories -->
     <string name="settings_search_placeholder">Search settings</string>
+    <string name="settings_search_short_placeholder">Search</string>
+    <string name="settings_search_cancel">Cancel</string>
+    <string name="settings_search_recent">Recent</string>
+    <string name="settings_search_suggestions">Suggestions</string>
+    <string name="settings_search_clear_recent">Clear</string>
+    <string name="settings_search_quick_jump">Quick jump</string>
     <string name="settings_search_clear_desc">Clear search</string>
-    <string name="settings_search_empty_title">No matching settings</string>
-    <string name="settings_search_empty_hint">Try searching for playback, card scale, or plugins</string>
+    <string name="settings_search_empty_title">No settings match \"%1$s\"</string>
+    <string name="settings_search_empty_hint">Try searching by page, feature, or codec</string>
+    <string name="settings_google_cloud_title">Google Cloud</string>
+    <string name="settings_section_community">Community</string>
+    <string name="settings_section_system">System</string>
+    <string name="settings_profile_kids_locked">Kids · PIN locked</string>
+    <string name="settings_account_unlock">Unlock</string>
+    <string name="settings_version_footer">Tavro %1$s</string>
     <string name="settings_search_result_subtitle">%1$s: %2$s</string>
     <string name="settings_account_manage_hint">Switch or manage accounts</string>
     <string name="settings_profile_kids">Kids</string>
@@ -388,6 +408,17 @@
     <string name="home_share_chooser">Share %1$s</string>
     <string name="home_moved_to_status">Moved to %1$s</string>
     <string name="home_added_to_status">Added to %1$s</string>
+    <string name="home_provider_showing">Showing %1$s on Home</string>
+    <string name="home_provider_loading">Loading %1$s…</string>
+    <string name="home_provider_clear">Clear</string>
+    <string name="home_browse_by_provider">Browse by Provider</string>
+    <string name="home_movies_on">Movies on</string>
+    <string name="home_series_on">TV Series on</string>
+    <string name="home_view_more">View more</string>
+    <string name="home_show_less">Show less</string>
+    <string name="home_load_more">Load more</string>
+    <string name="home_loading_more">Loading…</string>
+    <string name="home_all_loaded">All %1$d loaded</string>
 
     <!-- Search Screen -->
     <string name="search_headline_single">Find something.</string>
@@ -472,12 +503,12 @@
     <string name="library_season_episode_full">Season %1$d, Episode %2$d</string>
     <string name="library_type_tv_series">TV Series</string>
     <string name="library_type_movie">Movie</string>
-    <string name="library_dialog_delete_downloads_title">Delete Selected Downloads?</string>
-    <string name="library_dialog_remove_saved_title">Remove from Saved?</string>
-    <string name="library_dialog_delete_downloads_one">Are you sure you want to permanently delete 1 downloaded item from local device storage?</string>
-    <string name="library_dialog_delete_downloads_many">Are you sure you want to permanently delete %1$d downloaded items from local device storage?</string>
-    <string name="library_dialog_remove_saved_one">Are you sure you want to remove 1 selected title from your saved library?</string>
-    <string name="library_dialog_remove_saved_many">Are you sure you want to remove %1$d selected titles from your saved library?</string>
+    <string name="library_dialog_delete_downloads_title">Delete downloads?</string>
+    <string name="library_dialog_remove_saved_title">Remove from saved?</string>
+    <string name="library_dialog_delete_downloads_one">Deletes 1 downloaded item from this device.</string>
+    <string name="library_dialog_delete_downloads_many">Deletes %1$d downloaded items from this device.</string>
+    <string name="library_dialog_remove_saved_one">Removes 1 title from your saved library.</string>
+    <string name="library_dialog_remove_saved_many">Removes %1$d titles from your saved library.</string>
     <string name="library_action_delete">Delete</string>
     <string name="library_action_remove">Remove</string>
     <string name="library_multi_preview">%1$s, +%2$d more</string>
@@ -533,8 +564,8 @@
     <string name="library_playlists_empty_title">No playlists yet</string>
     <string name="library_playlists_empty_subtitle">Create a playlist to organize movies and series.</string>
     <string name="library_create_playlist">Create playlist</string>
-    <string name="library_delete_playlist_title">Delete Playlist?</string>
-    <string name="library_delete_playlist_message">Are you sure you want to delete \"%1$s\"? This collection cannot be recovered.</string>
+    <string name="library_delete_playlist_title">Delete playlist?</string>
+    <string name="library_delete_playlist_message">Deletes \"%1$s\" permanently. Titles stay in Saved.</string>
     <string name="library_titles_one">1 title</string>
     <string name="library_titles_many">%1$d titles</string>
     <string name="library_new_playlist">New playlist</string>
@@ -747,6 +778,10 @@
     <string name="player_aspect_fill_badge">Fill Screen</string>
     <string name="player_aspect_16_9_badge">16:9 Widescreen</string>
     <string name="player_aspect_stretch_badge">Stretch to Fill</string>
+    <string name="player_rotate_to_portrait_desc">Switch to Portrait</string>
+    <string name="player_rotate_to_landscape_desc">Switch to Landscape</string>
+    <string name="player_orientation_portrait_badge">Portrait</string>
+    <string name="player_orientation_landscape_badge">Landscape</string>
     <string name="player_decoder_desc">Video Decoder: %1$s</string>
     <string name="player_decoder_auto">Auto</string>
     <string name="player_unlock_short">Unlock</string>
@@ -776,7 +811,9 @@
     <string name="support_provider_razorpay_subtitle">India · UPI, GPay, PhonePe, Paytm &amp; Cards</string>
     <string name="support_provider_razorpay_soon">Coming soon — UPI &amp; Indian cards</string>
     <string name="support_copy_email_hint">Signed-in email: %1$s</string>
-    <string name="support_claim_id_hint">Support ID, Ko-fi tx ID, or Razorpay ID (pay_...)</string>
+    <string name="support_provider_patreon_title">Patreon</string>
+    <string name="support_provider_patreon_subtitle">Global · Cards, PayPal &amp; Memberships</string>
+    <string name="support_claim_id_hint">Ko-fi tx ID, Patreon ID, or GitHub handle</string>
 
     <!-- Home Screen Catalog & Widget Localization (Issue #52) -->
     <string name="action_see_all">See all</string>
@@ -1039,4 +1076,61 @@
     <string name="settings_layout_reset_pill">Reset layout defaults</string>
     <string name="settings_layout_reset_title">Reset layout defaults?</string>
     <string name="settings_layout_reset_message">Restore catalog, poster, detail, episode and trailer preview defaults without changing appearance.</string>
+
+    <!-- OAuth Tracker Connect Dialogs (pending translation wave) -->
+    <string name="oauth_pkce_subtitle" translatable="false">OAuth 2.0 PKCE</string>
+    <string name="oauth_continue_browser" translatable="false">Continue in browser</string>
+    <string name="oauth_trakt_helper" translatable="false">Authorize Trakt in your browser to return automatically with your session.</string>
+    <string name="oauth_simkl_helper" translatable="false">Authorize Simkl in your browser to return automatically with your session.</string>
+    <string name="oauth_paste_label" translatable="false">Or paste redirect URL / code</string>
+    <string name="oauth_paste_placeholder" translatable="false">Paste redirect URL or code…</string>
+    <string name="oauth_paste_btn" translatable="false">Paste</string>
+    <string name="oauth_clear_field_desc" translatable="false">Clear field</string>
+    <string name="oauth_close_desc" translatable="false">Close %1$s sign-in</string>
+    <string name="oauth_verifying" translatable="false">Verifying…</string>
+    <string name="oauth_verify_link" translatable="false">Verify &amp; link</string>
+    <string name="oauth_browser_err" translatable="false">No browser found to open the authorization link.</string>
+
+    <!-- Google AI Studio Key Sheet (pending translation wave) -->
+    <string name="gemini_sheet_title" translatable="false">Google AI Studio key</string>
+    <string name="gemini_sheet_saved_sub" translatable="false">Key %1$s saved on this phone</string>
+    <string name="gemini_sheet_free_sub" translatable="false">Free with any Google account · No card needed</string>
+    <string name="gemini_close_desc" translatable="false">Close</string>
+    <string name="gemini_models_title" translatable="false">Working models on your key</string>
+    <string name="gemini_models_empty" translatable="false">Tap Refresh to scan all live models</string>
+    <string name="gemini_models_count_one" translatable="false">1 verified model unlocked on your tier</string>
+    <string name="gemini_models_count_many" translatable="false">%1$d verified models unlocked on your tier</string>
+    <string name="gemini_refresh" translatable="false">Refresh</string>
+    <string name="gemini_scanning" translatable="false">Scanning…</string>
+    <string name="gemini_auto" translatable="false">Auto</string>
+    <string name="gemini_auto_uses" translatable="false">Uses %1$s (auto-fallback if busy)</string>
+    <string name="gemini_auto_fallback" translatable="false">Picks the newest working model automatically</string>
+    <string name="gemini_badge_recommended" translatable="false">Recommended</string>
+    <string name="gemini_change_key" translatable="false">Change key</string>
+    <string name="gemini_hide_key_form" translatable="false">Hide key form</string>
+    <string name="gemini_remove" translatable="false">Remove</string>
+    <string name="gemini_remove_title" translatable="false">Remove saved API key?</string>
+    <string name="gemini_remove_msg" translatable="false">Deletes your Google AI Studio key from this device. Recommendations will stay paused until you add a key again.</string>
+    <string name="gemini_remove_confirm" translatable="false">Remove</string>
+    <string name="gemini_step1_title" translatable="false">Open Google AI Studio</string>
+    <string name="gemini_step1_sub" translatable="false">Sign in with Google to get a free key.</string>
+    <string name="gemini_open" translatable="false">Open</string>
+    <string name="gemini_step2_title" translatable="false">Tap \"Create API key\" and copy it</string>
+    <string name="gemini_step2_sub" translatable="false">Starts with AIza… (or AQ… for newer keys)</string>
+    <string name="gemini_step3_title" translatable="false">Paste your key</string>
+    <string name="gemini_step3_sub" translatable="false">Automatically tests every live Gemini model available on your key.</string>
+    <string name="gemini_key_placeholder" translatable="false">Paste API key…</string>
+    <string name="gemini_paste" translatable="false">Paste</string>
+    <string name="gemini_connect" translatable="false">Connect</string>
+    <string name="gemini_testing_models" translatable="false">Testing live models on your key…</string>
+    <string name="gemini_privacy_note" translatable="false">Encrypted on this phone only. Never synced or sent to Tavro.</string>
+    <string name="gemini_show_key_desc" translatable="false">Show key</string>
+    <string name="gemini_hide_key_desc" translatable="false">Hide key</string>
+    <string name="gemini_connected_one" translatable="false">Connected · 1 working model%1$s</string>
+    <string name="gemini_connected_many" translatable="false">Connected · %1$d working models%2$s</string>
+    <string name="gemini_paid_only_hidden" translatable="false"> · paid-only hidden</string>
+    <string name="gemini_updated_one" translatable="false">Updated · 1 working model verified</string>
+    <string name="gemini_updated_many" translatable="false">Updated · %1$d working models verified</string>
+    <string name="gemini_no_saved_key" translatable="false">No saved API key found.</string>
+    <string name="gemini_refresh_err" translatable="false">Couldn\'t refresh models.</string>
 </resources>

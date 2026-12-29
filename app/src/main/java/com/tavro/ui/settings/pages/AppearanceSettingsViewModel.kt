@@ -6,7 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.tavro.core.model.ContentRegionPreset
 import com.tavro.data.preferences.*
 import com.tavro.ui.longpress.LongPressSheetStyle
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -57,11 +59,35 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
     private val _glassStyle = kotlinx.coroutines.flow.MutableStateFlow(GlassStyle.LIQUID)
     val glassStyle: StateFlow<GlassStyle> = _glassStyle
 
+    private val _settingsAmbienceSource = kotlinx.coroutines.flow.MutableStateFlow(SettingsAmbienceSource.BANNER)
+    val settingsAmbienceSource: StateFlow<SettingsAmbienceSource> = _settingsAmbienceSource
+
+    private val _glassPerformanceMode = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val glassPerformanceMode: StateFlow<Boolean> = _glassPerformanceMode
+
+    private val _progressiveTopBlur = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val progressiveTopBlur: StateFlow<Boolean> = _progressiveTopBlur
+
+    private val _preferredRefreshRateHz = kotlinx.coroutines.flow.MutableStateFlow(0)
+    val preferredRefreshRateHz: StateFlow<Int> = _preferredRefreshRateHz
+
     private val _mediaDetailsLayoutStyle = kotlinx.coroutines.flow.MutableStateFlow(prefs.cachedMediaDetailsLayoutStyle)
     val mediaDetailsLayoutStyle: StateFlow<MediaDetailsLayoutStyle> = _mediaDetailsLayoutStyle
 
     private val _episodeLayoutStyle = kotlinx.coroutines.flow.MutableStateFlow(EpisodeLayoutStyle.HORIZONTAL)
     val episodeLayoutStyle: StateFlow<EpisodeLayoutStyle> = _episodeLayoutStyle
+
+    private val _appIconId = kotlinx.coroutines.flow.MutableStateFlow(
+        com.tavro.data.icons.AppIconManager.getActiveIconId(application)
+    )
+    val appIconId: StateFlow<String> = _appIconId
+
+    val typographyState: StateFlow<TypographyPreferencesState> = prefs.typographyState
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = AppFontManager.readSyncState(application)
+        )
 
     init {
         viewModelScope.launch {
@@ -106,10 +132,28 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
             prefs.glassStyle.collect { _glassStyle.value = it }
         }
         viewModelScope.launch {
+            prefs.settingsAmbienceSource.collect { _settingsAmbienceSource.value = it }
+        }
+        viewModelScope.launch {
+            prefs.glassPerformanceMode.collect { _glassPerformanceMode.value = it }
+        }
+        viewModelScope.launch {
+            prefs.progressiveTopBlur.collect { _progressiveTopBlur.value = it }
+        }
+        viewModelScope.launch {
+            prefs.preferredRefreshRateHz.collect { _preferredRefreshRateHz.value = it }
+        }
+        viewModelScope.launch {
             prefs.mediaDetailsLayoutStyle.collect { _mediaDetailsLayoutStyle.value = it }
         }
         viewModelScope.launch {
             prefs.episodeLayoutStyle.collect { _episodeLayoutStyle.value = it }
+        }
+        viewModelScope.launch {
+            prefs.appIconId.collect { savedId ->
+                _appIconId.value = com.tavro.data.icons.AppIconManager.getActiveIconId(getApplication())
+                    .ifBlank { savedId }
+            }
         }
     }
 
@@ -197,11 +241,28 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
         _glassStyle.value = style
         viewModelScope.launch {
             prefs.setGlassStyle(style)
-            if (style == GlassStyle.LIQUID && !_uiBlurEnabled.value) {
-                _uiBlurEnabled.value = true
-                prefs.setUiBlurEnabled(true)
-            }
         }
+    }
+
+    fun setSettingsAmbienceSource(source: SettingsAmbienceSource) {
+        _settingsAmbienceSource.value = source
+        viewModelScope.launch { prefs.setSettingsAmbienceSource(source) }
+    }
+
+    fun setGlassPerformanceMode(enabled: Boolean) {
+        _glassPerformanceMode.value = enabled
+        viewModelScope.launch { prefs.setGlassPerformanceMode(enabled) }
+    }
+
+    fun setProgressiveTopBlur(enabled: Boolean) {
+        _progressiveTopBlur.value = enabled
+        viewModelScope.launch { prefs.setProgressiveTopBlur(enabled) }
+    }
+
+    fun setPreferredRefreshRateHz(hz: Int) {
+        val clean = hz.coerceAtLeast(0)
+        _preferredRefreshRateHz.value = clean
+        viewModelScope.launch { prefs.setPreferredRefreshRateHz(clean) }
     }
 
     fun setMediaDetailsLayoutStyle(style: MediaDetailsLayoutStyle) {
@@ -212,6 +273,17 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
     fun setEpisodeLayoutStyle(style: EpisodeLayoutStyle) {
         _episodeLayoutStyle.value = style
         viewModelScope.launch { prefs.setEpisodeLayoutStyle(style) }
+    }
+
+    fun selectAppIcon(iconId: String, entitlements: com.tavro.core.gifts.EntitlementSnapshot): Boolean {
+        val option = com.tavro.data.icons.AppIconManager.findById(iconId) ?: return false
+        if (!com.tavro.data.icons.AppIconManager.isUnlocked(option, entitlements)) return false
+        val applied = com.tavro.data.icons.AppIconManager.applyAppIcon(getApplication(), option.id)
+        if (applied) {
+            _appIconId.value = option.id
+            viewModelScope.launch { prefs.setAppIconId(option.id) }
+        }
+        return applied
     }
 
     fun resetLayoutDefaults() {
@@ -230,9 +302,14 @@ class AppearanceSettingsViewModel(application: Application) : AndroidViewModel(a
     fun resetAppearanceDefaults() {
         setUiBlurEnabled(true)
         setGlassStyle(GlassStyle.LIQUID)
+        setSettingsAmbienceSource(SettingsAmbienceSource.BANNER)
+        setGlassPerformanceMode(false)
+        setProgressiveTopBlur(false)
+        setPreferredRefreshRateHz(0)
         setReduceMotion(false)
         setHapticFeedbackEnabled(true)
         setAmoledMode(true)
+        selectAppIcon(com.tavro.data.icons.AppIconManager.DEFAULT_ICON_ID, com.tavro.core.gifts.EntitlementSnapshot.EMPTY)
     }
 
     fun resetDefaults() {

@@ -10,6 +10,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsPagesOverhaulTest {
+    @Test
+    fun newControlsStayInTheRightSettingsSections() {
+        val entries = com.tavro.ui.settings.search.getAllSettingsSearchEntries().associateBy { it.id }
+        assertEquals(SettingsPage.Layout, entries["stream_badges"]?.page)
+        assertEquals(SettingsPage.Appearance, entries["app_icon"]?.page)
+        assertEquals(SettingsPage.Appearance, entries["glass_performance"]?.page)
+        assertEquals(SettingsPage.Appearance, entries["settings_ambience"]?.page)
+        assertEquals(SettingsPage.Playback, entries["subtitle_studio"]?.page)
+    }
+
 
     @Test
     fun testSettingsTokensMonochromeIntegrity() {

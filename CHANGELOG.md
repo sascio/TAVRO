@@ -1,5 +1,7 @@
 ## Unreleased
 
+- Integrated the v1.9.8–v1.9.11 feature range with independent TAVRO branding, free cosmetics and account/backend preservation; see [verification](docs/UPDATE_1911_VERIFICATION.md).
+
 - Optional muted automatic trailer previews in the Home hero and media details, with independent Home Layout and Detail Page toggles, sound and start delay (off by default).
 
 - Updated localization/RTL, typography, metadata and fuzzy search.

@@ -82,6 +82,7 @@ fun OfflineBanner(
             contentAlignment = Alignment.Center
         ) {
             val isLiquidGlass = LocalGlassStyle.current == com.tavro.data.preferences.GlassStyle.LIQUID
+            val glassPerfMode = com.tavro.ui.theme.LocalGlassPerformanceMode.current
             val pillSurfaceModifier = Modifier
                 .clip(ShapeFull)
                 .then(
@@ -102,6 +103,9 @@ fun OfflineBanner(
                                 listOf(HazeTint(bannerFill))
                             }
                             noiseFactor = if (isLiquidGlass) 0f else TavroGlassTokens.NoiseFactor
+                            inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(
+                                TavroGlassTokens.effectiveHazeInputScale(glassPerfMode)
+                            )
                             fallbackTint = HazeTint(fallbackFill)
                         }
                     } else {

@@ -168,6 +168,7 @@ fun ReleaseStatusBadge(
     val uiBlurEnabled = LocalUiBlurEnabled.current
     val isLowEnd = remember(context) { context.isLowEndHardware() }
     val isLiquidGlass = com.tavro.ui.theme.LocalGlassStyle.current == com.tavro.data.preferences.GlassStyle.LIQUID
+    val glassPerfMode = com.tavro.ui.theme.LocalGlassPerformanceMode.current
     val isUsingHaze = uiBlurEnabled && !isLowEnd && hazeState != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val fallbackScrim = TavroGlassTokens.fallbackFill(isAmoled)
     val glassFill = TavroGlassTokens.chromeFill(isAmoled)
@@ -199,6 +200,9 @@ fun ReleaseStatusBadge(
                         )
                     }
                     noiseFactor = if (isLiquidGlass) 0f else TavroGlassTokens.NoiseFactor
+                    inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(
+                        TavroGlassTokens.effectiveHazeInputScale(glassPerfMode)
+                    )
                     fallbackTint = HazeTint(fallbackScrim)
                 }
             } else {

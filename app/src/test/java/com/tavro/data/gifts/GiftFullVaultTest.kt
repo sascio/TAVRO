@@ -54,7 +54,7 @@ class GiftFullVaultTest {
             snap.hasAllCosmeticsAccess,
         )
         assertEquals(18, snap.unlockedAvatars().size)
-        assertEquals(9, snap.unlockedPixelBanners().size)
+        assertEquals(10, snap.unlockedPixelBanners().size)
 
         // Account switch path (hydrate with a different user than stored) re-emits full vault.
         giftManager.hydrateFromDisk("user-b")
@@ -74,7 +74,7 @@ class GiftFullVaultTest {
 
         assertTrue(snap.hasAllCosmeticsAccess)
         assertEquals(18, snap.unlockedAvatars().size)
-        assertEquals(9, snap.unlockedPixelBanners().size)
+        assertEquals(10, snap.unlockedPixelBanners().size)
     }
 
     @Test

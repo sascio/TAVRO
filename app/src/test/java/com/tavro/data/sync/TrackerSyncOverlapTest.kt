@@ -73,11 +73,12 @@ class TrackerSyncOverlapTest {
     fun testWatchlistTombstoneBlocksResurrectionAndRequestsRemoteRemoval() {
         val tombstone = makeWatchlist(isDeleted = true, clientUpdatedAtMs = 1_000_000L)
 
-        // Missing or older remote timestamp must stay deleted and request removal from Trakt/Simkl
+        // Missing remote timestamp must stay deleted locally WITHOUT blindly deleting remote data
         assertEquals(
-            TrackerReconciliationPolicy.WatchlistPullAction.SKIP_LOCAL_TOMBSTONE_AND_REMOVE_REMOTE,
+            TrackerReconciliationPolicy.WatchlistPullAction.KEEP_LOCAL,
             TrackerReconciliationPolicy.decideWatchlistPull(tombstone, null)
         )
+        // Known older remote timestamp stays deleted and requests removal from Trakt/Simkl
         assertEquals(
             TrackerReconciliationPolicy.WatchlistPullAction.SKIP_LOCAL_TOMBSTONE_AND_REMOVE_REMOTE,
             TrackerReconciliationPolicy.decideWatchlistPull(tombstone, 999_000L)

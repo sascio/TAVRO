@@ -64,13 +64,20 @@ fun TavroTheme(
     val view = LocalView.current
     val context = LocalContext.current
 
+    val initialUserReduceMotion = remember(context) {
+        try {
+            PreferencesRepository.readReduceMotionSync(context.applicationContext)
+        } catch (_: Exception) {
+            false
+        }
+    }
     val userReduceMotion by remember(context) {
         try {
             PreferencesRepository.getInstance(context.applicationContext).reduceMotion
         } catch (_: Exception) {
-            flowOf(false)
+            flowOf(initialUserReduceMotion)
         }
-    }.collectAsState(initial = false)
+    }.collectAsState(initial = initialUserReduceMotion)
 
     val systemReduceMotion = remember(context) {
         try {
@@ -115,6 +122,22 @@ fun TavroTheme(
             flowOf(GlassStyle.LIQUID)
         }
     }.collectAsState(initial = GlassStyle.LIQUID)
+
+    val preferenceGlassPerformanceMode by remember(context) {
+        try {
+            PreferencesRepository.getInstance(context.applicationContext).glassPerformanceMode
+        } catch (_: Exception) {
+            flowOf(false)
+        }
+    }.collectAsState(initial = false)
+
+    val preferenceProgressiveTopBlur by remember(context) {
+        try {
+            PreferencesRepository.getInstance(context.applicationContext).progressiveTopBlur
+        } catch (_: Exception) {
+            flowOf(false)
+        }
+    }.collectAsState(initial = false)
 
     val preferenceHapticsEnabled by remember(context) {
         try {
@@ -214,6 +237,8 @@ fun TavroTheme(
         LocalAmoledMode provides isAmoled,
         LocalUiBlurEnabled provides preferenceUiBlur,
         LocalGlassStyle provides preferenceGlassStyle,
+        LocalGlassPerformanceMode provides preferenceGlassPerformanceMode,
+        LocalProgressiveTopBlur provides preferenceProgressiveTopBlur,
         LocalHapticFeedbackEnabled provides preferenceHapticsEnabled,
         LocalHapticFeedback provides effectiveHaptics,
         LocalAppSurfaces provides surfaces,

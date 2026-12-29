@@ -126,6 +126,28 @@ class HomeViewModel(
     private val _selectedTab = MutableStateFlow(HomeFilterTab.ALL)
     val selectedTab: StateFlow<HomeFilterTab> = _selectedTab.asStateFlow()
 
+    private var activeRegionPresetsList: List<com.tavro.core.model.ContentRegionPreset> =
+        listOf(com.tavro.core.model.ContentRegionPreset.GLOBAL)
+    val activeRegionPresets: List<com.tavro.core.model.ContentRegionPreset>
+        get() = activeRegionPresetsList
+
+    private val _availableStreamingProviders = MutableStateFlow(
+        com.tavro.core.model.StreamingProvider.forPresets(activeRegionPresetsList)
+    )
+    val availableStreamingProviders: StateFlow<List<com.tavro.core.model.StreamingProvider>> =
+        _availableStreamingProviders.asStateFlow()
+
+    private val _selectedStreamingProvider = MutableStateFlow(com.tavro.core.model.StreamingProvider.ALL)
+    val selectedStreamingProvider: StateFlow<com.tavro.core.model.StreamingProvider> =
+        _selectedStreamingProvider.asStateFlow()
+
+    private val _isProviderLoading = MutableStateFlow(false)
+    val isProviderLoading: StateFlow<Boolean> = _isProviderLoading.asStateFlow()
+
+    private var providerCatalogRows: List<CatalogRow> = emptyList()
+    private var providerHeroItems: List<MediaItem> = emptyList()
+    private var providerLoadJob: Job? = null
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val universalTopTen: StateFlow<List<MediaItem>> =
         combine(_selectedTab, preferencesRepository.contentRegionPresets) { tab, presets ->
@@ -280,6 +302,7 @@ class HomeViewModel(
     private var rawHeroItems: List<MediaItem> = emptyList()
     private var rawHeroItemsByTab: Map<HomeFilterTab, List<MediaItem>> = emptyMap()
     private var computedTabs: List<HomeFilterTab> = listOf(HomeFilterTab.ALL)
+    private var savedProviderRestored: Boolean = false
     private var animeCatalogRows: List<CatalogRow> = emptyList()
     private var lastHeroSeed: Long = 0L
     private val resolvedHeroLogoCache = mutableMapOf<String, String>()
@@ -296,13 +319,8 @@ class HomeViewModel(
         return true
     }
 
-    private fun deduplicateCatalogRows(rows: List<CatalogRow>): List<CatalogRow> {
-        val seen = mutableSetOf<String>()
-        return rows.filter { row ->
-            val key = "${row.title.trim().lowercase()}|${row.subtitle?.trim()?.lowercase().orEmpty()}"
-            seen.add(key)
-        }
-    }
+    private fun deduplicateCatalogRows(rows: List<CatalogRow>): List<CatalogRow> =
+        deduplicateHomeRowHeaders(rows)
 
     private fun buildHeroMap(
         tabs: List<HomeFilterTab>,
@@ -356,17 +374,178 @@ class HomeViewModel(
         }
     }
 
+    private fun activeSourceRows(): List<CatalogRow> =
+        if (_selectedStreamingProvider.value != com.tavro.core.model.StreamingProvider.ALL && providerCatalogRows.isNotEmpty()) {
+            providerCatalogRows
+        } else {
+            rawCatalogRows
+        }
+
+    private fun activeSourceHeroes(): List<MediaItem> =
+        if (_selectedStreamingProvider.value != com.tavro.core.model.StreamingProvider.ALL && providerHeroItems.isNotEmpty()) {
+            providerHeroItems
+        } else {
+            rawHeroItems
+        }
+
+    fun selectStreamingProvider(
+        provider: com.tavro.core.model.StreamingProvider,
+        persist: Boolean = true,
+        onError: ((String) -> Unit)? = null
+    ) {
+        if (provider == _selectedStreamingProvider.value &&
+            (provider == com.tavro.core.model.StreamingProvider.ALL || providerCatalogRows.isNotEmpty())
+        ) {
+            return
+        }
+        providerLoadJob?.cancel()
+        heroLogoBackfillJob?.cancel()
+
+        if (provider == com.tavro.core.model.StreamingProvider.ALL) {
+            _selectedStreamingProvider.value = com.tavro.core.model.StreamingProvider.ALL
+            _isProviderLoading.value = false
+            providerCatalogRows = emptyList()
+            providerHeroItems = emptyList()
+            if (persist) {
+                viewModelScope.launch {
+                    runCatching { preferencesRepository.setSelectedStreamingProviderId(provider.id) }
+                }
+            }
+            computedTabs = computeHomeTabs(rawCatalogRows)
+            if (_selectedTab.value !in computedTabs) _selectedTab.value = HomeFilterTab.ALL
+            updateSuccessState()
+            return
+        }
+
+        // Atomic commit: keep current feed and logo visible while new provider rows load.
+        _isProviderLoading.value = true
+        val targetPresets = activeRegionPresetsList
+        providerLoadJob = viewModelScope.launch {
+            try {
+                val rows = com.tavro.core.util.TmdbHomeDiscoveryClient.fetchProviderHomeRows(
+                    provider = provider,
+                    presets = targetPresets
+                )
+                if (activeRegionPresetsList != targetPresets) return@launch
+                if (rows.isEmpty()) {
+                    _isProviderLoading.value = false
+                    if (rawCatalogRows.isNotEmpty() && _uiState.value !is HomeUiState.Success) {
+                        _selectedStreamingProvider.value = com.tavro.core.model.StreamingProvider.ALL
+                        computedTabs = computeHomeTabs(rawCatalogRows)
+                        updateSuccessState()
+                    }
+                    onError?.invoke("Couldn't load ${provider.displayName} right now")
+                    return@launch
+                }
+
+                val dedupedRows = deduplicateCatalogRows(rows).map { row ->
+                    row.copy(items = row.items.map { hydrateCachedLogo(it) })
+                }
+
+                val heroCandidates = dedupedRows
+                    .flatMap { it.items }
+                    .distinctBy { it.id.trim().removePrefix("tmdb:").removePrefix("tmdb/").lowercase(java.util.Locale.US) }
+                    .filter { isHeroEligible(it) }
+                    .take(12)
+
+                val skipRemoteLogos = com.tavro.core.util.TmdbBridge.isQuotaLimited() ||
+                    _uiState.value !is HomeUiState.Success
+                val resolvedCandidates = if (skipRemoteLogos) {
+                    heroCandidates.sortedByDescending { !it.logoUrl.isNullOrBlank() }.take(6)
+                } else {
+                    val alreadyHasLogo = heroCandidates.filter { !it.logoUrl.isNullOrBlank() }
+                    val needsLogo = heroCandidates.filter { it.logoUrl.isNullOrBlank() }.take((6 - alreadyHasLogo.size).coerceAtLeast(0))
+                    val fetchedMissing = coroutineScope {
+                        needsLogo.map { item ->
+                            async(Dispatchers.IO) {
+                                try {
+                                    withTimeoutOrNull(1800L) {
+                                        repository.resolveHeroItem(item)
+                                    } ?: item
+                                } catch (_: Throwable) {
+                                    item
+                                }
+                            }
+                        }.awaitAll()
+                    }
+                    alreadyHasLogo + fetchedMissing
+                }
+
+                if (activeRegionPresetsList != targetPresets) return@launch
+
+                val withLogos = resolvedCandidates.filter { !it.logoUrl.isNullOrBlank() }
+                val finalHeroes = if (withLogos.size >= 4) {
+                    withLogos.take(6)
+                } else {
+                    (withLogos + resolvedCandidates.filter { it.logoUrl.isNullOrBlank() }).take(6)
+                }
+                val newLogosById = finalHeroes
+                    .mapNotNull { h -> h.logoUrl?.takeIf { it.isNotBlank() }?.let { h.id to it } }
+                    .toMap()
+                resolvedHeroLogoCache.putAll(newLogosById)
+
+                providerCatalogRows = dedupedRows.map { row ->
+                    row.copy(items = row.items.map { item ->
+                        val resolved = newLogosById[item.id]
+                        if (item.logoUrl.isNullOrBlank() && !resolved.isNullOrBlank()) {
+                            item.copy(logoUrl = resolved)
+                        } else {
+                            item
+                        }
+                    })
+                }
+                providerHeroItems = finalHeroes
+                _selectedStreamingProvider.value = provider
+                if (persist) {
+                    viewModelScope.launch {
+                        runCatching { preferencesRepository.setSelectedStreamingProviderId(provider.id) }
+                    }
+                }
+                computedTabs = computeHomeTabs(providerCatalogRows)
+                if (_selectedTab.value !in computedTabs) _selectedTab.value = HomeFilterTab.ALL
+                _isProviderLoading.value = false
+                updateSuccessState()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("HomeViewModel", "Failed to load provider ${provider.id}: ${e.message}")
+                if (activeRegionPresetsList == targetPresets) {
+                    _isProviderLoading.value = false
+                    onError?.invoke("Couldn't load ${provider.displayName} right now")
+                }
+            }
+        }
+    }
+
+    private fun hydrateCachedLogo(item: MediaItem): MediaItem {
+        if (!item.logoUrl.isNullOrBlank()) return item
+        val isTv = item.type == MediaType.TV_SERIES || item.type == MediaType.ANIME
+        val cachedLogo = resolvedHeroLogoCache[item.id]
+            ?: com.tavro.core.util.TmdbBridge.getCachedLogo(item.id, isTv)
+            ?: CatalogMetadataMediator.getCachedLogoUrl(item.id)
+        return if (!cachedLogo.isNullOrBlank()) item.copy(logoUrl = cachedLogo) else item
+    }
+
+    fun canOpenRailSubPage(rowTitle: String): Boolean =
+        com.tavro.core.util.TmdbHomeDiscoveryClient.resolveDiscoverUrlForRow(
+            rowTitle = rowTitle,
+            provider = _selectedStreamingProvider.value,
+            presets = activeRegionPresetsList
+        ) != null
+
     private fun updateSuccessState() {
-        if (rawCatalogRows.isEmpty()) return
-        val rowsMap = computedTabs.associateWith { tab -> filterRowsForTab(tab, rawCatalogRows) }
-        val heroMap = buildHeroMap(computedTabs, rowsMap, rawHeroItems)
+        val sourceRows = activeSourceRows()
+        if (sourceRows.isEmpty()) return
+        val sourceHeroes = activeSourceHeroes()
+        val rowsMap = computedTabs.associateWith { tab -> filterRowsForTab(tab, sourceRows) }
+        val heroMap = buildHeroMap(computedTabs, rowsMap, sourceHeroes)
         rawHeroItemsByTab = heroMap
         val currentTab = _selectedTab.value
-        val filtered = rowsMap[currentTab] ?: filterRowsForTab(currentTab, rawCatalogRows)
-        val activeHeroes = heroMap[currentTab]?.takeIf { it.isNotEmpty() } ?: rawHeroItems
+        val filtered = rowsMap[currentTab] ?: filterRowsForTab(currentTab, sourceRows)
+        val activeHeroes = heroMap[currentTab]?.takeIf { it.isNotEmpty() } ?: sourceHeroes
         _uiState.value = HomeUiState.Success(
             heroItems = activeHeroes,
-            catalogRows = rawCatalogRows,
+            catalogRows = sourceRows,
             availableTabs = computedTabs,
             filteredRows = filtered,
             rowsByTab = rowsMap,
@@ -405,7 +584,12 @@ class HomeViewModel(
                     val matching = row.items.filter { classifyItem(it, row.title) == HomeFilterTab.ANIME }
                     if (matching.isNotEmpty()) row.copy(items = matching) else null
                 }
-                deduplicateCatalogRows(animeCatalogRows + existingAnimeRows)
+                if (_selectedStreamingProvider.value != com.tavro.core.model.StreamingProvider.ALL) {
+                    val merged = deduplicateCatalogRows(existingAnimeRows)
+                    if (merged.isNotEmpty()) merged else animeCatalogRows
+                } else {
+                    deduplicateCatalogRows(animeCatalogRows + existingAnimeRows)
+                }
             }
         }
     }
@@ -414,10 +598,40 @@ class HomeViewModel(
         classifyCatalogItem(item, rowTitle)
 
     init {
+        com.tavro.core.util.TmdbHomeDiscoveryClient.initDiskCache(getApplication<Application>().cacheDir)
         viewModelScope.launch {
             preferencesRepository.contentRegionPresets
                 .distinctUntilChanged()
                 .collect { presets ->
+                    activeRegionPresetsList = presets
+                    providerLoadJob?.cancel()
+                    _isProviderLoading.value = false
+                    val providers = com.tavro.core.model.StreamingProvider.forPresets(presets)
+                    _availableStreamingProviders.value = providers
+                    if (!savedProviderRestored) {
+                        savedProviderRestored = true
+                        val savedId = runCatching {
+                            preferencesRepository.selectedStreamingProviderId.first()
+                        }.getOrNull().orEmpty()
+                        val savedProvider = providers.firstOrNull { it.id == savedId }
+                        if (savedProvider != null && savedProvider != com.tavro.core.model.StreamingProvider.ALL) {
+                            _selectedStreamingProvider.value = savedProvider
+                            com.tavro.core.util.TmdbBridge.activeRegionPresets = presets
+                            com.tavro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
+                                appLanguageTag = com.tavro.data.preferences.AppLocaleManager.readSavedTagSync(getApplication()),
+                                regionPresets = presets
+                            )
+                            loadCatalog()
+                            selectStreamingProvider(savedProvider, persist = false)
+                            return@collect
+                        }
+                    }
+                    if (_selectedStreamingProvider.value !in providers) {
+                        _selectedStreamingProvider.value = com.tavro.core.model.StreamingProvider.ALL
+                        providerCatalogRows = emptyList()
+                        providerHeroItems = emptyList()
+                        runCatching { preferencesRepository.setSelectedStreamingProviderId("all") }
+                    }
                     com.tavro.core.util.TmdbBridge.activeRegionPresets = presets
                     com.tavro.core.addons.CatalogMetadataMediator.updateLocaleAndRegion(
                         appLanguageTag = com.tavro.data.preferences.AppLocaleManager.readSavedTagSync(getApplication()),
@@ -733,11 +947,43 @@ class HomeViewModel(
         viewModelScope.launch {
             _isRefreshing.value = true
             try {
+                providerLoadJob?.cancel()
                 animeCatalogRows = emptyList()
                 com.tavro.core.util.TmdbBridge.clearHomeCatalogCache()
+                com.tavro.core.util.TmdbHomeDiscoveryClient.clearAllCaches()
+                com.tavro.core.util.CatalogV2Client.clearAllCaches()
                 AppSessionManager.increment()
-                fetchCatalog(isPullToRefresh = true)
-                if (_selectedTab.value == HomeFilterTab.ANIME) {
+                val activeProv = _selectedStreamingProvider.value
+                fetchCatalog(
+                    isPullToRefresh = true,
+                    emitUiState = activeProv == com.tavro.core.model.StreamingProvider.ALL
+                )
+                if (activeProv != com.tavro.core.model.StreamingProvider.ALL) {
+                    val refreshedRows = com.tavro.core.util.TmdbHomeDiscoveryClient.fetchProviderHomeRows(
+                        provider = activeProv,
+                        presets = activeRegionPresetsList
+                    )
+                    if (refreshedRows.isNotEmpty()) {
+                        providerCatalogRows = deduplicateCatalogRows(refreshedRows).map { r ->
+                            r.copy(items = r.items.map { hydrateCachedLogo(it) })
+                        }
+                        providerHeroItems = providerCatalogRows
+                            .flatMap { it.items }
+                            .distinctBy { it.id }
+                            .filter { isHeroEligible(it) }
+                            .take(6)
+                        computedTabs = computeHomeTabs(providerCatalogRows)
+                    } else {
+                        _selectedStreamingProvider.value = com.tavro.core.model.StreamingProvider.ALL
+                        providerCatalogRows = emptyList()
+                        providerHeroItems = emptyList()
+                        computedTabs = computeHomeTabs(rawCatalogRows)
+                    }
+                    updateSuccessState()
+                }
+                if (_selectedTab.value == HomeFilterTab.ANIME &&
+                    _selectedStreamingProvider.value == com.tavro.core.model.StreamingProvider.ALL
+                ) {
                     loadAnimeCatalogIfNeeded()
                 }
             } finally {
@@ -748,6 +994,18 @@ class HomeViewModel(
 
     private var loadCatalogJob: kotlinx.coroutines.Job? = null
     private var heroLogoBackfillJob: kotlinx.coroutines.Job? = null
+
+    fun retryFromIgnition() {
+        com.tavro.core.util.CatalogV2Client.clearBackoff()
+        com.tavro.core.util.TmdbBridge.clearStaticCatalogBackoff()
+        val activeProv = _selectedStreamingProvider.value
+        if (rawCatalogRows.isEmpty() || _uiState.value is HomeUiState.Error) {
+            loadCatalog()
+        }
+        if (activeProv != com.tavro.core.model.StreamingProvider.ALL && providerCatalogRows.isEmpty()) {
+            selectStreamingProvider(activeProv, persist = false)
+        }
+    }
 
     fun loadCatalog() {
         heroLogoBackfillJob?.cancel()
@@ -764,7 +1022,9 @@ class HomeViewModel(
     val isProgressiveLoading: StateFlow<Boolean> = _isProgressiveLoading.asStateFlow()
 
     fun loadMoreRails() {
-        if (_isProgressiveLoading.value || !hasMoreRails) return
+        if (_isProgressiveLoading.value || !hasMoreRails ||
+            _selectedStreamingProvider.value != com.tavro.core.model.StreamingProvider.ALL
+        ) return
         viewModelScope.launch {
             _isProgressiveLoading.value = true
             try {
@@ -785,7 +1045,10 @@ class HomeViewModel(
         }
     }
 
-    private suspend fun fetchCatalog(isPullToRefresh: Boolean) {
+    private suspend fun fetchCatalog(
+        isPullToRefresh: Boolean,
+        emitUiState: Boolean = true
+    ) {
         if (!isPullToRefresh && rawCatalogRows.isEmpty()) {
             _uiState.value = HomeUiState.Loading
         }
@@ -860,8 +1123,7 @@ class HomeViewModel(
                     }
                 }
 
-                val skipVaultHeroCalls = com.tavro.core.util.TmdbBridge.isStaticCatalogReady() ||
-                    com.tavro.core.util.TmdbBridge.isQuotaLimited()
+                val skipVaultHeroCalls = com.tavro.core.util.TmdbBridge.isQuotaLimited()
 
                 val candidatesWithLogos = candidates.filter { !it.logoUrl.isNullOrBlank() }.shuffled(providerRandom)
                 val otherCandidates = candidates.filter { it.logoUrl.isNullOrBlank() }.shuffled(providerRandom)
@@ -871,32 +1133,12 @@ class HomeViewModel(
                     (candidatesWithLogos + otherCandidates).take(6)
                 }
 
-                // 4. Concurrently resolve logos for hero candidates
-                val resolvedHeroes = coroutineScope {
-                    heroCandidatesToResolve.map { item ->
-                        async(Dispatchers.IO) {
-                            if (!item.logoUrl.isNullOrBlank() || skipVaultHeroCalls) {
-                                item
-                            } else {
-                                try {
-                                    withTimeoutOrNull(4500L) {
-                                        repository.resolveHeroItem(item)
-                                    } ?: item
-                                } catch (_: Throwable) {
-                                    item
-                                }
-                            }
-                        }
-                    }.awaitAll()
-                }
-
-                // Enforce global >100 episode & soap eligibility across ALL regions
-                val heroCandidatesPool = resolvedHeroes.filter { isHeroEligible(it) }
-                val heroWithLogos = heroCandidatesPool.filter { !it.logoUrl.isNullOrBlank() }
-                val heroItems = if (heroWithLogos.size >= 4) {
-                    heroWithLogos.take(6)
+                // 4. Emit immediately with pre-baked/cached logos (0 blocking Cloudflare Worker calls on Ignition);
+                // background heroLogoBackfillJob below fills any missing ClearLogos seamlessly after paint.
+                val heroItems = if (candidatesWithLogos.size >= 4) {
+                    candidatesWithLogos.take(6)
                 } else {
-                    (heroWithLogos + heroCandidatesPool.filter { it.logoUrl.isNullOrBlank() }).take(6)
+                    (candidatesWithLogos + otherCandidates).take(6)
                 }
 
                 val resolvedLogosById = heroItems
@@ -951,39 +1193,65 @@ class HomeViewModel(
                 rawCatalogRows = distinctRowHeaders
                 rawHeroItems = heroItems
 
-                // Compute bulletproof self-pruning tabs (with first-class Anime tab always accessible)
-                computedTabs = computeHomeTabs(distinctRowHeaders)
+                val hasActiveProvider = _selectedStreamingProvider.value != com.tavro.core.model.StreamingProvider.ALL &&
+                    providerCatalogRows.isNotEmpty()
+                if (hasActiveProvider) {
+                    if (!coroutineContext.isActive) return
+                    if (emitUiState) updateSuccessState()
+                } else {
+                    // Compute bulletproof self-pruning tabs (with first-class Anime tab always accessible)
+                    computedTabs = computeHomeTabs(distinctRowHeaders)
 
-                if (_selectedTab.value !in computedTabs) {
-                    _selectedTab.value = HomeFilterTab.ALL
+                    if (_selectedTab.value !in computedTabs) {
+                        _selectedTab.value = HomeFilterTab.ALL
+                    }
+
+                    val rowsMap = computedTabs.associateWith { tab -> filterRowsForTab(tab, distinctRowHeaders) }
+                    val heroMap = buildHeroMap(computedTabs, rowsMap, heroItems)
+                    rawHeroItemsByTab = heroMap
+                    val currentTab = _selectedTab.value
+                    val filtered = rowsMap[currentTab] ?: filterRowsForTab(currentTab, distinctRowHeaders)
+                    val activeHeroes = heroMap[currentTab]?.takeIf { it.isNotEmpty() } ?: heroItems
+
+                    if (!coroutineContext.isActive) return
+                    // 6. Emit Success IMMEDIATELY so the home feed appears instantaneously
+                    if (emitUiState) {
+                        _uiState.value = HomeUiState.Success(
+                            heroItems = activeHeroes,
+                            catalogRows = distinctRowHeaders,
+                            availableTabs = computedTabs,
+                            filteredRows = filtered,
+                            rowsByTab = rowsMap,
+                            heroItemsByTab = heroMap
+                        )
+                    }
                 }
-
-                val rowsMap = computedTabs.associateWith { tab -> filterRowsForTab(tab, distinctRowHeaders) }
-                val heroMap = buildHeroMap(computedTabs, rowsMap, heroItems)
-                rawHeroItemsByTab = heroMap
-                val currentTab = _selectedTab.value
-                val filtered = rowsMap[currentTab] ?: filterRowsForTab(currentTab, distinctRowHeaders)
-                val activeHeroes = heroMap[currentTab]?.takeIf { it.isNotEmpty() } ?: heroItems
-
-                if (!coroutineContext.isActive) return
-                // 6. Emit Success IMMEDIATELY so the home feed appears instantaneously
-                _uiState.value = HomeUiState.Success(
-                    heroItems = activeHeroes,
-                    catalogRows = distinctRowHeaders,
-                    availableTabs = computedTabs,
-                    filteredRows = filtered,
-                    rowsByTab = rowsMap,
-                    heroItemsByTab = heroMap
-                )
 
                 // Preload anime catalog quietly in background so swiping to Anime renders Hero + rows immediately
                 if (animeCatalogRows.isEmpty()) {
                     loadAnimeCatalogIfNeeded()
                 }
 
+                // Merge optional Stremio addon catalog rails asynchronously without ever blocking Ignition
+                if (com.tavro.core.util.TmdbBridge.activeRegionPresets == listOf(com.tavro.core.model.ContentRegionPreset.GLOBAL)) {
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val addonRails = try {
+                            repository.getStremioHomeAddonRails(offset = 0, limit = 6, perCatalogTimeoutMs = 4_000L)
+                        } catch (_: Throwable) {
+                            emptyList()
+                        }
+                        if (addonRails.isNotEmpty() && isActive) {
+                            rawCatalogRows = deduplicateCatalogRows(rawCatalogRows + addonRails)
+                            if (_selectedStreamingProvider.value == com.tavro.core.model.StreamingProvider.ALL) {
+                                updateSuccessState()
+                            }
+                        }
+                    }
+                }
+
                 // Non-blocking backfill for any hero slide whose logo timed out during initial paint
                 val missingHeroLogos = heroItems.filter { it.logoUrl.isNullOrBlank() }
-                if (missingHeroLogos.isNotEmpty() && !skipVaultHeroCalls && !com.tavro.core.util.TmdbBridge.isQuotaLimited()) {
+                if (missingHeroLogos.isNotEmpty() && !com.tavro.core.util.TmdbBridge.isQuotaLimited()) {
                     heroLogoBackfillJob?.cancel()
                     heroLogoBackfillJob = viewModelScope.launch(Dispatchers.IO) {
                         val backfilled = coroutineScope {
@@ -1094,6 +1362,32 @@ internal fun classifyCatalogItem(item: MediaItem, rowTitle: String): HomeFilterT
 }
 
 internal const val MAX_HERO_EPISODE_COUNT = 100
+
+internal fun deduplicateHomeRowHeaders(rows: List<CatalogRow>): List<CatalogRow> {
+    val seenTitleSubtitle = mutableSetOf<String>()
+    val seenTitles = mutableSetOf<String>()
+    return rows.mapNotNull { row ->
+        val normTitle = row.title.trim().lowercase(java.util.Locale.US)
+        val normSubtitle = row.subtitle?.trim()?.lowercase(java.util.Locale.US).orEmpty()
+        val key = "$normTitle|$normSubtitle"
+        // Drop default Nuvio Catalog rows that duplicate an already-present primary row title
+        // (e.g. "Trending Movies" / "Popular Movies") while keeping distinct titles & custom addons.
+        val isDuplicateNuvioRow = normSubtitle == "nuvio catalog" && normTitle in seenTitles
+        if (isDuplicateNuvioRow || !seenTitleSubtitle.add(key)) {
+            null
+        } else {
+            seenTitles.add(normTitle)
+            val distinctItems = deduplicateRowItems(row.items)
+            if (distinctItems.size == row.items.size) row else row.copy(items = distinctItems)
+        }
+    }
+}
+
+internal fun deduplicateRowItems(items: List<MediaItem>): List<MediaItem> =
+    items.distinctBy { item ->
+        val normId = item.id.trim().removePrefix("tmdb:").removePrefix("tmdb/").lowercase(java.util.Locale.US)
+        "${item.type.name}|$normId"
+    }
 
 internal fun isHeroEligible(
     item: MediaItem,

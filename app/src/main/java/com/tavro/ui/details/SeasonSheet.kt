@@ -1,29 +1,17 @@
 package com.tavro.ui.details
 
-import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
@@ -32,38 +20,31 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tavro.core.model.EpisodeItem
+import com.tavro.ui.components.TavroSlideUpSheet
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroGlassTokens
 import com.tavro.ui.theme.TavroMotionTokens
+import com.tavro.ui.theme.TavroSlideUpTokens
 import com.tavro.ui.theme.LocalAmoledMode
 import com.tavro.ui.theme.LocalReduceMotion
 import com.tavro.ui.theme.Motion
 import com.tavro.ui.theme.ShapeFull
-import com.tavro.ui.theme.ShapeSheet
 import com.tavro.ui.theme.TextPrimary
-import com.tavro.ui.theme.adaptiveHorizontalSafePadding
-import com.tavro.ui.theme.tavroGlassCard
 import com.tavro.ui.theme.tabularNumbers
 import dev.chrisbanes.haze.HazeState
-import kotlinx.coroutines.launch
 
 /**
  * Approved Frosted Glass Season Sheet:
@@ -88,80 +69,30 @@ fun SeasonSheet(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null
 ) {
-    val coroutineScope = rememberCoroutineScope()
     val reduceMotion = LocalReduceMotion.current
     val haptic = LocalHapticFeedback.current
-    val configuration = LocalConfiguration.current
     val isAmoled = LocalAmoledMode.current
-    val uiBlurEnabled = com.tavro.ui.theme.LocalUiBlurEnabled.current
     val density = LocalDensity.current
 
-    val sheetProgress = remember { Animatable(0f) }
-    val dragOffsetY = remember { Animatable(0f) }
-    var isDismissing by remember { mutableStateOf(false) }
+    val contentProgress = remember { Animatable(if (reduceMotion) 1f else 0f) }
     var locallySelectedSeason by remember { mutableIntStateOf(selectedSeason) }
-    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
-    val maxSheetHeight = (configuration.screenHeightDp * 0.70f).dp
-    val fallbackSlideDistancePx = with(density) { maxSheetHeight.toPx() }
     val headerOffsetPx = with(density) { Dimens.spacing8.toPx() }
 
     LaunchedEffect(Unit) {
         if (reduceMotion) {
-            sheetProgress.snapTo(1f)
+            contentProgress.snapTo(1f)
         } else {
-            sheetProgress.animateTo(
+            contentProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = TavroMotionTokens.SpringSheet
+                animationSpec = tween(durationMillis = Motion.DurationEnter, easing = Motion.EaseOutQuint)
             )
         }
     }
 
-    fun dismissWithAnim(initialVelocityPxPerSec: Float = 0f, afterDismiss: (() -> Unit)? = null) {
-        if (isDismissing) return
-        isDismissing = true
-        coroutineScope.launch {
-            if (reduceMotion) {
-                dragOffsetY.snapTo(0f)
-                sheetProgress.snapTo(0f)
-            } else {
-                val slideDistance = (if (sheetHeightPx > 0f) sheetHeightPx else fallbackSlideDistancePx)
-                    .coerceAtLeast(1f)
-                // Fold dragOffsetY into sheetProgress so total translation never double-adds
-                val currentTranslationY = (1f - sheetProgress.value) * slideDistance + dragOffsetY.value
-                val normalizedRemaining = (1f - (currentTranslationY / slideDistance)).coerceIn(0f, 1f)
-                val normalizedVelocity = -initialVelocityPxPerSec / slideDistance
-                dragOffsetY.snapTo(0f)
-                sheetProgress.snapTo(normalizedRemaining)
-                if (normalizedRemaining > 0.001f) {
-                    if (initialVelocityPxPerSec > 0f) {
-                        sheetProgress.animateTo(
-                            targetValue = 0f,
-                            initialVelocity = normalizedVelocity,
-                            animationSpec = spring(
-                                dampingRatio = 1f,
-                                stiffness = Spring.StiffnessMedium
-                            )
-                        )
-                    } else {
-                        sheetProgress.animateTo(
-                            targetValue = 0f,
-                            animationSpec = tween(durationMillis = Motion.DurationSheetExit, easing = Motion.DrawerCurve)
-                        )
-                    }
-                }
-            }
-            afterDismiss?.invoke()
-            onDismiss()
-        }
-    }
-
-    BackHandler { dismissWithAnim() }
-
     val listState = rememberLazyListState()
 
-    // Center selected season when sheet opens (never jump while exiting)
+    // Center selected season when sheet opens
     LaunchedEffect(availableSeasons, selectedSeason) {
-        if (isDismissing) return@LaunchedEffect
         val selectedIdx = availableSeasons.indexOf(selectedSeason)
         if (selectedIdx >= 0) {
             val targetIdx = (selectedIdx - 2).coerceAtLeast(0)
@@ -169,209 +100,115 @@ fun SeasonSheet(
         }
     }
 
-    val sheetShape = ShapeSheet
-    val sheetFill = TavroGlassTokens.cardFill(isAmoled)
+    val sheetFadeColor = TavroSlideUpTokens.frostedWindowFill(isAmoled)
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = { dismissWithAnim() }
+    TavroSlideUpSheet(
+        onDismiss = onDismiss,
+        modifier = modifier,
+        heightRatio = 0.70f,
+        hazeState = hazeState,
+        paneTitleText = "Select season"
+    ) { sheetScope ->
+        // Fixed Header
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    val p = contentProgress.value
+                    alpha = if (reduceMotion) 1f else p.coerceIn(0f, 1f)
+                    translationY = if (reduceMotion) 0f else (1f - p) * headerOffsetPx
+                }
+                .padding(horizontal = Dimens.spacing24)
+                .padding(bottom = Dimens.spacing12)
+        ) {
+            Text(
+                text = "Select season",
+                style = TavroGlassTokens.HeaderTitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
-    ) {
-        // Scrim
+
+            Spacer(modifier = Modifier.height(Dimens.spacing4))
+
+            val seasonsCountText = when {
+                availableSeasons.isEmpty() -> "0 seasons"
+                availableSeasons.size == 1 -> "1 season"
+                else -> "${availableSeasons.size} seasons"
+            }
+            val displayTitle = seriesTitle.ifBlank { "Series" }
+            Text(
+                text = "$displayTitle — $seasonsCountText",
+                style = TavroGlassTokens.HeaderSubtitle.tabularNumbers(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // Subtle Hairline Divider below header
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    val scrimAlpha = if (reduceMotion) {
-                        TavroGlassTokens.ScrimAlpha
-                    } else {
-                        (TavroGlassTokens.ScrimAlpha * (sheetProgress.value / (250f / 340f)))
-                            .coerceIn(0f, TavroGlassTokens.ScrimAlpha)
-                    }
-                    drawRect(Color.Black.copy(alpha = scrimAlpha))
-                }
+                .fillMaxWidth()
+                .height(TavroGlassTokens.HairlineWidth)
+                .background(TavroGlassTokens.HairlineDivider)
         )
 
-        // Sheet Container: GPU graphicsLayer slide up from bottom
+        // Scrollable Season Rows with bottom edge fade
         Box(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .adaptiveHorizontalSafePadding(includeRailClearance = false)
-                .widthIn(max = Dimens.maxSheetWidth)
+                .weight(1f, fill = false)
                 .fillMaxWidth()
-                .heightIn(max = maxSheetHeight)
-                .onGloballyPositioned { coordinates ->
-                    sheetHeightPx = coordinates.size.height.toFloat()
-                }
-                .graphicsLayer {
-                    val slideDistance = if (sheetHeightPx > 0f) sheetHeightPx else fallbackSlideDistancePx
-                    translationY = (1f - sheetProgress.value) * slideDistance + dragOffsetY.value
-                }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = { /* prevent click through */ }
-                )
-                .draggable(
-                    state = rememberDraggableState { delta ->
-                        if (isDismissing) return@rememberDraggableState
-                        coroutineScope.launch {
-                            val current = dragOffsetY.value
-                            val next = (current + if (current + delta < 0f) delta * 0.18f else delta)
-                                .coerceAtLeast(-24f)
-                            dragOffsetY.snapTo(next)
-                        }
-                    },
-                    orientation = Orientation.Vertical,
-                    onDragStarted = {
-                        if (!isDismissing) {
-                            coroutineScope.launch { dragOffsetY.stop() }
-                        }
-                    },
-                    onDragStopped = { velocity ->
-                        if (isDismissing) return@draggable
-                        val currentDrag = dragOffsetY.value
-                        // Project momentum: fast downward flick (velocity > 900f px/s) or drag > 120f dismisses
-                        val projected = currentDrag + (velocity * 0.15f)
-                        if (currentDrag > 120f || (currentDrag > 24f && velocity > 900f) || projected > 220f) {
-                            dismissWithAnim(initialVelocityPxPerSec = velocity)
-                        } else {
-                            coroutineScope.launch {
-                                dragOffsetY.animateTo(
-                                    targetValue = 0f,
-                                    initialVelocity = velocity,
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioLowBouncy,
-                                        stiffness = Spring.StiffnessMedium
-                                    )
-                                )
-                            }
-                        }
-                    }
-                )
-                .tavroGlassCard(
-                    shape = sheetShape,
-                    hazeState = hazeState,
-                    isAmoled = isAmoled
-                )
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                // Drag handle
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = Dimens.spacing12, bottom = Dimens.spacing8),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(width = Dimens.dragHandleWidth, height = Dimens.dragHandleHeight)
-                            .clip(ShapeFull)
-                            .background(Color.White.copy(alpha = 0.28f))
-                    )
-                }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = TavroSlideUpTokens.BottomContentPadding)
+            ) {
+                itemsIndexed(availableSeasons, key = { _, s -> s }) { index, seasonNum ->
+                    val isSelected = seasonNum == locallySelectedSeason
+                    val epCount = episodes.count { it.seasonNumber == seasonNum }
 
-                // Fixed Header
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            val p = sheetProgress.value
-                            alpha = if (reduceMotion) 1f else p.coerceIn(0f, 1f)
-                            translationY = if (reduceMotion) 0f else (1f - p) * headerOffsetPx
-                        }
-                        .padding(horizontal = Dimens.spacing24)
-                        .padding(bottom = Dimens.spacing12)
-                ) {
-                    Text(
-                        text = "Select season",
-                        style = TavroGlassTokens.HeaderTitle,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-
-                    Spacer(modifier = Modifier.height(Dimens.spacing4))
-
-                    val seasonsCountText = when {
-                        availableSeasons.isEmpty() -> "0 seasons"
-                        availableSeasons.size == 1 -> "1 season"
-                        else -> "${availableSeasons.size} seasons"
-                    }
-                    val displayTitle = seriesTitle.ifBlank { "Series" }
-                    Text(
-                        text = "$displayTitle — $seasonsCountText",
-                        style = TavroGlassTokens.HeaderSubtitle.tabularNumbers(),
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
-                }
-
-                // Subtle Hairline Divider below header
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(TavroGlassTokens.HairlineWidth)
-                        .background(TavroGlassTokens.HairlineDivider)
-                )
-
-                // Scrollable Season Rows with bottom edge fade
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(bottom = 24.dp)
-                    ) {
-                        itemsIndexed(availableSeasons, key = { _, s -> s }) { index, seasonNum ->
-                            val isSelected = seasonNum == locallySelectedSeason
-                            val epCount = episodes.count { it.seasonNumber == seasonNum }
-
-                            SeasonRow(
-                                seasonNumber = seasonNum,
-                                episodeCount = epCount,
-                                isSelected = isSelected,
-                                staggerIndex = index,
-                                animProgressProvider = { sheetProgress.value },
-                                reduceMotion = reduceMotion,
-                                onSelect = {
-                                    if (!isDismissing) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                        locallySelectedSeason = seasonNum
-                                        dismissWithAnim(afterDismiss = { onSelectSeason(seasonNum) })
-                                    }
-                                }
-                            )
-
-                            // 0.5dp hairline divider between rows
-                            if (index < availableSeasons.size - 1) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(TavroGlassTokens.HairlineWidth)
-                                        .background(TavroGlassTokens.HairlineDivider)
-                                )
+                    SeasonRow(
+                        seasonNumber = seasonNum,
+                        episodeCount = epCount,
+                        isSelected = isSelected,
+                        staggerIndex = index,
+                        animProgressProvider = { contentProgress.value },
+                        reduceMotion = reduceMotion,
+                        onSelect = {
+                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                            locallySelectedSeason = seasonNum
+                            sheetScope.dismiss {
+                                onSelectSeason(seasonNum)
+                                onDismiss()
                             }
                         }
-                    }
+                    )
 
-                    // Soft fade at bottom edge of list (70dp) showing more rows are below
-                    if (listState.canScrollForward) {
+                    // 0.5dp hairline divider between rows
+                    if (index < availableSeasons.size - 1) {
                         Box(
                             modifier = Modifier
-                                .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(70.dp)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Transparent, sheetFill.copy(alpha = 0.85f))
-                                    )
-                                )
+                                .height(TavroGlassTokens.HairlineWidth)
+                                .background(TavroGlassTokens.HairlineDivider)
                         )
                     }
                 }
+            }
+
+            // Soft fade at bottom edge of list (70dp) showing more rows are below
+            if (listState.canScrollForward) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(70.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, sheetFadeColor.copy(alpha = 0.85f))
+                            )
+                        )
+                )
             }
         }
     }

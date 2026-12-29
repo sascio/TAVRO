@@ -67,7 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import com.tavro.data.preferences.GlassStyle
 import com.tavro.ui.theme.ApplyWindowBlurEffect
 import com.tavro.ui.theme.TavroGlassTokens
-import com.tavro.ui.theme.TavroLiquidGlassTokens
+import com.tavro.ui.theme.TavroSlideUpTokens
 import com.tavro.ui.theme.LocalAmoledMode
 import com.tavro.ui.theme.LocalGlassStyle
 import com.tavro.ui.theme.LocalUiBlurEnabled
@@ -322,54 +322,41 @@ fun DownloadSourcesSheet(
     val dlContext = LocalContext.current
     val isAmoled = LocalAmoledMode.current
     val uiBlurEnabled = LocalUiBlurEnabled.current
-    val isLiquidGlass = LocalGlassStyle.current == com.tavro.data.preferences.GlassStyle.LIQUID
+    val glassStyle = LocalGlassStyle.current
+    val isLiquidGlass = glassStyle == GlassStyle.LIQUID
     val effectiveBlur = uiBlurEnabled && !dlContext.isLowEndHardware()
-    val sheetContainerColor = if (isLiquidGlass && effectiveBlur) {
-        if (isAmoled) TavroLiquidGlassTokens.GlazeAmoled.copy(alpha = 0.56f)
-        else TavroLiquidGlassTokens.GlazeDark.copy(alpha = 0.48f)
-    } else {
-        TavroGlassTokens.sheetWindowFill(
-            isAmoled = isAmoled,
-            blurEnabled = effectiveBlur
-        )
-    }
+    val sheetContainerColor = TavroGlassTokens.resolveSheetContainerColor(
+        isLiquidGlass = isLiquidGlass,
+        isAmoled = isAmoled,
+        blurEnabled = effectiveBlur
+    )
+    val sheetScrimColor = TavroSlideUpTokens.scrimTint(glassStyle)
+        .copy(alpha = TavroSlideUpTokens.scrimAlpha(glassStyle, blurEnabled = effectiveBlur))
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetMaxWidth = com.tavro.ui.theme.Dimens.maxSheetWidth,
-        shape = RoundedCornerShape(
-            topStart = DownloadTokens.sheetCornerRadius,
-            topEnd = DownloadTokens.sheetCornerRadius
-        ),
+        shape = TavroSlideUpTokens.SheetShape,
         containerColor = sheetContainerColor,
         tonalElevation = 0.dp,
-        scrimColor = if (isLiquidGlass) Color.Black.copy(alpha = 0.44f) else DownloadTokens.scrimColor,
+        scrimColor = sheetScrimColor,
         dragHandle = {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(
-                            width = DownloadTokens.dragHandleWidth,
-                            height = DownloadTokens.dragHandleHeight
-                        )
-                        .background(
-                            color = DownloadTokens.dragHandleColor,
-                            shape = RoundedCornerShape(2.dp)
-                        )
-                )
-            }
+            com.tavro.ui.components.TavroSheetDragHandle(
+                isLiquidGlass = isLiquidGlass,
+                isAmoled = isAmoled,
+                drawTopRim = true
+            )
         },
         modifier = modifier
     ) {
         com.tavro.ui.components.IsolateSeparateWindowOverlayLocals {
             val isDismissingSheet = com.tavro.ui.theme.rememberIsSheetDismissing(sheetState)
-            ApplyWindowBlurEffect(enabled = uiBlurEnabled, dismissing = isDismissingSheet)
+            ApplyWindowBlurEffect(
+                enabled = effectiveBlur,
+                dismissing = isDismissingSheet,
+                adjustResizeOnLegacy = true
+            )
             EditorialDownloadContent(
                 title = subtitleText,
                 allStreams = availableStreams,
@@ -493,6 +480,28 @@ fun EditorialDownloadContent(
     // Common resolution check across filtered streams
     val commonResolution = remember(filteredStreams) {
         DownloadTokens.parseCommonResolution(filteredStreams)
+    }
+
+    // Precompute stream badge matches off the main thread whenever streams or badge packs change
+    val badgeRuleset by remember(sheetContext) {
+        com.tavro.data.badges.StreamBadgeManager.getInstance(sheetContext)
+    }.activeRuleset.collectAsState()
+    val precomputedBadges by androidx.compose.runtime.produceState<Map<String, List<com.tavro.core.streams.MatchedStreamBadge>>>(
+        initialValue = emptyMap(),
+        filteredStreams,
+        badgeRuleset.version,
+    ) {
+        value = if (badgeRuleset.isEmpty || filteredStreams.isEmpty()) {
+            emptyMap()
+        } else {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                filteredStreams.associate { st ->
+                    val k = DownloadTokens.getStableStreamKey(st)
+                    val txt = com.tavro.core.streams.StreamBadgeEngine.buildStreamItemMatchText(st)
+                    k to com.tavro.core.streams.StreamBadgeEngine.matchText(txt, badgeRuleset, maxBadges = 6)
+                }
+            }
+        }
     }
 
     // Track entrance for stagger & count-up animations after content has loaded
@@ -778,6 +787,7 @@ fun EditorialDownloadContent(
                                     enabled = activeDownloadStreamId == null,
                                     isInitialEntrance = isInitialEntrance,
                                     fallbackEstimate = heroFallback,
+                                    matchedBadges = precomputedBadges[cleanKey].orEmpty(),
                                     onDownloadClick = { onDownloadClick(targetHero, "hero_$cleanKey") }
                                 )
                             }
@@ -804,6 +814,7 @@ fun EditorialDownloadContent(
                                 enabled = activeDownloadStreamId == null,
                                 isInitialEntrance = isInitialEntrance,
                                 fallbackEstimate = rowFallback,
+                                matchedBadges = precomputedBadges[cleanKey].orEmpty(),
                                 onClick = { onDownloadClick(stream, "row_$cleanKey") },
                                 onLongClick = onLongClick?.let { { it(stream) } }
                             )
