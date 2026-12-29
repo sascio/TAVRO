@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.tavro.core.trailer.TrailerPreviewSettings
 import com.tavro.core.sync.supabase.CloudSettingEntry
 import com.tavro.data.sync.supabase.SyncEfficiencyPolicy
+import com.tavro.data.security.KeystoreTokenCipher
+import com.tavro.data.security.RawAesGcmEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -32,7 +34,9 @@ class SettingsCloudRoundTripTest {
     @Before fun setup() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         context = ApplicationProvider.getApplicationContext()
-        repo = PreferencesRepository.getInstance(context)
+        // Each Robolectric test gets its own application context; do not retain the
+        // production singleton from an earlier test's SharedPreferences storage.
+        repo = PreferencesRepository.createForTesting(context, KeystoreTokenCipher(RawAesGcmEngine()))
     }
     @After fun tearDown() { Dispatchers.resetMain() }
 
@@ -58,6 +62,8 @@ class SettingsCloudRoundTripTest {
             customFontScope = CustomFontScope.HEADINGS,
             displayNormalizeEnabled = false,
         ))
+        assertEquals("Local font write must update startup mirror", AppFontPreset.INTER_CLASSIC.id,
+            AppFontManager.readSyncState(context).selectedFontId)
         val keys = setOf("home_trailer_enabled", "home_trailer_sound", "home_trailer_delay",
             "details_trailer_enabled", "details_trailer_sound", "details_trailer_delay",
             "glass_performance_mode", "progressive_top_blur", "preferred_refresh_rate_hz",
@@ -78,6 +84,9 @@ class SettingsCloudRoundTripTest {
         repo.setMediaDetailsLayoutStyle(MediaDetailsLayoutStyle.CLASSIC)
         repo.setPlayerDecoderMode("SOFTWARE")
         repo.setTypographyState(TypographyPreferencesState())
+        assertEquals("Fixture reset must update startup mirror", AppFontPreset.DEVICE_SYSTEM.id,
+            AppFontManager.readSyncState(context).selectedFontId)
+        assertEquals(AppFontPreset.INTER_CLASSIC.id, remote["app_font_id"])
         repo.applySyncableSettings(remote, isInitialRestore = true)
         assertEquals(saved, repo.getAllSyncableSettings().filterKeys { it in keys })
         assertEquals(TrailerPreviewSettings(true, false, 7), repo.homeTrailerPreview.first())

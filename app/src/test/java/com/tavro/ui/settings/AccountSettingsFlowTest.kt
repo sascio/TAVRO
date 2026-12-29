@@ -129,13 +129,23 @@ class AccountSettingsFlowTest {
                         val layouts = mutableListOf<TextLayoutResult>()
                         action(layouts)
                         val layout = layouts.single()
-                        val ellipsized = (0 until layout.lineCount).any { layout.isLineEllipsized(it) }
+                        val lines = 0 until layout.lineCount
+                        val ellipsized = lines.any { layout.isLineEllipsized(it) }
+                        val fullyVisible = layout.lineCount > 0 &&
+                            layout.getLineEnd(layout.lineCount - 1, visibleEnd = true) == layout.layoutInput.text.length
+                        // didOverflowWidth compares rounded Int size to the Float paragraph width.
+                        // Check actual line edges with a one-pixel rounding allowance instead.
+                        val boundsFit = lines.all {
+                            layout.getLineLeft(it) >= -1f &&
+                                layout.getLineRight(it) <= layout.size.width + 1f &&
+                                layout.getLineBottom(it) <= layout.size.height + 1f
+                        }
                         assertTrue(
                             "No truncation for $label, AMOLED=$enabled: size=${layout.size}, " +
-                                "constraints=${layout.layoutInput.constraints}, density=${layout.layoutInput.density}, " +
-                                "widthOverflow=${layout.didOverflowWidth}, heightOverflow=${layout.didOverflowHeight}, " +
-                                "ellipsis=$ellipsized",
-                            !layout.hasVisualOverflow && !ellipsized,
+                                "constraints=${layout.layoutInput.constraints}, paragraphWidth=${layout.multiParagraph.width}, " +
+                                "fullText=$fullyVisible, boundsFit=$boundsFit, heightOverflow=${layout.didOverflowHeight}, " +
+                                "ellipsis=$ellipsized; lines=${lines.map { Triple(layout.getLineLeft(it), layout.getLineRight(it), layout.getLineBottom(it)) }}",
+                            fullyVisible && !ellipsized && !layout.didOverflowHeight && boundsFit,
                         )
                     }
             }
