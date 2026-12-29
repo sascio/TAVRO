@@ -11,6 +11,7 @@ import com.tavro.player.mpv.MPV_FORMAT_DOUBLE
 import com.tavro.player.mpv.MPV_FORMAT_FLAG
 import com.tavro.player.mpv.MPV_FORMAT_INT64
 import com.tavro.player.mpv.mpv_event_end_file
+import com.tavro.player.mpv.mpv_event_log_message
 import com.tavro.player.mpv.mpv_command
 import com.tavro.player.mpv.mpv_create
 import com.tavro.player.mpv.mpv_error_string
@@ -60,6 +61,7 @@ import kotlin.concurrent.Volatile
 internal class MpvBridge(
     private val onProperty: (name: String, doubleValue: Double?, flagValue: Boolean?) -> Unit,
     private val onEvent: (eventId: Int, endFileReason: Int, endFileError: Int) -> Unit,
+    private val onLog: (String) -> Unit = {},
 ) {
     // Type inferred from mpv_create(): cinterop does not expose a nameable
     // mpv_handle type (opaque struct), so never annotate this.
@@ -197,10 +199,13 @@ internal class MpvBridge(
                             data?.error ?: 0,
                         )
                     }
+                    MPV_EVENT_LOG_MESSAGE -> {
+                        val data = pointed.data?.reinterpret<mpv_event_log_message>()?.pointed
+                        data?.text?.toKString()?.let(onLog)
+                    }
                     MPV_EVENT_FILE_LOADED,
                     MPV_EVENT_PLAYBACK_RESTART,
                     MPV_EVENT_VIDEO_RECONFIG,
-                    MPV_EVENT_LOG_MESSAGE,
                     -> onEvent(pointed.event_id.toInt(), -1, pointed.error)
                 }
             }

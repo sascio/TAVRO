@@ -1,5 +1,12 @@
 package com.tavro.player
 
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import platform.Foundation.NSMutableData
+import platform.Foundation.NSTemporaryDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -80,5 +87,119 @@ class IosTavroPlayerTest {
         assertEquals(PlaybackMode.MAIN, main.mode)
         hero.release()
         main.release()
+    }
+
+    @Test
+    fun trackMappingBuildsAudioSubtitleAndQualityLists() {
+        val mapped = MpvMapping.mapTracks(
+            listOf(
+                MpvTrackEntry(1, "video", demuxHeight = 720, demuxBitrate = 1_500_000, selected = true),
+                MpvTrackEntry(2, "video", demuxHeight = 1080, demuxBitrate = 4_000_000),
+                MpvTrackEntry(3, "audio", title = "Hindi", lang = "hi", selected = true),
+                MpvTrackEntry(4, "audio", lang = "en"),
+                MpvTrackEntry(5, "sub", lang = "en", external = true, selected = true),
+            ),
+        )
+        assertEquals(listOf("3", "4"), mapped.audioTracks.map { it.id })
+        assertEquals("Hindi", mapped.audioTracks[0].label)
+        assertEquals(SubtitleOrigin.EXTERNAL, mapped.subtitleTracks.single().origin)
+        assertEquals("5", mapped.selectedSubtitleId)
+        assertEquals(PlayerVideoQuality.AUTO_ID, mapped.qualities.first().id)
+        assertEquals(listOf(1080, 720), mapped.qualities.drop(1).map { it.height })
+    }
+
+    @Test
+    fun errorMappingClassifiesHttpNetworkAndContainer() {
+        val http = MpvMapping.mapError(
+            -13, listOf("HTTP error 403 Forbidden"), "https://x.invalid/v", "loading failed",
+        )
+        assertEquals(PlayerErrorKind.HTTP, http.kind)
+        assertEquals(403, http.httpStatusCode)
+        assertEquals(
+            PlayerErrorKind.NETWORK,
+            MpvMapping.mapError(-13, emptyList(), "https://x.invalid/v", "loading failed").kind,
+        )
+        assertEquals(
+            PlayerErrorKind.CONTAINER_UNSUPPORTED,
+            MpvMapping.mapError(-17, emptyList(), "https://x.invalid/v", "unknown format").kind,
+        )
+        assertEquals(
+            PlayerErrorKind.CODEC_UNSUPPORTED,
+            MpvMapping.mapError(-18, emptyList(), null, "unsupported").kind,
+        )
+    }
+
+    @Test
+    fun multipleHeroInstancesAreIsolated() {
+        val home = IosTavroPlayer(PlaybackMode.HERO_HOME)
+        val details = IosTavroPlayer(PlaybackMode.HERO_DETAILS)
+        val rejected = home.load(
+            PlaybackRequest(
+                url = "https://example.invalid/m.mpd",
+                drm = PlayerDrm(scheme = DrmScheme.WIDEVINE),
+            ),
+        )
+        assertIs<PlayerLoadOutcome.Rejected>(rejected)
+        assertEquals(PlaybackPhase.ERROR, home.state.value.phase)
+        assertEquals(PlaybackPhase.IDLE, details.state.value.phase)
+        home.release()
+        // Releasing one hero must not disturb the other.
+        details.setMuted(true)
+        assertTrue(details.state.value.muted)
+        details.release()
+    }
+
+    /**
+     * Phase 3 adaptive pairing in the simulator: separate audio file paired
+     * via `audio-file` must surface as its own audio track next to the main
+     * file's track. Local silent WAVs, no network.
+     */
+    @OptIn(ExperimentalForeignApi::class)
+    @Test
+    fun separateAudioPairSurfacesAsAudioTrack() {
+        val main = writeSilentWav("tavro-pair-main.wav")
+        val pair = writeSilentWav("tavro-pair-audio.wav")
+        val player = IosTavroPlayer(PlaybackMode.HERO_DETAILS)
+        val outcome = player.load(
+            PlaybackRequest.heroTrailer(url = main, audioUrl = pair),
+        )
+        assertIs<PlayerLoadOutcome.Accepted>(outcome)
+        runBlocking {
+            repeat(50) {
+                if (player.state.value.audioTracks.size >= 2) return@runBlocking
+                delay(100)
+            }
+        }
+        assertTrue(
+            player.state.value.audioTracks.size >= 2,
+            "expected paired audio track, state=${player.state.value}",
+        )
+        assertTrue(player.state.value.muted)
+        player.release()
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    private fun writeSilentWav(name: String): String {
+        val sampleRate = 8000
+        val dataSize = sampleRate * 2 // 1s mono 16-bit silence
+        val bytes = ByteArray(44 + dataSize)
+        fun putAscii(offset: Int, text: String) {
+            text.forEachIndexed { i, c -> bytes[offset + i] = c.code.toByte() }
+        }
+        fun putInt(offset: Int, value: Int) {
+            for (i in 0..3) bytes[offset + i] = (value shr (8 * i)).toByte()
+        }
+        fun putShort(offset: Int, value: Int) {
+            for (i in 0..1) bytes[offset + i] = (value shr (8 * i)).toByte()
+        }
+        putAscii(0, "RIFF"); putInt(4, 36 + dataSize); putAscii(8, "WAVE")
+        putAscii(12, "fmt "); putInt(16, 16); putShort(20, 1); putShort(22, 1)
+        putInt(24, sampleRate); putInt(28, sampleRate * 2); putShort(32, 2); putShort(34, 16)
+        putAscii(36, "data"); putInt(40, dataSize)
+        val path = NSTemporaryDirectory() + name
+        val data = NSMutableData()
+        bytes.usePinned { data.appendBytes(it.addressOf(0), bytes.size.toULong()) }
+        assertTrue(data.writeToFile(path, true), "could not write $path")
+        return path
     }
 }
