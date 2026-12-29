@@ -27,6 +27,8 @@ import com.tavro.data.cache.AppCacheManager
 import com.tavro.data.preferences.PreferencesRepository
 import com.tavro.ui.components.TavroBackButton
 import com.tavro.ui.settings.pages.AppearanceSettingsPage
+import com.tavro.ui.settings.pages.LayoutSettingsPage
+import com.tavro.ui.settings.models.SettingsPage
 import com.tavro.ui.settings.pages.CatalogRegionsSettingsPage
 import com.tavro.ui.settings.pages.IntegrationsSettingsPage
 import com.tavro.ui.settings.pages.PlaybackSettingsPage
@@ -179,21 +181,25 @@ class MultiApiCompatibilitySmokeTest {
                 when (active) {
                     "appearance" -> AppearanceSettingsPage(
                         onBack = { backCount++ },
-                        onOpenCatalogRegions = { active = "regions" },
                         onOpenTypography = { active = "typography" }
                     )
-                    "regions" -> CatalogRegionsSettingsPage(onBack = { active = "appearance" })
+                    "layout" -> LayoutSettingsPage(
+                        onBack = { backCount++ },
+                        onOpenPage = { if (it == SettingsPage.LayoutHome) active = "home_layout" }
+                    )
+                    "home_layout" -> LayoutSettingsPage(
+                        onBack = { active = "layout" },
+                        page = SettingsPage.LayoutHome,
+                        onOpenCatalogRegions = { active = "regions" }
+                    )
+                    "regions" -> CatalogRegionsSettingsPage(onBack = { active = "home_layout" })
                     "typography" -> TypographySettingsPage(onBack = { active = "appearance" })
                 }
             }
         }
 
         composeRule.onNodeWithText("Appearance").assertIsDisplayed()
-        composeRule.onNodeWithText("Catalog regions").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("Back").performClick()
-        composeRule.waitForIdle()
-
+        composeRule.onNodeWithText("Catalog regions").assertDoesNotExist()
         composeRule.onNodeWithText("Typography").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("Back").performClick()
@@ -201,6 +207,19 @@ class MultiApiCompatibilitySmokeTest {
 
         composeRule.onNodeWithContentDescription("Back").performClick()
         assertEquals(1, backCount)
+
+        composeRule.runOnIdle { active = "layout" }
+        composeRule.onNodeWithText("Layout").assertIsDisplayed()
+        composeRule.onNodeWithText("Home Layout").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Catalog regions").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        assertEquals(2, backCount)
     }
 
     @Test

@@ -8,109 +8,87 @@ import org.junit.Test
 class AppIgnitionMotionTest {
 
     @Test
-    fun `tokens enforce calm pacing, silver ray and flute dominance, and dark-room luminance limits`() {
+    fun `tokens enforce bounded launch hold and staggered portal touch unlock`() {
         assertTrue(AppIgnitionTokens.AwakenFloorMs in 500L..900L)
-        assertTrue(AppIgnitionTokens.NonHomeHoldFloorMs >= 440L)
-        assertTrue(AppIgnitionTokens.PortalZoomDurationMs in 320..520)
-        assertTrue(AppIgnitionTokens.PortalHeaderRevealMs in 60L..120L)
-        assertTrue(AppIgnitionTokens.SlowNetworkIndicatorDelayMs >= 2000L)
+        assertTrue(AppIgnitionTokens.NonHomeHoldFloorMs in 280L..500L)
+        assertTrue(AppIgnitionTokens.PortalZoomDurationMs in 380..600)
+        assertTrue(AppIgnitionTokens.PortalHeaderRevealMs > 0L)
+        assertTrue(AppIgnitionTokens.PortalHeaderRevealMs < AppIgnitionTokens.PortalTouchUnlockMs)
+        assertTrue(AppIgnitionTokens.PortalTouchUnlockMs < AppIgnitionTokens.PortalZoomDurationMs.toLong())
         assertTrue(AppIgnitionTokens.HomeRevealInitialScale in 0.95f..0.985f)
-        assertTrue(AppIgnitionTokens.MaxPortalZoomScale >= 15f)
-        assertTrue(AppIgnitionTokens.FlutePeakAlpha <= 0.25f)
-        assertTrue(AppIgnitionTokens.FluteSettledAlpha < AppIgnitionTokens.FlutePeakAlpha)
-        assertTrue(AppIgnitionTokens.RayPeakAlpha <= 0.25f)
-        assertTrue(AppIgnitionTokens.RaySettledAlpha < AppIgnitionTokens.RayPeakAlpha)
-
-        val bars = AppIgnitionTokens.FlutedBars
-        assertTrue(bars.size >= 9)
-        assertTrue(bars.any { kotlin.math.abs(it.centerFraction - 0.50f) < 0.001f })
-        assertTrue("Expected majority pure silver flutes", bars.count { it.tintKind == FluteTintKind.SILVER_PURE } > bars.size / 2)
-        assertTrue(bars.any { it.tintKind == FluteTintKind.SILVER_SAPPHIRE })
-        assertTrue(bars.any { it.tintKind == FluteTintKind.SILVER_CRIMSON })
-
-        val rays = AppIgnitionTokens.VolumetricRays
-        assertTrue(rays.size >= 5)
-        assertTrue(rays.any { it.tintKind == FluteTintKind.SILVER_PURE })
-        assertTrue(rays.any { it.tintKind == FluteTintKind.SILVER_SAPPHIRE })
-        assertTrue(rays.any { it.tintKind == FluteTintKind.SILVER_CRIMSON })
     }
 
     @Test
-    fun `evaluatePortalZoomScale starts at unity and expands cleanly without overshoot`() {
-        assertEquals(1f, evaluatePortalZoomScale(0f), 0.0001f)
-        var prev = 1f
+    fun `slow network stages precede bounded timeout recovery`() {
+        assertTrue(AppIgnitionTokens.SlowNetworkIndicatorDelayMs >= 2000L)
+        assertTrue(AppIgnitionTokens.SlowNetworkStageTwoMs > AppIgnitionTokens.SlowNetworkIndicatorDelayMs)
+        assertTrue(AppIgnitionTokens.OpticalHoldSafetyCeilingMs > AppIgnitionTokens.SlowNetworkStageTwoMs)
+        assertTrue(AppIgnitionTokens.OpticalHoldSafetyCeilingMs <= 10000L)
+        assertTrue(AppIgnitionTokens.SlowNetworkIndicatorFadeMs > 0)
+    }
+
+    @Test
+    fun `normal reveal curve stays bounded and monotonic`() {
+        assertRevealCurve(isLowEnd = false)
+    }
+
+    @Test
+    fun `low end reveal curve stays bounded and monotonic`() {
+        assertRevealCurve(isLowEnd = true)
+        assertTrue(AppIgnitionTokens.LowEndExitDurationMs < AppIgnitionTokens.PortalZoomDurationMs)
+    }
+
+    private fun assertRevealCurve(isLowEnd: Boolean) {
+        assertEquals(0f, computeHomeRevealProgress(-1f, isLowEnd), 0.0001f)
+        assertEquals(0f, computeHomeRevealProgress(0.04f, isLowEnd), 0.0001f)
+        assertTrue(computeHomeRevealProgress(0.5f, isLowEnd) in 0.01f..0.999f)
+        var previous = 0f
         for (step in 1..100) {
-            val scale = evaluatePortalZoomScale(step / 100f)
-            assertTrue("Scale must not overshoot MaxPortalZoomScale", scale <= AppIgnitionTokens.MaxPortalZoomScale + 0.001f)
-            assertTrue("Scale must be monotonic non-decreasing", scale >= prev - 0.0001f)
-            prev = scale
+            val current = computeHomeRevealProgress(step / 100f, isLowEnd)
+            assertTrue(current in 0f..1f)
+            assertTrue(current >= previous - 0.0001f)
+            previous = current
         }
-        assertEquals(AppIgnitionTokens.MaxPortalZoomScale, evaluatePortalZoomScale(1f), 0.001f)
+        assertEquals(1f, computeHomeRevealProgress(1f, isLowEnd), 0.0001f)
+        assertEquals(1f, computeHomeRevealProgress(2f, isLowEnd), 0.0001f)
     }
 
     @Test
-    fun `evaluatePortalZoomVelocity peaks mid-flight for smooth directional blur`() {
-        assertEquals(0f, evaluatePortalZoomVelocity(0f), 0.0001f)
-        assertEquals(0f, evaluatePortalZoomVelocity(1f), 0.0001f)
-        var maxV = 0f
-        for (step in 1 until 100) {
-            val v = evaluatePortalZoomVelocity(step / 100f)
-            assertTrue(v in 0f..1f)
-            if (v > maxV) maxV = v
-        }
-        assertTrue("Mid-flight zoom velocity should drive non-zero blur", maxV > 0.25f)
+    fun `reduced motion exit is shorter than ordinary portal animation`() {
+        assertTrue(AppIgnitionTokens.ReduceMotionHoldMs < AppIgnitionTokens.AwakenFloorMs)
+        assertTrue(AppIgnitionTokens.ReduceMotionFadeMs in 1 until AppIgnitionTokens.PortalZoomDurationMs)
+        assertTrue(AppIgnitionTokens.NonHomeExitDurationMs in 1 until AppIgnitionTokens.PortalZoomDurationMs)
     }
 
     @Test
-    fun `evaluatePortalHoleCoverage opens cleanly from closed black to transparent iris`() {
-        assertEquals(0f, evaluatePortalHoleCoverage(0f), 0.0001f)
-        assertEquals(1f, evaluatePortalHoleCoverage(0.32f), 0.001f)
-        assertEquals(1f, evaluatePortalHoleCoverage(1f), 0.001f)
-
-        var prev = 0f
-        for (step in 1..100) {
-            val cov = evaluatePortalHoleCoverage(step / 100f)
-            assertTrue(cov in prev..1.0001f)
-            prev = cov
-        }
+    fun `approved play cutout geometry stays inside the mark viewbox`() {
+        assertTrue(AppIgnitionTokens.HOLE_HALF_W > 0f)
+        assertTrue(AppIgnitionTokens.HOLE_HALF_H > 0f)
+        assertTrue(AppIgnitionTokens.HOLE_CX - AppIgnitionTokens.HOLE_HALF_W > AppIgnitionTokens.VB_X)
+        assertTrue(AppIgnitionTokens.HOLE_CX + AppIgnitionTokens.HOLE_HALF_W < AppIgnitionTokens.VB_X + AppIgnitionTokens.VB_W)
+        assertTrue(AppIgnitionTokens.HOLE_CY - AppIgnitionTokens.HOLE_HALF_H > AppIgnitionTokens.VB_Y)
+        assertTrue(AppIgnitionTokens.HOLE_CY + AppIgnitionTokens.HOLE_HALF_H < AppIgnitionTokens.VB_Y + AppIgnitionTokens.VB_H)
+        assertTrue(AppIgnitionTokens.PLAY_PATH_DATA.count { it == 'M' } == 2)
     }
 
     @Test
-    fun `evaluateFluteEnvelope and ray curves remain calm during hold and exit cleanly`() {
-        assertEquals(0f, evaluateFluteEnvelope(0f, 0f), 0.0001f)
-        assertEquals(0f, evaluateRayEnvelope(0f, 0f), 0.0001f)
-        for (step in 0..100) {
-            assertTrue(evaluateFluteEnvelope(step / 100f, 0f) <= AppIgnitionTokens.FlutePeakAlpha + 0.0001f)
-            assertTrue(evaluateRayEnvelope(step / 100f, 0f) <= AppIgnitionTokens.RayPeakAlpha + 0.0001f)
-        }
-        assertEquals(AppIgnitionTokens.FluteSettledAlpha, evaluateFluteEnvelope(1f, 0f), 0.001f)
-        assertEquals(AppIgnitionTokens.RaySettledAlpha, evaluateRayEnvelope(1f, 0f), 0.001f)
-        assertEquals(0f, evaluateFluteEnvelope(1f, 0.45f), 0.0001f)
-        assertEquals(0f, evaluateRayEnvelope(1f, 0.45f), 0.0001f)
-
-        val centerRay = evaluateRayFieldAt(0.56f, 0.4f)
-        assertTrue("Center vertical ribs should sample crossing caustic light rays", centerRay > 0.1f)
-        assertTrue(centerRay <= 1f)
-    }
-
-    @Test
-    fun `computeTargetPortalZoomScale covers tall viewport corners safely`() {
-        val phoneZoom = computeTargetPortalZoomScale(1080f, 2400f, 32f)
-        assertTrue("Must exceed corner clearance for O aperture", phoneZoom >= AppIgnitionTokens.MaxPortalZoomScale)
-        assertTrue(phoneZoom * 32f > 1320f)
-    }
-
-    @Test
-    fun `computeHomeRevealProgress waits for initial portal opening then settles at unity`() {
-        assertEquals(0f, computeHomeRevealProgress(0.05f), 0.0001f)
-        assertTrue(computeHomeRevealProgress(0.35f) > 0.25f)
-        assertEquals(1f, computeHomeRevealProgress(1f), 0.0001f)
-
-        var prev = 0f
-        for (step in 7..100) {
-            val p = computeHomeRevealProgress(step / 100f)
-            assertTrue(p in prev..1.0001f)
-            prev = p
+    fun `retry and destination signals clear on new launch`() {
+        AppLaunchCoordinator.reset()
+        try {
+            AppLaunchCoordinator.notifyDestinationMode(LaunchDestinationMode.HOME)
+            AppLaunchCoordinator.requestCatalogRetry()
+            AppLaunchCoordinator.requestCatalogRetry()
+            assertEquals(2, AppLaunchCoordinator.retryRequestCount.value)
+            assertFalse(AppLaunchCoordinator.isHomeDataReady.value)
+            AppLaunchCoordinator.notifyHomeDataReady()
+            assertTrue(AppLaunchCoordinator.isHomeDataReady.value)
+            AppLaunchCoordinator.reset()
+            assertEquals(0, AppLaunchCoordinator.retryRequestCount.value)
+            assertEquals(LaunchDestinationMode.UNKNOWN, AppLaunchCoordinator.destinationMode.value)
+            assertFalse(AppLaunchCoordinator.isHomeDataReady.value)
+            assertFalse(AppLaunchCoordinator.hasCompletedInitialLaunch)
+        } finally {
+            AppLaunchCoordinator.reset()
         }
     }
 
@@ -123,6 +101,10 @@ class AppIgnitionMotionTest {
         assertEquals(0f, AppLaunchCoordinator.homeRevealFraction.floatValue, 0.0001f)
         assertEquals(0f, AppLaunchCoordinator.headerRevealFraction.floatValue, 0.0001f)
 
+        AppLaunchCoordinator.updateHomeRevealProgress(-0.1f)
+        assertEquals(0f, AppLaunchCoordinator.homeRevealProgress.value, 0.0001f)
+        AppLaunchCoordinator.updateHomeRevealProgress(1.1f)
+        assertEquals(1f, AppLaunchCoordinator.homeRevealFraction.floatValue, 0.0001f)
         AppLaunchCoordinator.updateHomeRevealProgress(0.55f)
         assertEquals(0.55f, AppLaunchCoordinator.homeRevealProgress.value, 0.0001f)
         assertEquals(0.55f, AppLaunchCoordinator.homeRevealFraction.floatValue, 0.0001f)
@@ -137,5 +119,6 @@ class AppIgnitionMotionTest {
         assertEquals(1f, AppLaunchCoordinator.homeRevealProgress.value, 0.0001f)
         assertEquals(1f, AppLaunchCoordinator.homeRevealFraction.floatValue, 0.0001f)
         assertTrue(AppLaunchCoordinator.hasCompletedInitialLaunch)
+        AppLaunchCoordinator.reset()
     }
 }

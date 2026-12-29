@@ -162,6 +162,13 @@ object AppIgnitionTokens {
     internal const val E_BOT_PATH_DATA: String = "M0,0 Z"
 }
 
+/** Reveal begins after the portal starts opening and reaches unity before its exit. */
+internal fun computeHomeRevealProgress(fraction: Float, isLowEnd: Boolean): Float {
+    val progress = ((fraction - 0.04f) / 0.92f).coerceIn(0f, 1f)
+    val easing = if (isLowEnd) AppIgnitionTokens.QuintEase else AppIgnitionTokens.PortalEase
+    return easing.transform(progress)
+}
+
 private enum class AppIgnitionPhase {
     AWAKEN,
     OPTICAL_HOLD,
@@ -666,11 +673,7 @@ fun AppIgnitionSequence(
                 val done = withFrameNanos { frameNs ->
                     val frac = ((frameNs - exitStartNs) / 1_000_000f / durMs).coerceIn(0f, 1f)
                     exitProgress.floatValue = frac
-                    val homeP = if (isLowEnd) {
-                        AppIgnitionTokens.QuintEase.transform(((frac - 0.04f) / 0.92f).coerceIn(0f, 1f))
-                    } else {
-                        AppIgnitionTokens.PortalEase.transform(((frac - 0.04f) / 0.92f).coerceIn(0f, 1f))
-                    }
+                    val homeP = computeHomeRevealProgress(frac, isLowEnd)
                     AppLaunchCoordinator.updateHomeRevealProgress(homeP)
                     frac >= 1f
                 }
