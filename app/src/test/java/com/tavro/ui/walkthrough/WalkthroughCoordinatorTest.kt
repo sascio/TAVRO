@@ -1,18 +1,34 @@
 package com.tavro.ui.walkthrough
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class WalkthroughCoordinatorTest {
 
     private lateinit var coordinator: WalkthroughCoordinator
 
     @Before
     fun setup() {
+        // WalkthroughCoordinator's scope uses Dispatchers.Main.immediate.
+        // Plain JVM test (no Robolectric Looper), and coroutines 1.10's
+        // test Main dispatcher throws if Main is touched before setMain.
+        Dispatchers.setMain(UnconfinedTestDispatcher())
         coordinator = WalkthroughCoordinator.instance
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
     }
 
     @Test
