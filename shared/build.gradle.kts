@@ -16,6 +16,22 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// CI diagnostics: surface failure causes as GitHub annotations (job logs
+// need sign-in; annotations are public). Remove once Phase 1 is green.
+println("::notice::TAVRO shared script configuring")
+gradle.buildFinished { result ->
+    val failure = result.failure
+    if (failure != null) {
+        var current: Throwable? = failure
+        val parts = mutableListOf<String>()
+        while (current != null) {
+            parts.add(current.javaClass.simpleName + ": " + (current.message ?: ""))
+            current = current.cause
+        }
+        println("::error::BUILDFAIL " + parts.joinToString(" <- ").replace("\n", " | ").take(900))
+    }
+}
+
 // --- MPVKit (LGPL) fetch -------------------------------------------------
 // Downloads the pinned MPVKit LGPL XCFrameworks listed in
 // mpvkit-lgpl.properties, verifies each zip against upstream's SPM sha256
@@ -32,6 +48,7 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
     description = "Fetch pinned MPVKit LGPL XCFrameworks for the iOS player engine."
 
     doLast {
+      try {
         val manifestFile = project.file("mpvkit-lgpl.properties")
         val root = layout.buildDirectory.dir("mpvkit").get().asFile
         val xcDir = java.io.File(root, "xcframeworks")
@@ -223,6 +240,10 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
         if (!java.io.File(headersDir, "client.h").exists()) {
             throw org.gradle.api.GradleException("mpv/client.h was not staged")
         }
+      } catch (e: Throwable) {
+        println("::error::FETCHFAIL " + e.javaClass.simpleName + ": " + (e.message ?: ""))
+        throw e
+      }
     }
 }
 
@@ -306,3 +327,4 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+println("::notice::TAVRO shared script configured")
