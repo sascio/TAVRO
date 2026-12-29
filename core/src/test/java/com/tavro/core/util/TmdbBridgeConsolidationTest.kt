@@ -1,5 +1,7 @@
 package com.tavro.core.util
 
+import com.tavro.core.network.asTavroHttp
+
 import com.tavro.core.js.host.HostFunctions
 import com.tavro.core.model.MediaType
 import kotlinx.coroutines.runBlocking
@@ -42,7 +44,7 @@ class TmdbBridgeConsolidationTest {
         val imdbId = TmdbBridge.resolveImdbId(
             type = "movie",
             tmdbId = "550",
-            client = mockClient
+            client = mockClient.asTavroHttp()
         )
 
         assertEquals("tt0137523", imdbId)
@@ -105,7 +107,7 @@ class TmdbBridgeConsolidationTest {
         val items = TmdbBridge.fetchTrendingTopTen(
             type = MediaType.MOVIE,
             language = "en-US",
-            client = mockClient
+            client = mockClient.asTavroHttp()
         )
 
         assertEquals(2, items.size)
@@ -158,7 +160,7 @@ class TmdbBridgeConsolidationTest {
 
         val items = TmdbBridge.fetchTrendingTopTen(
             type = MediaType.TV_SERIES,
-            client = mockClient
+            client = mockClient.asTavroHttp()
         )
 
         assertEquals(1, items.size)
@@ -184,7 +186,7 @@ class TmdbBridgeConsolidationTest {
 
         val items = TmdbBridge.fetchTrendingTopTen(
             type = MediaType.MOVIE,
-            client = mockClient
+            client = mockClient.asTavroHttp()
         )
 
         assertTrue(items.isEmpty())
@@ -219,7 +221,7 @@ class TmdbBridgeConsolidationTest {
         val imdbId = TmdbBridge.resolveImdbId(
             type = MediaType.TV_SERIES,
             tmdbId = "1399",
-            client = mockClient
+            client = mockClient.asTavroHttp()
         )
 
         assertEquals("tt0944947", imdbId)
@@ -246,7 +248,7 @@ class TmdbBridgeConsolidationTest {
         val imdbId = TmdbBridge.resolveImdbId(
             type = "tv_series",
             tmdbId = "1399",
-            client = mockClient
+            client = mockClient.asTavroHttp()
         )
 
         assertEquals("tt0944947", imdbId)
@@ -267,7 +269,7 @@ class TmdbBridgeConsolidationTest {
         val imdbId = TmdbBridge.resolveImdbId(
             type = "movie",
             tmdbId = "99999",
-            client = failClient
+            client = failClient.asTavroHttp()
         )
 
         assertEquals("tt9999999", imdbId)
@@ -305,7 +307,7 @@ class TmdbBridgeConsolidationTest {
 
         val items = TmdbBridge.fetchTrendingTopTen(
             type = MediaType.ANIME,
-            client = mockClient
+            client = mockClient.asTavroHttp()
         )
 
         assertEquals(1, items.size)
@@ -357,7 +359,7 @@ class TmdbBridgeConsolidationTest {
 
         val items = TmdbBridge.fetchTrendingAll(
             timeWindow = "day",
-            client = mockClient
+            client = mockClient.asTavroHttp()
         )
 
         assertEquals(2, items.size)
@@ -430,7 +432,7 @@ class TmdbBridgeConsolidationTest {
             }
             .build()
 
-        val showcase = TmdbBridge.fetchOnboardingShowcasePosters(client = mockClient)
+        val showcase = TmdbBridge.fetchOnboardingShowcasePosters(client = mockClient.asTavroHttp())
 
         assertEquals(1, showcase.trendingMovies.size)
         assertEquals("Movie Alpha", showcase.trendingMovies[0].title)
@@ -462,7 +464,7 @@ class TmdbBridgeConsolidationTest {
             }
             .build()
 
-        val items = TmdbBridge.fetchTrendingAll(client = mockClient)
+        val items = TmdbBridge.fetchTrendingAll(client = mockClient.asTavroHttp())
         assertTrue(items.isEmpty())
     }
 
@@ -505,7 +507,7 @@ class TmdbBridgeConsolidationTest {
             }
             .build()
 
-        val items = TmdbBridge.fetchTrendingAll(client = mockClient)
+        val items = TmdbBridge.fetchTrendingAll(client = mockClient.asTavroHttp())
         assertEquals(1, items.size)
         assertEquals("9903", items[0].id)
         assertEquals("TV With Poster", items[0].title)
@@ -541,7 +543,7 @@ class TmdbBridgeConsolidationTest {
             }
             .build()
 
-        val items = TmdbBridge.fetchTrendingTopTen(type = MediaType.ANIME, client = mockClient)
+        val items = TmdbBridge.fetchTrendingTopTen(type = MediaType.ANIME, client = mockClient.asTavroHttp())
         assertEquals(1, items.size)
         assertEquals("Anime Series Name", items[0].title)
         assertEquals(2024, items[0].year)
