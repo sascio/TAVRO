@@ -61,11 +61,22 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
             val zip = java.io.File(root, "downloads/" + name + ".xcframework.zip")
             zip.parentFile.mkdirs()
             println("MPVKit: downloading " + name)
-            val input = java.net.URI(urls[index]).toURL().openStream()
-            val output = zip.outputStream()
-            input.copyTo(output)
-            output.close()
-            input.close()
+            val client = java.net.http.HttpClient.newBuilder()
+                .followRedirects(java.net.http.HttpClient.Redirect.ALWAYS)
+                .build()
+            val request = java.net.http.HttpRequest.newBuilder()
+                .uri(java.net.URI(urls[index]))
+                .GET()
+                .build()
+            val response = client.send(
+                request,
+                java.net.http.HttpResponse.BodyHandlers.ofFile(zip.toPath())
+            )
+            if (response.statusCode() != 200) {
+                throw org.gradle.api.GradleException(
+                    "MPVKit download failed for " + name + ": HTTP " + response.statusCode()
+                )
+            }
 
             val digest = java.security.MessageDigest.getInstance("SHA-256")
             val zipInput = zip.inputStream()
@@ -120,10 +131,12 @@ val fetchMpvKit = tasks.register("fetchMpvKit") {
                 if (children != null) {
                     for (child in children) {
                         if (!child.isDirectory) continue
-                        if (!child.name.startsWith("ios-")) continue
-                        val isSimulator = child.name.contains("simulator")
-                        if (targetName == "iosSimulatorArm64" && isSimulator) slice = child
-                        if (targetName == "iosArm64" && !isSimulator) slice = child
+                        if (targetName == "iosSimulatorArm64" &&
+                            child.name == "ios-arm64_x86_64-simulator"
+                        ) slice = child
+                        if (targetName == "iosArm64" && child.name == "ios-arm64") {
+                            slice = child
+                        }
                     }
                 }
                 if (slice == null) {
