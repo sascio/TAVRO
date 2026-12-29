@@ -1076,4 +1076,7 @@
     <string name="settings_refresh_rate_auto_desc">Segue a taxa de atualização adaptável do sistema</string>
     <string name="settings_refresh_rate_fixed_desc">Prefere %1$d Hz quando compatível</string>
     <string name="settings_refresh_rate_title">Taxa de atualização da tela</string>
+    <string name="profile_grid_manage">Gerenciar perfis</string>
+    <string name="profile_grid_edit">Editar perfil</string>
+    <string name="profile_grid_add">Adicionar perfil</string>
 </resources>

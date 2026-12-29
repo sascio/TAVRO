@@ -294,7 +294,7 @@ object AppFontManager {
     }
 
     fun readSyncState(context: Context): TypographyPreferencesState {
-        val prefs = context.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE)
+        val prefs = context.applicationContext.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE)
         return TypographyPreferencesState(
             selectedFontId = prefs.getString(KEY_FONT_ID, AppFontPreset.DEVICE_SYSTEM.id)
                 ?: AppFontPreset.DEVICE_SYSTEM.id,
@@ -306,8 +306,8 @@ object AppFontManager {
         )
     }
 
-    fun saveSyncState(context: Context, state: TypographyPreferencesState) {
-        context.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE)
+    private fun syncStateEditor(context: Context, state: TypographyPreferencesState) =
+        context.applicationContext.getSharedPreferences(SYNC_PREFS, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_FONT_ID, state.selectedFontId)
             .putBoolean(KEY_USE_OSWALD, state.useCondensedMetadata)
@@ -315,7 +315,16 @@ object AppFontManager {
             .putString(KEY_SCOPE, state.customFontScope.id)
             .putString(KEY_CUSTOM_FONTS, encodeRecords(state.customFonts))
             .putBoolean(KEY_NORMALIZE, state.displayNormalizeEnabled)
-            .apply()
+
+    fun saveSyncState(context: Context, state: TypographyPreferencesState) {
+        syncStateEditor(context, state).apply()
+    }
+
+    /** Cloud restore waits until the startup mirror has actually been persisted. */
+    suspend fun persistSyncState(context: Context, state: TypographyPreferencesState): Unit = withContext(Dispatchers.IO) {
+        if (!syncStateEditor(context, state).commit()) {
+            throw java.io.IOException("Unable to persist restored typography preferences")
+        }
     }
 
     fun restoreSync(context: Context): TypographyPreferencesState {

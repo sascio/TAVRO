@@ -1022,4 +1022,7 @@
     <string name="settings_refresh_rate_auto_desc">Mengikuti refresh rate adaptif sistem</string>
     <string name="settings_refresh_rate_fixed_desc">Memilih %1$d Hz saat didukung</string>
     <string name="settings_refresh_rate_title">Refresh rate layar</string>
+    <string name="profile_grid_manage">Kelola profil</string>
+    <string name="profile_grid_edit">Edit profil</string>
+    <string name="profile_grid_add">Tambahkan profil</string>
 </resources>

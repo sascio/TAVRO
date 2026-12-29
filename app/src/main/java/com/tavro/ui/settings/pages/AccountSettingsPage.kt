@@ -55,6 +55,9 @@ internal fun AccountSettingsEntry(onClick: () -> Unit, modifier: Modifier = Modi
         subtitle = stringResource(SettingsPage.Account.subtitleRes),
         icon = SettingsPage.Account.icon,
         modifier = modifier.testTag("account_settings_entry"),
+        // Account navigation remains readable at narrow widths and larger text sizes.
+        titleMaxLines = 2,
+        subtitleMaxLines = Int.MAX_VALUE,
         onClick = onClick,
     )
 }

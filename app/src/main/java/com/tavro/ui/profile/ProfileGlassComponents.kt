@@ -213,7 +213,8 @@ fun ProfileGlassPill(
     visualHeight: Dp = 36.dp,
     horizontalPadding: Dp = Dimens.spacing16,
     enabled: Boolean = true,
-    fontSize: Int = 13
+    fontSize: Int = 13,
+    debounceIntervalMs: Long = 300L,
 ) {
     val isAmoled = LocalAmoledMode.current
     val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
@@ -243,6 +244,7 @@ fun ProfileGlassPill(
                 frostedScaleDown = TavroMotionTokens.PressScaleLarge,
                 interactionSource = interactionSource,
                 role = Role.Button,
+                debounceIntervalMs = debounceIntervalMs,
                 onClick = onClick
             )
             .tvFocusable(shape = CircleShape),
@@ -379,7 +381,9 @@ fun SettingsHairlineRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = Dimens.spacing20, vertical = Dimens.spacing12),
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    titleMaxLines: Int = 1,
+    subtitleMaxLines: Int = 2,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -432,7 +436,7 @@ fun SettingsHairlineRow(
                     lineHeight = 20.sp,
                     color = Color.White
                 ),
-                maxLines = 1,
+                maxLines = titleMaxLines,
                 overflow = TextOverflow.Ellipsis
             )
 
@@ -441,7 +445,7 @@ fun SettingsHairlineRow(
             Text(
                 text = subtitle,
                 style = AppGlassTypography.caption,
-                maxLines = 2,
+                maxLines = subtitleMaxLines,
                 overflow = TextOverflow.Ellipsis
             )
         }

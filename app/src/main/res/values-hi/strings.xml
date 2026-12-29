@@ -1076,4 +1076,7 @@
     <string name="settings_refresh_rate_auto_desc">सिस्टम के अडैप्टिव रिफ़्रेश रेट का पालन करता है</string>
     <string name="settings_refresh_rate_fixed_desc">समर्थित होने पर %1$d Hz को प्राथमिकता देता है</string>
     <string name="settings_refresh_rate_title">डिस्प्ले रिफ़्रेश रेट</string>
+    <string name="profile_grid_manage">प्रोफ़ाइल प्रबंधित करें</string>
+    <string name="profile_grid_edit">प्रोफ़ाइल संपादित करें</string>
+    <string name="profile_grid_add">प्रोफ़ाइल जोड़ें</string>
 </resources>

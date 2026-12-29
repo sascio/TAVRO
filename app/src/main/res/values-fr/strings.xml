@@ -1022,4 +1022,7 @@
     <string name="settings_refresh_rate_auto_desc">Suit le taux de rafraîchissement adaptatif du système</string>
     <string name="settings_refresh_rate_fixed_desc">Privilégie %1$d Hz si pris en charge</string>
     <string name="settings_refresh_rate_title">Taux de rafraîchissement</string>
+    <string name="profile_grid_manage">Gérer les profils</string>
+    <string name="profile_grid_edit">Modifier le profil</string>
+    <string name="profile_grid_add">Ajouter un profil</string>
 </resources>

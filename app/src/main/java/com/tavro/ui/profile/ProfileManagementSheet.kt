@@ -498,6 +498,8 @@ internal fun ProfileSelectionGrid(
                 visualHeight = 42.dp,
                 horizontalPadding = 28.dp,
                 fontSize = 16,
+                // Manage/Done only toggles local mode; it must respond to immediate taps.
+                debounceIntervalMs = 0L,
                 modifier = Modifier.padding(vertical = 14.dp)
                     .testTag("profile_grid_manage_toggle"),
             )

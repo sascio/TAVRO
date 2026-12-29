@@ -1,11 +1,14 @@
 package com.tavro.ui.settings
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.assertIsDisplayed
@@ -32,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp")
@@ -96,25 +100,43 @@ class AccountSettingsFlowTest {
         compose.onNodeWithTag("account_start_sign_in").assertDoesNotExist()
     }
 
+    // Native text measurement avoids the fake font metrics of legacy Robolectric graphics.
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test fun accountEntryKeepsFullTitleAndSubtitleInBothThemes() {
         val amoled = mutableStateOf(true)
         compose.setContent {
             TavroTheme(amoled = amoled.value) {
-                Box(Modifier.width(280.dp)) {
-                    AccountSettingsEntry(onClick = {})
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
+                    Box(Modifier.width(280.dp)) {
+                        AccountSettingsEntry(onClick = {})
+                    }
                 }
             }
         }
         for (enabled in listOf(true, false)) {
             compose.runOnIdle { amoled.value = enabled }
             compose.waitForIdle()
+            val titleBounds = compose.onNodeWithText("Account", useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+            val subtitleBounds = compose.onNodeWithText("Account and sync status", useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue("Account title must be above subtitle", titleBounds.bottom <= subtitleBounds.top)
+            assertEquals(titleBounds.left, subtitleBounds.left, 1f)
             for (label in listOf("Account", "Account and sync status")) {
                 compose.onNodeWithText(label, useUnmergedTree = true)
                     .assertIsDisplayed()
                     .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
                         val layouts = mutableListOf<TextLayoutResult>()
                         action(layouts)
-                        assertTrue("No truncation for $label, AMOLED=$enabled", !layouts.single().hasVisualOverflow)
+                        val layout = layouts.single()
+                        val ellipsized = (0 until layout.lineCount).any { layout.isLineEllipsized(it) }
+                        assertTrue(
+                            "No truncation for $label, AMOLED=$enabled: size=${layout.size}, " +
+                                "constraints=${layout.layoutInput.constraints}, density=${layout.layoutInput.density}, " +
+                                "widthOverflow=${layout.didOverflowWidth}, heightOverflow=${layout.didOverflowHeight}, " +
+                                "ellipsis=$ellipsized",
+                            !layout.hasVisualOverflow && !ellipsized,
+                        )
                     }
             }
         }

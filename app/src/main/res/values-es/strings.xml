@@ -1076,4 +1076,7 @@
     <string name="settings_refresh_rate_auto_desc">Sigue la tasa de refresco adaptable del sistema</string>
     <string name="settings_refresh_rate_fixed_desc">Prefiere %1$d Hz cuando sea compatible</string>
     <string name="settings_refresh_rate_title">Tasa de refresco de pantalla</string>
+    <string name="profile_grid_manage">Administrar perfiles</string>
+    <string name="profile_grid_edit">Editar perfil</string>
+    <string name="profile_grid_add">Añadir perfil</string>
 </resources>

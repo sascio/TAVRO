@@ -1022,4 +1022,7 @@
     <string name="settings_refresh_rate_auto_desc">Sistemin uyarlanabilir yenileme hızını izler</string>
     <string name="settings_refresh_rate_fixed_desc">Desteklendiğinde %1$d Hz tercih eder</string>
     <string name="settings_refresh_rate_title">Ekran yenileme hızı</string>
+    <string name="profile_grid_manage">Profilleri yönet</string>
+    <string name="profile_grid_edit">Profili düzenle</string>
+    <string name="profile_grid_add">Profil ekle</string>
 </resources>

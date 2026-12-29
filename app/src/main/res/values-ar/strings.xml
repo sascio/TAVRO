@@ -1076,4 +1076,7 @@
     <string name="settings_refresh_rate_auto_desc">يتبع معدل التحديث التكيفي للنظام</string>
     <string name="settings_refresh_rate_fixed_desc">يفضّل %1$d Hz عند الدعم</string>
     <string name="settings_refresh_rate_title">معدل تحديث الشاشة</string>
+    <string name="profile_grid_manage">إدارة الملفات الشخصية</string>
+    <string name="profile_grid_edit">تعديل الملف الشخصي</string>
+    <string name="profile_grid_add">إضافة ملف شخصي</string>
 </resources>

@@ -1955,21 +1955,23 @@ class PreferencesRepository private constructor(
         scheduleSettingsSync()
     }
 
+    private fun typographyFromPreferences(preferences: Preferences): TypographyPreferencesState {
+        val mirror = AppFontManager.readSyncState(context)
+        return TypographyPreferencesState(
+            selectedFontId = preferences[PreferencesKeys.APP_FONT_ID] ?: mirror.selectedFontId,
+            useCondensedMetadata = preferences[PreferencesKeys.USE_CONDENSED_METADATA] ?: mirror.useCondensedMetadata,
+            textScale = AppTextScale.fromId(preferences[PreferencesKeys.APP_TEXT_SCALE] ?: mirror.textScale.id),
+            customFontScope = CustomFontScope.fromId(preferences[PreferencesKeys.CUSTOM_FONT_SCOPE] ?: mirror.customFontScope.id),
+            customFonts = AppFontManager.decodeRecords(preferences[PreferencesKeys.CUSTOM_FONTS_JSON] ?: AppFontManager.encodeRecords(mirror.customFonts)),
+            displayNormalizeEnabled = preferences[PreferencesKeys.DISPLAY_NORMALIZE_ENABLED] ?: mirror.displayNormalizeEnabled
+        )
+    }
+
     val typographyState: Flow<TypographyPreferencesState> = context.preferencesDataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
-        .map { preferences ->
-            val sync = AppFontManager.readSyncState(context)
-            TypographyPreferencesState(
-                selectedFontId = preferences[PreferencesKeys.APP_FONT_ID] ?: sync.selectedFontId,
-                useCondensedMetadata = preferences[PreferencesKeys.USE_CONDENSED_METADATA] ?: sync.useCondensedMetadata,
-                textScale = AppTextScale.fromId(preferences[PreferencesKeys.APP_TEXT_SCALE] ?: sync.textScale.id),
-                customFontScope = CustomFontScope.fromId(preferences[PreferencesKeys.CUSTOM_FONT_SCOPE] ?: sync.customFontScope.id),
-                customFonts = AppFontManager.decodeRecords(preferences[PreferencesKeys.CUSTOM_FONTS_JSON] ?: AppFontManager.encodeRecords(sync.customFonts)),
-                displayNormalizeEnabled = preferences[PreferencesKeys.DISPLAY_NORMALIZE_ENABLED] ?: sync.displayNormalizeEnabled
-            )
-        }
+        .map(::typographyFromPreferences)
         .distinctUntilChanged()
 
     suspend fun setTypographyState(state: TypographyPreferencesState) {
@@ -2940,8 +2942,11 @@ class PreferencesRepository private constructor(
         if (settings.keys.any { it in setOf("app_font_id", "use_condensed_metadata", "app_text_scale", "custom_font_scope", "display_normalize_enabled") }) {
             // Update startup mirror and runtime without invoking a local setter (which would
             // schedule another cloud push). Imported font files and records stay untouched.
-            val restoredTypography = typographyState.first()
-            AppFontManager.saveSyncState(context, restoredTypography)
+            // Use the committed DataStore edit result, not another asynchronous collection
+            // that can observe a stale snapshot during restore. The startup mirror is
+            // durable before the restore reports success or updates its sync baseline.
+            val restoredTypography = typographyFromPreferences(updated)
+            AppFontManager.persistSyncState(context, restoredTypography)
             AppFontManager.resolveAndApplyTypography(context, restoredTypography)
         }
     }
