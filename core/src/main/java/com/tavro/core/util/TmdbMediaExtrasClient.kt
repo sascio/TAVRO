@@ -6,12 +6,14 @@ import com.tavro.core.model.MediaDetail
 import com.tavro.core.model.MediaItem
 import com.tavro.core.model.MediaTrailer
 import com.tavro.core.model.MediaType
-import com.tavro.core.network.DohDns
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.network.TavroHttpRequest
+import com.tavro.core.network.tmdbExtrasTavroHttp
 import java.io.File
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,8 +28,6 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.OkHttpClient
-import okhttp3.Request
 
 @Immutable
 @Serializable
@@ -105,12 +105,12 @@ object TmdbMediaExtrasClient {
     private val personNameWriteLock = Any()
     private val inFlightRequests = ConcurrentHashMap<String, CompletableDeferred<Any?>>()
 
-    private val defaultHttpClient: OkHttpClient
-        get() = DohDns.metadataClient.newBuilder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .build()
+    // Networking Wave 4: transport via the TavroHttp seam. Android keeps
+    // the same DohDns.metadataClient underneath (disk cache, ForceCache,
+    // telemetry) with this client's old 8s/10s timeouts as the profile;
+    // resolving per call preserves the cache-init identity switch.
+    private val defaultHttpClient: TavroHttp
+        get() = tmdbExtrasTavroHttp()
 
     fun initDiskCache(cacheRootDir: File) {
         runCatching {
@@ -331,7 +331,7 @@ object TmdbMediaExtrasClient {
 
     suspend fun fetchPersonProfile(
         castMember: CastMember,
-        client: OkHttpClient = defaultHttpClient
+        client: TavroHttp = defaultHttpClient
     ): PersonProfile? = withContext(Dispatchers.IO) {
         val cleanId = castMember.id.trim()
         val cleanName = castMember.name.trim()
@@ -417,7 +417,7 @@ object TmdbMediaExtrasClient {
         mediaId: String,
         imdbId: String?,
         seasonNumber: Int,
-        client: OkHttpClient = defaultHttpClient
+        client: TavroHttp = defaultHttpClient
     ): SeasonExtras? = withContext(Dispatchers.IO) {
         if (seasonNumber <= 0) return@withContext null
         val cachedTmdb = resolveCachedTmdbIdOnly(mediaId, imdbId, isTv = true)
@@ -471,7 +471,7 @@ object TmdbMediaExtrasClient {
         imdbId: String?,
         type: MediaType,
         region: String = defaultWatchRegion(),
-        client: OkHttpClient = defaultHttpClient
+        client: TavroHttp = defaultHttpClient
     ): MediaProviderBranding? = withContext(Dispatchers.IO) {
         if (type == MediaType.LIVE_TV) return@withContext null
         val isTv = type == MediaType.TV_SERIES || type == MediaType.ANIME
@@ -544,12 +544,12 @@ object TmdbMediaExtrasClient {
             }
     }
 
-    private fun resolveTmdbId(
+    private suspend fun resolveTmdbId(
         mediaId: String,
         imdbId: String?,
         isTv: Boolean,
         apiKey: String,
-        client: OkHttpClient
+        client: TavroHttp
     ): String? {
         resolveCachedTmdbIdOnly(mediaId, imdbId, isTv)?.let { return it }
         val cleanMediaId = mediaId.trim().removePrefix("tmdb:").removePrefix("tmdb/").substringBefore(':').substringBefore('/')
@@ -564,11 +564,11 @@ object TmdbMediaExtrasClient {
         }
     }
 
-    private fun findTmdbIdByImdb(
+    private suspend fun findTmdbIdByImdb(
         imdbId: String,
         isTv: Boolean,
         apiKey: String,
-        client: OkHttpClient
+        client: TavroHttp
     ): String? {
         val url = appendApiKey(
             "${TmdbBridge.BASE_URL}/find/$imdbId?external_source=imdb_id",
@@ -674,7 +674,7 @@ object TmdbMediaExtrasClient {
 
     suspend fun fetchYoutubeTitle(
         youtubeKey: String,
-        client: OkHttpClient = defaultHttpClient
+        client: TavroHttp = defaultHttpClient
     ): String? = withContext(Dispatchers.IO) {
         val cleanKey = extractYoutubeKey(youtubeKey) ?: return@withContext null
         synchronized(youtubeTitleCacheLock) {
@@ -694,10 +694,10 @@ object TmdbMediaExtrasClient {
         title
     }
 
-    private fun searchPersonId(
+    private suspend fun searchPersonId(
         name: String,
         apiKey: String,
-        client: OkHttpClient
+        client: TavroHttp
     ): String? {
         if (name.isBlank()) return null
         val encoded = URLEncoder.encode(name, "UTF-8")
@@ -846,21 +846,29 @@ object TmdbMediaExtrasClient {
             .map { it.item }
     }
 
-    private fun executeGet(url: String, client: OkHttpClient): String? = runCatching {
-        val req = Request.Builder()
-            .url(url)
-            .header("User-Agent", TmdbBridge.DEFAULT_USER_AGENT)
-            .build()
-        client.newCall(req).execute().use { resp ->
-            val body = resp.body?.string().orEmpty()
-            if (resp.isSuccessful) {
-                body.takeIf { it.isNotBlank() }
-            } else {
-                TmdbBridge.inspectResponseForQuotaLimit(url, resp.code, body)
-                null
-            }
+    private suspend fun executeGet(url: String, client: TavroHttp): String? = try {
+        val resp = client.execute(
+            TavroHttpRequest(
+                method = "GET",
+                url = url,
+                headers = mapOf("User-Agent" to TmdbBridge.DEFAULT_USER_AGENT),
+            ),
+        )
+        val body = resp.bodyText()
+        if (resp.isSuccessful) {
+            body.takeIf { it.isNotBlank() }
+        } else {
+            TmdbBridge.inspectResponseForQuotaLimit(url, resp.statusCode, body)
+            null
         }
-    }.getOrNull()
+    } catch (e: CancellationException) {
+        // Seam calls are cancellable; never fold cancellation into null.
+        throw e
+    } catch (_: Exception) {
+        // Transport failure is sanitized by the seam (host only, no
+        // api_key query); behaviour matches the old runCatching -> null.
+        null
+    }
 
     private fun appendApiKey(url: String, apiKey: String): String {
         if (apiKey.isBlank()) return url
