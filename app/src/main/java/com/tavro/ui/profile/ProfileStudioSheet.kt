@@ -1297,9 +1297,9 @@ fun ProfileStudioSheet(
                                         }
                                     } else if (unlockedGiftAvatars.isEmpty() && com.tavro.core.BuildConfig.IS_SIDELOAD_BUILD) {
                                         Spacer(modifier = Modifier.height(14.dp))
-                                        com.tavro.ui.gifts.ProfileCosmeticsTeaseBanner(
-                                            previewProfileName = name.ifBlank { existingProfile?.name ?: "Your profile" },
-                                            onExploreGiftBox = {
+                                        ProfileGlassPill(
+                                            text = "Explore Gift Box",
+                                            onClick = {
                                                 bypassUnsavedGuard = true
                                                 dismissWithMotion {
                                                     com.tavro.data.gifts.GiftManager.getInstance(context).requestOpenGiftBox(null)
@@ -1495,9 +1495,9 @@ fun ProfileStudioSheet(
                                     Spacer(modifier = Modifier.height(14.dp))
 
                                     if (unlockedPixelBanners.size <= 1) {
-                                        com.tavro.ui.gifts.ProfileCosmeticsTeaseBanner(
-                                            previewProfileName = name.ifBlank { existingProfile?.name ?: "Your profile" },
-                                            onExploreGiftBox = {
+                                        ProfileGlassPill(
+                                            text = "Explore Gift Box",
+                                            onClick = {
                                                 bypassUnsavedGuard = true
                                                 dismissWithMotion {
                                                     com.tavro.data.gifts.GiftManager.getInstance(context).requestOpenGiftBox(null)
@@ -3107,9 +3107,9 @@ private fun ProfileStudioTogglesSection(
 
     if (showCosmeticsTease) {
         Spacer(modifier = Modifier.height(Dimens.spacing16))
-        com.tavro.ui.gifts.ProfileCosmeticsTeaseBanner(
-            previewProfileName = previewProfileName,
-            onExploreGiftBox = onExploreGiftBox
+        ProfileGlassPill(
+            text = "Explore Gift Box",
+            onClick = onExploreGiftBox
         )
     }
 }

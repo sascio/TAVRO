@@ -946,11 +946,11 @@ class CatalogMediatorAndQuotaTest {
 
     @Test
     fun fetchPrimaryAddonMeta_leavesRecommendationsEmptySoCachedTmdbRecommendationsWin() = runBlocking {
-        val vaultCalls = AtomicInteger(0)
+        val tmdbCalls = AtomicInteger(0)
         val mockClient = OkHttpClient.Builder()
             .addInterceptor { chain ->
-                if (chain.request().url.host.contains("tavro-vault")) {
-                    vaultCalls.incrementAndGet()
+                if (chain.request().url.encodedPath.endsWith("/tv/777001")) {
+                    tmdbCalls.incrementAndGet()
                     val body = """
                         {
                           "id": 777001,
@@ -994,7 +994,7 @@ class CatalogMediatorAndQuotaTest {
         val seeded = TmdbBridge.fetchEnrichedDetails(mockClient, "777001", isTv = true, providerName = "tmdb", apiKey = "")
         assertNotNull(seeded)
         assertEquals(listOf("888001"), seeded!!.recommendations.map { it.id })
-        assertEquals(1, vaultCalls.get())
+        assertEquals(1, tmdbCalls.get())
 
         // Register a local pool item that would have previously poisoned metaCache before mergeAddonWithEnriched
         CatalogMetadataMediator.registerMediaItems(
@@ -1052,6 +1052,6 @@ class CatalogMediatorAndQuotaTest {
         }
         val merged = repo.getDetails(mediaId = "777001", type = MediaType.TV_SERIES, providerName = "tmdb")
         assertTrue("ProviderRepository must not inject unversioned TmdbBridge or local-pool recs onto addon details", merged.recommendations.isEmpty())
-        assertEquals("No extra Cloudflare calls allowed", 1, vaultCalls.get())
+        assertEquals("No extra metadata requests allowed", 1, tmdbCalls.get())
     }
 }

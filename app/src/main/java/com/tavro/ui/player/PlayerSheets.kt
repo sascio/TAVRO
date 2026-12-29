@@ -681,29 +681,15 @@ private fun StreamSourceBadgeGroup(
                 borderColor = Color.White.copy(alpha = resolutionBorderAlpha)
             )
         }
-        if (!hasResBadge) {
-            formatResolutionBadge(server)?.let { res ->
-                StreamBadgePill(
-                    text = res,
-                    textColor = Color.White,
-                    backgroundColor = Color.White.copy(alpha = resolutionAlpha),
-                    borderColor = Color.White.copy(alpha = resolutionBorderAlpha)
-                )
-            }
-        }
         // Keep essential Tavro stream type tag (Cloud / Direct / HLS) always visible
         server.streamTypeBadge?.takeIf { it.isNotBlank() }?.let { st ->
             StreamBadgePill(text = st)
         }
-        if (!hasLangBadge) {
-            server.languageBadge?.takeIf { it.isNotBlank() }?.let { lang ->
-                StreamBadgePill(text = lang)
-            }
+        server.languageBadge?.takeIf { it.isNotBlank() && !alreadyShown(it) }?.let { lang ->
+            StreamBadgePill(text = lang)
         }
-        if (!hasQualityBadge) {
-            server.sourceType?.takeIf { it.isNotBlank() }?.let { srcType ->
-                StreamBadgePill(text = srcType)
-            }
+        server.sourceType?.takeIf { it.isNotBlank() && !alreadyShown(it) }?.let { srcType ->
+            StreamBadgePill(text = srcType)
         }
         if (!server.hdrType.isNullOrBlank() && !alreadyShown(server.hdrType)) {
             StreamBadgePill(

@@ -1705,15 +1705,7 @@ fun AppNavHost(
             ) {
                 com.tavro.ui.settings.pages.HelpAndFeedbackSettingsPage(
                     onBack = { navController.popBackStack() },
-                    onShowMessage = { snackbarController.show(it) },
-                    onNavigateHome = {
-                        navController.navigate("home") {
-                            popUpTo(navController.graph.startDestinationId) {
-                                inclusive = false
-                            }
-                            launchSingleTop = true
-                        }
-                    }
+                    onShowMessage = { snackbarController.show(it) }
                 )
             }
 

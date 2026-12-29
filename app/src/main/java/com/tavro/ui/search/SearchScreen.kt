@@ -1212,7 +1212,7 @@ private fun SearchResultsPane(
     val rawResults = (uiState as? SearchUiState.Results)?.items ?: emptyList()
     val filteredResults = remember(rawResults, selectedType, selectedGenre, selectedYear, selectedSort, activeQuery, correctedQuery) {
         val list = applySearchFilters(rawResults, selectedType, selectedGenre, selectedYear)
-        when (selectedSort) {
+        val sorted = when (selectedSort) {
             SearchSortOption.BEST_MATCH -> rankSearchResultsBestMatch(list, activeQuery, correctedQuery)
             SearchSortOption.RATING -> list.sortedByDescending { it.rating?.toFloatOrNull() ?: 0f }
             SearchSortOption.NEWEST -> list.sortedByDescending { it.year ?: 0 }
