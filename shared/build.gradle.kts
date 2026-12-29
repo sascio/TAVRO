@@ -168,23 +168,18 @@ kotlin {
     // Never point this at the MPVKit-GPL product.
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
         val frameworksDir = mpvKitDir.get().dir("frameworks/${target.name}").asFile.absolutePath
-        target.compilations.getByName("main").cinterops.create("libmpv") {
-            defFile(project.file("src/nativeInterop/cinterop/libmpv.def"))
-            packageName("com.tavro.player.mpv")
-            compilerOpts("-I${mpvKitDir.get().dir("headers").asFile.absolutePath}")
-            extraOpts("-compiler-option", "-F$frameworksDir")
+        target.compilations.getByName("main") {
+            val libmpv by cinterops.creating {
+                defFile(project.file("src/nativeInterop/cinterop/libmpv.def"))
+                packageName = "com.tavro.player.mpv"
+                compilerOpts("-I${mpvKitDir.get().dir("headers").asFile.absolutePath}")
+                extraOpts("-compiler-option", "-F$frameworksDir")
+            }
         }
         // Framework search path (+ rpath for dynamic frameworks) for every
         // binary this target links, including the simulator test executable.
         target.binaries.all {
             linkerOpts("-F$frameworksDir", "-rpath", frameworksDir)
-        }
-        target.compilations.configureEach {
-            kotlinOptions.freeCompilerArgs.addAll(
-                "-linker-option", "-F$frameworksDir",
-                "-linker-option", "-rpath",
-                "-linker-option", frameworksDir,
-            )
         }
     }
 
