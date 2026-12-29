@@ -10,14 +10,14 @@
 // Toolchain: same Kotlin as the rest of the project (libs.versions.toml),
 // no version bump for the spike.
 
-import File
-import URI
-import HttpClient
-import HttpRequest
-import HttpResponse
-import Files
-import MessageDigest
-import ZipInputStream
+import java.io.File
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
