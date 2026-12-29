@@ -7,6 +7,7 @@ import com.tavro.player.mpv.MPV_FORMAT_DOUBLE
 import com.tavro.player.mpv.MPV_FORMAT_FLAG
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.objcPtr
+import kotlinx.cinterop.toLong
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -330,7 +331,7 @@ class IosTavroPlayer(
         val layer = surfaceLayer ?: return
         // mpv renders into the host Metal layer passed as wid (iOS gpu-next).
         bridge.setPropertyString("vo", "gpu-next")
-        bridge.setOptionInt64("wid", layer.objcPtr().rawValue.toLong())
+        bridge.setOptionInt64("wid", layer.objcPtr().toLong())
     }
 
     private fun onMpvProperty(name: String, doubleValue: Double?, flagValue: Boolean?) {

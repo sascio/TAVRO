@@ -19,7 +19,6 @@ import com.tavro.player.mpv.mpv_event_property
 import com.tavro.player.mpv.mpv_free
 import com.tavro.player.mpv.mpv_get_property
 import com.tavro.player.mpv.mpv_get_property_string
-import com.tavro.player.mpv.mpv_handle
 import com.tavro.player.mpv.mpv_initialize
 import com.tavro.player.mpv.mpv_observe_property
 import com.tavro.player.mpv.mpv_request_log_messages
@@ -34,7 +33,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.LongVar
 import kotlinx.cinterop.alloc
-import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.allocArrayOf
 import kotlinx.cinterop.cstr
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
@@ -62,19 +61,23 @@ internal class MpvBridge(
     private val onProperty: (name: String, doubleValue: Double?, flagValue: Boolean?) -> Unit,
     private val onEvent: (eventId: Int, endFileReason: Int, endFileError: Int) -> Unit,
 ) {
-    private var handle: CPointer<mpv_handle>? = null
+    // Type inferred from mpv_create(): cinterop does not expose a nameable
+    // mpv_handle type (opaque struct), so never annotate this.
+    private var handle = mpv_create()
+    private var initialized: Boolean = false
 
     @Volatile
     private var destroyed: Boolean = false
     private var pumpJob: Job? = null
 
-    val isCreated: Boolean get() = handle != null && !destroyed
+    val isCreated: Boolean get() = initialized && !destroyed
+
+    private fun activeHandle() = if (initialized && !destroyed) handle else null
 
     /** Create + initialize. Options must be set before initialize via [setOption]. */
     fun create(configure: MpvBridge.() -> Unit): Boolean {
-        if (handle != null) return true
-        val created = mpv_create() ?: return false
-        handle = created
+        if (initialized) return true
+        val created = handle ?: return false
         configure()
         mpv_request_log_messages(created, "warn")
         val rc = mpv_initialize(created)
@@ -83,7 +86,8 @@ internal class MpvBridge(
             handle = null
             return false
         }
-        startPump(created)
+        initialized = true
+        startPump()
         return true
     }
 
@@ -92,7 +96,7 @@ internal class MpvBridge(
     }
 
     fun setOptionInt64(name: String, value: Long) {
-        val h = handle ?: return
+        val h = activeHandle() ?: return
         memScoped {
             val v = alloc<LongVar>()
             v.value = value
@@ -101,21 +105,19 @@ internal class MpvBridge(
     }
 
     fun command(vararg args: String): Int {
-        val h = handle ?: return -1
+        val h = activeHandle() ?: return -1
         return memScoped {
-            val argv = allocArray<CPointer<kotlinx.cinterop.ByteVar>>(args.size + 1)
-            args.forEachIndexed { index, arg -> argv[index] = arg.cstr.ptr }
-            argv[args.size] = null
+            val argv = allocArrayOf(*args.map { it.cstr.getPointer(this) }.toTypedArray(), null)
             mpv_command(h, argv)
         }
     }
 
     fun setPropertyString(name: String, value: String) {
-        handle?.let { mpv_set_property_string(it, name, value) }
+        activeHandle()?.let { mpv_set_property_string(it, name, value) }
     }
 
     fun setPropertyFlag(name: String, value: Boolean) {
-        val h = handle ?: return
+        val h = activeHandle() ?: return
         memScoped {
             val v = alloc<IntVar>()
             v.value = if (value) 1 else 0
@@ -124,7 +126,7 @@ internal class MpvBridge(
     }
 
     fun setPropertyDouble(name: String, value: Double) {
-        val h = handle ?: return
+        val h = activeHandle() ?: return
         memScoped {
             val v = alloc<DoubleVar>()
             v.value = value
@@ -133,7 +135,7 @@ internal class MpvBridge(
     }
 
     fun getPropertyDouble(name: String): Double? {
-        val h = handle ?: return null
+        val h = activeHandle() ?: return null
         return memScoped {
             val v = alloc<DoubleVar>()
             if (mpv_get_property(h, name, MPV_FORMAT_DOUBLE, v.ptr) < 0) null else v.value
@@ -141,15 +143,15 @@ internal class MpvBridge(
     }
 
     fun getPropertyString(name: String): String? {
-        val h = handle ?: return null
+        val h = activeHandle() ?: return null
         val raw = mpv_get_property_string(h, name) ?: return null
         val value = raw.toKString()
         mpv_free(raw)
         return value
     }
 
-    fun observe(name: String, format: Int) {
-        handle?.let { mpv_observe_property(it, 0uL, name, format) }
+    fun observe(name: String, format: UInt) {
+        activeHandle()?.let { mpv_observe_property(it, 0uL, name, format) }
     }
 
     fun errorString(code: Int): String =
@@ -157,13 +159,15 @@ internal class MpvBridge(
 
     fun destroy() {
         destroyed = true
+        initialized = false
         pumpJob?.cancel()
         pumpJob = null
         handle?.let { mpv_terminate_destroy(it) }
         handle = null
     }
 
-    private fun startPump(h: CPointer<mpv_handle>) {
+    private fun startPump() {
+        val h = handle ?: return
         pumpJob = CoroutineScope(Dispatchers.Default).launch {
             while (!destroyed) {
                 val event: CPointer<mpv_event> = mpv_wait_event(h, 0.25) ?: continue
