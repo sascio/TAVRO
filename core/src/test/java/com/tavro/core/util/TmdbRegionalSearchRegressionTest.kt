@@ -1,5 +1,7 @@
 package com.tavro.core.util
 
+import com.tavro.core.network.asTavroHttp
+
 import com.tavro.core.model.CatalogRow
 import com.tavro.core.model.MediaDetail
 import com.tavro.core.model.MediaItem
@@ -381,7 +383,7 @@ class TmdbRegionalSearchRegressionTest {
             }
             .build()
 
-        TmdbBridge.searchMultiDetailed(client, "Leo", apiKey = "test-key")
+        TmdbBridge.searchMultiDetailed(client.asTavroHttp(), "Leo", apiKey = "test-key")
 
         assertEquals(1, requested.size)
         val url = requested.first()
@@ -402,7 +404,7 @@ class TmdbRegionalSearchRegressionTest {
             }
             .build()
 
-        val result = TmdbBridge.searchMultiDetailed(client, "Leo 2023")
+        val result = TmdbBridge.searchMultiDetailed(client.asTavroHttp(), "Leo 2023")
         assertFalse(result.failed)
         assertTrue(result.items.any { it.id == "949229" })
         assertEquals(listOf("Leo 2023"), requested.toList())
@@ -414,12 +416,12 @@ class TmdbRegionalSearchRegressionTest {
     fun http401ReportsFailureInsteadOfGenuineEmpty() = runBlocking {
         val client = clientResponding { 401 to invalidKeyBody }
 
-        val detailed = TmdbBridge.searchMultiDetailed(client, "Leo", apiKey = "")
+        val detailed = TmdbBridge.searchMultiDetailed(client.asTavroHttp(), "Leo", apiKey = "")
         assertTrue("HTTP 401 must be flagged failed", detailed.failed)
         assertTrue("no items on failure without cache", detailed.items.isEmpty())
 
         // Back-compat wrapper keeps returning a plain (empty) list.
-        val legacy = TmdbBridge.searchMulti(client, "Leo", apiKey = "")
+        val legacy = TmdbBridge.searchMulti(client.asTavroHttp(), "Leo", apiKey = "")
         assertTrue(legacy.isEmpty())
     }
 
@@ -433,7 +435,7 @@ class TmdbRegionalSearchRegressionTest {
             }
             .build()
 
-        val result = TmdbBridge.searchMultiDetailed(client, "Leo (2023)")
+        val result = TmdbBridge.searchMultiDetailed(client.asTavroHttp(), "Leo (2023)")
         assertTrue(result.failed)
         assertTrue(result.items.isEmpty())
         assertEquals(
@@ -454,7 +456,7 @@ class TmdbRegionalSearchRegressionTest {
             .build()
 
         // Multi-word query without year/parentheses noise → no fallback rewrite.
-        val result = TmdbBridge.searchMultiDetailed(client, "Thalapathy Leo")
+        val result = TmdbBridge.searchMultiDetailed(client.asTavroHttp(), "Thalapathy Leo")
         assertFalse("200 + empty results is a genuine no-match, not a failure", result.failed)
         assertTrue(result.items.isEmpty())
         assertEquals(listOf("Thalapathy Leo"), requested.toList())
@@ -486,7 +488,7 @@ class TmdbRegionalSearchRegressionTest {
             }
             .build()
 
-        val result = TmdbBridge.searchMultiDetailed(client, "Leo (2023)")
+        val result = TmdbBridge.searchMultiDetailed(client.asTavroHttp(), "Leo (2023)")
         assertFalse(result.failed)
         assertTrue("fallback must find Leo id 949229", result.items.any { it.id == "949229" })
         assertEquals(listOf("Leo (2023)", "Leo"), requested.toList())
@@ -504,7 +506,7 @@ class TmdbRegionalSearchRegressionTest {
             }
             .build()
 
-        val result = TmdbBridge.searchMultiDetailed(client, "Beast 2022")
+        val result = TmdbBridge.searchMultiDetailed(client.asTavroHttp(), "Beast 2022")
         assertFalse(result.failed)
         assertTrue(result.items.any { it.id == "760741" })
         assertEquals(listOf("Beast 2022", "Beast"), requested.toList())
@@ -525,11 +527,11 @@ class TmdbRegionalSearchRegressionTest {
             }
             .build()
 
-        val first = TmdbBridge.searchMultiDetailed(client, "Thalapathy Leo")
+        val first = TmdbBridge.searchMultiDetailed(client.asTavroHttp(), "Thalapathy Leo")
         assertTrue(first.items.isEmpty())
         assertFalse(first.failed)
 
-        val second = TmdbBridge.searchMultiDetailed(client, "Thalapathy Leo")
+        val second = TmdbBridge.searchMultiDetailed(client.asTavroHttp(), "Thalapathy Leo")
         assertTrue(
             "a previously-empty query must re-request and recover when TMDB has results",
             second.items.any { it.id == "949229" },
@@ -547,8 +549,8 @@ class TmdbRegionalSearchRegressionTest {
             }
             .build()
 
-        val first = TmdbBridge.searchMultiDetailed(client, "Leo")
-        val second = TmdbBridge.searchMultiDetailed(client, "Leo")
+        val first = TmdbBridge.searchMultiDetailed(client.asTavroHttp(), "Leo")
+        val second = TmdbBridge.searchMultiDetailed(client.asTavroHttp(), "Leo")
         assertTrue(first.items.isNotEmpty())
         assertTrue(second.items.isNotEmpty())
         assertEquals("fresh results must be served from cache", 1, calls.get())
@@ -562,7 +564,7 @@ class TmdbRegionalSearchRegressionTest {
             .addInterceptor { chain -> jsonResponse(chain.request(), 401, invalidKeyBody) }
             .build()
         val repo = ProviderRepository(pluginRegistryReturning(listOf(leoPluginItem()))).apply {
-            metadataClientFactory = { failingTmdb }
+            metadataClientFactory = { failingTmdb.asTavroHttp() }
         }
 
         val snapshots = repo.searchGlobalProgressive("Leo").toList()
@@ -581,7 +583,7 @@ class TmdbRegionalSearchRegressionTest {
             .addInterceptor { chain -> jsonResponse(chain.request(), 500, "boom") }
             .build()
         val repo = ProviderRepository(pluginRegistryReturning(emptyList())).apply {
-            metadataClientFactory = { failingTmdb }
+            metadataClientFactory = { failingTmdb.asTavroHttp() }
         }
 
         val snapshots = repo.searchGlobalProgressive("Leo").toList()
@@ -597,7 +599,7 @@ class TmdbRegionalSearchRegressionTest {
             .addInterceptor { chain -> jsonResponse(chain.request(), 200, leoPage) }
             .build()
         val repo = ProviderRepository(pluginRegistryReturning(emptyList())).apply {
-            metadataClientFactory = { healthy }
+            metadataClientFactory = { healthy.asTavroHttp() }
         }
 
         val snapshots = repo.searchGlobalProgressive("Leo").toList()
@@ -613,7 +615,7 @@ class TmdbRegionalSearchRegressionTest {
             .build()
         // Plugin echoes the same TMDB id (different providers must not double-list).
         val repo = ProviderRepository(pluginRegistryReturning(listOf(leoPluginItem()))).apply {
-            metadataClientFactory = { healthy }
+            metadataClientFactory = { healthy.asTavroHttp() }
         }
 
         val items = repo.search("Leo", isGlobal = true)
@@ -680,7 +682,7 @@ class TmdbRegionalSearchRegressionTest {
             }
             .build()
 
-        val result = TmdbBridge.searchMultiDetailed(client, nativeQuery)
+        val result = TmdbBridge.searchMultiDetailed(client.asTavroHttp(), nativeQuery)
         assertFalse(result.failed)
         assertEquals(listOf(nativeQuery), seenQueries.toList())
         assertTrue("native-script query must find Manjummel Boys", result.items.any { it.id == "1069945" })
@@ -697,7 +699,7 @@ class TmdbRegionalSearchRegressionTest {
             }
             .build()
 
-        val result = TmdbBridge.searchMultiDetailed(client, "Thalapathy Leo")
+        val result = TmdbBridge.searchMultiDetailed(client.asTavroHttp(), "Thalapathy Leo")
         assertFalse(result.failed)
         assertTrue("Thalapathy Leo must resolve to the 2023 movie", result.items.any { it.id == "949229" })
         assertEquals(listOf("Thalapathy Leo"), requested.toList())
@@ -714,7 +716,7 @@ class TmdbRegionalSearchRegressionTest {
             }
             .build()
 
-        val result = TmdbBridge.searchMultiDetailed(client, "Kantara 2022")
+        val result = TmdbBridge.searchMultiDetailed(client.asTavroHttp(), "Kantara 2022")
         assertFalse(result.failed)
         assertTrue(result.items.any { it.id == "858485" })
         assertEquals(listOf("Kantara 2022"), requested.toList())
@@ -729,7 +731,7 @@ class TmdbRegionalSearchRegressionTest {
             .addInterceptor { chain -> jsonResponse(chain.request(), 200, leoProbeOrderPage) }
             .build()
         val repo = ProviderRepository(pluginRegistryReturning(emptyList())).apply {
-            metadataClientFactory = { healthy }
+            metadataClientFactory = { healthy.asTavroHttp() }
         }
 
         val items = repo.search("Leo", isGlobal = true)
@@ -758,7 +760,7 @@ class TmdbRegionalSearchRegressionTest {
             .addInterceptor { chain -> jsonResponse(chain.request(), 200, leoProbeOrderPage) }
             .build()
         val repo = ProviderRepository(pluginRegistryReturning(emptyList())).apply {
-            metadataClientFactory = { healthy }
+            metadataClientFactory = { healthy.asTavroHttp() }
         }
 
         val snapshots = repo.searchGlobalProgressive("Leo").toList()
@@ -784,7 +786,7 @@ class TmdbRegionalSearchRegressionTest {
             .addInterceptor { chain -> jsonResponse(chain.request(), 200, beastProbeOrderPage) }
             .build()
         val repo = ProviderRepository(pluginRegistryReturning(emptyList())).apply {
-            metadataClientFactory = { healthy }
+            metadataClientFactory = { healthy.asTavroHttp() }
         }
 
         val items = repo.search("Beast", isGlobal = true)
@@ -816,7 +818,7 @@ class TmdbRegionalSearchRegressionTest {
             }
             .build()
 
-        TmdbBridge.searchMultiDetailed(client, "Beast", apiKey = "test-key")
+        TmdbBridge.searchMultiDetailed(client.asTavroHttp(), "Beast", apiKey = "test-key")
 
         assertEquals(1, requested.size)
         val url = requested.first()
@@ -847,7 +849,7 @@ class TmdbRegionalSearchRegressionTest {
                 }
                 .build()
 
-            val first = TmdbBridge.searchMultiDetailed(healthy, "Leo")
+            val first = TmdbBridge.searchMultiDetailed(healthy.asTavroHttp(), "Leo")
             assertTrue(first.items.any { it.id == "949229" })
             assertEquals(1, calls.get())
 
@@ -871,7 +873,7 @@ class TmdbRegionalSearchRegressionTest {
             TmdbBridge.clearCachesForTesting()
             TmdbBridge.initDiskCache(tempDir)
 
-            TmdbBridge.searchMultiDetailed(healthy, "Leo")
+            TmdbBridge.searchMultiDetailed(healthy.asTavroHttp(), "Leo")
             assertEquals(
                 "an old-schema snapshot must be ignored: the query must hit the network again",
                 2,
@@ -881,7 +883,7 @@ class TmdbRegionalSearchRegressionTest {
             // The new-schema snapshot written by that fetch round-trips from disk.
             TmdbBridge.clearCachesForTesting()
             TmdbBridge.initDiskCache(tempDir)
-            val third = TmdbBridge.searchMultiDetailed(healthy, "Leo")
+            val third = TmdbBridge.searchMultiDetailed(healthy.asTavroHttp(), "Leo")
             assertEquals("new-schema snapshots must be served from disk", 2, calls.get())
             assertTrue(third.items.any { it.id == "949229" })
         } finally {

@@ -1,5 +1,7 @@
 package com.tavro.core.util
 
+import com.tavro.core.network.asTavroHttp
+
 import com.tavro.core.model.CatalogRow
 import com.tavro.core.model.ContentRegionPreset
 import com.tavro.core.model.MediaItem
@@ -224,7 +226,7 @@ class MultiRegionCatalogTest {
             .build()
 
         val rows = TmdbBridge.fetchHomeCatalogForRegions(
-            client = mockClient,
+            client = mockClient.asTavroHttp(),
             presets = listOf(
                 ContentRegionPreset.SOUTH_KOREA,
                 ContentRegionPreset.JAPAN,
