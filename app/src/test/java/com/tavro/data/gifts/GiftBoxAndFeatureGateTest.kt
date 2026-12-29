@@ -90,9 +90,16 @@ class GiftBoxAndFeatureGateTest {
             "pixel.alpine_station" to "banners/pixel_alpine_station_180x40_24f.png",
             "pixel.zen_courtyard" to "banners/pixel_zen_courtyard_180x40_24f.png",
         )
-        assertEquals(animatedAssets.size, PixelArtCatalog.bundledBannerKeys.size)
-        assertTrue(animatedAssets.keys.all { it in PixelArtCatalog.bundledBannerKeys })
-        PixelArtCatalog.bundledBannerKeys.forEach { key ->
+        val freeScene = EntitlementSnapshot.FREE_STARTER_BANNER_KEY
+        assertEquals(animatedAssets.keys + freeScene, PixelArtCatalog.bundledBannerKeys.toSet())
+        val scenicBanner = PixelArtCatalog.resolveBanner(freeScene)
+        assertTrue(scenicBanner.isSmoothArtwork)
+        assertEquals(1, scenicBanner.frameCount)
+        assertEquals("banners/scenic/summer_meadow.webp", scenicBanner.spriteSheetAssetPath)
+        val scenicFrame = PixelArtCatalog.resolveBannerFirstFrame(context, freeScene)
+        assertEquals(1260, scenicFrame.width)
+        assertEquals(400, scenicFrame.height)
+        animatedAssets.keys.forEach { key ->
             val banner = PixelArtCatalog.resolveBanner(key)
             val expectedAsset = animatedAssets[key]
             assertNotNull(expectedAsset)
@@ -142,7 +149,7 @@ class GiftBoxAndFeatureGateTest {
     }
 
     @Test
-    fun `Creator all-access snapshot unlocks full bundled PixelArtCatalog and future features while EMPTY stays locked`() {
+    fun `Creator all-access snapshot unlocks full bundled PixelArtCatalog while EMPTY retains starter scene`() {
         val catalog = PixelArtCatalog.allBundledCosmeticDescriptors()
         val avatars = catalog[CosmeticSlot.AVATAR_PRESET].orEmpty()
         val banners = catalog[CosmeticSlot.PIXEL_BANNER].orEmpty()
@@ -167,7 +174,7 @@ class GiftBoxAndFeatureGateTest {
 
         val normal = EntitlementSnapshot.EMPTY.withBundledCatalogIfAllAccess(catalog)
         assertTrue(normal.unlockedAvatars().isEmpty())
-        assertTrue(normal.unlockedPixelBanners().isEmpty())
+        assertEquals(listOf(EntitlementSnapshot.FREE_STARTER_BANNER_KEY), normal.unlockedPixelBanners().map { it.key })
         assertFalse(FeatureGate.isEnabled(normal, "future_vip_perk"))
 
         val creatorVip = EntitlementSnapshot(

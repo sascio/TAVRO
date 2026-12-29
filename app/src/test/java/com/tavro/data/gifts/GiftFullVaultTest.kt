@@ -10,7 +10,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * TAVRO free-tier policy: the Full Vault (all 9 bundled pixel scenes + all 18 collector
+ * TAVRO free-tier policy: the Full Vault (all 10 bundled scenes + all 18 collector
  * avatars) is granted unconditionally — no user, no receipt, no donation, no tier, no
  * subscription. These tests pin the app-layer guarantee that every entitlement emission
  * (init, hydrate with/without receipt, rejected/tampered receipt, sign-out) carries the
@@ -37,8 +37,8 @@ class GiftFullVaultTest {
             snap.unlockedAvatars().size,
         )
         assertEquals(
-            "all 9 pixel scenes unlocked",
-            9,
+            "all 10 bundled scenes unlocked",
+            10,
             snap.unlockedPixelBanners().size,
         )
     }

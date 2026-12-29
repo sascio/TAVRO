@@ -306,10 +306,13 @@ class LiquidAndAppleHazeTokensTest {
             material = TavroGlassTokens.AppleHazeMaterial.REGULAR,
             isAmoled = false
         )
-        assertEquals(2, darkDialogTints.size)
-        assertEquals(BlendMode.Overlay, darkDialogTints[0].blendMode)
-        assertTrue(amoledDialogTints[1].color.alpha > darkDialogTints[1].color.alpha)
-        assertTrue(darkDialogTints[1].color.alpha < frostedRegularTints[1].color.alpha)
+        // Dialogs now use a scrim-first three-layer stack for bright-poster contrast.
+        assertEquals(3, darkDialogTints.size)
+        assertEquals(3, amoledDialogTints.size)
+        assertEquals(TavroLiquidGlassTokens.DialogScrimTint.copy(alpha = TavroLiquidGlassTokens.DialogScrimAlpha), darkDialogTints[0].color)
+        assertEquals(BlendMode.Overlay, darkDialogTints[1].blendMode)
+        assertTrue(amoledDialogTints[2].color.alpha > darkDialogTints[2].color.alpha)
+        assertTrue(darkDialogTints[2].color.alpha < frostedRegularTints[1].color.alpha)
         assertTrue(
             resolveWindowBlurRadiusPx(enabled = true, dismissing = false, requestedBlurPx = 76, isLiquidGlass = true) <
                 resolveWindowBlurRadiusPx(enabled = true, dismissing = false, requestedBlurPx = 76, isLiquidGlass = false)

@@ -33,7 +33,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.tavro.R
 import com.tavro.data.sync.supabase.SupabaseSyncManager
 import com.tavro.ui.components.LocalSnackbarController
-import com.tavro.ui.profile.SettingsHairlineRow
+import com.tavro.ui.settings.components.SettingsV3NavRow
+import com.tavro.ui.settings.components.SettingsV3Slab
 import com.tavro.core.sync.supabase.SupabaseSession
 import com.tavro.ui.onboarding.PostAuthDestination
 import com.tavro.ui.onboarding.PostAuthProfileSelector
@@ -48,15 +49,14 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun AccountSettingsEntry(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    SettingsHairlineRow(
-        title = stringResource(SettingsPage.Account.titleRes),
-        subtitle = stringResource(SettingsPage.Account.subtitleRes),
-        icon = SettingsPage.Account.icon,
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth().clip(ShapeCard)
-            .background(TavroColors.SurfaceLow)
-            .border(Dimens.HairlineWidth, TavroColors.HairlineBorder, ShapeCard),
-    )
+    SettingsV3Slab(isAmoled = LocalAmoledMode.current, modifier = modifier) {
+        SettingsV3NavRow(
+            title = stringResource(SettingsPage.Account.titleRes),
+            value = stringResource(SettingsPage.Account.subtitleRes),
+            leadingIcon = SettingsPage.Account.icon,
+            onClick = onClick,
+        )
+    }
 }
 
 @Composable

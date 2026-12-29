@@ -26,6 +26,8 @@ import com.tavro.ui.onboarding.ShowcaseRowTop
 import com.tavro.ui.player.EpisodeSelectorPanel
 import com.tavro.ui.player.PlayerCenterCluster
 import com.tavro.ui.splash.AppIgnitionSequence
+import com.tavro.ui.splash.AppLaunchCoordinator
+import com.tavro.ui.splash.LaunchDestinationMode
 import com.tavro.ui.theme.TavroTheme
 import com.tavro.ui.theme.LiquidGlassBackdropLayer
 import org.junit.Assert.assertEquals
@@ -60,20 +62,29 @@ class Android10CompatibilityTest {
 
     @Test
     fun liquidGlassBackdropLayerAndAppIgnitionComposeCleanlyOnApi29() {
-        composeTestRule.setContent {
-            TavroTheme {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    LiquidGlassBackdropLayer(
-                        shape = RoundedCornerShape(20.dp),
-                        cornerRadius = 20.dp,
-                        hazeState = null,
-                        modifier = Modifier.size(160.dp)
-                    )
-                    AppIgnitionSequence(onIgnitionFinished = {})
+        AppLaunchCoordinator.reset()
+        AppLaunchCoordinator.notifyDestinationMode(LaunchDestinationMode.HOME)
+        AppLaunchCoordinator.notifyHomeDataReady()
+        var finished = false
+        try {
+            composeTestRule.setContent {
+                TavroTheme {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LiquidGlassBackdropLayer(
+                            shape = RoundedCornerShape(20.dp),
+                            cornerRadius = 20.dp,
+                            hazeState = null,
+                            modifier = Modifier.size(160.dp)
+                        )
+                        AppIgnitionSequence(onIgnitionFinished = { finished = true })
+                    }
                 }
             }
+            composeTestRule.waitForIdle()
+            composeTestRule.runOnIdle { assertTrue("Ready home must finish ignition", finished) }
+        } finally {
+            AppLaunchCoordinator.reset()
         }
-        composeTestRule.waitForIdle()
     }
 
     @Test

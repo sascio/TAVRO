@@ -8,6 +8,7 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -78,6 +79,11 @@ class SequentialStreamDataSourceEvictionAccountingTest {
 
         val session = SequentialStreamSession(context, url, emptyMap(), client)
         try {
+            // Let the initial empty sequential pipe finish before seeding the synthetic
+            // cache. Otherwise its IO coroutine may resume from the seeded high-water mark.
+            runBlocking { session.awaitDetectedContainer(timeoutMs = 5000L) }
+            assertEquals(true, session.isEof)
+            assertEquals(true, session.acceptsRanges)
             session.writeTestChunk(chunkSize - 4L, tailOfChunk0)
             session.writeTestChunk(chunkSize, evictedBytes)
             session.markChunkEvictedForTesting(chunkSize)
