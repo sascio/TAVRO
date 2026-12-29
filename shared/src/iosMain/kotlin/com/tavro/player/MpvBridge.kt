@@ -195,7 +195,7 @@ internal class MpvBridge(
         mpv_error_string(code)?.toKString() ?: "mpv error $code"
 
     fun destroy() {
-        val job: Job?
+        var job: Job? = null
         locked {
             // Only the first destroy() tears down; a second call during
             // async (pump-thread) teardown must not free the handle while
@@ -210,11 +210,12 @@ internal class MpvBridge(
             pumpJob = null
             handle?.let { mpv_wakeup(it) }
         }
-        if (job != null && NSThread.currentThread() == pumpThread) {
+        val pumpJobToJoin = job
+        if (pumpJobToJoin != null && NSThread.currentThread() == pumpThread) {
             // Called from a pump callback: joining ourselves would deadlock.
             // Finish teardown once this callback unwinds and pump exits.
             CoroutineScope(Dispatchers.Default).launch {
-                job.join()
+                pumpJobToJoin.join()
                 locked {
                     handle?.let { mpv_terminate_destroy(it) }
                     handle = null
@@ -226,7 +227,7 @@ internal class MpvBridge(
         // thread pump callbacks synchronously wait on (e.g. future UI main).
         // Join WITHOUT holding the lock: pump callbacks may call bridge ops
         // (they see destroyed=true and no-op) while we wait.
-        if (job != null) runBlocking { job.join() }
+        if (pumpJobToJoin != null) runBlocking { pumpJobToJoin.join() }
         locked {
             handle?.let { mpv_terminate_destroy(it) }
             handle = null
