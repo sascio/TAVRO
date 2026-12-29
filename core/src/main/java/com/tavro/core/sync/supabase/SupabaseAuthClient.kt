@@ -1,7 +1,12 @@
 package com.tavro.core.sync.supabase
 
-import com.tavro.core.BuildConfig
+import com.tavro.core.config.TavroConfig
 import com.tavro.core.network.DohDns
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.network.TavroHttpException
+import com.tavro.core.network.TavroHttpProfiles
+import com.tavro.core.network.TavroHttpRequest
+import com.tavro.core.network.createAndroidTavroHttp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -12,22 +17,25 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 class SupabaseAuthClient(
-    private val supabaseUrl: String = BuildConfig.SUPABASE_URL.trimEnd('/'),
-    private val anonKey: String = BuildConfig.SUPABASE_ANON_KEY,
-    private val httpClient: OkHttpClient = DohDns.createOkHttpClient()
+    private val supabaseUrl: String = TavroConfig.supabaseUrl.trimEnd('/'),
+    private val anonKey: String = TavroConfig.supabaseAnonKey,
+    // Networking Wave 3: transport via the TavroHttp seam, still over the
+    // same DohDns-configured OkHttpClient on Android (connect 30s / read
+    // 45s via TavroHttpProfiles.metadata), so behaviour is unchanged.
+    // BuildConfig reads moved behind TavroConfig. The class stays in
+    // androidMain until its java.time clock-skew parsing gets a common
+    // equivalent.
+    private val http: TavroHttp = createAndroidTavroHttp(
+        TavroHttpProfiles.metadata,
+        DohDns.createOkHttpClient(),
+    )
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     @Volatile
     var serverClockSkewMs: Long = 0L
@@ -40,24 +48,26 @@ class SupabaseAuthClient(
                 idToken = idToken,
                 nonce = nonce
             )
-            val request = Request.Builder()
-                .url("$supabaseUrl/auth/v1/token?grant_type=id_token")
-                .header("apikey", anonKey)
-                .header("Content-Type", "application/json")
-                .post(json.encodeToString(reqBody).toRequestBody(jsonMediaType))
-                .build()
-
-            httpClient.newCall(request).execute().use { response ->
-                updateClockSkew(response.header("Date"))
-                if (!response.isSuccessful) {
-                    val err = response.body?.string() ?: ""
-                    return@withContext Result.failure(IOException("Google Sign-In failed [HTTP ${response.code}]: $err"))
-                }
-                val raw = response.body?.string() ?: ""
-                val tokenResp = json.decodeFromString<SupabaseAuthTokenResponse>(raw)
-                val session = mapToSession(tokenResp)
-                Result.success(session)
+            val response = http.execute(
+                TavroHttpRequest(
+                    method = "POST",
+                    url = "$supabaseUrl/auth/v1/token?grant_type=id_token",
+                    headers = mapOf("apikey" to anonKey),
+                    body = json.encodeToString(reqBody).encodeToByteArray(),
+                    contentType = "application/json; charset=utf-8",
+                )
+            )
+            updateClockSkew(response.header("Date"))
+            if (!response.isSuccessful) {
+                val err = response.bodyText()
+                return@withContext Result.failure(IOException("Google Sign-In failed [HTTP ${response.statusCode}]: $err"))
             }
+            val raw = response.bodyText()
+            val tokenResp = json.decodeFromString<SupabaseAuthTokenResponse>(raw)
+            val session = mapToSession(tokenResp)
+            Result.success(session)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -123,7 +133,7 @@ class SupabaseAuthClient(
         fields.forEach { (key, value) -> put(key, value) }
     }
 
-    private suspend fun <T> emailRequest(action: () -> T): Result<T> = withContext(Dispatchers.IO) {
+    private suspend fun <T> emailRequest(action: suspend () -> T): Result<T> = withContext(Dispatchers.IO) {
         try {
             Result.success(action())
         } catch (e: CancellationException) {
@@ -131,6 +141,10 @@ class SupabaseAuthClient(
         } catch (e: EmailAuthFailure) {
             Result.failure(e)
         } catch (_: IOException) {
+            Result.failure(EmailAuthFailure("Could not reach TAVRO Cloud. Try again."))
+        } catch (_: TavroHttpException) {
+            // Transport failure on the seam; same user message the old
+            // OkHttp IOException produced.
             Result.failure(EmailAuthFailure("Could not reach TAVRO Cloud. Try again."))
         } catch (_: Exception) {
             Result.failure(EmailAuthFailure("TAVRO Cloud could not complete this request."))
@@ -145,7 +159,7 @@ class SupabaseAuthClient(
         return session
     }
 
-    private fun sendEmailRequest(
+    private suspend fun sendEmailRequest(
         path: String,
         body: JsonObject,
         method: String = "POST",
@@ -154,35 +168,39 @@ class SupabaseAuthClient(
         if (!supabaseUrl.startsWith("https://") || anonKey.isBlank()) {
             throw EmailAuthFailure("TAVRO Cloud is not configured in this build.")
         }
-        val request = Request.Builder()
-            .url("${supabaseUrl.trimEnd('/')}/auth/v1/$path")
-            .header("apikey", anonKey)
-            .apply { if (accessToken != null) header("Authorization", "Bearer $accessToken") }
-            .method(method, body.toString().toRequestBody(jsonMediaType))
-            .build()
-        return httpClient.newCall(request).execute().use { response ->
-            updateClockSkew(response.header("Date"))
-            val raw = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                val code = runCatching {
-                    json.decodeFromString<JsonObject>(raw)["error_code"]?.jsonPrimitive?.contentOrNull
-                }.getOrNull()
-                val message = when (code) {
-                    "invalid_credentials" -> "Email or password is incorrect."
-                    "email_not_confirmed" -> "Verify your email before signing in."
-                    "otp_expired", "bad_otp" -> "That code is invalid or expired. Request a new one."
-                    "weak_password", "same_password" -> "Choose a stronger, different password."
-                    "email_provider_disabled", "signup_disabled", "email_address_not_authorized" ->
-                        "This email flow is not available yet."
-                    "over_email_send_rate_limit", "over_request_rate_limit" ->
-                        "Too many requests. Wait a little before trying again."
-                    else -> if (response.code == 429) "Too many requests. Try again later."
-                    else "TAVRO Cloud could not complete this request."
-                }
-                throw EmailAuthFailure(message)
+        val response = http.execute(
+            TavroHttpRequest(
+                method = method,
+                url = "${supabaseUrl.trimEnd('/')}/auth/v1/$path",
+                headers = buildMap {
+                    put("apikey", anonKey)
+                    if (accessToken != null) put("Authorization", "Bearer $accessToken")
+                },
+                body = body.toString().encodeToByteArray(),
+                contentType = "application/json; charset=utf-8",
+            )
+        )
+        updateClockSkew(response.header("Date"))
+        val raw = response.bodyText()
+        if (!response.isSuccessful) {
+            val code = runCatching {
+                json.decodeFromString<JsonObject>(raw)["error_code"]?.jsonPrimitive?.contentOrNull
+            }.getOrNull()
+            val message = when (code) {
+                "invalid_credentials" -> "Email or password is incorrect."
+                "email_not_confirmed" -> "Verify your email before signing in."
+                "otp_expired", "bad_otp" -> "That code is invalid or expired. Request a new one."
+                "weak_password", "same_password" -> "Choose a stronger, different password."
+                "email_provider_disabled", "signup_disabled", "email_address_not_authorized" ->
+                    "This email flow is not available yet."
+                "over_email_send_rate_limit", "over_request_rate_limit" ->
+                    "Too many requests. Wait a little before trying again."
+                else -> if (response.statusCode == 429) "Too many requests. Try again later."
+                else "TAVRO Cloud could not complete this request."
             }
-            raw
+            throw EmailAuthFailure(message)
         }
+        return raw
     }
 
     private class EmailAuthFailure(message: String) : IOException(message)
@@ -190,24 +208,29 @@ class SupabaseAuthClient(
     suspend fun refreshSession(refreshToken: String): Result<SupabaseSession> = withContext(Dispatchers.IO) {
         try {
             val reqBody = SupabaseRefreshTokenRequest(refreshToken = refreshToken)
-            val request = Request.Builder()
-                .url("$supabaseUrl/auth/v1/token?grant_type=refresh_token")
-                .header("apikey", anonKey)
-                .header("Content-Type", "application/json")
-                .post(json.encodeToString(reqBody).toRequestBody(jsonMediaType))
-                .build()
-
-            httpClient.newCall(request).execute().use { response ->
-                updateClockSkew(response.header("Date"))
-                if (!response.isSuccessful) {
-                    val err = response.body?.string() ?: ""
-                    return@withContext Result.failure(IOException("Session refresh failed [HTTP ${response.code}]: $err"))
-                }
-                val raw = response.body?.string() ?: ""
-                val tokenResp = json.decodeFromString<SupabaseAuthTokenResponse>(raw)
-                val session = mapToSession(tokenResp)
-                Result.success(session)
+            val response = http.execute(
+                TavroHttpRequest(
+                    method = "POST",
+                    url = "$supabaseUrl/auth/v1/token?grant_type=refresh_token",
+                    headers = mapOf("apikey" to anonKey),
+                    body = json.encodeToString(reqBody).encodeToByteArray(),
+                    contentType = "application/json; charset=utf-8",
+                )
+            )
+            updateClockSkew(response.header("Date"))
+            if (!response.isSuccessful) {
+                val err = response.bodyText()
+                return@withContext Result.failure(IOException("Session refresh failed [HTTP ${response.statusCode}]: $err"))
             }
+            val raw = response.bodyText()
+            val tokenResp = json.decodeFromString<SupabaseAuthTokenResponse>(raw)
+            val session = mapToSession(tokenResp)
+            Result.success(session)
+        } catch (e: CancellationException) {
+            // Never convert cancellation into a refresh failure: the
+            // token wrapper must not treat a cancelled caller as a
+            // permanent/transient refresh rejection.
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -215,21 +238,26 @@ class SupabaseAuthClient(
 
     suspend fun signOut(accessToken: String): Result<Unit> = withContext(Dispatchers.IO) {
         try {
-            val request = Request.Builder()
-                .url("$supabaseUrl/auth/v1/logout")
-                .header("apikey", anonKey)
-                .header("Authorization", "Bearer $accessToken")
-                .post("{}".toRequestBody(jsonMediaType))
-                .build()
-
-            httpClient.newCall(request).execute().use { response ->
-                updateClockSkew(response.header("Date"))
-                if (!response.isSuccessful && response.code != 401 && response.code != 404) {
-                    val err = response.body?.string() ?: ""
-                    return@withContext Result.failure(IOException("Sign out failed [HTTP ${response.code}]: $err"))
-                }
-                Result.success(Unit)
+            val response = http.execute(
+                TavroHttpRequest(
+                    method = "POST",
+                    url = "$supabaseUrl/auth/v1/logout",
+                    headers = mapOf(
+                        "apikey" to anonKey,
+                        "Authorization" to "Bearer $accessToken",
+                    ),
+                    body = "{}".encodeToByteArray(),
+                    contentType = "application/json; charset=utf-8",
+                )
+            )
+            updateClockSkew(response.header("Date"))
+            if (!response.isSuccessful && response.statusCode != 401 && response.statusCode != 404) {
+                val err = response.bodyText()
+                return@withContext Result.failure(IOException("Sign out failed [HTTP ${response.statusCode}]: $err"))
             }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }

@@ -18,12 +18,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
-import okio.Buffer
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.network.TavroHttpRequest
+import com.tavro.core.network.TavroHttpResponse
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
@@ -36,6 +33,25 @@ class SupabaseAddonModelAndSerializationTest {
         encodeDefaults = true
         explicitNulls = false
     }
+
+    // Wave 3: fake TavroHttp transport instead of OkHttp interceptors;
+    // assertions pin the same request/response behaviour as before.
+    private class FakeHttp(
+        private val handler: (TavroHttpRequest) -> TavroHttpResponse,
+    ) : TavroHttp {
+        override suspend fun execute(request: TavroHttpRequest): TavroHttpResponse =
+            handler(request)
+    }
+
+    private fun fakeResponse(status: Int, body: String) = TavroHttpResponse(
+        statusCode = status,
+        headers = mapOf("Content-Type" to listOf("application/json")),
+        body = body.encodeToByteArray(),
+        finalUrl = null,
+    )
+
+    private fun TavroHttpRequest.path(): String =
+        "/" + url.substringAfter("://").substringAfter('/').substringBefore('?')
 
     @Test
     fun testCloudUserAddonSerializationRoundTrip() {
@@ -231,27 +247,19 @@ class SupabaseAddonModelAndSerializationTest {
             )
         )
 
-        val mockHttp = OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                refreshCount.incrementAndGet()
-                Thread.sleep(60)
-                val bodyJson = """
-                    {
-                      "access_token": "rotated_access_1",
-                      "refresh_token": "rotated_refresh_1",
-                      "expires_in": 3600,
-                      "user": { "id": "u1", "email": "user@example.com" }
-                    }
-                """.trimIndent()
-                Response.Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
-                    .body(bodyJson.toResponseBody("application/json".toMediaType()))
-                    .build()
-            }
-            .build()
+        val mockHttp = FakeHttp {
+            refreshCount.incrementAndGet()
+            Thread.sleep(60)
+            val bodyJson = """
+                {
+                  "access_token": "rotated_access_1",
+                  "refresh_token": "rotated_refresh_1",
+                  "expires_in": 3600,
+                  "user": { "id": "u1", "email": "user@example.com" }
+                }
+            """.trimIndent()
+            fakeResponse(200, bodyJson)
+        }
 
         val authClient = SupabaseAuthClient("https://example.supabase.co", "anon", mockHttp)
         val authenticator = SupabaseTokenAuthenticator(
@@ -286,17 +294,9 @@ class SupabaseAddonModelAndSerializationTest {
             avatarUrl = null
         )
 
-        val mockHttp = OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                Response.Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(503)
-                    .message("Service Unavailable")
-                    .body("{\"error\":\"overloaded\"}".toResponseBody("application/json".toMediaType()))
-                    .build()
-            }
-            .build()
+        val mockHttp = FakeHttp {
+            fakeResponse(503, "{\"error\":\"overloaded\"}")
+        }
 
         val authClient = SupabaseAuthClient("https://example.supabase.co", "anon", mockHttp)
         val authenticator = SupabaseTokenAuthenticator(
@@ -325,32 +325,15 @@ class SupabaseAddonModelAndSerializationTest {
             avatarUrl = null
         )
 
-        val mockHttp = OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                val req = chain.request()
-                val path = req.url.encodedPath
-                val sink = Buffer()
-                req.body?.writeTo(sink)
-                val bodyStr = sink.readUtf8()
-                if (path.contains("/rpc/upsert_")) {
-                    return@addInterceptor Response.Builder()
-                        .request(req)
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(404)
-                        .message("Not Found")
-                        .body("{}".toResponseBody("application/json".toMediaType()))
-                        .build()
-                }
-                capturedBodies[path] = bodyStr
-                Response.Builder()
-                    .request(req)
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(201)
-                    .message("Created")
-                    .body("[]".toResponseBody("application/json".toMediaType()))
-                    .build()
+        val mockHttp = FakeHttp { req ->
+            val path = req.path()
+            val bodyStr = req.body?.decodeToString().orEmpty()
+            if (path.contains("/rpc/upsert_")) {
+                return@FakeHttp fakeResponse(404, "{}")
             }
-            .build()
+            capturedBodies[path] = bodyStr
+            fakeResponse(201, "[]")
+        }
 
         val authClient = SupabaseAuthClient("https://example.supabase.co", "anon", mockHttp)
         val authenticator = SupabaseTokenAuthenticator(
@@ -363,7 +346,7 @@ class SupabaseAddonModelAndSerializationTest {
             supabaseUrl = "https://example.supabase.co",
             anonKey = "anon",
             tokenAuthenticator = authenticator,
-            baseClient = mockHttp
+            http = mockHttp
         )
 
         assertTrue(
@@ -502,36 +485,19 @@ class SupabaseAddonModelAndSerializationTest {
         val attempts = AtomicInteger(0)
         val capturedPayloads = mutableListOf<String>()
 
-        val mockHttp = OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                val req = chain.request()
-                val sink = Buffer()
-                req.body?.writeTo(sink)
-                val bodyStr = sink.readUtf8()
-                capturedPayloads.add(bodyStr)
-                val attempt = attempts.incrementAndGet()
-                if (attempt == 1) {
-                    Response.Builder()
-                        .request(req)
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(400)
-                        .message("Bad Request")
-                        .body(
-                            "{\"code\":\"PGRST204\",\"message\":\"Could not find the 'equipped_cosmetics' column of 'profiles' in the schema cache\"}"
-                                .toResponseBody("application/json".toMediaType())
-                        )
-                        .build()
-                } else {
-                    Response.Builder()
-                        .request(req)
-                        .protocol(Protocol.HTTP_1_1)
-                        .code(201)
-                        .message("Created")
-                        .body("[]".toResponseBody("application/json".toMediaType()))
-                        .build()
-                }
+        val mockHttp = FakeHttp { req ->
+            val bodyStr = req.body?.decodeToString().orEmpty()
+            capturedPayloads.add(bodyStr)
+            val attempt = attempts.incrementAndGet()
+            if (attempt == 1) {
+                fakeResponse(
+                    400,
+                    "{\"code\":\"PGRST204\",\"message\":\"Could not find the 'equipped_cosmetics' column of 'profiles' in the schema cache\"}"
+                )
+            } else {
+                fakeResponse(201, "[]")
             }
-            .build()
+        }
 
         val authClient = SupabaseAuthClient("https://example.supabase.co", "anon", mockHttp)
         val authenticator = SupabaseTokenAuthenticator(
@@ -544,7 +510,7 @@ class SupabaseAddonModelAndSerializationTest {
             supabaseUrl = "https://example.supabase.co",
             anonKey = "anon",
             tokenAuthenticator = authenticator,
-            baseClient = mockHttp
+            http = mockHttp
         )
 
         val result = restClient.upsertProfilesBatch(
@@ -576,10 +542,8 @@ class SupabaseAddonModelAndSerializationTest {
             displayName = "Test",
             avatarUrl = null
         )
-        val mockHttp = OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                val req = chain.request()
-                val body = """
+        val mockHttp = FakeHttp {
+            val body = """
                     {
                       "profiles": [
                         {
@@ -603,16 +567,9 @@ class SupabaseAddonModelAndSerializationTest {
                       "watchlist": [],
                       "playlists": []
                     }
-                """.trimIndent()
-                Response.Builder()
-                    .request(req)
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
-                    .body(body.toResponseBody("application/json".toMediaType()))
-                    .build()
-            }
-            .build()
+            """.trimIndent()
+            fakeResponse(200, body)
+        }
 
         val authClient = SupabaseAuthClient("https://example.supabase.co", "anon", mockHttp)
         val authenticator = SupabaseTokenAuthenticator(
@@ -625,7 +582,7 @@ class SupabaseAddonModelAndSerializationTest {
             supabaseUrl = "https://example.supabase.co",
             anonKey = "anon",
             tokenAuthenticator = authenticator,
-            baseClient = mockHttp
+            http = mockHttp
         )
 
         val res = restClient.pullSyncBundle()
