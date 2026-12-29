@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.tavro.data.profile.CustomAvatarRepository
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
 import com.tavro.ui.theme.TavroGlassTokens
@@ -353,7 +352,7 @@ private fun AvatarPlaceholderBox(
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            imageVector = Icons.Outlined.Person,
+            imageVector = TavroIconSet.Outlined.Person,
             contentDescription = contentDescription,
             tint = TavroColors.TextWhite54,
             modifier = Modifier.size(size * 0.5f)

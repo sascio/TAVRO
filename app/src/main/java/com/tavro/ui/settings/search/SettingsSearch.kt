@@ -11,8 +11,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tavro.R
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.settings.models.SettingsCategory
 import com.tavro.ui.settings.models.SettingsPage
 import com.tavro.ui.settings.models.SettingsSearchEntry
@@ -41,7 +40,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.Account,
         page = SettingsPage.Account,
         keywords = listOf("sign in", "login", "signup", "google", "email", "password", "cloud sync", "account"),
-        icon = Icons.Outlined.AccountCircle
+        icon = TavroIconSet.Outlined.AccountCircle
     ),
     // Playback
     SettingsSearchEntry(
@@ -51,7 +50,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Playback,
         keywords = listOf("resolution", "quality", "1080p", "4k", "auto"),
-        icon = Icons.Outlined.HighQuality
+        icon = TavroIconSet.Outlined.HighQuality
     ),
     SettingsSearchEntry(
         id = "buffer_size",
@@ -60,7 +59,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Playback,
         keywords = listOf("buffer", "ram", "memory", "preload", "lag", "stutter"),
-        icon = Icons.Outlined.Storage
+        icon = TavroIconSet.Outlined.Storage
     ),
     SettingsSearchEntry(
         id = "seek_interval",
@@ -78,7 +77,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Playback,
         keywords = listOf("autoplay", "next", "binge", "episode"),
-        icon = Icons.Outlined.PlayCircleOutline
+        icon = TavroIconSet.Outlined.PlayCircleOutline
     ),
     SettingsSearchEntry(
         id = "auto_skip_intro",
@@ -87,7 +86,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Playback,
         keywords = listOf("skip", "intro", "opening", "credits"),
-        icon = Icons.Outlined.SkipNext
+        icon = TavroIconSet.Outlined.SkipNext
     ),
     SettingsSearchEntry(
         id = "subtitles",
@@ -100,7 +99,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
             "animation", "fade", "slide", "wipe", "placement", "position", "top", "bottom",
             "align", "height", "offset", "outline", "shadow", "glass", "preset"
         ),
-        icon = Icons.Outlined.Subtitles
+        icon = TavroIconSet.Outlined.Subtitles
     ),
     SettingsSearchEntry(
         id = "hardware_accel",
@@ -109,7 +108,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Playback,
         keywords = listOf("hardware", "gpu", "decoder", "tunneling", "acceleration", "hevc"),
-        icon = Icons.Outlined.Speed
+        icon = TavroIconSet.Outlined.Speed
     ),
     SettingsSearchEntry(
         id = "audio_passthrough",
@@ -118,7 +117,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Playback,
         keywords = listOf("audio", "sound", "passthrough", "surround", "dolby", "atmos", "dts", "receiver", "bitstream"),
-        icon = Icons.Outlined.Cable
+        icon = TavroIconSet.Outlined.Cable
     ),
     SettingsSearchEntry(
         id = "preferred_audio_language",
@@ -127,7 +126,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Playback,
         keywords = listOf("audio language", "audio track", "dub", "preferred audio", "japanese", "hindi", "tamil", "language"),
-        icon = Icons.Outlined.GraphicEq
+        icon = TavroIconSet.Outlined.GraphicEq
     ),
     SettingsSearchEntry(
         id = "preferred_subtitle_language",
@@ -136,7 +135,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Playback,
         keywords = listOf("subtitle language", "subtitles", "captions", "preferred subtitle", "language"),
-        icon = Icons.Outlined.Subtitles
+        icon = TavroIconSet.Outlined.Subtitles
     ),
     SettingsSearchEntry(
         id = "subtitle_mode",
@@ -145,7 +144,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Playback,
         keywords = listOf("subtitle mode", "subtitles off", "first available", "original language", "auto subtitles"),
-        icon = Icons.Outlined.Tune
+        icon = TavroIconSet.Outlined.Tune
     ),
 
     // Appearance & Layout
@@ -156,7 +155,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Layout,
         keywords = listOf("layout", "home", "poster", "details", "cards"),
-        icon = Icons.Outlined.Widgets
+        icon = TavroIconSet.Outlined.Widgets
     ),
     SettingsSearchEntry(
         id = "episode_layout",
@@ -165,7 +164,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.LayoutDetails,
         keywords = listOf("episode", "layout", "horizontal", "vertical"),
-        icon = Icons.Outlined.Widgets
+        icon = TavroIconSet.Outlined.Widgets
     ),
     SettingsSearchEntry(
         id = "app_language",
@@ -174,7 +173,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Appearance,
         keywords = listOf("language", "locale", "hindi", "spanish", "arabic", "french", "portuguese", "indonesian", "turkish", "english", "rtl", "translation"),
-        icon = Icons.Outlined.Language
+        icon = TavroIconSet.Outlined.Language
     ),
     SettingsSearchEntry(
         id = "catalog_region",
@@ -183,7 +182,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.LayoutHome,
         keywords = listOf("region", "country", "language", "catalog", "blend", "multi", "india", "korea", "japan", "content", "discovery"),
-        icon = Icons.Outlined.Public
+        icon = TavroIconSet.Outlined.Public
     ),
     SettingsSearchEntry(
         id = "typography_fonts",
@@ -192,7 +191,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Appearance,
         keywords = listOf("font", "typography", "typeface", "inter", "jetbrains", "oswald", "serif", "custom", "ttf", "otf", "text size", "scale", "normalize"),
-        icon = Icons.Outlined.TextFields
+        icon = TavroIconSet.Outlined.TextFields
     ),
     SettingsSearchEntry(
         id = "section_header_style",
@@ -201,7 +200,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.LayoutHome,
         keywords = listOf("header", "section", "accent bar", "eyebrow", "rule line", "divider", "ornamentation"),
-        icon = Icons.Outlined.Widgets
+        icon = TavroIconSet.Outlined.Widgets
     ),
     SettingsSearchEntry(
         id = "amoled_black",
@@ -210,7 +209,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Appearance,
         keywords = listOf("amoled", "black", "oled", "true black", "pitch black", "haze", "contrast"),
-        icon = Icons.Outlined.LightMode
+        icon = TavroIconSet.Outlined.LightMode
     ),
     SettingsSearchEntry(
         id = "card_scale",
@@ -229,7 +228,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.LayoutHome,
         keywords = listOf("top 10", "ranking", "trending", "tab", "tint"),
-        icon = Icons.Outlined.FormatListNumbered
+        icon = TavroIconSet.Outlined.FormatListNumbered
     ),
     SettingsSearchEntry(
         id = "home_trailer_previews",
@@ -265,7 +264,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.LayoutCards,
         keywords = listOf("long press", "dropdown", "sheet", "hero peek", "trailer", "reaction"),
-        icon = Icons.Outlined.TouchApp
+        icon = TavroIconSet.Outlined.TouchApp
     ),
     SettingsSearchEntry(
         id = "reduce_motion",
@@ -274,7 +273,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Appearance,
         keywords = listOf("motion", "animation", "reduce", "speed", "smooth"),
-        icon = Icons.Outlined.MotionPhotosOff
+        icon = TavroIconSet.Outlined.MotionPhotosOff
     ),
     SettingsSearchEntry(
         id = "haptic_feedback",
@@ -283,7 +282,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Appearance,
         keywords = listOf("haptic", "vibration", "vibrate", "feedback", "tactile", "buzz"),
-        icon = Icons.Outlined.Vibration
+        icon = TavroIconSet.Outlined.Vibration
     ),
     SettingsSearchEntry(
         id = "audio_decoder",
@@ -292,7 +291,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Playback,
         keywords = listOf("audio", "codec", "ffmpeg", "dts", "ac3", "eac3", "truehd", "unsupported", "sound", "decoder"),
-        icon = Icons.Outlined.GraphicEq
+        icon = TavroIconSet.Outlined.GraphicEq
     ),
     SettingsSearchEntry(
         id = "preferred_audio_language",
@@ -301,7 +300,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Playback,
         keywords = listOf("audio language", "english", "default language", "track", "dub"),
-        icon = Icons.Outlined.RecordVoiceOver
+        icon = TavroIconSet.Outlined.RecordVoiceOver
     ),
     SettingsSearchEntry(
         id = "preferred_subtitle_language",
@@ -310,7 +309,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.General,
         page = SettingsPage.Playback,
         keywords = listOf("subtitle language", "captions", "english", "default subtitles", "off"),
-        icon = Icons.Outlined.Subtitles
+        icon = TavroIconSet.Outlined.Subtitles
     ),
 
     // Integrations
@@ -321,7 +320,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.Integrations,
         keywords = listOf("trakt", "scrobble", "sync", "history", "account"),
-        icon = Icons.Outlined.CloudSync
+        icon = TavroIconSet.Outlined.CloudSync
     ),
     SettingsSearchEntry(
         id = "simkl",
@@ -330,7 +329,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.Integrations,
         keywords = listOf("simkl", "sync", "watchlist", "tracking"),
-        icon = Icons.Outlined.Sync
+        icon = TavroIconSet.Outlined.Sync
     ),
     SettingsSearchEntry(
         id = "debrid",
@@ -339,7 +338,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.Integrations,
         keywords = listOf("debrid", "real-debrid", "alldebrid", "torbox", "premium", "api key"),
-        icon = Icons.Outlined.Bolt
+        icon = TavroIconSet.Outlined.Bolt
     ),
     SettingsSearchEntry(
         id = "tv_companion",
@@ -348,7 +347,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.TvCompanion,
         keywords = listOf("tv", "cast", "remote", "pair", "companion", "handoff", "keyboard", "pin"),
-        icon = Icons.Outlined.Tv
+        icon = TavroIconSet.Outlined.Tv
     ),
 
     // Plugins & Scrapers
@@ -359,7 +358,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.Plugins,
         keywords = listOf("plugins", "addons", "scrapers", "repositories", "sources", "manifest"),
-        icon = Icons.Outlined.Extension
+        icon = TavroIconSet.Outlined.Extension
     ),
     SettingsSearchEntry(
         id = "smart_failover",
@@ -368,7 +367,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.Plugins,
         keywords = listOf("failover", "smart failover", "fallback", "stall", "auto switch", "stream fail"),
-        icon = Icons.Outlined.Sync
+        icon = TavroIconSet.Outlined.Sync
     ),
     SettingsSearchEntry(
         id = "p2p_streams",
@@ -377,7 +376,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.Plugins,
         keywords = listOf("p2p", "torrent", "magnet", "disable p2p", "direct streams", "swarm"),
-        icon = Icons.Outlined.Hub
+        icon = TavroIconSet.Outlined.Hub
     ),
 
     // Storage & Cache
@@ -388,7 +387,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.Advanced,
         page = SettingsPage.Storage,
         keywords = listOf("storage", "cache", "clear", "disk", "clean", "downloads"),
-        icon = Icons.Outlined.DeleteSweep
+        icon = TavroIconSet.Outlined.DeleteSweep
     ),
     SettingsSearchEntry(
         id = "auto_cache_cleanup",
@@ -397,7 +396,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.Advanced,
         page = SettingsPage.Storage,
         keywords = listOf("auto clean", "cache limit", "eviction", "stale cache", "p2p cache", "storage"),
-        icon = Icons.Outlined.AutoDelete
+        icon = TavroIconSet.Outlined.AutoDelete
     ),
     SettingsSearchEntry(
         id = "wifi_only_downloads",
@@ -406,7 +405,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.Advanced,
         page = SettingsPage.Storage,
         keywords = listOf("wifi", "cellular", "data", "download", "mobile", "network", "offline"),
-        icon = Icons.Outlined.Wifi
+        icon = TavroIconSet.Outlined.Wifi
     ),
     SettingsSearchEntry(
         id = "download_directory",
@@ -415,7 +414,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.Advanced,
         page = SettingsPage.Storage,
         keywords = listOf("directory", "folder", "path", "storage", "downloads", "location", "offline"),
-        icon = Icons.Outlined.Download
+        icon = TavroIconSet.Outlined.Download
     ),
     SettingsSearchEntry(
         id = "config_backup",
@@ -424,7 +423,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.Advanced,
         page = SettingsPage.Storage,
         keywords = listOf("backup", "export", "import", "restore", "json"),
-        icon = Icons.Outlined.FileDownload
+        icon = TavroIconSet.Outlined.FileDownload
     ),
 
     // About
@@ -435,7 +434,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.About,
         page = SettingsPage.Updates,
         keywords = listOf("update", "upgrade", "version", "github", "release", "apk", "changelog"),
-        icon = Icons.Outlined.SystemUpdateAlt
+        icon = TavroIconSet.Outlined.SystemUpdateAlt
     ),
     SettingsSearchEntry(
         id = "about_tavro",
@@ -444,7 +443,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.About,
         page = SettingsPage.About,
         keywords = listOf("about", "version", "licenses", "github", "tavro"),
-        icon = Icons.Outlined.Info
+        icon = TavroIconSet.Outlined.Info
     ),
     SettingsSearchEntry(
         id = "licenses",
@@ -453,7 +452,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.About,
         page = SettingsPage.About,
         keywords = listOf("license", "licenses", "open source", "credits", "notices", "apache", "mit"),
-        icon = Icons.Outlined.Description
+        icon = TavroIconSet.Outlined.Description
     ),
     SettingsSearchEntry(
         id = "privacy",
@@ -462,7 +461,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.About,
         page = SettingsPage.About,
         keywords = listOf("privacy", "security", "telemetry", "tracking", "data", "local keys", "analytics"),
-        icon = Icons.Outlined.Security
+        icon = TavroIconSet.Outlined.Security
     ),
     SettingsSearchEntry(
         id = "gifts",
@@ -471,7 +470,7 @@ fun getAllSettingsSearchEntries(): List<SettingsSearchEntry> = listOf(
         category = SettingsCategory.Ecosystem,
         page = SettingsPage.Gifts,
         keywords = listOf("gift", "gifts", "code", "redeem", "avatar", "pixel"),
-        icon = Icons.Outlined.CardGiftcard
+        icon = TavroIconSet.Outlined.CardGiftcard
     )
 )
 
@@ -510,7 +509,7 @@ fun SettingsSearchBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = Icons.Outlined.Search,
+                imageVector = TavroIconSet.Outlined.Search,
                 contentDescription = null,
                 tint = TavroColors.TextWhite54,
                 modifier = Modifier.size(Dimens.iconM)
@@ -555,7 +554,7 @@ fun SettingsSearchBar(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Close,
+                        imageVector = TavroIconSet.Outlined.Close,
                         contentDescription = clearSearchDesc,
                         tint = TavroColors.TextWhite72,
                         modifier = Modifier.size(Dimens.iconS)

@@ -21,16 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContentPaste
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tavro.data.recommender.GeminiModelOption
 import com.tavro.data.recommender.GeminiVaultSnapshot
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
 import com.tavro.ui.theme.TavroColors
@@ -147,7 +138,7 @@ fun GeminiKeySetupSheet(
                     onClickLabel = "Close"
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Close,
+                        imageVector = TavroIconSet.Outlined.Close,
                         contentDescription = "Close",
                         tint = TavroColors.TextWhite88,
                         modifier = Modifier.size(18.dp)
@@ -168,7 +159,7 @@ fun GeminiKeySetupSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Check,
+                        imageVector = TavroIconSet.Outlined.Check,
                         contentDescription = null,
                         tint = Color(0xFF83DDA7),
                         modifier = Modifier.size(16.dp)
@@ -247,7 +238,7 @@ fun GeminiKeySetupSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.DeleteOutline,
+                                imageVector = TavroIconSet.Outlined.DeleteOutline,
                                 contentDescription = null,
                                 tint = if (confirmRemove) Color(0xFFFFA5A5) else TavroColors.TextWhite54,
                                 modifier = Modifier.size(16.dp)
@@ -296,7 +287,7 @@ fun GeminiKeySetupSheet(
                                     style = AppTypography.labelMedium.copy(color = TavroColors.TextWhite96)
                                 )
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                    imageVector = TavroIconSet.AutoMirrored.Outlined.OpenInNew,
                                     contentDescription = null,
                                     tint = TavroColors.TextWhite82,
                                     modifier = Modifier.size(13.dp)
@@ -358,7 +349,7 @@ fun GeminiKeySetupSheet(
                                 modifier = Modifier.size(36.dp)
                             ) {
                                 Icon(
-                                    imageVector = if (showKeyText) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                    imageVector = if (showKeyText) TavroIconSet.Outlined.VisibilityOff else TavroIconSet.Outlined.Visibility,
                                     contentDescription = "Toggle key visibility",
                                     tint = TavroColors.TextWhite54,
                                     modifier = Modifier.size(17.dp)
@@ -391,7 +382,7 @@ fun GeminiKeySetupSheet(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.ContentPaste,
+                                        imageVector = TavroIconSet.Outlined.ContentPaste,
                                         contentDescription = null,
                                         tint = TavroColors.TextWhite88,
                                         modifier = Modifier.size(14.dp)
@@ -453,7 +444,7 @@ fun GeminiKeySetupSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Lock,
+                    imageVector = TavroIconSet.Outlined.Lock,
                     contentDescription = null,
                     tint = TavroColors.TextWhite45,
                     modifier = Modifier.size(13.dp)
@@ -574,7 +565,7 @@ private fun VerifiedModelsSection(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Outlined.Refresh,
+                            imageVector = TavroIconSet.Outlined.Refresh,
                             contentDescription = "Refresh models",
                             tint = TavroColors.TextWhite88,
                             modifier = Modifier.size(14.dp)
@@ -655,7 +646,7 @@ private fun ModelChoiceRow(
         ) {
             if (selected) {
                 Icon(
-                    imageVector = Icons.Outlined.Check,
+                    imageVector = TavroIconSet.Outlined.Check,
                     contentDescription = null,
                     tint = Color(0xFF0A0B0E),
                     modifier = Modifier.size(12.dp)

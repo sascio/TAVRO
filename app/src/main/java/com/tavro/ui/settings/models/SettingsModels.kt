@@ -1,11 +1,10 @@
 package com.tavro.ui.settings.models
 
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.tavro.R
 import com.tavro.data.profile.UserProfile
+import com.tavro.ui.icons.TavroIconSet
 
 enum class SettingsCategory(
     @StringRes val titleRes: Int,
@@ -14,27 +13,27 @@ enum class SettingsCategory(
 ) {
     Account(
         titleRes = R.string.settings_cat_account_title,
-        icon = androidx.compose.material.icons.Icons.Outlined.AccountCircle,
+        icon = TavroIconSet.Outlined.AccountCircle,
         descriptionRes = R.string.settings_cat_account_desc
     ),
     General(
         titleRes = R.string.settings_cat_general_title,
-        icon = androidx.compose.material.icons.Icons.Outlined.Settings,
+        icon = TavroIconSet.Outlined.Settings,
         descriptionRes = R.string.settings_cat_general_desc
     ),
     Ecosystem(
         titleRes = R.string.settings_cat_ecosystem_title,
-        icon = androidx.compose.material.icons.Icons.Outlined.Extension,
+        icon = TavroIconSet.Outlined.Extension,
         descriptionRes = R.string.settings_cat_ecosystem_desc
     ),
     Advanced(
         titleRes = R.string.settings_cat_advanced_title,
-        icon = androidx.compose.material.icons.Icons.Outlined.Storage,
+        icon = TavroIconSet.Outlined.Storage,
         descriptionRes = R.string.settings_cat_advanced_desc
     ),
     About(
         titleRes = R.string.settings_section_about,
-        icon = androidx.compose.material.icons.Icons.Outlined.Info,
+        icon = TavroIconSet.Outlined.Info,
         descriptionRes = R.string.settings_cat_about_desc
     )
 }
@@ -51,105 +50,105 @@ enum class SettingsPage(
         titleRes = R.string.settings_page_account_title,
         subtitleRes = R.string.settings_page_account_subtitle,
         category = SettingsCategory.Account,
-        icon = Icons.Outlined.AccountCircle
+        icon = TavroIconSet.Outlined.AccountCircle
     ),
     Playback(
         route = "settings/playback",
         titleRes = R.string.settings_page_playback_title,
         subtitleRes = R.string.settings_page_playback_subtitle,
         category = SettingsCategory.General,
-        icon = androidx.compose.material.icons.Icons.Outlined.PlayArrow
+        icon = TavroIconSet.Outlined.PlayArrow
     ),
     Appearance(
         route = "settings/appearance",
         titleRes = R.string.settings_appearance_title,
         subtitleRes = R.string.settings_page_appearance_subtitle,
         category = SettingsCategory.General,
-        icon = androidx.compose.material.icons.Icons.Outlined.Tune
+        icon = TavroIconSet.Outlined.Tune
     ),
     Layout(
         route = "settings/layout",
         titleRes = R.string.settings_layout_title,
         subtitleRes = R.string.settings_page_layout_subtitle,
         category = SettingsCategory.General,
-        icon = Icons.Outlined.Widgets
+        icon = TavroIconSet.Outlined.Widgets
     ),
     LayoutHome(
         route = "settings/layout/home",
         titleRes = R.string.settings_trailer_home_layout,
         subtitleRes = R.string.settings_layout_home_subtitle,
         category = SettingsCategory.General,
-        icon = Icons.Outlined.Widgets
+        icon = TavroIconSet.Outlined.Widgets
     ),
     LayoutCards(
         route = "settings/layout/cards",
         titleRes = R.string.settings_layout_cards_title,
         subtitleRes = R.string.settings_layout_cards_subtitle,
         category = SettingsCategory.General,
-        icon = Icons.Outlined.Widgets
+        icon = TavroIconSet.Outlined.Widgets
     ),
     LayoutDetails(
         route = "settings/layout/details",
         titleRes = R.string.settings_trailer_detail_page,
         subtitleRes = R.string.settings_layout_details_subtitle,
         category = SettingsCategory.General,
-        icon = Icons.Outlined.Widgets
+        icon = TavroIconSet.Outlined.Widgets
     ),
     Integrations(
         route = "settings/integrations",
         titleRes = R.string.settings_page_integrations_title,
         subtitleRes = R.string.settings_page_integrations_subtitle,
         category = SettingsCategory.Ecosystem,
-        icon = androidx.compose.material.icons.Icons.Outlined.Cable
+        icon = TavroIconSet.Outlined.Cable
     ),
     Plugins(
         route = "settings/plugins",
         titleRes = R.string.settings_page_plugins_title,
         subtitleRes = R.string.settings_page_plugins_subtitle,
         category = SettingsCategory.Ecosystem,
-        icon = androidx.compose.material.icons.Icons.Outlined.Extension
+        icon = TavroIconSet.Outlined.Extension
     ),
     TvCompanion(
         route = "settings/tv_companion",
         titleRes = R.string.settings_page_tv_title,
         subtitleRes = R.string.settings_page_tv_subtitle,
         category = SettingsCategory.Ecosystem,
-        icon = androidx.compose.material.icons.Icons.Outlined.Tv
+        icon = TavroIconSet.Outlined.Tv
     ),
     Gifts(
         route = "settings/gifts",
         titleRes = R.string.settings_page_gifts_title,
         subtitleRes = R.string.settings_page_gifts_subtitle,
         category = SettingsCategory.Ecosystem,
-        icon = androidx.compose.material.icons.Icons.Outlined.CardGiftcard
+        icon = TavroIconSet.Outlined.CardGiftcard
     ),
     Storage(
         route = "settings/storage",
         titleRes = R.string.settings_storage_cache_title,
         subtitleRes = R.string.settings_page_storage_subtitle,
         category = SettingsCategory.Advanced,
-        icon = androidx.compose.material.icons.Icons.Outlined.Storage
+        icon = TavroIconSet.Outlined.Storage
     ),
     HelpFeedback(
         route = "settings/help_feedback",
         titleRes = R.string.settings_page_help_feedback_title,
         subtitleRes = R.string.settings_page_help_feedback_subtitle,
         category = SettingsCategory.About,
-        icon = androidx.compose.material.icons.Icons.Outlined.SupportAgent
+        icon = TavroIconSet.Outlined.SupportAgent
     ),
     Updates(
         route = "settings/updates",
         titleRes = R.string.settings_page_updates_title,
         subtitleRes = R.string.settings_page_updates_subtitle,
         category = SettingsCategory.About,
-        icon = androidx.compose.material.icons.Icons.Outlined.SystemUpdateAlt
+        icon = TavroIconSet.Outlined.SystemUpdateAlt
     ),
     About(
         route = "settings/about",
         titleRes = R.string.settings_page_about_title,
         subtitleRes = R.string.settings_page_about_subtitle,
         category = SettingsCategory.About,
-        icon = androidx.compose.material.icons.Icons.Outlined.Info
+        icon = TavroIconSet.Outlined.Info
     );
 
     companion object {

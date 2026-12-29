@@ -14,11 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.sp
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,6 +30,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tavro.app.plugin.PluginRepositoryService
 import com.tavro.core.model.PluginManifest
 import com.tavro.ui.components.*
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.settings.plugins.*
 import com.tavro.ui.theme.*
 
@@ -104,7 +100,7 @@ fun PluginManagerScreen(
                             .pressable { onBack() }
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = TavroIconSet.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
                             tint = TextPrimary,
                             modifier = Modifier.size(20.dp)
@@ -137,7 +133,7 @@ fun PluginManagerScreen(
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Outlined.Refresh,
+                                imageVector = TavroIconSet.Outlined.Refresh,
                                 contentDescription = "Refresh",
                                 tint = TextPrimary,
                                 modifier = Modifier.size(20.dp)
@@ -152,7 +148,7 @@ fun PluginManagerScreen(
                             .pressable { showAddSourceSheet = true }
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Add,
+                            imageVector = TavroIconSet.Outlined.Add,
                             contentDescription = "Add Source",
                             tint = TextPrimary,
                             modifier = Modifier.size(22.dp)
@@ -353,7 +349,7 @@ fun PluginManagerScreen(
 
                 // Option 1: Install from File
                 SourceOptionItem(
-                    icon = Icons.Outlined.FileUpload,
+                    icon = TavroIconSet.Outlined.FileUpload,
                     title = "Install from file",
                     subtitle = "Load a JavaScript (.js) provider from device storage",
                     onClick = {
@@ -366,7 +362,7 @@ fun PluginManagerScreen(
 
                 // Option 2: Add catalog link
                 SourceOptionItem(
-                    icon = Icons.Outlined.Link,
+                    icon = TavroIconSet.Outlined.Link,
                     title = "Add catalog link",
                     subtitle = "Connect a source catalog from a web link",
                     onClick = {
@@ -381,7 +377,7 @@ fun PluginManagerScreen(
 
                 // Option 3: Sync Community Sources
                 SourceOptionItem(
-                    icon = Icons.Outlined.CloudDownload,
+                    icon = TavroIconSet.Outlined.CloudDownload,
                     title = "Sync community sources",
                     subtitle = "Download available sources from the community catalog",
                     onClick = {
@@ -403,7 +399,7 @@ fun PluginManagerScreen(
             message = msg,
             confirmText = "Got it",
             dismissText = null,
-            icon = Icons.Outlined.CheckCircle,
+            icon = TavroIconSet.Outlined.CheckCircle,
             onConfirm = { alreadyInstalledAlert = null },
             onDismiss = { alreadyInstalledAlert = null }
         )
@@ -469,7 +465,7 @@ fun PluginManagerScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.AutoAwesome,
+                                imageVector = TavroIconSet.Outlined.AutoAwesome,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(18.dp)
@@ -506,7 +502,7 @@ fun PluginManagerScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.AutoAwesome,
+                                imageVector = TavroIconSet.Outlined.AutoAwesome,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(18.dp)
@@ -919,7 +915,7 @@ private fun InstalledSourceCard(
                                 modifier = Modifier.padding(horizontal = Dimens.spacing8, vertical = Dimens.spacing4)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Check,
+                                    imageVector = TavroIconSet.Filled.Check,
                                     contentDescription = "Active",
                                     tint = Color.White,
                                     modifier = Modifier.size(12.dp)
@@ -953,7 +949,7 @@ private fun InstalledSourceCard(
                                 .tvFocusable(shape = ShapeFull)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Delete,
+                                imageVector = TavroIconSet.Outlined.Delete,
                                 contentDescription = "Uninstall",
                                 tint = PluginsGlassTokens.TextTertiary,
                                 modifier = Modifier.size(18.dp)
@@ -972,7 +968,7 @@ private fun InstalledSourceCard(
                 ) {
                     if (isNotWorking) {
                         Icon(
-                            imageVector = Icons.Outlined.WarningAmber,
+                            imageVector = TavroIconSet.Outlined.WarningAmber,
                             contentDescription = "Not working",
                             tint = Color.White.copy(alpha = 0.60f),
                             modifier = Modifier.size(13.dp)
@@ -985,7 +981,7 @@ private fun InstalledSourceCard(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
+                            imageVector = TavroIconSet.Outlined.CheckCircle,
                             contentDescription = "Working",
                             tint = Color.White.copy(alpha = 0.85f),
                             modifier = Modifier.size(13.dp)
@@ -1086,7 +1082,7 @@ private fun MarketplaceTabContent(
                                 .tvFocusable(shape = ShapeFull)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Refresh,
+                                imageVector = TavroIconSet.Filled.Refresh,
                                 contentDescription = "Sync",
                                 tint = TextPrimary,
                                 modifier = Modifier.size(20.dp)
@@ -1147,7 +1143,7 @@ private fun MarketplaceTabContent(
                             .pressable { onSelectRepo(null) }
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = TavroIconSet.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back to Providers",
                             tint = TextPrimary
                         )
@@ -1246,7 +1242,7 @@ private fun ProviderBoxCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Dns,
+                        imageVector = TavroIconSet.Outlined.Dns,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(24.dp)
@@ -1315,7 +1311,7 @@ private fun ProviderBoxCard(
                 modifier = Modifier.size(Dimens.minTouchTarget)
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowForward,
+                    imageVector = TavroIconSet.AutoMirrored.Outlined.ArrowForward,
                     contentDescription = "View Plugins",
                     tint = TextSecondary,
                     modifier = Modifier.size(20.dp)
@@ -1514,7 +1510,7 @@ private fun RepositoriesTabContent(
                             .pressable { onRemoveRepo(url) }
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.DeleteOutline,
+                            imageVector = TavroIconSet.Filled.DeleteOutline,
                             contentDescription = "Remove",
                             tint = PluginsGlassTokens.TextTertiary,
                             modifier = Modifier.size(18.dp)
@@ -1527,7 +1523,7 @@ private fun RepositoriesTabContent(
         item {
             SecondaryButton(
                 text = "Add Repository",
-                icon = Icons.Filled.Add,
+                icon = TavroIconSet.Filled.Add,
                 onClick = onAddRepo,
                 modifier = Modifier.fillMaxWidth()
             )

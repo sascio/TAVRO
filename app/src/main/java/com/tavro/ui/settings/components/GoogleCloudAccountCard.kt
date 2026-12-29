@@ -19,11 +19,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -52,6 +47,7 @@ import com.tavro.data.preferences.PreferencesRepository
 import com.tavro.data.sync.supabase.SupabaseSyncManager
 import com.tavro.data.sync.supabase.SyncStatus
 import com.tavro.ui.components.TavroGlassDialog
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.theme.AppGlassTypography
 import com.tavro.ui.theme.AppTypography
 import com.tavro.ui.theme.Dimens
@@ -305,7 +301,7 @@ fun CloudAccountSyncCard(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Sync,
+                                    imageVector = TavroIconSet.Outlined.Sync,
                                     contentDescription = "Sync now",
                                     tint = TavroColors.TextWhite88,
                                     modifier = Modifier
@@ -350,7 +346,7 @@ fun CloudAccountSyncCard(
                                         maxLines = 1
                                     )
                                     Icon(
-                                        imageVector = if (isExpanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                                        imageVector = if (isExpanded) TavroIconSet.Outlined.KeyboardArrowUp else TavroIconSet.Outlined.KeyboardArrowDown,
                                         contentDescription = null,
                                         tint = TavroColors.TextWhite72,
                                         modifier = Modifier.size(Dimens.iconS)
@@ -483,7 +479,7 @@ fun CloudAccountSyncCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.CloudOff,
+                                imageVector = TavroIconSet.Outlined.CloudOff,
                                 contentDescription = null,
                                 tint = TavroColors.DestructiveText,
                                 modifier = Modifier.size(Dimens.iconM)
@@ -512,7 +508,7 @@ fun CloudAccountSyncCard(
             message = stringResource(R.string.settings_account_sign_out_message, email),
             confirmText = stringResource(R.string.settings_account_sign_out),
             dismissText = stringResource(android.R.string.cancel),
-            icon = Icons.Outlined.CloudOff,
+            icon = TavroIconSet.Outlined.CloudOff,
             onConfirm = {
                 showDisconnectDialog = false
                 onSignOut()

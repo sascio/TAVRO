@@ -266,7 +266,14 @@ private fun ImageVector.Builder.tavroPath(
 IMPORT_RE = re.compile(r"^import androidx\.compose\.material\.icons\.([\w.*]+)$", re.M)
 # Word boundary matters: without it, TAVRO's own `TavroIcons.Home.outlined`
 # matches as an `Icons.Home.outlined` use and blocks conversion of the file.
-USE_RE = re.compile(r"\bIcons\.((?:AutoMirrored\.)?\w+)\.(\w+)")
+# The optional prefix covers fully-qualified uses
+# (`androidx.compose.material.icons.Icons.Outlined.X`, as SettingsModels
+# had): without consuming it, conversion would leave a dangling
+# `androidx.compose.material.icons.TavroIconSet...` that does not compile.
+USE_RE = re.compile(
+    r"(?:androidx\.compose\.material\.icons\.)?"
+    r"\bIcons\.((?:AutoMirrored\.)?\w+)\.(\w+)"
+)
 
 
 def manifest_qualifiers(entries: list[str]) -> dict[tuple[str, str], str]:
@@ -296,7 +303,8 @@ def scan(entries: list[str]) -> int:
                 remaining[imp] = remaining.get(imp, 0) + 1
         # Wildcard imports hide which icons a file uses; count the actual
         # `Icons.*` uses in those files so the remaining set is complete.
-        if any("*" in imp for imp in imports):
+        fq_uses = "androidx.compose.material.icons.Icons." in text
+        if any("*" in imp for imp in imports) or fq_uses:
             segment = {v: k for k, v in SEGMENT_NAMES.items()}
             seen = set()
             for qualifier, prop in USE_RE.findall(text):
@@ -304,7 +312,8 @@ def scan(entries: list[str]) -> int:
                 if parts[0] not in segment:
                     continue
                 entry = "/".join(segment[p] for p in parts) + "/" + prop
-                if entry not in generated and entry not in seen:
+                already = entry.replace("/", ".") in imports
+                if entry not in generated and entry not in seen and not already:
                     seen.add(entry)
                     dotted = entry.replace("/", ".")
                     remaining[dotted] = remaining.get(dotted, 0) + 1
@@ -323,7 +332,7 @@ def convert(entries: list[str]) -> int:
     for path in sorted(APP_SRC.rglob("*.kt")):
         text = path.read_text(errors="ignore")
         imports = IMPORT_RE.findall(text)
-        if not imports:
+        if not imports and "androidx.compose.material.icons.Icons." not in text:
             continue
         # Wildcard imports (outlined.*, filled.*, ...) do not name the
         # icons they bring in, so they cannot be checked against the

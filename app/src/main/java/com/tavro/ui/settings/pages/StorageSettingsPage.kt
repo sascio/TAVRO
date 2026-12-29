@@ -17,12 +17,6 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircleOutline
-import androidx.compose.material.icons.outlined.CleaningServices
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.SettingsBackupRestore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -52,6 +46,7 @@ import com.tavro.download.DownloadRepository
 import com.tavro.download.DownloadStorageVolume
 import com.tavro.ui.components.TavroGlassDialog
 import com.tavro.ui.components.LocalSnackbarController
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.settings.components.*
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.AppGlassTypography
@@ -704,7 +699,7 @@ fun StorageSettingsPage(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
+                        imageVector = TavroIconSet.Outlined.ChevronRight,
                         contentDescription = null,
                         tint = SettingsTokens.TextWhite42,
                         modifier = Modifier.size(16.dp)
@@ -731,7 +726,7 @@ fun StorageSettingsPage(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
+                        imageVector = TavroIconSet.Outlined.ChevronRight,
                         contentDescription = null,
                         tint = SettingsTokens.TextWhite42,
                         modifier = Modifier.size(16.dp)
@@ -747,7 +742,7 @@ fun StorageSettingsPage(
                 message = "This will free $currentNumeral $currentUnit of cached artwork, video buffers, P2P pieces, and temporary files. Your offline downloads and settings stay intact.",
                 confirmText = "Clear all",
                 dismissText = "Cancel",
-                icon = Icons.Outlined.CleaningServices,
+                icon = TavroIconSet.Outlined.CleaningServices,
                 onConfirm = { triggerCacheClear() },
                 onDismiss = { showClearConfirmation = false }
             )
@@ -760,7 +755,7 @@ fun StorageSettingsPage(
                 message = "Choose a verified app storage volume so direct, HLS, and torrent downloads save cleanly.",
                 confirmText = "Browse Folder",
                 dismissText = "Cancel",
-                icon = Icons.Outlined.CheckCircleOutline,
+                icon = TavroIconSet.Outlined.CheckCircleOutline,
                 itemPreview = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         availableDownloadVolumes.forEach { volume ->
@@ -813,7 +808,7 @@ fun StorageSettingsPage(
                                 }
                                 if (isSelected) {
                                     Icon(
-                                        imageVector = Icons.Outlined.CheckCircleOutline,
+                                        imageVector = TavroIconSet.Outlined.CheckCircleOutline,
                                         contentDescription = "Selected",
                                         tint = Color.White,
                                         modifier = Modifier.size(18.dp)
@@ -837,7 +832,7 @@ fun StorageSettingsPage(
                 message = "Android restricts direct file and torrent writes to \"$unwritablePathWarning\".\n\nPlease select an app storage volume (Internal Storage or SD Card) instead.",
                 confirmText = "Choose App Storage",
                 dismissText = "Dismiss",
-                icon = Icons.Outlined.ErrorOutline,
+                icon = TavroIconSet.Outlined.ErrorOutline,
                 onConfirm = {
                     unwritablePathWarning = null
                     coroutineScope.launch {
@@ -857,7 +852,7 @@ fun StorageSettingsPage(
                     message = "Restoring this backup will replace current settings, profiles, and repository configurations.",
                     confirmText = "Restore backup",
                     dismissText = "Cancel",
-                    icon = Icons.Outlined.SettingsBackupRestore,
+                    icon = TavroIconSet.Outlined.SettingsBackupRestore,
                     itemPreview = {
                         BackupInspectionPreviewCard(state.inspection.summary)
                     },
@@ -875,7 +870,7 @@ fun StorageSettingsPage(
                     message = "Configuration has been restored successfully. Restart TAVRO now to apply all changes.",
                     confirmText = "Restart now",
                     dismissText = "Later",
-                    icon = Icons.Outlined.CheckCircleOutline,
+                    icon = TavroIconSet.Outlined.CheckCircleOutline,
                     onConfirm = {
                         restartApp(context)
                     },
@@ -890,7 +885,7 @@ fun StorageSettingsPage(
                     message = state.message,
                     confirmText = "Dismiss",
                     dismissText = null,
-                    icon = Icons.Outlined.ErrorOutline,
+                    icon = TavroIconSet.Outlined.ErrorOutline,
                     onConfirm = {
                         viewModel.dismissBackupState()
                     }
@@ -902,7 +897,7 @@ fun StorageSettingsPage(
                     message = state.message,
                     confirmText = "Dismiss",
                     dismissText = null,
-                    icon = Icons.Outlined.ErrorOutline,
+                    icon = TavroIconSet.Outlined.ErrorOutline,
                     onConfirm = {
                         viewModel.dismissBackupState()
                     }

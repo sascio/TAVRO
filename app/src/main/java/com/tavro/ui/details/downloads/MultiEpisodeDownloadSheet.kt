@@ -45,12 +45,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.DownloadDone
-import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.Pause
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -89,6 +83,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.tavro.ui.icons.TavroIconSet
 import kotlin.math.roundToInt
 import kotlin.math.tanh
 import com.tavro.core.model.EpisodeItem
@@ -810,7 +805,7 @@ private fun BatchDownloadActionCta(
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Outlined.FileDownload,
+                    imageVector = TavroIconSet.Outlined.FileDownload,
                     contentDescription = null,
                     tint = ctaContentColor.copy(alpha = if (canStart) 1f else 0.55f),
                     modifier = Modifier.size(Dimens.iconM)
@@ -968,7 +963,7 @@ private fun BatchEpisodeCheckRow(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.DownloadDone,
+                        imageVector = TavroIconSet.Outlined.DownloadDone,
                         contentDescription = "Downloaded",
                         tint = TavroColors.Success,
                         modifier = Modifier.size(14.dp)
@@ -1008,7 +1003,7 @@ private fun BatchEpisodeCheckRow(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Pause,
+                        imageVector = TavroIconSet.Outlined.Pause,
                         contentDescription = "Paused",
                         tint = TavroColors.TextWhite88,
                         modifier = Modifier.size(13.dp)
@@ -1039,7 +1034,7 @@ private fun BatchEpisodeCheckRow(
                 ) {
                     if (isSelected) {
                         Icon(
-                            imageVector = Icons.Filled.Check,
+                            imageVector = TavroIconSet.Filled.Check,
                             contentDescription = null,
                             tint = Color.Black,
                             modifier = Modifier.size(14.dp)
@@ -1121,7 +1116,7 @@ private fun BatchEpisodeCheckRow(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing4)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Refresh,
+                        imageVector = TavroIconSet.Outlined.Refresh,
                         contentDescription = null,
                         tint = TavroColors.DestructiveText,
                         modifier = Modifier.size(Dimens.iconXS)

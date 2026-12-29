@@ -41,28 +41,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Send
-import androidx.compose.material.icons.outlined.CastConnected
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Extension
-import androidx.compose.material.icons.outlined.Forward10
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.LinkOff
-import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Replay10
-import androidx.compose.material.icons.outlined.SkipNext
-import androidx.compose.material.icons.outlined.SkipPrevious
-import androidx.compose.material.icons.outlined.Stop
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -114,6 +92,7 @@ import com.tavro.data.tv.TvRemoteMode
 import com.tavro.ui.components.AppBottomSheet
 import com.tavro.ui.components.LocalSnackbarController
 import com.tavro.ui.icons.LucideIcons
+import com.tavro.ui.icons.TavroIconSet
 import com.tavro.ui.player.formatTimecode
 import com.tavro.ui.theme.AppFontFamily
 import com.tavro.ui.theme.AppGlassTypography
@@ -502,7 +481,7 @@ fun TvCompanionPanel(
             ) {
                 if (isErrorBanner) {
                     Icon(
-                        imageVector = Icons.Outlined.ErrorOutline,
+                        imageVector = TavroIconSet.Outlined.ErrorOutline,
                         contentDescription = null,
                         tint = TavroColors.DestructiveText,
                         modifier = Modifier.size(Dimens.iconS)
@@ -580,13 +559,13 @@ private fun TvPairingView(
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8), verticalAlignment = Alignment.CenterVertically) {
                 if (showBackToRemote) {
                     HeaderIconCircleButton(
-                        icon = Icons.Outlined.Close,
+                        icon = TavroIconSet.Outlined.Close,
                         contentDescription = "Back to Remote",
                         onClick = onBackToRemote
                     )
                 }
                 HeaderIconCircleButton(
-                    icon = Icons.Outlined.Refresh,
+                    icon = TavroIconSet.Outlined.Refresh,
                     contentDescription = "Scan for TAVRO TV",
                     isLoading = isDiscovering,
                     onClick = onRefreshDiscovery
@@ -608,7 +587,7 @@ private fun TvPairingView(
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.CastConnected,
+                    imageVector = TavroIconSet.Outlined.CastConnected,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(Dimens.iconM)
@@ -653,7 +632,7 @@ private fun TvPairingView(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Tv,
+                        imageVector = TavroIconSet.Outlined.Tv,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(Dimens.iconL)
@@ -763,7 +742,7 @@ private fun TvPairingView(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Outlined.Tv,
+                        imageVector = TavroIconSet.Outlined.Tv,
                         contentDescription = null,
                         tint = TavroColors.TextWhite54,
                         modifier = Modifier.size(Dimens.iconM)
@@ -804,7 +783,7 @@ private fun TvPairingView(
                         horizontalArrangement = Arrangement.spacedBy(Dimens.spacing12)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Tv,
+                            imageVector = TavroIconSet.Outlined.Tv,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(Dimens.iconM)
@@ -977,7 +956,7 @@ private fun TvPairingView(
                     )
                 )
                 Icon(
-                    imageVector = if (showManualEntry) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                    imageVector = if (showManualEntry) TavroIconSet.Outlined.ExpandLess else TavroIconSet.Outlined.ExpandMore,
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(Dimens.iconS)
@@ -1061,7 +1040,7 @@ private fun TvRemoteControlView(
 
             Box {
                 HeaderIconCircleButton(
-                    icon = Icons.Outlined.Keyboard,
+                    icon = TavroIconSet.Outlined.Keyboard,
                     contentDescription = "TV Keyboard",
                     isActive = showKeyboardBar,
                     onClick = {
@@ -1082,7 +1061,7 @@ private fun TvRemoteControlView(
             }
 
             HeaderIconCircleButton(
-                icon = Icons.Outlined.Tune,
+                icon = TavroIconSet.Outlined.Tune,
                 contentDescription = "TV Setup & Sync",
                 isActive = showSetupDrawer,
                 onClick = {
@@ -1092,7 +1071,7 @@ private fun TvRemoteControlView(
             )
 
             HeaderIconCircleButton(
-                icon = Icons.Outlined.LinkOff,
+                icon = TavroIconSet.Outlined.LinkOff,
                 contentDescription = "Disconnect TV",
                 onClick = onDisconnect
             )
@@ -1165,7 +1144,7 @@ private fun TvRemoteControlView(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Send,
+                            imageVector = TavroIconSet.AutoMirrored.Outlined.Send,
                             contentDescription = "Send text to TV",
                             tint = if (keyboardText.isNotEmpty()) TavroColors.TextDark else TavroColors.TextWhite42,
                             modifier = Modifier.size(Dimens.iconS)
@@ -1193,7 +1172,7 @@ private fun TvRemoteControlView(
                 val busy = isPushingAddons || isPushingDebrid
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)) {
                     RemoteActionPill(
-                        icon = Icons.Outlined.Extension,
+                        icon = TavroIconSet.Outlined.Extension,
                         label = "Push addons",
                         enabled = !busy,
                         isLoading = isPushingAddons,
@@ -1201,7 +1180,7 @@ private fun TvRemoteControlView(
                         modifier = Modifier.weight(1f)
                     )
                     RemoteActionPill(
-                        icon = Icons.Outlined.Key,
+                        icon = TavroIconSet.Outlined.Key,
                         label = "Push Debrid",
                         enabled = !busy,
                         isLoading = isPushingDebrid,
@@ -1321,33 +1300,33 @@ private fun TvRemoteControlView(
                         val hasEp = np.seasonNumber != null && np.episodeNumber != null
                         if (hasEp) {
                             MiniTransportButton(
-                                icon = Icons.Outlined.SkipPrevious,
+                                icon = TavroIconSet.Outlined.SkipPrevious,
                                 contentDescription = "Previous episode",
                                 onClick = { onSendCommand(TvRemoteCommand("prev_episode")) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
                         MiniTransportButton(
-                            icon = Icons.Outlined.Replay10,
+                            icon = TavroIconSet.Outlined.Replay10,
                             contentDescription = "Rewind 10 seconds",
                             onClick = { onSendCommand(TvRemoteCommand("seek_relative", valueMs = -10_000L)) },
                             modifier = Modifier.weight(1f)
                         )
                         MiniTransportButton(
-                            icon = Icons.Outlined.Stop,
+                            icon = TavroIconSet.Outlined.Stop,
                             contentDescription = "Stop",
                             onClick = { onSendCommand(TvRemoteCommand("stop")) },
                             modifier = Modifier.weight(1f)
                         )
                         MiniTransportButton(
-                            icon = Icons.Outlined.Forward10,
+                            icon = TavroIconSet.Outlined.Forward10,
                             contentDescription = "Forward 10 seconds",
                             onClick = { onSendCommand(TvRemoteCommand("seek_relative", valueMs = 10_000L)) },
                             modifier = Modifier.weight(1f)
                         )
                         if (hasEp) {
                             MiniTransportButton(
-                                icon = Icons.Outlined.SkipNext,
+                                icon = TavroIconSet.Outlined.SkipNext,
                                 contentDescription = "Next episode",
                                 onClick = { onSendCommand(TvRemoteCommand("next_episode")) },
                                 modifier = Modifier.weight(1f)
@@ -1408,7 +1387,7 @@ private fun TvRemoteControlView(
             verticalAlignment = Alignment.CenterVertically
         ) {
             RemoteCircleButton(
-                icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                icon = TavroIconSet.AutoMirrored.Outlined.ArrowBack,
                 contentDescription = "Back",
                 size = 56.dp,
                 onClick = { onSendCommand(TvRemoteCommand("back")) }
@@ -1437,7 +1416,7 @@ private fun TvRemoteControlView(
             }
 
             RemoteCircleButton(
-                icon = Icons.Outlined.Home,
+                icon = TavroIconSet.Outlined.Home,
                 contentDescription = "Home",
                 size = 56.dp,
                 onClick = { onSendCommand(TvRemoteCommand("home")) }
@@ -1455,7 +1434,7 @@ private fun TvRemoteControlView(
                 modifier = Modifier.weight(1f)
             )
             RemoteCircleButton(
-                icon = Icons.Outlined.MoreHoriz,
+                icon = TavroIconSet.Outlined.MoreHoriz,
                 contentDescription = "TV Menu",
                 size = 52.dp,
                 onClick = { onSendCommand(TvRemoteCommand("menu")) }
@@ -1671,7 +1650,7 @@ private fun TvHandoffSelectorCard(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.CastConnected,
+                        imageVector = TavroIconSet.Outlined.CastConnected,
                         contentDescription = null,
                         tint = TavroColors.TextDark,
                         modifier = Modifier.size(Dimens.iconM)
