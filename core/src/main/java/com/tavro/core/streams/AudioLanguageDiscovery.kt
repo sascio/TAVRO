@@ -1,9 +1,13 @@
 package com.tavro.core.streams
 
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.network.TavroHttpProfiles
+import com.tavro.core.network.TavroHttpRequest
+import com.tavro.core.network.createAndroidTavroHttp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -21,13 +25,26 @@ object AudioLanguageDiscovery {
     private val hlsCache = ConcurrentHashMap<String, Pair<Long, List<String>>>()
     private const val HLS_CACHE_TTL_MS = 60_000L
 
-    private val httpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(5, TimeUnit.SECONDS)
-            .readTimeout(8, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .build()
+    // Networking Wave 4: TavroHttp seam over the same plain OkHttpClient
+    // (connect 5s / read 8s / redirects, deliberately no DohDns/DoH —
+    // stream hosts are probed as-is). Lazy as before: metadata-only
+    // parsing must not build a transport. Override is for tests pinning
+    // the request shape on a fake transport.
+    private val defaultHttp: TavroHttp by lazy {
+        createAndroidTavroHttp(
+            TavroHttpProfiles.audioProbe,
+            OkHttpClient.Builder()
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .build(),
+        )
     }
+
+    internal var httpOverride: TavroHttp? = null
+
+    private val http: TavroHttp
+        get() = httpOverride ?: defaultHttp
 
     private val flagEmojiMap = mapOf(
         "🇬🇧" to "ENG", "🇺🇸" to "ENG",
@@ -173,18 +190,14 @@ object AudioLanguageDiscovery {
         }
 
         try {
-            val reqBuilder = Request.Builder().url(m3u8Url)
-            headers.forEach { (k, v) -> reqBuilder.header(k, v) }
-            val req = reqBuilder.build()
-
-            val response = httpClient.newCall(req).execute()
+            val response = http.execute(
+                TavroHttpRequest(method = "GET", url = m3u8Url, headers = headers),
+            )
             if (!response.isSuccessful) {
-                response.close()
                 return@withContext emptyList()
             }
 
-            val body = response.body ?: return@withContext emptyList()
-            val text = body.string()
+            val text = response.bodyText()
             if (!text.contains("#EXTM3U")) {
                 return@withContext emptyList()
             }
@@ -202,6 +215,8 @@ object AudioLanguageDiscovery {
             val list = languages.toList()
             hlsCache[m3u8Url] = now to list
             list
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             emptyList()
         }
@@ -232,21 +247,21 @@ object AudioLanguageDiscovery {
         }
 
         try {
-            val reqBuilder = Request.Builder()
-                .url(url)
-                .header("Range", "bytes=0-65535")
-            headers.forEach { (k, v) -> if (!k.equals("Range", ignoreCase = true)) reqBuilder.header(k, v) }
-
-            httpClient.newCall(reqBuilder.build()).execute().use { resp ->
-                if (resp.isSuccessful || resp.code == 206) {
-                    val bytes = resp.body?.bytes() ?: return@withContext emptyList()
-                    if (isMkv) {
-                        return@withContext parseMkvAudioLanguages(bytes)
-                    } else if (isMp4) {
-                        return@withContext parseMp4AudioLanguages(bytes)
-                    }
+            // Range header wins over any caller-supplied one, as before.
+            val probeHeaders = headers.filterKeys { !it.equals("Range", ignoreCase = true) } +
+                ("Range" to "bytes=0-65535")
+            val resp = http.execute(
+                TavroHttpRequest(method = "GET", url = url, headers = probeHeaders),
+            )
+            if (resp.isSuccessful || resp.statusCode == 206) {
+                if (isMkv) {
+                    return@withContext parseMkvAudioLanguages(resp.body)
+                } else if (isMp4) {
+                    return@withContext parseMp4AudioLanguages(resp.body)
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {}
 
         emptyList()
