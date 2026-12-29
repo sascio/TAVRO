@@ -1,15 +1,16 @@
 package com.tavro.core.telemetry
 
+import com.tavro.core.network.TavroHttpProfiles
+import com.tavro.core.network.TavroHttpRequest
+import com.tavro.core.network.createAndroidTavroHttp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
 
 enum class FeedbackKind(val wireName: String) {
@@ -131,7 +132,7 @@ object FeedbackHubClient {
     // A first-party support worker has not been configured. Never send account credentials to an upstream host.
     const val WORKER_BASE_URL = ""
     private const val LINKS_CACHE_TTL_MS = 30L * 60L * 1000L
-    private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+    private const val JSON_MEDIA = "application/json; charset=utf-8"
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -139,11 +140,20 @@ object FeedbackHubClient {
         explicitNulls = false
     }
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
-        .writeTimeout(10, TimeUnit.SECONDS)
-        .build()
+    // Wave 1: transport via the TavroHttp seam, still over this exact
+    // plain OkHttpClient on Android. Deliberately NOT the DohDns client:
+    // this client never used DoH or the telemetry interceptor, and the
+    // migration must not silently add either. Timeouts match via
+    // TavroHttpProfiles.support (connect 8s / socket 12s; the separate
+    // 10s write timeout has no Ktor equivalent).
+    private val http = createAndroidTavroHttp(
+        TavroHttpProfiles.support,
+        OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(12, TimeUnit.SECONDS)
+            .writeTimeout(10, TimeUnit.SECONDS)
+            .build(),
+    )
 
     @Volatile
     private var cachedLinks: EcosystemLinks? = null
@@ -153,16 +163,20 @@ object FeedbackHubClient {
 
     suspend fun uploadCrash(report: PendingCrashReport): Boolean = withContext(Dispatchers.IO) {
         if (WORKER_BASE_URL.isBlank()) return@withContext false
-        runCatching {
+        runCatchingUnlessCancelled {
             val payload = json.encodeToString(report)
-            val request = Request.Builder()
-                .url("$WORKER_BASE_URL/telemetry/crash")
-                .header("User-Agent", "Tavro-Android/${report.appVersion.ifBlank { "1.0" }}")
-                .post(payload.toRequestBody(JSON_MEDIA))
-                .build()
-            client.newCall(request).execute().use { resp ->
-                resp.isSuccessful || resp.code == 400 || resp.code == 413
-            }
+            val resp = http.execute(
+                TavroHttpRequest(
+                    method = "POST",
+                    url = "$WORKER_BASE_URL/telemetry/crash",
+                    headers = mapOf(
+                        "User-Agent" to "Tavro-Android/${report.appVersion.ifBlank { "1.0" }}",
+                    ),
+                    body = payload.encodeToByteArray(),
+                    contentType = JSON_MEDIA,
+                ),
+            )
+            resp.isSuccessful || resp.statusCode == 400 || resp.statusCode == 413
         }.getOrDefault(false)
     }
 
@@ -171,44 +185,55 @@ object FeedbackHubClient {
         accessToken: String? = null,
     ): Result<FeedbackSubmitResponse> = withContext(Dispatchers.IO) {
         if (WORKER_BASE_URL.isBlank()) return@withContext Result.failure(IllegalStateException("In-app support is not configured."))
-        runCatching {
+        runCatchingUnlessCancelled {
             val bodyStr = json.encodeToString(requestPayload)
-            val builder = Request.Builder()
-                .url("$WORKER_BASE_URL/feedback/submit")
-                .header("User-Agent", "Tavro-Android/${requestPayload.appVersion.ifBlank { "1.0" }}")
-                .post(bodyStr.toRequestBody(JSON_MEDIA))
+            val headers = mutableMapOf(
+                "User-Agent" to "Tavro-Android/${requestPayload.appVersion.ifBlank { "1.0" }}",
+            )
             if (!accessToken.isNullOrBlank()) {
-                builder.header("Authorization", "Bearer $accessToken")
+                headers["Authorization"] = "Bearer $accessToken"
             }
-            client.newCall(builder.build()).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                val parsed = runCatching { json.decodeFromString<FeedbackSubmitResponse>(raw) }.getOrNull()
-                if (!resp.isSuccessful || parsed == null || !parsed.ok) {
-                    val msg = parsed?.error ?: "Could not submit right now (HTTP ${resp.code}). Please try again."
-                    error(msg)
-                }
-                parsed
+            val resp = http.execute(
+                TavroHttpRequest(
+                    method = "POST",
+                    url = "$WORKER_BASE_URL/feedback/submit",
+                    headers = headers,
+                    body = bodyStr.encodeToByteArray(),
+                    contentType = JSON_MEDIA,
+                ),
+            )
+            val parsed = runCatching {
+                json.decodeFromString<FeedbackSubmitResponse>(resp.bodyText())
+            }.getOrNull()
+            if (!resp.isSuccessful || parsed == null || !parsed.ok) {
+                val msg = parsed?.error
+                    ?: "Could not submit right now (HTTP ${resp.statusCode}). Please try again."
+                error(msg)
             }
+            parsed
         }
     }
 
     suspend fun fetchMyTickets(accessToken: String): Result<List<UserSupportTicket>> = withContext(Dispatchers.IO) {
         if (WORKER_BASE_URL.isBlank()) return@withContext Result.failure(IllegalStateException("In-app support is not configured."))
-        runCatching {
-            val req = Request.Builder()
-                .url("$WORKER_BASE_URL/feedback/my-tickets")
-                .header("User-Agent", "Tavro-Android")
-                .header("Authorization", "Bearer $accessToken")
-                .get()
-                .build()
-            client.newCall(req).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                val parsed = runCatching { json.decodeFromString<MyTicketsEnvelope>(raw) }.getOrNull()
-                if (!resp.isSuccessful || parsed == null || !parsed.ok) {
-                    error(parsed?.error ?: "Could not load your tickets (HTTP ${resp.code}).")
-                }
-                parsed.items
+        runCatchingUnlessCancelled {
+            val resp = http.execute(
+                TavroHttpRequest(
+                    method = "GET",
+                    url = "$WORKER_BASE_URL/feedback/my-tickets",
+                    headers = mapOf(
+                        "User-Agent" to "Tavro-Android",
+                        "Authorization" to "Bearer $accessToken",
+                    ),
+                ),
+            )
+            val parsed = runCatching {
+                json.decodeFromString<MyTicketsEnvelope>(resp.bodyText())
+            }.getOrNull()
+            if (!resp.isSuccessful || parsed == null || !parsed.ok) {
+                error(parsed?.error ?: "Could not load your tickets (HTTP ${resp.statusCode}).")
             }
+            parsed.items
         }
     }
 
@@ -218,22 +243,27 @@ object FeedbackHubClient {
         accessToken: String,
     ): Result<TicketReplyItem> = withContext(Dispatchers.IO) {
         if (WORKER_BASE_URL.isBlank()) return@withContext Result.failure(IllegalStateException("In-app support is not configured."))
-        runCatching {
+        runCatchingUnlessCancelled {
             val payload = json.encodeToString(TicketReplyRequest(message = message.trim()))
-            val req = Request.Builder()
-                .url("$WORKER_BASE_URL/feedback/my-tickets/$ticketId/reply")
-                .header("User-Agent", "Tavro-Android")
-                .header("Authorization", "Bearer $accessToken")
-                .post(payload.toRequestBody(JSON_MEDIA))
-                .build()
-            client.newCall(req).execute().use { resp ->
-                val raw = resp.body?.string().orEmpty()
-                val parsed = runCatching { json.decodeFromString<TicketReplyEnvelope>(raw) }.getOrNull()
-                if (!resp.isSuccessful || parsed == null || !parsed.ok || parsed.reply == null) {
-                    error(parsed?.error ?: "Failed to send reply (HTTP ${resp.code}).")
-                }
-                parsed.reply
+            val resp = http.execute(
+                TavroHttpRequest(
+                    method = "POST",
+                    url = "$WORKER_BASE_URL/feedback/my-tickets/$ticketId/reply",
+                    headers = mapOf(
+                        "User-Agent" to "Tavro-Android",
+                        "Authorization" to "Bearer $accessToken",
+                    ),
+                    body = payload.encodeToByteArray(),
+                    contentType = JSON_MEDIA,
+                ),
+            )
+            val parsed = runCatching {
+                json.decodeFromString<TicketReplyEnvelope>(resp.bodyText())
+            }.getOrNull()
+            if (!resp.isSuccessful || parsed == null || !parsed.ok || parsed.reply == null) {
+                error(parsed?.error ?: "Failed to send reply (HTTP ${resp.statusCode}).")
             }
+            parsed.reply
         }
     }
 
@@ -245,28 +275,43 @@ object FeedbackHubClient {
             return existing
         }
         return withContext(Dispatchers.IO) {
-            runCatching {
-                val req = Request.Builder()
-                    .url("$WORKER_BASE_URL/ecosystem/config")
-                    .header("User-Agent", "Tavro-Android")
-                    .get()
-                    .build()
-                client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@withContext existing ?: EcosystemLinks()
-                    val raw = resp.body?.string().orEmpty()
-                    val parsed = json.decodeFromString<EcosystemConfigEnvelope>(raw)
-                    val resolved = EcosystemLinks(
-                        discord = safeHttps(parsed.community?.discord ?: parsed.links?.discord, EcosystemLinks.DEFAULT_DISCORD_URL),
-                        telegram = safeHttps(parsed.community?.telegram ?: parsed.links?.telegram, EcosystemLinks.DEFAULT_TELEGRAM_URL),
-                        githubIssues = safeHttps(parsed.community?.bugReportUrl, EcosystemLinks.DEFAULT_GITHUB_ISSUES_URL),
-                        website = safeHttps(parsed.links?.website, EcosystemLinks.DEFAULT_WEBSITE_URL),
-                    )
-                    cachedLinks = resolved
-                    cachedLinksAtMs = System.currentTimeMillis()
-                    resolved
-                }
+            runCatchingUnlessCancelled {
+                val resp = http.execute(
+                    TavroHttpRequest(
+                        method = "GET",
+                        url = "$WORKER_BASE_URL/ecosystem/config",
+                        headers = mapOf("User-Agent" to "Tavro-Android"),
+                    ),
+                )
+                if (!resp.isSuccessful) return@withContext existing ?: EcosystemLinks()
+                val parsed = json.decodeFromString<EcosystemConfigEnvelope>(resp.bodyText())
+                val resolved = EcosystemLinks(
+                    discord = safeHttps(parsed.community?.discord ?: parsed.links?.discord, EcosystemLinks.DEFAULT_DISCORD_URL),
+                    telegram = safeHttps(parsed.community?.telegram ?: parsed.links?.telegram, EcosystemLinks.DEFAULT_TELEGRAM_URL),
+                    githubIssues = safeHttps(parsed.community?.bugReportUrl, EcosystemLinks.DEFAULT_GITHUB_ISSUES_URL),
+                    website = safeHttps(parsed.links?.website, EcosystemLinks.DEFAULT_WEBSITE_URL),
+                )
+                cachedLinks = resolved
+                cachedLinksAtMs = System.currentTimeMillis()
+                resolved
             }.getOrElse { existing ?: EcosystemLinks() }
         }
+    }
+
+    /**
+     * runCatching that never swallows cancellation. The TavroHttp seam is
+     * cancellable (the old blocking OkHttp execute() was not), so a
+     * cancelled caller must see CancellationException propagate instead of
+     * a failure result / default value.
+     */
+    private suspend inline fun <T> runCatchingUnlessCancelled(
+        block: suspend () -> T,
+    ): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
     }
 
     private fun safeHttps(candidate: String?, fallback: String): String {
