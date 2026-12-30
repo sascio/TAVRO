@@ -328,12 +328,24 @@ kotlin {
             implementation(compose.ui)
             implementation(compose.components.resources)
             implementation(compose.materialIconsExtended)
+            implementation(libs.haze.shared)
+            // Coil 3 (catalog coil=3.5.0, same as :app): compose in common,
+            // network fetcher per platform (OkHttp has no iOS variant).
+            implementation(libs.coil.compose)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
         androidMain.dependencies {
             implementation(libs.androidx.datastore.preferences)
+            implementation(libs.coil.network.okhttp)
+        }
+        iosMain.dependencies {
+            implementation(libs.coil.network.ktor3)
+            implementation(libs.ktor.client.darwin)
+        }
+        jvmMain.dependencies {
+            implementation(libs.coil.network.okhttp)
         }
     }
 }
