@@ -14,6 +14,7 @@ coreKtx = "1.18.0"
 lifecycleRuntimeKtx = "2.10.0"
 activityCompose = "1.12.4"
 composeBom = "2024.11.00"
+compose-multiplatform = "1.9.3"
 navigationCompose = "2.9.8"
 # PR-2 held this at 1.9.0 because bumps "broke CI". That bisect was
 # partly confounded by the repo1.maven.org HTTP 429 Robolectric fetch
@@ -133,3 +134,4 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }

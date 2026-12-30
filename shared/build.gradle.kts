@@ -27,6 +27,8 @@ import java.util.zip.ZipInputStream
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.compose.multiplatform)
+    alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.serialization)
 }
@@ -320,11 +322,53 @@ kotlin {
         commonMain.dependencies {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
+            implementation(compose.runtime)
+            implementation(compose.foundation)
+            implementation(compose.material3)
+            implementation(compose.ui)
+            implementation(compose.components.resources)
+            implementation(compose.materialIconsExtended)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
         }
     }
+}
+
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "tavro.generated.resources"
+}
+
+// Binary compose resources (png/jpg/ttf) are single-sourced from the Android
+// app resources instead of duplicated in git (root .gitignore also ignores
+// *.png/*.jpg outside app/src/main/res). This copies them into
+// commonMain/composeResources before Compose resource generation runs.
+val syncBinaryResourcesForCommonMain by tasks.registering(Copy::class) {
+    val appRes = rootProject.file("app/src/main/res")
+    val target = layout.projectDirectory.dir("src/commonMain/composeResources")
+    from(appRes.resolve("drawable")) {
+        include(
+            "app_logo.png", "avatar_anime_hero.jpg", "avatar_classic_director.jpg",
+            "avatar_cyber_pilot.jpg", "avatar_noir.jpg", "avatar_phantom_warrior.jpg",
+            "avatar_retro_cinephile.jpg", "qr_donation.png",
+        )
+        into("drawable")
+    }
+    from(appRes.resolve("drawable-nodpi")) {
+        include("ic_imdb_logo_badge.png", "ic_simkl_wordmark.png")
+        into("drawable")
+    }
+    from(appRes.resolve("font")) {
+        include("*.ttf")
+        into("font")
+    }
+    into(target)
+}
+tasks.matching {
+    it.name.contains("ComposeResources") || it.name.contains("ComposeResClass")
+}.configureEach {
+    dependsOn(syncBinaryResourcesForCommonMain)
 }
 
 android {
