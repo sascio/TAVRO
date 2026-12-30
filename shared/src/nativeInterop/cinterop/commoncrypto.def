@@ -1,3 +1,4 @@
+language = Objective-C
 # Kotlin/Native cinterop definition for Apple CommonCrypto (CC_SHA256).
 # TAVRO (sascio): used only by HashPin.ios.kt, wired per iOS target in
 # shared/build.gradle.kts next to libmpv (packageName must stay in
