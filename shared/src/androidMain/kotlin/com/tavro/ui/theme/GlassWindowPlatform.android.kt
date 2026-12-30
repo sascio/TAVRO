@@ -43,7 +43,7 @@ import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.graphics.asFrameworkPaint
+import androidx.compose.ui.graphics.nativePaint
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -798,7 +798,7 @@ private class PaddedLiquidBackdropNode(
         highlightPaint.strokeWidth = strokeWidthPx * 2f
         if (cachedStrokeBlurPx != strokeBlurPx) {
             cachedStrokeBlurPx = strokeBlurPx
-            highlightPaint.asFrameworkPaint().apply {
+            highlightPaint.nativePaint.apply {
                 shader = hlShader
                 maskFilter = if (strokeBlurPx >= 0.4f) {
                     BlurMaskFilter(strokeBlurPx, BlurMaskFilter.Blur.NORMAL)
@@ -811,7 +811,7 @@ private class PaddedLiquidBackdropNode(
         innerBevelPaint.strokeWidth = strokeWidthPx * 2.8f
         if (cachedInnerStrokeBlurPx != innerBevelBlur) {
             cachedInnerStrokeBlurPx = innerBevelBlur
-            innerBevelPaint.asFrameworkPaint().apply {
+            innerBevelPaint.nativePaint.apply {
                 shader = hlShader
                 maskFilter = BlurMaskFilter(innerBevelBlur, BlurMaskFilter.Blur.NORMAL)
             }

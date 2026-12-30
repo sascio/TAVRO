@@ -377,6 +377,8 @@ object PlayerTokens {
             color = Color.White
         )
 
+}
+
 /**
  * Video-Overlay Glass Modifier:
  * Applies calibrated dark translucent fill + 0.5dp hairline border, honoring AMOLED/low-end fallbacks.
@@ -640,5 +642,4 @@ fun Modifier.playerPressable(
             }
         )
         .then(clickModifier)
-}
 }
