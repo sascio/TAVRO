@@ -327,7 +327,7 @@ class TmdbQuotaOptimizationTest {
                 jsonResponse(chain, 503, "Error 1027: Worker exceeded daily request limit")
             }
             .build()
-        val hardQuotaDetails = TmdbBridge.fetchEnrichedDetails(hardQuotaDetailsClient, "550", false, "tmdb", apiKey = "")
+        val hardQuotaDetails = TmdbBridge.fetchEnrichedDetails(hardQuotaDetailsClient.asTavroHttp(), "550", false, "tmdb", apiKey = "")
         assertNull(hardQuotaDetails)
         assertEquals("Expected immediate break on 503 Error 1027 without retrying", 1, hardQuotaDetailsCalls.get())
         assertTrue(TmdbBridge.isQuotaLimited())
@@ -339,7 +339,7 @@ class TmdbQuotaOptimizationTest {
                 jsonResponse(chain, 429, """{"status_message":"Too Many Requests"}""")
             }
             .build()
-        val details = TmdbBridge.fetchEnrichedDetails(rateLimitClient, "550", false, "tmdb", apiKey = "")
+        val details = TmdbBridge.fetchEnrichedDetails(rateLimitClient.asTavroHttp(), "550", false, "tmdb", apiKey = "")
         assertNull(details)
         assertTrue(TmdbBridge.isQuotaLimited())
 
@@ -705,7 +705,7 @@ class TmdbQuotaOptimizationTest {
             .build()
 
         TmdbBridge.configureStaticCatalog("https://thearcreactorguy.github.io/Euthopiar-Catalogs")
-        val fallbackRowsOn404 = TmdbBridge.fetchHomeCatalog(notFoundClient, ContentRegionPreset.GLOBAL, apiKey = "")
+        val fallbackRowsOn404 = TmdbBridge.fetchHomeCatalog(notFoundClient.asTavroHttp(), ContentRegionPreset.GLOBAL, apiKey = "")
         assertTrue(TmdbBridge.isStaticCatalogBackedOff())
         assertTrue(vaultCalls.get() > 0)
         assertTrue(fallbackRowsOn404.isNotEmpty())
@@ -751,7 +751,7 @@ class TmdbQuotaOptimizationTest {
             .build()
 
         TmdbBridge.configureStaticCatalog("https://thearcreactorguy.github.io/Euthopiar-Catalogs")
-        val fallbackRowsOnStale = TmdbBridge.fetchHomeCatalog(staleClient, ContentRegionPreset.GLOBAL, apiKey = "")
+        val fallbackRowsOnStale = TmdbBridge.fetchHomeCatalog(staleClient.asTavroHttp(), ContentRegionPreset.GLOBAL, apiKey = "")
         assertTrue(TmdbBridge.isStaticCatalogBackedOff())
         assertTrue(vaultCalls.get() > 0)
         assertTrue(fallbackRowsOnStale.isNotEmpty())
@@ -783,7 +783,7 @@ class TmdbQuotaOptimizationTest {
                 .build()
 
             // First load runs without static CDN -> writes a 0-logo live fallback snapshot to disk
-            val fallbackRows = TmdbBridge.fetchHomeCatalog(liveClient, ContentRegionPreset.GLOBAL, apiKey = "")
+            val fallbackRows = TmdbBridge.fetchHomeCatalog(liveClient.asTavroHttp(), ContentRegionPreset.GLOBAL, apiKey = "")
             assertTrue(fallbackRows.isNotEmpty())
             assertNull(fallbackRows.first().items.first().logoUrl)
 
@@ -823,7 +823,7 @@ class TmdbQuotaOptimizationTest {
                 }
                 .build()
 
-            val upgraded = TmdbBridge.fetchHomeCatalog(cdnClient, ContentRegionPreset.GLOBAL, apiKey = "")
+            val upgraded = TmdbBridge.fetchHomeCatalog(cdnClient.asTavroHttp(), ContentRegionPreset.GLOBAL, apiKey = "")
             assertEquals("https://image.tmdb.org/t/p/w500/pf_logo.png", upgraded.first().items.first().logoUrl)
             assertEquals("https://image.tmdb.org/t/p/w500/pf_logo.png", TmdbBridge.getCachedLogo("680", isTv = false))
         } finally {
@@ -1092,7 +1092,7 @@ class TmdbQuotaOptimizationTest {
             .build()
 
         TmdbBridge.configureStaticCatalog("https://thearcreactorguy.github.io/Euthopiar-Catalogs")
-        val rows = TmdbBridge.fetchHomeCatalog(cdnClient, ContentRegionPreset.GLOBAL, apiKey = "")
+        val rows = TmdbBridge.fetchHomeCatalog(cdnClient.asTavroHttp(), ContentRegionPreset.GLOBAL, apiKey = "")
         assertTrue(rows.isNotEmpty())
         assertEquals(1, cdnCalls.get())
 

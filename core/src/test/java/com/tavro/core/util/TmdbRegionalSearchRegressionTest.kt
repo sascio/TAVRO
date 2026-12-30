@@ -1,5 +1,6 @@
 package com.tavro.core.util
 
+import com.tavro.core.network.TavroHttp
 import com.tavro.core.network.asTavroHttp
 
 import com.tavro.core.model.CatalogRow
@@ -252,7 +253,7 @@ class TmdbRegionalSearchRegressionTest {
             .build()
 
     /** Client whose responder is chosen from the decoded `query` parameter. */
-    private fun clientResponding(responder: (String) -> Pair<Int, String>): OkHttpClient =
+    private fun clientResponding(responder: (String) -> Pair<Int, String>): TavroHttp =
         OkHttpClient.Builder()
             .addInterceptor { chain ->
                 val q = chain.request().url.queryParameter("query") ?: ""
@@ -260,6 +261,7 @@ class TmdbRegionalSearchRegressionTest {
                 jsonResponse(chain.request(), code, body)
             }
             .build()
+            .asTavroHttp()
 
     private fun leoPluginItem(id: String = "tmdb:949229", title: String = "Leo"): MediaItem =
         MediaItem(
@@ -416,12 +418,12 @@ class TmdbRegionalSearchRegressionTest {
     fun http401ReportsFailureInsteadOfGenuineEmpty() = runBlocking {
         val client = clientResponding { 401 to invalidKeyBody }
 
-        val detailed = TmdbBridge.searchMultiDetailed(client.asTavroHttp(), "Leo", apiKey = "")
+        val detailed = TmdbBridge.searchMultiDetailed(client, "Leo", apiKey = "")
         assertTrue("HTTP 401 must be flagged failed", detailed.failed)
         assertTrue("no items on failure without cache", detailed.items.isEmpty())
 
         // Back-compat wrapper keeps returning a plain (empty) list.
-        val legacy = TmdbBridge.searchMulti(client.asTavroHttp(), "Leo", apiKey = "")
+        val legacy = TmdbBridge.searchMulti(client, "Leo", apiKey = "")
         assertTrue(legacy.isEmpty())
     }
 
