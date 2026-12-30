@@ -3,7 +3,7 @@ package com.tavro.ui.onboarding
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.tavro.core.network.asTavroHttp
+import com.tavro.core.network.TavroHttp
 import com.tavro.core.util.TmdbBridge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
 
 data class OnboardingPostersState(
     val topRowPosters: List<ShowcasePosterItem> = ShowcaseRowTop,
@@ -25,7 +24,7 @@ data class OnboardingPostersState(
 
 class OnboardingViewModel @JvmOverloads constructor(
     application: Application,
-    private val client: OkHttpClient? = null,
+    private val client: TavroHttp? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : AndroidViewModel(application) {
 
@@ -41,7 +40,7 @@ class OnboardingViewModel @JvmOverloads constructor(
             _postersState.value = _postersState.value.copy(isLoading = true, errorMessage = null)
             try {
                 val showcase = if (client != null) {
-                    TmdbBridge.fetchOnboardingShowcasePosters(client = client.asTavroHttp(), dispatcher = ioDispatcher)
+                    TmdbBridge.fetchOnboardingShowcasePosters(client = client, dispatcher = ioDispatcher)
                 } else {
                     TmdbBridge.fetchOnboardingShowcasePosters(dispatcher = ioDispatcher)
                 }

@@ -3,6 +3,9 @@ package com.tavro.ui.onboarding
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.tavro.core.model.MediaType
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.network.TavroHttpRequest
+import com.tavro.core.network.TavroHttpResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -10,11 +13,6 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Protocol
-import okhttp3.Response
-import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,6 +33,27 @@ class OnboardingViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private lateinit var application: Application
 
+    /**
+     * Synchronous fake transport (sascio): returns on the test dispatcher, so
+     * runTest/advanceUntilIdle drains the whole load deterministically. The old
+     * OkHttp-interceptor mock went through Ktor's OkHttp engine after the
+     * TavroHttp migration, which resumes on real OkHttp dispatcher threads
+     * outside the test scheduler -- advanceUntilIdle could return while the
+     * load was still in flight (isLoading still true, CI failure at :171).
+     */
+    private fun fakeClient(handler: (url: String) -> Pair<Int, String>): TavroHttp =
+        object : TavroHttp {
+            override suspend fun execute(request: TavroHttpRequest): TavroHttpResponse {
+                val (code, body) = handler(request.url)
+                return TavroHttpResponse(
+                    statusCode = code,
+                    headers = emptyMap(),
+                    body = body.encodeToByteArray(),
+                    finalUrl = request.url,
+                )
+            }
+        }
+
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
@@ -51,17 +70,7 @@ class OnboardingViewModelTest {
 
     @Test
     fun testInitialStateHasFallbackPosters() = runTest(testDispatcher) {
-        val mockClient = OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                Response.Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
-                    .body("""{"results": []}""".toResponseBody("application/json".toMediaType()))
-                    .build()
-            }
-            .build()
+        val mockClient = fakeClient { 200 to """{"results": []}""" }
 
         val viewModel = OnboardingViewModel(application, mockClient, testDispatcher)
         // Before coroutines advance, initial state has fallback posters and isLoading = true
@@ -73,18 +82,16 @@ class OnboardingViewModelTest {
 
     @Test
     fun testSuccessfulPosterLoadPopulatesDynamicPosters() = runTest(testDispatcher) {
-        val mockClient = OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                val url = chain.request().url.toString()
-                val body = when {
-                    url.contains("/trending/movie/day") -> """
-                        {
-                            "results": [
-                                {
-                                    "id": 1001,
-                                    "title": "Dynamic Movie 1",
-                                    "poster_path": "/dyn_movie_1.jpg",
-                                    "release_date": "2026-01-01"
+        val mockClient = fakeClient { url ->
+            val body = when {
+                url.contains("/trending/movie/day") -> """
+                    {
+                        "results": [
+                            {
+                                "id": 1001,
+                                "title": "Dynamic Movie 1",
+                                "poster_path": "/dyn_movie_1.jpg",
+                                "release_date": "2026-01-01"
                                 }
                             ]
                         }
@@ -114,17 +121,9 @@ class OnboardingViewModelTest {
                             ]
                         }
                     """.trimIndent()
-                }
-
-                Response.Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
-                    .body(body.toResponseBody("application/json".toMediaType()))
-                    .build()
             }
-            .build()
+            200 to body
+        }
 
         val viewModel = OnboardingViewModel(application, mockClient, testDispatcher)
         advanceUntilIdle()
@@ -152,17 +151,7 @@ class OnboardingViewModelTest {
 
     @Test
     fun testNetworkErrorGracefullyFallsBackToDefaults() = runTest(testDispatcher) {
-        val mockClient = OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                Response.Builder()
-                    .request(chain.request())
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(500)
-                    .message("Internal Server Error")
-                    .body("{}".toResponseBody("application/json".toMediaType()))
-                    .build()
-            }
-            .build()
+        val mockClient = fakeClient { 500 to "{}" }
 
         val viewModel = OnboardingViewModel(application, mockClient, testDispatcher)
         advanceUntilIdle()
