@@ -44,7 +44,7 @@ on:
       - "docs/ios-ipa-workflow.yml"
       - ".github/workflows/ios-ipa.yml"
   push:
-    branches: [main, spike/ios-kmp-shared]
+    branches: [main, spike/ios-kmp-shared, kmp/shared-integration]
     paths:
       - "iosApp/**"
       - "shared/**"
@@ -100,14 +100,14 @@ jobs:
 
       - name: Cache Kotlin/Native toolchain
         id: konan_cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}
 
       - name: Cache DerivedData
         id: derived_cache
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: build/ios-derived-release
           # Exact key only. Swift/project changes rebuild from scratch;
@@ -135,11 +135,14 @@ jobs:
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew scripts/build-ios-ipa.sh
 
+      - name: Fetch MPVKit (LGPL)
+        run: ./gradlew :shared:fetchMpvKit --stacktrace
+
       - name: Build unsigned IPA
         run: bash scripts/build-ios-ipa.sh
 
       - name: Upload unsigned IPA
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: TAVRO-iOS-unsigned-IPA
           path: build/ios-ipa/*.ipa
@@ -178,7 +181,7 @@ jobs:
           echo "xcode_version=${xcode_version}" >> "${GITHUB_OUTPUT}"
 
       - name: Restore Kotlin/Native toolchain cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}
