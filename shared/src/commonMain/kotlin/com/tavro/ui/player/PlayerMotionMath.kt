@@ -1,5 +1,7 @@
 package com.tavro.ui.player
 
+import kotlin.math.PI
+
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -132,8 +134,8 @@ object PlayerMotionMath {
     fun chevronOpacity(chevronIndex: Int, timeSeconds: Float, isForward: Boolean): Float {
         val sigma = if (isForward) 1.0f else -1.0f
         val period = T_CHEVRON_CYCLE_S
-        val phi = ((2.0 * Math.PI * (timeSeconds % period)) / period).toFloat()
-        val spatialOffset = sigma * chevronIndex.toFloat() * ((2.0 * Math.PI) / 3.0).toFloat()
+        val phi = ((2.0 * PI * (timeSeconds % period)) / period).toFloat()
+        val spatialOffset = sigma * chevronIndex.toFloat() * ((2.0 * PI) / 3.0).toFloat()
         val cosKernel = (1.0f + cos(phi - spatialOffset)) / 2.0f
         val shaped = cosKernel.pow(1.6f)
         return 0.25f + 0.75f * shaped

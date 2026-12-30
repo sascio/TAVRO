@@ -9,7 +9,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import platform.UIKit.UIDevice
-import platform.UIKit.UIUserInterfaceIdiom
+import platform.UIKit.UIUserInterfaceIdiomTV
 
 @Composable
 actual fun rememberWindowDimensions(): WindowDimensions {
@@ -32,7 +32,7 @@ actual fun rememberWindowDimensions(): WindowDimensions {
         widthDp = widthDp,
         heightDp = heightDp,
         isLandscape = widthDp > heightDp,
-        isTV = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiom.UIUserInterfaceIdiomTV,
+        isTV = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomTV,
         heightClass = heightClass,
         smallestWidthDp = minOf(widthDp, heightDp)
     )

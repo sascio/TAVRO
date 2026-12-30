@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -250,8 +249,7 @@ fun ReleaseStatusBadge(
                     style = TextStyle(
                         fontFamily = AppFontFamily,
                         fontSize = badgeTextSp,
-                        fontWeight = FontWeight.SemiBold,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        fontWeight = FontWeight.SemiBold
                     ),
                     color = Color.White,
                     maxLines = 1,
@@ -275,8 +273,7 @@ fun ReleaseStatusBadge(
                         fontFamily = AppFontFamily,
                         fontSize = badgeTextSp,
                         fontWeight = FontWeight.SemiBold,
-                        fontFeatureSettings = "tnum",
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        fontFeatureSettings = "tnum"
                     ),
                     color = Color.White,
                     maxLines = 1,

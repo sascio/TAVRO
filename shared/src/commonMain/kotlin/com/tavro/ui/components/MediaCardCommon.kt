@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -102,8 +101,7 @@ fun MediaCardTitleAndRatingRow(
                 fontSize = titleFontSize,
                 lineHeight = titleLineHeight,
                 letterSpacing = (-0.015).em,
-                color = TextPrimary,
-                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                color = TextPrimary
             ),
             minLines = 2,
             maxLines = 2,
@@ -148,8 +146,7 @@ fun MediaCardTitleAndRatingRow(
                         lineHeight = ratingFontSize,
                         letterSpacing = 0.01.em,
                         color = Color.White.copy(alpha = 0.96f),
-                        fontFeatureSettings = "tnum",
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        fontFeatureSettings = "tnum"
                     ),
                     maxLines = 1,
                     softWrap = false

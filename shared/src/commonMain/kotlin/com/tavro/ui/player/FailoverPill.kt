@@ -59,7 +59,7 @@ import kotlinx.coroutines.delay
  * Transient notification model for in-player stream failover.
  */
 data class FailoverNotice(
-    val id: Long = System.currentTimeMillis(),
+    val id: Long = nextFailoverNoticeId(),
     val title: String = "Switching source",
     val serverName: String = "",
     val resolutionLabel: String = "",
@@ -232,3 +232,7 @@ fun FailoverPill(
         }
     }
 }
+
+private var failoverNoticeIdCounter = 0L
+
+private fun nextFailoverNoticeId(): Long = ++failoverNoticeIdCounter

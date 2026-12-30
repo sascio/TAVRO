@@ -3,7 +3,9 @@ package com.tavro.ui.components
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import kotlinx.cinterop.ExperimentalForeignApi
+import platform.Foundation.setValue
 import platform.UIKit.UIActivityViewController
+import platform.UIKit.popoverPresentationController
 import platform.UIKit.UIApplication
 
 @OptIn(ExperimentalForeignApi::class)
