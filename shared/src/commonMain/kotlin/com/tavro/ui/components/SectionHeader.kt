@@ -4,6 +4,7 @@ package com.tavro.ui.components
 
 import tavro.generated.resources.Res
 import tavro.generated.resources.action_see_all
+import org.jetbrains.compose.resources.stringResource
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement

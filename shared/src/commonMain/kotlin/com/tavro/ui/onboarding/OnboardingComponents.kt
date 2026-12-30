@@ -5,6 +5,9 @@
 // Exclude PR #77 copy whole file. Compile UNVERIFIED.
 package com.tavro.ui.onboarding
 
+import com.tavro.ui.theme.pressable
+import dev.chrisbanes.haze.HazeState
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap

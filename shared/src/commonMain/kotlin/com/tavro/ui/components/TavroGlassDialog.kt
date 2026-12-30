@@ -499,7 +499,7 @@ fun TavroGlassDialog(
     val overlayKey = remember { Any() }
 
     if (overlayHost != null) {
-        BackHandler { dismissWithAnim(onDismissRequest) }
+        PlatformBackHandler { dismissWithAnim(onDismissRequest) }
         RegisterInWindowGlassOverlay(
             host = overlayHost,
             key = overlayKey,
