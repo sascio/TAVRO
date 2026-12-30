@@ -1,42 +1,62 @@
-// TAVRO DI Step 2, Slice B — createTavroCore assembly (LOCAL staging, sascio).
-// Compile/device UNVERIFIED.
+// TAVRO DI — common core assembly (sascio). Compile/device UNVERIFIED.
 //
-// The expect already staged in core-extraction/CoreServices.kt:
-//   expect fun createTavroCore(paths: CorePaths): TavroCore   (com.tavro.core)
-// This file is the common assembly both platform actuals delegate to, so the
-// android/ios actuals stay thin (paths + platform stores only) and the V1/V2
-// fork is resolved in exactly one place: [CoreFactories] binding at combine.
+// preferences/profiles are bound to the landed S2 impls; the other six
+// slots keep loud TODO defaults (no impl yet — never stub them silently).
+// There is deliberately no expect createTavroCore: shared also has a jvm()
+// target with no SecretStore actual, so platform assembly stays in
+// androidMain/iosMain and hands stores to [TavroCoreImpl] here.
+//
+// Caller duties (platform assembly slice, not this file):
+// - Construct exactly ONE TavroCoreImpl/AppContainer per process and
+//   TavroDi.install() it once; a second PreferencesImpl/ProfileImpl over
+//   the same named stores would split StateFlow state.
+// - settings/profilesStore must be the distinct named stores
+//   (TavroStoreNames.SETTINGS / PROFILES via createNamedKeyValueStore);
+//   binding both impls to one store mixes tavro_settings/tavro_profiles.
+// - secrets must be the platform SecretStore (Android Keystore / iOS
+//   Keychain), never a plaintext KV store. Android legacy migration stays
+//   unwired (legacy = null) until its enable gates pass.
+// - load() preferences and profiles before UI reads their state.
 package com.tavro.di
 
 import com.tavro.core.CustomAvatarStore
 import com.tavro.core.DownloadApi
-import com.tavro.core.KeyValueStore
+import com.tavro.core.EnumerableKeyValueStore
 import com.tavro.core.LibraryApi
 import com.tavro.core.PlaylistApi
 import com.tavro.core.PluginAddonApi
 import com.tavro.core.PreferencesApi
+import com.tavro.core.PreferencesImpl
 import com.tavro.core.ProfileApi
+import com.tavro.core.ProfileImpl
 import com.tavro.core.SecretStore
 import com.tavro.core.ServicesApi
 import com.tavro.core.SyncApi
 import com.tavro.core.TavroCore
 
-/** Platform stores handed to core impls; created by each platform actual. */
+/** Platform stores handed to core impls; created by platform assembly. */
 class CoreStores(
-    val keyValue: KeyValueStore,
+    /** TavroStoreNames.SETTINGS store, for [PreferencesImpl]. */
+    val settings: EnumerableKeyValueStore,
+    /** TavroStoreNames.PROFILES store, for [ProfileImpl]. */
+    val profilesStore: EnumerableKeyValueStore,
     val secrets: SecretStore,
     val avatars: CustomAvatarStore,
+    /** Platform id generator for new profiles (UUID / NSUUID). */
+    val newId: () -> String,
 )
 
 /**
- * One factory per [TavroCore] API. Defaults fail loudly: an unbound API is a
- * combine-time bug, not something to silently stub (silent stubs are how the
- * draft_* parallel-store risk happened). Coordinator binds real impls here
- * after the V1/V2 unification; DI code does not change.
+ * One factory per [TavroCore] API. preferences/profiles default to the
+ * landed impls; unbound APIs fail loudly: an unbound API is a combine-time
+ * bug, not something to silently stub (silent stubs are how the draft_*
+ * parallel-store risk happened).
  */
 class CoreFactories(
-    val preferences: (CoreStores) -> PreferencesApi = { TODO("bind at combine: PreferencesApi impl") },
-    val profiles: (CoreStores) -> ProfileApi = { TODO("bind at combine: ProfileApi impl") },
+    val preferences: (CoreStores) -> PreferencesApi =
+        { PreferencesImpl(it.settings, it.secrets) },
+    val profiles: (CoreStores) -> ProfileApi =
+        { ProfileImpl(it.profilesStore, it.avatars, it.newId) },
     val library: (CoreStores) -> LibraryApi = { TODO("bind at combine: LibraryApi impl") },
     val playlists: (CoreStores) -> PlaylistApi = { TODO("bind at combine: PlaylistApi impl") },
     val downloads: (CoreStores) -> DownloadApi = { TODO("bind at combine: DownloadApi impl") },
