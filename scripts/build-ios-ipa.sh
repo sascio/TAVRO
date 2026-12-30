@@ -180,120 +180,81 @@ if [[ -d "${app_path}/Frameworks" ]]; then
     done
 fi
 
-# --- MPVKit embed verification (Option A: static TavroShared, app embeds
-# the 27 LGPL dynamic frameworks; MoltenVK is a static .a, not embedded).
+# --- MPVKit static-link verification. MPVKit 1.1.1 (LGPL product) ships
+# every target as a static archive wrapped in a .framework bundle (verified
+# against the pinned zips: no LC_ID_DYLIB/LC_LOAD_DYLIB anywhere, MoltenVK
+# included), so all of it is absorbed into the app executable at link time
+# via OTHER_LDFLAGS and nothing may be embedded in Frameworks/. Embedding
+# the archives shipped ~65 MiB dyld can never load, and otool -L on an
+# archive prints member-header lines starting with the absolute binary
+# path, which the old gate misread as build-machine dependencies
+# (run 52703646228: "Libmpv references build-machine path: /Users/...").
 # Expected list is derived from shared/mpvkit-lgpl.properties so this check
-# cannot drift from fetchMpvKit / the pbxproj embed phase.
+# cannot drift from fetchMpvKit / the pbxproj link flags.
 mpvkit_properties="${repository_root}/shared/mpvkit-lgpl.properties"
 if [[ ! -f "${mpvkit_properties}" ]]; then
     echo "Missing ${mpvkit_properties}; player sources must land before IPA" >&2
     exit 1
 fi
-expected_frameworks=()
+mpvkit_frameworks=()
 while IFS= read -r framework_name; do
-    [[ "${framework_name}" == "MoltenVK" ]] && continue
     case "${framework_name}" in
         *GPL*|*Libsmbclient*)
             echo "GPL MPVKit target forbidden: ${framework_name}" >&2; exit 1 ;;
     esac
-    expected_frameworks+=("${framework_name}")
+    mpvkit_frameworks+=("${framework_name}")
 done < <(sed -nE 's/^([A-Za-z][A-Za-z0-9_]*)=.*/\1/p' "${mpvkit_properties}")
-if [[ "${#expected_frameworks[@]}" -ne 27 ]]; then
-    echo "Expected 27 MPVKit frameworks in properties, got ${#expected_frameworks[@]}" >&2
+if [[ "${#mpvkit_frameworks[@]}" -ne 28 ]]; then
+    echo "Expected 28 MPVKit targets in properties, got ${#mpvkit_frameworks[@]}" >&2
     exit 1
 fi
 
+# Nothing embedded: TavroShared is static too, so Frameworks/ must contain
+# no .framework bundles at all.
 frameworks_dir="${app_path}/Frameworks"
-if [[ ! -d "${frameworks_dir}" ]]; then
-    echo "MPVKit frameworks missing: ${frameworks_dir} does not exist" >&2
-    exit 1
+if [[ -d "${frameworks_dir}" ]]; then
+    for framework_path in "${frameworks_dir}"/*.framework; do
+        [[ -d "${framework_path}" ]] || continue
+        echo "Unexpected embedded framework (MPVKit is static, link-time only): ${framework_path}" >&2
+        exit 1
+    done
 fi
-# Exactly the expected set: no missing, no extra (TavroShared is static, so
-# nothing else may appear here; revisit if it ever becomes dynamic).
-actual_frameworks=()
-for framework_path in "${frameworks_dir}"/*.framework; do
-    [[ -d "${framework_path}" ]] || continue
-    actual_frameworks+=("$(basename "${framework_path}" .framework)")
-done
-if [[ "${#actual_frameworks[@]}" -ne 27 ]]; then
-    echo "Expected exactly 27 embedded frameworks, got ${#actual_frameworks[@]}: ${actual_frameworks[*]}" >&2
-    exit 1
-fi
-for framework_name in "${expected_frameworks[@]}"; do
-    if [[ ! -d "${frameworks_dir}/${framework_name}.framework" ]]; then
-        echo "Embedded MPVKit framework missing: ${framework_name}.framework" >&2
-        exit 1
-    fi
-done
-for framework_name in "${actual_frameworks[@]}"; do
-    case " ${expected_frameworks[*]} " in
-        *" ${framework_name} "*) ;;
-        *) echo "Unexpected embedded framework: ${framework_name}.framework" >&2; exit 1 ;;
-    esac
-done
 
-# Per-framework: real binary, arm64-only (no simulator/x86_64 slice), no
-# symlinks into xcframework slices, bundle id present and != app id, and
-# unsigned so AltStore/SideStore re-signing is clean.
-for framework_name in "${expected_frameworks[@]}"; do
-    framework_path="${frameworks_dir}/${framework_name}.framework"
-    framework_binary="${framework_path}/${framework_name}"
-    if [[ ! -f "${framework_binary}" ]]; then
-        echo "Framework binary missing: ${framework_binary}" >&2
-        exit 1
-    fi
-    if [[ -n "$(find "${framework_path}" -type l -print -quit)" ]]; then
-        echo "Symlink shipped inside ${framework_name}.framework (must be dereferenced)" >&2
-        exit 1
-    fi
-    lipo_info="$(lipo -info "${framework_binary}")"
-    if [[ "${lipo_info}" != *"arm64"* || "${lipo_info}" == *"x86_64"* ]]; then
-        echo "${framework_name} must be arm64-only, got: ${lipo_info}" >&2
-        exit 1
-    fi
-    framework_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' \
-        "${framework_path}/Info.plist" 2>/dev/null || true)"
-    if [[ -z "${framework_id}" || "${framework_id}" == "${built_bundle_id}" ]]; then
-        echo "${framework_name} bundle id invalid/clashing: '${framework_id}'" >&2
-        exit 1
-    fi
-    if codesign -dv "${framework_path}" >/dev/null 2>&1; then
-        echo "${framework_name}.framework unexpectedly signed; must ship unsigned" >&2
-        exit 1
-    fi
-done
-
-# Load commands: every @rpath framework reference (app executable and each
-# embedded framework, transitively) must resolve inside the bundle, and no
-# build-machine path (shared/build/..., /Users/...) may remain. System
-# paths (/System/Library, /usr/lib) are the only allowed absolutes.
+# Load commands: the app executable may reference system paths only; no
+# @rpath MPVKit dependency (static archives record none) and no
+# build-machine path (shared/build/..., /Users/...) may remain. Only
+# tab-indented otool -L lines are dependencies; header lines are not.
 check_load_commands() {
-    local binary_path="$1" label="$2" dependency dependency_name
+    local binary_path="$1" label="$2" dependency
     while IFS= read -r dependency; do
         case "${dependency}" in
             *shared/build/*|/Users/*|/home/*)
                 echo "${label} references build-machine path: ${dependency}" >&2
                 return 1 ;;
-            @rpath/*.framework/*)
-                dependency_name="${dependency#@rpath/}"
-                dependency_name="${dependency_name%%.framework/*}"
-                if [[ ! -f "${frameworks_dir}/${dependency_name}.framework/${dependency_name}" ]]; then
-                    echo "${label} @rpath dependency not in bundle: ${dependency}" >&2
-                    return 1
-                fi ;;
-            /System/Library/*|/usr/lib/*|@executable_path/*|@loader_path/*) ;;
-            /*)
-                echo "${label} references unexpected absolute path: ${dependency}" >&2
+            /System/Library/*|/usr/lib/*) ;;
+            *)
+                echo "${label} references unexpected dependency: ${dependency}" >&2
                 return 1 ;;
         esac
-    done < <(otool -L "${binary_path}" | tail -n +2 | awk '{print $1}')
+    done < <(otool -L "${binary_path}" | awk '/^\t/{print $1}')
 }
 check_load_commands "${app_path}/${executable}" "App executable"
-for framework_name in "${expected_frameworks[@]}"; do
-    check_load_commands "${frameworks_dir}/${framework_name}.framework/${framework_name}" \
-        "${framework_name}"
-done
-echo "MPVKit embed verified: 27 arm64 frameworks, unsigned, @rpath resolves in bundle"
+
+# Rpaths: otool -L never prints LC_RPATH, so audit it directly. Only
+# bundle-relative / system rpaths may remain, never a build-machine path
+# (e.g. a Kotlin/Native -rpath into shared/build leaking via TavroShared).
+while IFS= read -r rpath; do
+    case "${rpath}" in
+        *shared/build/*|/Users/*|/home/*)
+            echo "App executable rpath references build-machine path: ${rpath}" >&2
+            exit 1 ;;
+        @executable_path/*|@loader_path/*|/System/Library/*|/usr/lib/*) ;;
+        *)
+            echo "App executable references unexpected rpath: ${rpath}" >&2
+            exit 1 ;;
+    esac
+done < <(otool -l "${app_path}/${executable}" | awk '/LC_RPATH/{found=NR+2} NR==found{print $2}')
+echo "MPVKit static link verified: 28 link-time targets, none embedded, system deps only"
 
 # The whole point of this script is an unsigned artifact; if signing ever
 # sneaks back in (project setting change, stray identity), fail loudly

@@ -101,7 +101,6 @@
 				A40000000000000000000002 /* Sources */,
 				A40000000000000000000003 /* Frameworks */,
 				A40000000000000000000004 /* Resources */,
-				A40000000000000000000005 /* Embed MPVKit Frameworks */,
 			);
 			buildRules = (
 			);
@@ -173,21 +172,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "if [ \"YES\" = \"$OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED\" ]; then\n  echo \"Skipping Gradle build task invocation due to OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED environment variable set to \\\"YES\\\"\"\n  exit 0\nfi\nif [ -z \"$JAVA_HOME\" ] && [ -x \"/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home/bin/java\" ]; then\n  export JAVA_HOME=\"/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home\"\nfi\nif [ -n \"$JAVA_HOME\" ]; then\n  export PATH=\"$JAVA_HOME/bin:$PATH\"\nfi\ncd \"$SRCROOT/..\"\n./gradlew :shared:embedAndSignAppleFrameworkForXcode\n";
-		};
-		A40000000000000000000005 /* Embed MPVKit Frameworks */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputPaths = (
-			);
-			name = "Embed MPVKit Frameworks";
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "set -eu\n# MPVKit embed (Option A): copy the 27 LGPL dynamic frameworks listed in\n# shared/mpvkit-lgpl.properties (minus MoltenVK, a static .a absorbed at\n# link time) into TAVRO.app/Frameworks, dereferenced. List is read from\n# the properties file at build time so it cannot drift from fetchMpvKit.\ncase \"$PLATFORM_NAME\" in\n  iphoneos) slice=iosArm64 ;;\n  iphonesimulator) slice=iosSimulatorArm64 ;;\n  *) echo \"Embed MPVKit: unsupported PLATFORM_NAME=$PLATFORM_NAME\" >&2; exit 1 ;;\nesac\nprops=\"$SRCROOT/../shared/mpvkit-lgpl.properties\"\nsrc_dir=\"$SRCROOT/../shared/build/mpvkit/frameworks/$slice\"\ndest_dir=\"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH\"\n[ -f \"$props\" ] || { echo \"Embed MPVKit: missing $props\" >&2; exit 1; }\n[ -d \"$src_dir\" ] || { echo \"Embed MPVKit: missing $src_dir (run :shared:fetchMpvKit)\" >&2; exit 1; }\nmkdir -p \"$dest_dir\"\ncount=0\nfor name in $(sed -nE 's/^([A-Za-z][A-Za-z0-9_]*)=.*/\\1/p' \"$props\"); do\n  [ \"$name\" = \"MoltenVK\" ] && continue\n  case \"$name\" in *GPL*|*Libsmbclient*) echo \"Embed MPVKit: GPL target forbidden: $name\" >&2; exit 1 ;; esac\n  src=\"$src_dir/$name.framework\"\n  [ -d \"$src\" ] || { echo \"Embed MPVKit: missing $src\" >&2; exit 1; }\n  rm -rf \"$dest_dir/$name.framework\"\n  cp -RL \"$src\" \"$dest_dir/$name.framework\"\n  rm -rf \"$dest_dir/$name.framework/Headers\" \"$dest_dir/$name.framework/Modules\" \"$dest_dir/$name.framework/_CodeSignature\"\n  count=$((count + 1))\ndone\n[ \"$count\" -eq 27 ] || { echo \"Embed MPVKit: expected 27 frameworks, embedded $count\" >&2; exit 1; }\necho \"Embed MPVKit: embedded $count frameworks ($slice) into $dest_dir\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
