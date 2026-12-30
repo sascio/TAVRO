@@ -34,7 +34,10 @@ import com.tavro.ui.theme.TextPrimary
  * - Respects LocalReduceMotion
  * - Crisp 2dp focus ring when focused (zero glow shadow slop)
  * - Full D-pad Center / Enter click event forwarding
- * - Zero overhead on touch-mode phones/tablets: short-circuits immediately unless on TV or keyboard/D-pad input.
+ * - Touch-mode phones/tablets: no focus node/ring unless on TV or keyboard/D-pad input
+ *   (LocalInputModeManager/InputMode are common Compose UI APIs, CMP 1.9.3).
+ *   State/animation are composed before the gate so a Touch<->Keyboard input-mode
+ *   flip never changes the composition structure of this modifier.
  */
 fun Modifier.tvFocusable(
     shape: Shape = ShapeS,
@@ -43,17 +46,20 @@ fun Modifier.tvFocusable(
     enabled: Boolean = true,
     focusedBorderColor: Color = TextPrimary
 ): Modifier = composed {
-    if (!LocalWindowDimensions.current.isTV && LocalInputModeManager.current.inputMode == InputMode.Touch) {
-        return@composed this
-    }
     var isFocused by remember { mutableStateOf(false) }
     val reduceMotion = LocalReduceMotion.current
+    val isTV = LocalWindowDimensions.current.isTV
+    val inputMode = LocalInputModeManager.current.inputMode
 
     val scale by animateFloatAsState(
         targetValue = if (isFocused && !reduceMotion) focusedScale else 1f,
         animationSpec = if (reduceMotion) snap() else TavroMotionTokens.SpringSnappy,
         label = "tvFocusScale"
     )
+
+    if (!isTV && inputMode == InputMode.Touch) {
+        return@composed this
+    }
 
     this
         .zIndex(if (isFocused) 1f else 0f)
