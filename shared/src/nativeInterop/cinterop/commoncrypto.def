@@ -1,31 +1,22 @@
 # Kotlin/Native cinterop definition for Apple CommonCrypto (CC_SHA256).
-# TAVRO secrets Slice B (sascio): used only by HashPin.ios.kt.
-# Wired per iOS target in shared/build.gradle.kts next to libmpv:
-#   val commoncrypto by cinterops.creating {
-#       defFile(project.file("src/nativeInterop/cinterop/commoncrypto.def"))
-#       packageName = "com.tavro.core.commoncrypto"
-#   }
-# Compile/device UNVERIFIED until iOS CI on the pushed head.
+# TAVRO (sascio): used only by HashPin.ios.kt, wired per iOS target in
+# shared/build.gradle.kts next to libmpv (packageName must stay in
+# agreement with `package` below).
 #
-# No compilerOpts: CommonCrypto/CommonDigest.h lives in the Apple SDK
-# sysroot (usr/include/CommonCrypto/), which the Kotlin/Native clang
-# invocation already searches for iosArm64/iosSimulatorArm64. The held
-# draft's `compilerOpts = -I/usr/include` was dropped deliberately:
-# /usr/include does not exist on modern macOS / GitHub macOS runners
-# (headers moved into the SDK; only CLT symlinks may mask it locally),
-# so it is at best a no-op and at worst a missing-include-dir warning
-# or a host-header leak into a cross compile. Do not re-add it; if CI
-# ever reports the header missing, fix via the SDK sysroot, not /usr.
+# Module mode: CommonCrypto ships as a Clang module in the Apple SDK,
+# so `modules` replaces `headers` (keeping both would double-import
+# declarations). headerFilter = ** is deliberate for module mode:
+# module header paths do not reliably match a CommonCrypto/* filter,
+# which filtered the needed declarations out.
 #
-# linkerOpts: CC_SHA256 itself is in libSystem, so no extra library is
-# strictly required; -framework Security is kept from the held draft
-# because Security is a valid iOS system framework and linking it is
-# harmless if already linked. Never use
-# `-framework CommonCrypto`: there is no such framework bundle and
+# linkerOpts: CC_SHA256 itself is in libSystem; -framework Security is
+# a valid iOS system framework and harmless if already linked. Never
+# use `-framework CommonCrypto`: there is no such framework bundle and
 # that fails at link time ("framework not found CommonCrypto").
+# Compile/device UNVERIFIED until iOS CI on the pushed head.
 
 package = com.tavro.core.commoncrypto
-headers = CommonCrypto/CommonDigest.h
-headerFilter = CommonCrypto/*
+modules = CommonCrypto
+headerFilter = **
 
 linkerOpts = -framework Security
