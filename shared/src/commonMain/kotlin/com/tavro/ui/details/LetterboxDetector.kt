@@ -1,5 +1,7 @@
 package com.tavro.ui.details
 
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.math.abs
 
 object LetterboxDetector {
@@ -92,30 +94,75 @@ class LetterboxTracker {
     }
 }
 
+/**
+ * LRU cache of resolved trailer zoom factors, capped at [MAX_ENTRIES].
+ *
+ * Common-code replacement for the JVM-only access-order `LinkedHashMap` +
+ * `removeEldestEntry` + `@Synchronized` original, which does not compile for
+ * iOS/Native. The common `LinkedHashMap` is insertion-ordered on every
+ * platform, so access order is maintained manually: a hit or a re-put removes
+ * and re-inserts the entry at the most-recently-used tail, and eviction drops
+ * the eldest (first) key while the size exceeds the cap. Observable behaviour
+ * (API, validation, LRU order, cap) is unchanged.
+ *
+ * Thread-safety / race semantics: every operation runs under a spin lock built
+ * on the stdlib [AtomicInt] compare-and-set, so `get`/`put`/`remove`/`clear`
+ * are mutually exclusive and atomic with respect to each other on Android,
+ * JVM and iOS, as they were under `@Synchronized`. Differences from
+ * `@Synchronized`: the lock is not reentrant and not fair, and contended
+ * callers busy-wait instead of parking. Neither matters here: no cache method
+ * calls another (directly or via a callback) while holding the lock, and each
+ * critical section is a few O(1) map operations with no suspension, I/O or
+ * allocation beyond the map entry, so any spin is brief. The lock is always
+ * released via `finally`, including if a map operation throws.
+ */
+@OptIn(ExperimentalAtomicApi::class)
 object TrailerLetterboxCache {
     private const val MAX_ENTRIES = 64
-    private val map = object : LinkedHashMap<String, Float>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>?): Boolean =
-            size > MAX_ENTRIES
+
+    /** Insertion-ordered; eldest (least recently used) entry is first. Guarded by [lock]. */
+    private val map = LinkedHashMap<String, Float>()
+
+    /** 0 = unlocked, 1 = locked. */
+    private val lock = AtomicInt(0)
+
+    private inline fun <T> withLock(block: () -> T): T {
+        while (!lock.compareAndSet(0, 1)) {
+            // Brief spin: critical sections are O(1) and never suspend or call out.
+        }
+        try {
+            return block()
+        } finally {
+            lock.store(0)
+        }
     }
 
-    @Synchronized
-    fun get(trailerUrl: String): Float? = trailerUrl.takeIf { it.isNotBlank() }?.let { map[it] }
+    fun get(trailerUrl: String): Float? {
+        if (trailerUrl.isBlank()) return null
+        return withLock {
+            val zoom = map.remove(trailerUrl) ?: return@withLock null
+            map[trailerUrl] = zoom // Re-insert at the most-recently-used tail.
+            zoom
+        }
+    }
 
-    @Synchronized
     fun put(trailerUrl: String, zoom: Float) {
         if (trailerUrl.isBlank() || zoom < 1f || zoom.isNaN() || zoom.isInfinite()) return
-        map[trailerUrl] = zoom
+        withLock {
+            map.remove(trailerUrl) // Re-put also counts as a use; move to the tail.
+            map[trailerUrl] = zoom
+            while (map.size > MAX_ENTRIES) {
+                map.remove(map.keys.first()) // Evict least recently used.
+            }
+        }
     }
 
-    @Synchronized
     fun remove(trailerUrl: String) {
         if (trailerUrl.isBlank()) return
-        map.remove(trailerUrl)
+        withLock { map.remove(trailerUrl) }
     }
 
-    @Synchronized
     fun clear() {
-        map.clear()
+        withLock { map.clear() }
     }
 }
