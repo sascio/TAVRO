@@ -341,6 +341,8 @@ kotlin {
             implementation(project(":security"))
             // ThemePlatform.android WindowCompat (androidx.core.view)
             implementation(libs.androidx.core.ktx)
+            // PlatformBackHandler android actual: androidx.activity.compose.BackHandler
+            implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.coil.shared.network.okhttp)
         }

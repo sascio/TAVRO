@@ -1,6 +1,5 @@
 // TAVRO TavroGlassTokensCommon extraction (sascio, 2026-12-30): verbatim pure-common subset of
-// ui/theme/TavroGlassTokens.kt (PR #77 copy): object lines 85-189 + 208-228 (resolveSheetContainerColor
-// 190-198 and sheetWindowFill 200-206 HELD: android.os.Build SDK gate, needs expect/actual, not stubbed),
+// ui/theme/TavroGlassTokens.kt (PR #77 copy): object lines 85-189 + 208-228 (resolveSheetContainerColor/sheetWindowFill added slice C via platformSupportsWindowBlur expect),
 // rememberIsSheetDismissing 269-281, TavroHeaderHazeTokens 318-371, GlassSurfaceRole 373-378.
 // Held in original: isHostedInSeparateWindow/rememberIsHostedInSeparateWindow/isLowEndHardware/
 // ApplyWindowBlurEffect/tavroGlassCard (android View/Window/Context/LocalContext/LocalActiveHazeState).
@@ -128,6 +127,24 @@ object TavroGlassTokens {
         if (isAmoled) TavroColors.GlassAmoledBase.copy(alpha = 0.72f)
         else BaseDark.copy(alpha = 0.66f)
 
+
+    fun resolveSheetContainerColor(
+        isLiquidGlass: Boolean,
+        isAmoled: Boolean,
+        blurEnabled: Boolean
+    ): Color = if (isLiquidGlass && blurEnabled && platformSupportsWindowBlur()) {
+        TavroLiquidGlassTokens.sheetWindowFill(isAmoled = isAmoled, blurEnabled = true)
+    } else {
+        sheetWindowFill(isAmoled = isAmoled, blurEnabled = blurEnabled)
+    }
+
+    fun sheetWindowFill(isAmoled: Boolean, blurEnabled: Boolean): Color =
+        if (blurEnabled && platformSupportsWindowBlur()) {
+            if (isAmoled) TavroColors.GlassAmoledBase.copy(alpha = 0.66f)
+            else BaseDark.copy(alpha = 0.60f)
+        } else {
+            fallbackFill(isAmoled)
+        }
 
     fun fallbackFill(isAmoled: Boolean): Color =
         if (isAmoled) TavroColors.GlassFallbackAmoled else TavroColors.GlassFallbackDark
