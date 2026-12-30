@@ -1,22 +1,54 @@
+import Combine
 import SwiftUI
 import TavroShared
 
-/// Placeholder screen for the iOS shell skeleton.
+/// Placeholder screen + TEMPORARY hero-trailer proof surface.
+/// Naming: sascio. Compile/device UNVERIFIED (staged 2026-12-30, no push).
 ///
-/// Everything on screen comes from the shared Kotlin framework
-/// (`TavroShell` in :shared commonMain), so a screenshot of this screen on a
-/// device proves common Kotlin ran inside the iOS app. When the Compose
-/// Multiplatform UI lands, this view becomes a thin host for the Compose
-/// view controller and the placeholder goes away; the Swift side stays a
-/// host, it does not grow its own UI.
+/// Base is the step5 ContentView (placeholder + licences sheet, kept
+/// intact below). The proof block adds ONE HERO_DETAILS surface through
+/// the existing PlayerSurfaceHost + PlayerEngineAdapter -> Kotlin
+/// IosHeroPlayerBridge path: muted autoplay, tap-to-mute, first-frame /
+/// state readout for the device report. This is not UI work: when the
+/// CMP entry lands, the whole placeholder (proof included) goes away.
+///
+/// Lifecycle (audit findings 4, 5, 7, 8): onAppear loads once (adapter
+/// defers to rendering-gate-on and resumes instead of reloading on
+/// return); onDisappear/background pause + re-mute; foreground resumes
+/// muted. Mute label starts "muted" and tap is honoured only while
+/// playing (adapter guard). Error/preview-cap/ended restore the
+/// artwork overlay + status and offer explicit retry — onAppear never
+/// auto-reloads a terminal hero.
+///
+/// PROOF URL: intentionally empty in staging. Before the device build,
+/// sascio/coordinator sets one clear (non-DRM) trailer URL (+ separate
+/// audio URL if testing the adaptive pair) here, and it MUST be removed
+/// again before any release build. No URL is invented in staging.
+private enum HeroProofConfig {
+    static let videoUrl = ""
+    static let audioUrl: String? = nil
+    static let previewCapMs: Int64? = nil
+
+    static var hasUsableUrl: Bool {
+        !videoUrl.isEmpty && !videoUrl.hasPrefix("<")
+    }
+}
+
 struct ContentView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showLicences = false
+    // @StateObject, not @State: the adapter owns coordinator wiring,
+    // so it must be constructed exactly once. A @State initial value
+    // is re-evaluated on view init and throwaway adapters would
+    // clear the live adapter's callbacks on deinit.
+    @StateObject private var adapter = PlayerEngineAdapter()
+    @State private var summary = "hero proof: not loaded"
+    @State private var loadOutcome = ""
+
+    private let poll = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
         ZStack {
-            // Same velvet-black as the launch screen (LaunchBackground,
-            // Android @color/velvet_black #0A0C0F) so the handoff from
-            // launch screen to first frame does not flash.
             Color(red: 10 / 255, green: 12 / 255, blue: 15 / 255)
                 .ignoresSafeArea()
 
@@ -30,6 +62,61 @@ struct ContentView: View {
                     .foregroundStyle(.white.opacity(0.7))
                     .multilineTextAlignment(.center)
 
+                // Hero proof surface: 16:9, tap toggles mute while
+                // playing only. Artwork overlay covers the surface
+                // until first frame and again after error/cap/ended.
+                PlayerSurfaceHost(role: .hero, engine: adapter)
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .background(Color.black)
+                    .overlay {
+                        if !adapter.isFirstFrameRendered {
+                            ZStack {
+                                Color(red: 24 / 255, green: 28 / 255, blue: 36 / 255)
+                                VStack(spacing: 6) {
+                                    Text("TAVRO hero artwork")
+                                        .font(.headline)
+                                        .foregroundStyle(.white.opacity(0.85))
+                                    Text(adapter.statusLine)
+                                        .font(.footnote)
+                                        .foregroundStyle(.white.opacity(0.6))
+                                        .multilineTextAlignment(.center)
+                                }
+                                .padding(12)
+                            }
+                        }
+                    }
+                    .overlay(alignment: .bottomLeading) {
+                        // Initial label is muted (adapter intent),
+                        // never the engine's pre-load muted=false.
+                        Text(muteLabel)
+                            .font(.footnote)
+                            .foregroundStyle(.white.opacity(adapter.canToggleMute ? 0.85 : 0.45))
+                            .padding(8)
+                    }
+                    .onTapGesture { adapter.toggleMute() }
+
+                Text(summary)
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.7))
+                    .multilineTextAlignment(.center)
+                if !loadOutcome.isEmpty {
+                    Text("load: \(loadOutcome)")
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.45))
+                }
+
+                if adapter.terminalReason != nil, HeroProofConfig.hasUsableUrl {
+                    Button("Retry hero proof") {
+                        loadOutcome = adapter.retryHero(
+                            url: HeroProofConfig.videoUrl,
+                            audioUrl: HeroProofConfig.audioUrl,
+                            previewCapMs: HeroProofConfig.previewCapMs
+                        )
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.85))
+                }
+
                 Text("Shared areas linked: \(TavroShell.shared.sharedAreaCount())")
                     .font(.footnote)
                     .foregroundStyle(.white.opacity(0.45))
@@ -40,16 +127,61 @@ struct ContentView: View {
             }
             .padding(24)
         }
+        .onAppear {
+            adapter.heroDidAppear()
+            guard HeroProofConfig.hasUsableUrl else {
+                summary = "hero proof: no URL set (HeroProofConfig)"
+                return
+            }
+            // Idempotent in the adapter: first appearance queues the
+            // load until attach + rendering-gate-on; return visits
+            // resume a paused hero instead of reloading; a terminal
+            // (error/cap/ended) hero stays on artwork until Retry.
+            loadOutcome = adapter.loadHero(
+                url: HeroProofConfig.videoUrl,
+                audioUrl: HeroProofConfig.audioUrl,
+                previewCapMs: HeroProofConfig.previewCapMs
+            )
+        }
+        .onDisappear {
+            adapter.heroDidDisappear()
+        }
+        .onChange(of: scenePhase) { phase in
+            switch phase {
+            case .background:
+                adapter.heroDidEnterBackground()
+            case .active:
+                adapter.heroDidEnterForeground()
+            case .inactive:
+                // Transient: host gate stops drawing (adapter
+                // suspends on gate-off); no extra pause/mute here.
+                break
+            @unknown default:
+                break
+            }
+        }
+        .onReceive(poll) { _ in
+            adapter.refreshFromBridge()
+            summary = adapter.stateSummary
+        }
         .sheet(isPresented: $showLicences) {
             LicenceView()
         }
     }
+
+    private var muteLabel: String {
+        if adapter.terminalReason != nil {
+            return "muted — \(adapter.terminalReason ?? "stopped")"
+        }
+        if !adapter.canToggleMute {
+            return adapter.isMuted ? "muted" : "unmuted"
+        }
+        return adapter.isMuted ? "muted — tap to unmute" : "unmuted — tap to mute"
+    }
 }
 
-/// Bundled open-source licence notices (MPVKit LGPL v3.0). Reads the
-/// Licences folder copied into the app bundle as a resource; if a file
-/// is missing the IPA build script fails before packaging, so the
-/// fallback text here is only a defensive placeholder.
+/// Bundled open-source licence notices (MPVKit LGPL v3.0). Unchanged
+/// from the step5 placeholder.
 private struct LicenceView: View {
     var body: some View {
         ScrollView {
