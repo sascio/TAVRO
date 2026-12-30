@@ -292,15 +292,6 @@ kotlin {
                 compilerOpts("-I${mpvKitDir.get().dir("headers").asFile.absolutePath}")
                 extraOpts("-compiler-option", "-F$frameworksDir", "-libraryPath", frameworksDir)
             }
-            // CommonCrypto (CC_SHA256 for HashPin.ios.kt): system header
-            // from the Apple SDK sysroot, so unlike libmpv there is no
-            // fetched-headers include path and no extraOpts. The def's
-            // `package` and this packageName must stay in agreement;
-            // HashPin.ios.kt imports com.tavro.core.commoncrypto.*.
-            val commoncrypto by cinterops.creating {
-                defFile(project.file("src/nativeInterop/cinterop/commoncrypto.def"))
-                packageName = "com.tavro.core.commoncrypto"
-            }
         }
         // Framework search path (+ rpath for dynamic frameworks) for every
         // binary this target links, including the simulator test executable.
