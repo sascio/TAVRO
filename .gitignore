@@ -37,7 +37,8 @@ dist_apk/
 release_dist/
 scratch/
 tools/
-scripts/
+scripts/*
+!scripts/build-ios-ipa.sh
 docs/
 .agent-context/
 .agents/
@@ -98,3 +99,9 @@ plugin-repo-staging/
 *.cer
 credentials.json
 service-account*.json
+
+# iOS shell scripts/icon are tracked despite the broad scripts/ and *.png
+# ignores above (build-ios-ipa.sh already is); keep them visible to git.
+!scripts/generate-ios-app-icon.py
+!scripts/update-store-json.py
+!iosApp/iosApp/Assets.xcassets/AppIcon.appiconset/app-icon-1024.png
