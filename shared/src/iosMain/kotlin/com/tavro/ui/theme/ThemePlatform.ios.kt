@@ -12,6 +12,7 @@ import platform.UIKit.UIImpactFeedbackStyle
 import platform.UIKit.UITraitCollection
 import platform.UIKit.UIUserInterfaceStyle
 import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
+import platform.UIKit.currentTraitCollection
 
 actual fun platformElapsedRealtimeMs(): Long = (CACurrentMediaTime() * 1000.0).toLong()
 
