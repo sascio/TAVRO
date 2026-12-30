@@ -66,17 +66,24 @@ class JvmNamedKeyValueStore(filesDir: String, storeName: String) :
             ?.split('\u0001')?.toSet() ?: emptySet()
     override suspend fun putStringSet(key: String, value: Set<String>) =
         put(key, 't', value.joinToString("\u0001"))
-    @Synchronized
+    // @Synchronized is illegal on suspend functions. These bodies contain
+    // no suspension points (only non-suspending Properties ops + persist()),
+    // so guard them with a synchronized block on the same monitor (`this`)
+    // that the @Synchronized raw()/put()/persist() helpers use. That keeps
+    // remove+persist atomic vs concurrent put/raw, and the monitor is never
+    // held across a suspension. persist() re-enters the monitor (reentrant).
     override suspend fun remove(key: String) {
-        props.remove(key)
-        persist()
+        synchronized(this) {
+            props.remove(key)
+            persist()
+        }
     }
-    @Synchronized
     override suspend fun hasKey(key: String): Boolean =
-        props.containsKey(key)
-    @Synchronized
+        synchronized(this) { props.containsKey(key) }
     override suspend fun keysWithPrefix(prefix: String): Set<String> =
-        props.stringPropertyNames().filter { it.startsWith(prefix) }.toSet()
+        synchronized(this) {
+            props.stringPropertyNames().filter { it.startsWith(prefix) }.toSet()
+        }
 }
 
 actual fun createNamedKeyValueStore(
