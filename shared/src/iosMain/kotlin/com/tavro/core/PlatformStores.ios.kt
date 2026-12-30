@@ -7,9 +7,11 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import platform.Foundation.NSData
+import platform.Foundation.NSDate
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSUserDefaults
 import platform.Foundation.dataWithBytes
+import platform.Foundation.timeIntervalSince1970
 import platform.Foundation.writeToFile
 
 /**
@@ -78,7 +80,7 @@ class IosCustomAvatarStore(
         NSFileManager.defaultManager.fileExistsAtPath("$dir/$fileName")
     override suspend fun save(imagePngBytes: ByteArray): String {
         NSFileManager.defaultManager.createDirectoryAtPath(dir, true, null, null)
-        val epochMs = (platform.Foundation.NSDate().timeIntervalSince1970 * 1000).toLong()
+        val epochMs = (NSDate().timeIntervalSince1970 * 1000).toLong()
         val fileName = customAvatarFileName(epochMs)
         val data = imagePngBytes.usePinned {
             NSData.dataWithBytes(it.addressOf(0), imagePngBytes.size.toULong())

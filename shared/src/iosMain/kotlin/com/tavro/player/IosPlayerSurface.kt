@@ -2,8 +2,6 @@ package com.tavro.player
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.QuartzCore.CAMetalLayer
-import platform.QuartzCore.kCALayerHeightSizable
-import platform.QuartzCore.kCALayerWidthSizable
 import platform.UIKit.UIView
 
 /**
@@ -115,11 +113,9 @@ class IosPlayerSurface(private val player: IosTavroPlayer) {
         val layer = CAMetalLayer()
         layer.frame = view.bounds
         layer.contentsScale = view.contentScaleFactor
-        // Follow host resizes without a layout callback into Kotlin.
-        // UNVERIFIED symbol spelling at compile: kCALayerWidthSizable /
-        // kCALayerHeightSizable (platform.QuartzCore). If CI rejects,
-        // drop autoresizingMask and call syncFrame(view) from the host.
-        layer.autoresizingMask = kCALayerWidthSizable or kCALayerHeightSizable
+        // No autoresizingMask: CALayer.autoresizingMask is unresolved in
+        // the Kotlin/Native QuartzCore bindings (CI 5aa7c83). Host resizes
+        // re-sync via syncFrame(view) on gate-on / layout callbacks.
         view.layer.addSublayer(layer)
         metalLayer = layer
         hostView = view

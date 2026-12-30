@@ -7,6 +7,9 @@
 package com.tavro.ui.platform
 
 import kotlinx.cinterop.ExperimentalForeignApi
+import platform.Foundation.setValue
+import platform.UIKit.popoverPresentationController
+import platform.UIKit.setNeedsUpdateOfSupportedInterfaceOrientations
 import platform.Foundation.NSBundle
 import platform.Foundation.NSNumber
 import platform.Foundation.NSURL
