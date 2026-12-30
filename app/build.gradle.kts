@@ -176,6 +176,7 @@ ksp {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":security"))
     implementation(files(rootProject.file("core/libs/lib-nuvio-engine-android-0.1.6.aar")))
 
     // AndroidX & Lifecycle
