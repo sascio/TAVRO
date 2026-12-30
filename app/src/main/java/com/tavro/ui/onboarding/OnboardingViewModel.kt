@@ -3,6 +3,7 @@ package com.tavro.ui.onboarding
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.tavro.core.network.asTavroHttp
 import com.tavro.core.util.TmdbBridge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -40,7 +41,7 @@ class OnboardingViewModel @JvmOverloads constructor(
             _postersState.value = _postersState.value.copy(isLoading = true, errorMessage = null)
             try {
                 val showcase = if (client != null) {
-                    TmdbBridge.fetchOnboardingShowcasePosters(client = client, dispatcher = ioDispatcher)
+                    TmdbBridge.fetchOnboardingShowcasePosters(client = client.asTavroHttp(), dispatcher = ioDispatcher)
                 } else {
                     TmdbBridge.fetchOnboardingShowcasePosters(dispatcher = ioDispatcher)
                 }

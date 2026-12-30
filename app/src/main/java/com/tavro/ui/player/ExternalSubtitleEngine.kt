@@ -6,6 +6,8 @@ import com.tavro.core.addons.ManagedAddon
 import com.tavro.core.addons.buildAddonResourceUrl
 import com.tavro.core.model.SubtitleTrack
 import com.tavro.core.network.DohDns
+import com.tavro.core.network.TavroHttpProfile
+import com.tavro.core.network.asTavroHttp
 import com.tavro.core.util.CharsetNormalizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -244,7 +246,9 @@ object ExternalSubtitleEngine {
         // Fallback: search TMDB to get canonical imdb_id
         try {
             val tmdbId = com.tavro.core.util.TmdbBridge.searchTmdbId(
-                client = httpClient,
+                client = httpClient.asTavroHttp(
+                    TavroHttpProfile(connectTimeoutMs = 8_000, socketTimeoutMs = 12_000)
+                ),
                 title = cleanTitle,
                 year = null,
                 isTv = isTv

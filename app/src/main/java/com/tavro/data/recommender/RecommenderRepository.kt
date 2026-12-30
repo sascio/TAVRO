@@ -3,7 +3,7 @@ package com.tavro.data.recommender
 import android.content.Context
 import com.tavro.core.model.MediaItem
 import com.tavro.core.model.MediaType
-import com.tavro.core.network.DohDns
+import com.tavro.core.network.metadataTavroHttp
 import com.tavro.core.repository.ProviderRepository
 import com.tavro.core.util.TmdbBridge
 import com.tavro.data.repository.LibraryRepository
@@ -30,7 +30,7 @@ class RecommenderRepository(
     private val geminiApi: GeminiApiClient = GeminiApiClient(),
     private val libraryRepository: LibraryRepository = LibraryRepository.getInstance(context)
 ) {
-    private val tmdbClient get() = DohDns.metadataClient
+    private val tmdbClient get() = metadataTavroHttp()
 
     val vaultState: StateFlow<GeminiVaultSnapshot> = vault.vaultState
 
