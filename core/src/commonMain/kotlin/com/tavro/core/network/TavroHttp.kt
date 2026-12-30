@@ -11,6 +11,7 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
 import io.ktor.http.content.ByteArrayContent
+import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -287,7 +288,7 @@ class KtorTavroHttp(private val client: HttpClient) : TavroHttp {
             val discard = request.discardBodyIf?.invoke(response.status.value, headers) == true
             val body = when {
                 discard -> {
-                    response.bodyAsChannel().cancel()
+                    response.bodyAsChannel().cancel(null)
                     ByteArray(0)
                 }
                 request.maxResponseBodyBytes != null ->
@@ -342,7 +343,7 @@ class KtorTavroHttp(private val client: HttpClient) : TavroHttp {
         val cap = maxBytes.coerceAtLeast(0)
         val channel = response.bodyAsChannel()
         if (cap == 0) {
-            channel.cancel()
+            channel.cancel(null)
             return ByteArray(0)
         }
         val out = mutableListOf<ByteArray>()
@@ -366,10 +367,10 @@ class KtorTavroHttp(private val client: HttpClient) : TavroHttp {
         } catch (e: Throwable) {
             // Do not leave a half-read body holding the connection until
             // a timeout reaps it.
-            channel.cancel()
+            channel.cancel(null)
             throw e
         }
-        if (total >= cap) channel.cancel()
+        if (total >= cap) channel.cancel(null)
         val result = ByteArray(total)
         var offset = 0
         for (chunk in out) {

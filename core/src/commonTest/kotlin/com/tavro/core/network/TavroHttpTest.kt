@@ -316,4 +316,56 @@ class TavroHttpTest {
         assertEquals("0123456789ab", response.bodyText())
         writer.cancel()
     }
+
+    @Test
+    fun wave6BodyCapZeroReturnsEmptyWithoutReading() = runTest {
+        // Exercises the cap==0 cancel(null) path (Ktor 3.0.3
+        // ByteReadChannel.cancel requires an explicit cause argument).
+        val engine = MockEngine {
+            respond(content = "0123456789", status = HttpStatusCode.OK)
+        }
+        val http = KtorTavroHttp(HttpClient(engine))
+        val response = http.execute(
+            TavroHttpRequest(
+                method = "GET",
+                url = "https://example.com/big",
+                maxResponseBodyBytes = 0,
+            ),
+        )
+        assertEquals(200, response.statusCode)
+        assertEquals(0, response.body.size)
+    }
+
+    @Test
+    fun wave6BodyCapMidBodyFailureIsSanitizedTransportFailure() = runTest {
+        // Channel fails mid-body: the capped reader must cancel the
+        // half-read channel and surface a sanitized TavroHttpException
+        // (class names only), never the credential-bearing URL.
+        val channel = ByteChannel(autoFlush = true)
+        val writer = async {
+            channel.writeFully("0123".encodeToByteArray())
+            channel.cancel(IllegalStateException("reset [url=https://api.example.com/?api_key=SECRET-VALUE]"))
+        }
+        val engine = MockEngine {
+            respond(content = channel, status = HttpStatusCode.OK)
+        }
+        val http = KtorTavroHttp(HttpClient(engine))
+        val failure = assertFailsWith<TavroHttpException> {
+            http.execute(
+                TavroHttpRequest(
+                    method = "GET",
+                    url = "https://api.example.com/v1/search?api_key=SECRET-VALUE",
+                    maxResponseBodyBytes = 64,
+                ),
+            )
+        }
+        assertTrue(failure.message!!.contains("api.example.com"))
+        var link: Throwable? = failure
+        while (link != null) {
+            assertTrue(!link.message!!.contains("SECRET-VALUE"))
+            assertTrue(!link.message!!.contains("api_key"))
+            link = link.cause
+        }
+        writer.cancel()
+    }
 }
