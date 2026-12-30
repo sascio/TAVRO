@@ -6,9 +6,9 @@ language = Objective-C
 #
 # Module mode: CommonCrypto ships as a Clang module in the Apple SDK,
 # so `modules` replaces `headers` (keeping both would double-import
-# declarations). headerFilter = ** is deliberate for module mode:
-# module header paths do not reliably match a CommonCrypto/* filter,
-# which filtered the needed declarations out.
+# declarations). No headerFilter: module header paths do not reliably
+# match a CommonCrypto/* filter, which filtered the needed
+# declarations out.
 #
 # linkerOpts: CC_SHA256 itself is in libSystem; -framework Security is
 # a valid iOS system framework and harmless if already linked. Never
@@ -18,6 +18,5 @@ language = Objective-C
 
 package = com.tavro.core.commoncrypto
 modules = CommonCrypto
-headerFilter = **
 
 linkerOpts = -framework Security
