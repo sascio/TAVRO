@@ -4,7 +4,9 @@ import com.tavro.core.model.MediaItem
 import com.tavro.core.model.MediaType
 
 /**
- * Grouped presentation of search results into per-type sections.
+ * Grouped presentation of search results — the TAVRO equivalent of Nuvio's
+ * per-catalog search sections (reference: NuvioMedia/NuvioMobile @9d56d42,
+ * SearchRepository "sections" behavior; implemented independently).
  *
  * Ranking itself is untouched ([rankSearchResultsBestMatch] still orders the
  * flat list): grouping only re-presents the already-ranked list so that

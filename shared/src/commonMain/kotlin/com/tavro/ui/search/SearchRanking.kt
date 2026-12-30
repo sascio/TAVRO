@@ -4,12 +4,17 @@ import com.tavro.core.model.MediaItem
 import com.tavro.core.util.FuzzySearchMatcher
 
 /**
- * Locale-independent diacritic fold so accented and ASCII query/title
- * forms compare equal ("Amélie" ≈ "amelie"). KMP spike: delegates to the
- * shared fold table in [FuzzySearchMatcher].
+ * Locale-independent diacritic fold (NFD + combining-mark removal) so
+ * accented and ASCII query/title forms compare equal ("Amélie" ≈ "amelie").
  */
 internal fun foldDiacritics(input: String): String =
-    FuzzySearchMatcher.foldDiacritics(input)
+    java.text.Normalizer.normalize(input, java.text.Normalizer.Form.NFD)
+        .replace(Regex("""\p{M}+"""), "")
+        .replace('ø', 'o')
+        .replace('Ø', 'O')
+        .replace('ł', 'l')
+        .replace('Ł', 'L')
+        .replace("ß", "ss")
 
 internal fun normalizeSearchText(input: String): String =
     FuzzySearchMatcher.normalize(input)
