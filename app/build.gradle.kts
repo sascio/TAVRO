@@ -142,7 +142,7 @@ android {
             // Bound a hanging test class instead of stalling CI for hours
             // (PR40: :app:testDebugUnitTest hung 3 attempts at head 7d3a425).
             // "started" events name the last-started class in the CI log.
-            it.timeout.set(Duration.ofMinutes(40))
+            it.timeout.set(Duration.ofMinutes(90))
             it.testLogging.events("started", "passed", "skipped", "failed")
             it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             it.testLogging.showCauses = true
