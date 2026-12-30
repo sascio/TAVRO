@@ -13,6 +13,7 @@
 		A3000000000000000000000B /* PlayerSurfaceHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000000A /* PlayerSurfaceHost.swift */; };
 		A3000000000000000000000D /* PlaybackSessionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000000C /* PlaybackSessionCoordinator.swift */; };
 		A3000000000000000000000F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A3000000000000000000000E /* PrivacyInfo.xcprivacy */; };
+		A30000000000000000000011 /* Licences in Resources */ = {isa = PBXBuildFile; fileRef = A30000000000000000000010 /* Licences */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -26,6 +27,7 @@
 		A3000000000000000000000A /* PlayerSurfaceHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerSurfaceHost.swift; sourceTree = "<group>"; };
 		A3000000000000000000000C /* PlaybackSessionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSessionCoordinator.swift; sourceTree = "<group>"; };
 		A3000000000000000000000E /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A30000000000000000000010 /* Licences */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Licences; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -64,6 +66,7 @@
 				A30000000000000000000006 /* Assets.xcassets */,
 				A30000000000000000000007 /* Info.plist */,
 				A3000000000000000000000E /* PrivacyInfo.xcprivacy */,
+				A30000000000000000000010 /* Licences */,
 				A10000000000000000000006 /* PlayerHost */,
 			);
 			path = iosApp;
@@ -149,6 +152,7 @@
 			files = (
 				A30000000000000000000005 /* Assets.xcassets in Resources */,
 				A3000000000000000000000F /* PrivacyInfo.xcprivacy in Resources */,
+				A30000000000000000000011 /* Licences in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

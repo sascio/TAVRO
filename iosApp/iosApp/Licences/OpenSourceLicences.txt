@@ -1,0 +1,52 @@
+Open-source licences
+
+This app uses libmpv and FFmpeg, provided via MPVKit (LGPL product),
+licensed under the GNU Lesser General Public License v3.0.
+MPVKit: https://github.com/mpvkit/MPVKit
+mpv: https://mpv.io
+FFmpeg: https://ffmpeg.org
+
+The full LGPL v3.0 licence text (LGPL-3.0.txt) and the GNU GPL v3.0
+terms it incorporates (GPL-3.0.txt) are included with this app.
+Corresponding source for the LGPL components is available from the
+upstream projects at the pinned versions below (MPVKit 1.1.1,
+mpv v0.42.0, FFmpeg n9.1). The MPVKit frameworks ship as separate
+dynamic frameworks in this app bundle and can be replaced and the
+app re-signed (sideload) to relink against a modified version.
+
+Bundled MPVKit components (28 XCFrameworks; MoltenVK is statically
+linked, the other 27 ship as dynamic frameworks):
+
+- Libmpv 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libavcodec 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libavdevice 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libavfilter 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libavformat 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libavutil 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libswresample 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libswscale 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libuchardet 0.0.8 — https://github.com/mpvkit/libuchardet-build/releases/download/0.0.8
+- Libbluray 1.4.0 — https://github.com/mpvkit/libbluray-build/releases/download/1.4.0
+- Libssl 3.3.5 — https://github.com/mpvkit/openssl-build/releases/download/3.3.5
+- Libcrypto 3.3.5 — https://github.com/mpvkit/openssl-build/releases/download/3.3.5
+- Libass 0.17.5 — https://github.com/mpvkit/libass-build/releases/download/0.17.5
+- Libfreetype 0.17.5 — https://github.com/mpvkit/libass-build/releases/download/0.17.5
+- Libfribidi 0.17.5 — https://github.com/mpvkit/libass-build/releases/download/0.17.5
+- Libharfbuzz 0.17.5 — https://github.com/mpvkit/libass-build/releases/download/0.17.5
+- Libunibreak 0.17.5 — https://github.com/mpvkit/libass-build/releases/download/0.17.5
+- MoltenVK 1.4.2 — https://github.com/mpvkit/moltenvk-build/releases/download/1.4.2
+- Libshaderc_combined 2025.5.0 — https://github.com/mpvkit/libshaderc-build/releases/download/2025.5.0
+- lcms2 2.17.0 — https://github.com/mpvkit/lcms2-build/releases/download/2.17.0
+- Libplacebo 7.387.0 — https://github.com/mpvkit/libplacebo-build/releases/download/7.387.0
+- Libdovi 3.3.2 — https://github.com/mpvkit/libdovi-build/releases/download/3.3.2
+- gmp 3.8.11 — https://github.com/mpvkit/gnutls-build/releases/download/3.8.11
+- nettle 3.8.11 — https://github.com/mpvkit/gnutls-build/releases/download/3.8.11
+- hogweed 3.8.11 — https://github.com/mpvkit/gnutls-build/releases/download/3.8.11
+- gnutls 3.8.11 — https://github.com/mpvkit/gnutls-build/releases/download/3.8.11
+- Libdav1d 1.5.3 — https://github.com/mpvkit/libdav1d-build/releases/download/1.5.3
+- Libuavs3d 1.2.1-fix — https://github.com/mpvkit/libuavs3d-build/releases/download/1.2.1-fix
+
+Note: individual component licences (MIT/BSD/LGPL/ISC etc.) must be
+enumerated from upstream MPVKit manifests before distribution; this
+file is the bundle staging draft, not yet the complete ship notice.
+

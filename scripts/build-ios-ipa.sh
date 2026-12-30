@@ -152,6 +152,15 @@ if [[ ! -f "${app_path}/PrivacyInfo.xcprivacy" ]]; then
     echo "PrivacyInfo.xcprivacy missing from built app" >&2
     exit 1
 fi
+
+# LGPL bundle gate: MPVKit (LGPL v3.0) notices + licence texts must ship
+# inside the app bundle; an IPA without them must not be produced.
+for licence_file in OpenSourceLicences.txt LGPL-3.0.txt GPL-3.0.txt; do
+    if [[ ! -s "${app_path}/Licences/${licence_file}" ]]; then
+        echo "Licence bundle missing from built app: Licences/${licence_file}" >&2
+        exit 1
+    fi
+done
 background_modes="$(/usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes' "${app_path}/Info.plist" 2>/dev/null || true)"
 if [[ "${background_modes}" != *"audio"* ]]; then
     echo "UIBackgroundModes must declare audio for main playback, got: ${background_modes}" >&2
