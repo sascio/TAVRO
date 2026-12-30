@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 expect fun rememberWindowDimensions(): WindowDimensions
 
+@Composable
 fun rememberCenteredContentPadding(
     maxContentWidth: Dp,
     baseStart: Dp = 0.dp,

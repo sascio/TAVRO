@@ -6,6 +6,12 @@
 // AGSL consts + resolveCornerRadiiPx + LiquidGlassApi33 + PaddedLiquidBackdropElement/Node
 // LiquidGlass.kt:287-1330 verbatim; liquidGlassBackdrop :1480-1559 (deltas: actual,
 // isLowEndHardware -> platformIsLowEndDevice; Build TIRAMISU gate kept verbatim).
+// Fix B (sascio, 2026-12-31) vs CI head 3891634: added missing LayoutCoordinates/
+// GraphicsLayer/asFrameworkPaint imports (cascade: renderEffect/isAttached/
+// parentLayoutCoordinates members + PaddedLiquidBackdropNode abstract/override);
+// removed mid-file haze imports + trailing unclosed doc of held LiquidGlassBackdropLayer
+// decl (unused in this slice); stripped default args from liquidGlassBackdrop actual
+// (defaults live on expect in GlassWindowPlatform.kt). Bodies otherwise verbatim.
 // Compile UNVERIFIED; CI at exact head is the gate.
 package com.tavro.ui.theme
 
@@ -37,6 +43,7 @@ import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.asFrameworkPaint
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -44,8 +51,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
@@ -66,10 +75,6 @@ actual fun platformSupportsWindowBlur(): Boolean =
 
 actual fun platformSupportsAgslLiquidGlass(): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 
 /**
  * Returns `true` when [view] belongs to a separate OS window (such as a Compose Dialog,
@@ -1224,13 +1229,13 @@ private class PaddedLiquidBackdropNode(
 actual fun Modifier.liquidGlassBackdrop(
     shape: Shape,
     cornerRadius: Dp,
-    preset: LiquidGlassPreset = LiquidGlassPreset.COMPACT_PILL,
-    lensCenterNormalized: Offset = Offset(0.5f, 0.5f),
-    lensVelocity: Float = 0f,
-    pressProgress: Float = 0f,
-    backdropControllerOverride: LiquidBackdropController? = null,
-    rippleCenterNormalized: Offset = Offset(0.5f, 0.5f),
-    rippleProgress: Float = 0f
+    preset: LiquidGlassPreset,
+    lensCenterNormalized: Offset,
+    lensVelocity: Float,
+    pressProgress: Float,
+    backdropControllerOverride: LiquidBackdropController?,
+    rippleCenterNormalized: Offset,
+    rippleProgress: Float
 ): Modifier {
     val density = LocalDensity.current
     val uiBlurEnabled = LocalUiBlurEnabled.current
@@ -1291,8 +1296,3 @@ actual fun Modifier.liquidGlassBackdrop(
         )
 }
 
-/**
- * Safe non-nested Apple Liquid Glass / Frosted Glass surface modifier for buttons and pills inside screens
- * (such as Hero Play/Details/Watchlist & Header circular actions). Uses Haze backdrop without nested
- * `GraphicsLayer.record` calls, paired with crisp Liquid Glass or Apple Frosted edge lighting and
- * white-tinted button feedback.

@@ -1,7 +1,6 @@
 package com.tavro.ui.player
 
-// Extracted pure declarations from PlayerViewModel.kt and VideoDecoderMode.kt;
-// exclude both original declarations at PR #77 combine.
+// Extracted pure declarations; exclude originals at PR #77 combine.
 
 enum class AspectRatioMode(val label: String) {
     FIT("Fit"),
@@ -36,9 +35,3 @@ object StreamDurationGuard {
         return expectedDurationMs > 3 * 60_000L && actualDurationMs < (expectedDurationMs * 0.50).toLong()
     }
 }
-
-/**
- * Pure codec classification and ordering policy used by [VideoDecoderMediaCodecSelector].
- */
-object VideoDecoderSelectorPolicy {
-    fun isSoftwareCodecName(name: String): Boolean {

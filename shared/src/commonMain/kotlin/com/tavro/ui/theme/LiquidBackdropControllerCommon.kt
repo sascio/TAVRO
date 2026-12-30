@@ -8,13 +8,17 @@
 // LocalGlassStyle :67 NOT here (landed GlassStyleCommon). AGSL engine is androidMain
 // (GlassWindowPlatform.android.kt); LiquidGlassBackdropLayer held (see REPORT).
 // DUPLICATE-DECL WARNING: exclude these decls from LiquidGlass.kt at PR #77 combine.
-// Compile UNVERIFIED; CI at exact head is the gate.
+// Fix B (sascio, 2026-12-31) vs CI head 3891634: added missing ContentDrawScope import
+// (cascade: LiquidBackdropSourceNode draw override/drawContent + receiver
+// density/layoutDirection/size). Body otherwise verbatim; layer.record{} keeps
+// original default density/layoutDirection/size. Compile UNVERIFIED; CI is gate.
 package com.tavro.ui.theme
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer

@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
+@Composable
 actual fun rememberWindowDimensions(): WindowDimensions {
     val configuration = LocalConfiguration.current
     val context = LocalContext.current
