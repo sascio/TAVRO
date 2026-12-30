@@ -13,6 +13,15 @@ import com.tavro.core.GlassStyle
 import com.tavro.ui.theme.AppFontFamily
 import org.jetbrains.compose.resources.stringResource
 import tavro.generated.resources.Res
+import tavro.generated.resources.onboarding_glass_frosted
+import tavro.generated.resources.onboarding_glass_liquid
+import tavro.generated.resources.onboarding_posters_balanced
+import tavro.generated.resources.onboarding_posters_compact
+import tavro.generated.resources.onboarding_posters_large
+import tavro.generated.resources.onboarding_quality_1080p
+import tavro.generated.resources.onboarding_quality_4k
+import tavro.generated.resources.onboarding_quality_720p
+import tavro.generated.resources.onboarding_quality_auto
 
 internal object OnboardingDefaults {
     const val TOTAL_STEPS: Int = 5
