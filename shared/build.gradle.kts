@@ -335,18 +335,17 @@ kotlin {
     }
 }
 
-compose.resources {
-    publicResClass = true
-    packageOfResClass = "tavro.generated.resources"
-}
-
 // Binary compose resources (png/jpg/ttf) are single-sourced from the Android
-// app resources instead of duplicated in git (root .gitignore also ignores
-// *.png/*.jpg outside app/src/main/res). This copies them into
-// commonMain/composeResources before Compose resource generation runs.
+// app resources instead of duplicated in git. customDirectory replaces the
+// default composeResources dir, so this merges the committed resources and
+// the binary overlays into a generated dir; CMP wires the task dependency
+// itself via directoryProvider (no implicit-dependency on src/).
+val generatedCommonMainResources =
+    layout.buildDirectory.dir("generated/composeResources/commonMain")
+
 val syncBinaryResourcesForCommonMain by tasks.registering(Copy::class) {
     val appRes = rootProject.file("app/src/main/res")
-    val target = layout.projectDirectory.dir("src/commonMain/composeResources")
+    from(layout.projectDirectory.dir("src/commonMain/composeResources"))
     from(appRes.resolve("drawable")) {
         include(
             "app_logo.png", "avatar_anime_hero.jpg", "avatar_classic_director.jpg",
@@ -363,12 +362,19 @@ val syncBinaryResourcesForCommonMain by tasks.registering(Copy::class) {
         include("*.ttf")
         into("font")
     }
-    into(target)
+    into(generatedCommonMainResources)
+    duplicatesStrategy = org.gradle.api.file.DuplicatesStrategy.FAIL
 }
-tasks.matching {
-    it.name.contains("ComposeResources") || it.name.contains("ComposeResClass")
-}.configureEach {
-    dependsOn(syncBinaryResourcesForCommonMain)
+
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "tavro.generated.resources"
+    customDirectory(
+        sourceSetName = "commonMain",
+        directoryProvider = syncBinaryResourcesForCommonMain.map {
+            generatedCommonMainResources.get()
+        },
+    )
 }
 
 android {
