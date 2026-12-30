@@ -338,6 +338,8 @@ kotlin {
             implementation(kotlin("test"))
         }
         androidMain.dependencies {
+            // ThemePlatform.android WindowCompat (androidx.core.view)
+            implementation(libs.androidx.core.ktx)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.coil.shared.network.okhttp)
         }
