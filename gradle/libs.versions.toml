@@ -25,6 +25,17 @@ navigationCompose = "2.9.8"
 # test plus an explicit coroutines-test test dependency.
 coroutines = "1.10.2"
 serialization = "1.9.0"
+# Ktor 3.0.3 landed as-is from the networking/storage tip (one variable:
+# do not bump Ktor in the combine push). It is the Kotlin-2.0 line consumed
+# by Kotlin 2.2.21; a later isolated Ktor 3.3 + OkHttp 5 bump is planned
+# after this lands green (ktor-client-okhttp 3.3 pulls OkHttp 5.1.0).
+ktor = "3.0.3"
+# :core androidMain source-set dependencies cannot use platform() BOM
+# notation, so the Compose runtime needs an explicit version there.
+# 1.7.5 is what composeBom 2024.11.00 resolves; keep the two in step.
+composeRuntime = "1.7.5"
+# Explicit for @VisibleForTesting in :core (was transitive via Material).
+annotation = "1.9.1"
 okhttp = "4.12.0"
 jsoup = "1.23.2"
 coil = "3.5.0"
@@ -68,7 +79,7 @@ androidx-compose-foundation = { group = "androidx.compose.foundation", name = "f
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
-androidx-compose-runtime = { group = "androidx.compose.runtime", name = "runtime" }
+androidx-compose-runtime = { group = "androidx.compose.runtime", name = "runtime", version.ref = "composeRuntime" }
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
@@ -83,6 +94,11 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 okhttp-logging = { group = "com.squareup.okhttp3", name = "logging-interceptor", version.ref = "okhttp" }
 jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
+ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
+ktor-client-okhttp = { group = "io.ktor", name = "ktor-client-okhttp", version.ref = "ktor" }
+ktor-client-darwin = { group = "io.ktor", name = "ktor-client-darwin", version.ref = "ktor" }
+ktor-client-mock = { group = "io.ktor", name = "ktor-client-mock", version.ref = "ktor" }
+androidx-annotation = { group = "androidx.annotation", name = "annotation", version.ref = "annotation" }
 
 # Coil 3
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }

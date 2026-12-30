@@ -1,5 +1,7 @@
 package com.tavro.core.repository
 
+import com.tavro.core.network.asTavroHttp
+
 import com.tavro.core.addons.AddonHttpResult
 import com.tavro.core.addons.CatalogMetadataMediator
 import com.tavro.core.model.CatalogRow
@@ -101,7 +103,7 @@ class CatalogMediatorAndQuotaTest {
             .build()
 
         TmdbBridge.configureStaticCatalog("https://thearcreactorguy.github.io/Tavro-Catalogs")
-        val seededRows = TmdbBridge.fetchHomeCatalog(mockClient, ContentRegionPreset.GLOBAL, apiKey = "")
+        val seededRows = TmdbBridge.fetchHomeCatalog(mockClient.asTavroHttp(), ContentRegionPreset.GLOBAL, apiKey = "")
         assertTrue(seededRows.isNotEmpty())
         assertEquals(0, vaultCalls.get())
 
@@ -167,7 +169,7 @@ class CatalogMediatorAndQuotaTest {
 
         val repo = ProviderRepository(PluginRegistry()).apply {
             clearSearchAndMetaCachesForTesting()
-            metadataClientFactory = { mockClient }
+            metadataClientFactory = { mockClient.asTavroHttp() }
             addonHttpGet = { url ->
                 when {
                     url.contains("/catalog/movie/") -> AddonHttpResult(200, nuvioMoviePayload)
@@ -241,7 +243,7 @@ class CatalogMediatorAndQuotaTest {
 
         val repo = ProviderRepository(PluginRegistry()).apply {
             clearSearchAndMetaCachesForTesting()
-            metadataClientFactory = { mockClient }
+            metadataClientFactory = { mockClient.asTavroHttp() }
             addonHttpGet = { _ ->
                 callTrace.add("primary")
                 primaryCalls.incrementAndGet()
@@ -303,7 +305,7 @@ class CatalogMediatorAndQuotaTest {
 
         val repo = ProviderRepository(PluginRegistry()).apply {
             clearSearchAndMetaCachesForTesting()
-            metadataClientFactory = { mockClient }
+            metadataClientFactory = { mockClient.asTavroHttp() }
             addonHttpGet = { url ->
                 requestedUrls.add(url)
                 if (url.contains("/catalog/movie/")) {
@@ -390,7 +392,7 @@ class CatalogMediatorAndQuotaTest {
 
         val repo = ProviderRepository(PluginRegistry()).apply {
             clearSearchAndMetaCachesForTesting()
-            metadataClientFactory = { mockClient }
+            metadataClientFactory = { mockClient.asTavroHttp() }
             addonHttpGet = { url ->
                 requestedMetaUrls.add(url)
                 if (url.endsWith("/meta/movie/tmdb:693134.json") || url.endsWith("/meta/movie/tt15239678.json")) {
@@ -510,7 +512,7 @@ class CatalogMediatorAndQuotaTest {
 
         val repo = ProviderRepository(PluginRegistry()).apply {
             clearSearchAndMetaCachesForTesting()
-            metadataClientFactory = { mockClient }
+            metadataClientFactory = { mockClient.asTavroHttp() }
             addonHttpGet = { url ->
                 if (url.contains("/catalog/movie/")) {
                     AddonHttpResult(200, nuvioPayload)
@@ -562,7 +564,7 @@ class CatalogMediatorAndQuotaTest {
 
         val repo = ProviderRepository(PluginRegistry()).apply {
             clearSearchAndMetaCachesForTesting()
-            metadataClientFactory = { mockClient }
+            metadataClientFactory = { mockClient.asTavroHttp() }
             addonHttpGet = { url ->
                 addonCalls.incrementAndGet()
                 if (url.contains("tmdb%3A550.json") || url.contains("tmdb:550.json")) {
@@ -637,7 +639,7 @@ class CatalogMediatorAndQuotaTest {
 
         val repo = ProviderRepository(PluginRegistry()).apply {
             clearSearchAndMetaCachesForTesting()
-            metadataClientFactory = { mockClient }
+            metadataClientFactory = { mockClient.asTavroHttp() }
             addonHttpGet = { url ->
                 when {
                     url.contains("search=braking", ignoreCase = true) -> AddonHttpResult(200, """{"metas":[]}""")
@@ -704,7 +706,7 @@ class CatalogMediatorAndQuotaTest {
 
         val repo = ProviderRepository(PluginRegistry()).apply {
             clearSearchAndMetaCachesForTesting()
-            metadataClientFactory = { mockClient }
+            metadataClientFactory = { mockClient.asTavroHttp() }
             addonHttpGet = { url ->
                 if (url.endsWith("/meta/series/tmdb:337372.json")) {
                     AddonHttpResult(200, esrefNuvioPayload)
