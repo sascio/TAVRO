@@ -411,6 +411,10 @@ class IosTavroPlayer(
         fadeJob?.cancel(); fadeJob = null; fadeTarget = null
         bridge.command("stop")
         currentRequest = null
+        // GZ: pending external tracks belong to the stopped load only;
+        // a late FILE_LOADED must never attach them to a later source.
+        pendingAudioUrl = null
+        pendingSubtitles = emptyList()
         previewCapFired = false
         firstFrameFired = false
         _state.value = PlayerState(muted = _state.value.muted, volume = _state.value.volume)
@@ -421,6 +425,8 @@ class IosTavroPlayer(
         released = true
         fadeJob?.cancel(); fadeTarget = null
         currentRequest = null
+        pendingAudioUrl = null
+        pendingSubtitles = emptyList()
         bridge.destroy()
         _state.value = PlayerState()
     }
@@ -552,10 +558,15 @@ class IosTavroPlayer(
                 pendingSubtitles = emptyList()
                 pendingAudioUrl?.let { audio ->
                     pendingAudioUrl = null
-                    bridge.command("audio-add", audio, "select")
+                    // GZ: rc was discarded — a failed audio-add looked
+                    // exactly like success (silent hero). Log only;
+                    // failover semantics unchanged until device proof.
+                    val rc = bridge.command("audio-add", audio, "select")
+                    if (rc < 0) println("TAVRO IosTavroPlayer: audio-add failed rc=$rc ${bridge.errorString(rc)}")
                 }
                 subs.forEach { sub ->
-                    bridge.command("sub-add", sub.url, "auto", sub.label ?: sub.id, sub.language ?: "")
+                    val rc = bridge.command("sub-add", sub.url, "auto", sub.label ?: sub.id, sub.language ?: "")
+                    if (rc < 0) println("TAVRO IosTavroPlayer: sub-add failed rc=$rc ${bridge.errorString(rc)}")
                 }
                 refreshTracks()
                 _state.update {
