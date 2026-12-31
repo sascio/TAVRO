@@ -498,6 +498,3 @@ private fun DockBareIcon(
         }
     }
 }
-
-/**
- * Modern Bottom Controls (Section 3.4 & 3.5).

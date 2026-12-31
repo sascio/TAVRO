@@ -411,7 +411,3 @@ private fun SeekIntervalButton(
         )
     }
 }
-
-/**
- * Thin buffering spinner (2.5 dp stroke, 36 dp arc, 1.1s linear rotation).
- */
