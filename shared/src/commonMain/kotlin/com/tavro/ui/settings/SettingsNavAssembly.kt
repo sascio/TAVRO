@@ -3,6 +3,8 @@
 // Round25 CX: Plugins page landed (presence/state seam), landed flag flipped.
 // Round26 DB: RepoPlugins sub-page landed (opaque repositoryId seam; route
 // carries no encoded manifest URL), rootRow=false, kids-hidden like Plugins.
+// Round27 DF: Integrations page landed (presence-only seam; key/token
+// presence booleans, secret/identity caller-side), landed flag flipped.
 // Pure navigation model for the settings root. No identity, profile, secret,
 // GiftModels/StreamModels, entry or DI binding: callers pass only isKids and
 // resolve every page through slots (see SettingsRootAssembly.kt).
@@ -22,7 +24,7 @@ import com.tavro.ui.settings.models.SettingsSearchEntry
  * title/subtitle in the root assembly.
  *
  * [landed] means a page composable exists in shared commonMain at head
- * d8ccd1a + round26 DB RepoPlugins. Unlanded destinations (Integrations, Gifts)
+ * e285e93 + round27 DF Integrations. Unlanded destinations (Gifts)
  * render only through a caller-supplied slot; Gifts additionally stays held
  * (GiftModels) and must never be bound here.
  */
@@ -44,7 +46,7 @@ enum class SettingsDestination(
     LayoutDetails(SettingsPage.LayoutDetails.route, SettingsPage.LayoutDetails, SettingsCategory.General, landed = true, rootRow = false),
     CatalogRegions("settings/catalog_regions", null, SettingsCategory.General, landed = true, rootRow = false),
     Typography("settings/typography", null, SettingsCategory.General, landed = true, rootRow = false),
-    Integrations(SettingsPage.Integrations.route, SettingsPage.Integrations, SettingsCategory.Ecosystem, landed = false, hiddenForKids = true),
+    Integrations(SettingsPage.Integrations.route, SettingsPage.Integrations, SettingsCategory.Ecosystem, landed = true, hiddenForKids = true),
     Plugins(SettingsPage.Plugins.route, SettingsPage.Plugins, SettingsCategory.Ecosystem, landed = true, hiddenForKids = true),
     // Sub-page of Plugins, reached via onNavigateToRepo(opaqueId); the route
     // is a bare constant -- the manifest URL is never encoded into navigation.

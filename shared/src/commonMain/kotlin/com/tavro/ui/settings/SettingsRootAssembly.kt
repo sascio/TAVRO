@@ -1,4 +1,7 @@
 // Expert CP round23 settings wiring (sascio): head 176cfa2, PR77 68c7dd0 census.
+// Round27 DF: Integrations defaults to the landed presence-only page; a
+// caller owning real integrations state MUST still override
+// slots.integrations (default: nothing connected, no-op actions).
 // Round26 DB: RepoPlugins defaults to the landed empty-state page (bare
 // repositoryId); a caller owning a real repository MUST override
 // slots.repoPlugins (and slots.plugins, to pass the opaque id through).
@@ -9,8 +12,8 @@
 // owning real storage state MUST still override slots.storage.
 // Settings root + page dispatch assembly with caller-resolved page slots.
 // Identity/secret binding is deliberately absent: Account and TvCompanion
-// render only through caller slots, unlanded pages (Integrations,
-// Gifts-held) likewise, and every other landed page (Plugins/Storage incl.)
+// render only through caller slots, unlanded pages (Gifts-held) likewise,
+// and every other landed page (Integrations/Plugins/Storage incl.)
 // defaults to its landed composable with onBack (+ cross-navigation) wired. Callers that own
 // real state MUST override the slot for that page, otherwise the landed
 // page's default no-op callbacks apply. Unwired, compile UNVERIFIED.
@@ -32,6 +35,7 @@ import com.tavro.ui.settings.pages.AboutSettingsPage
 import com.tavro.ui.settings.pages.AppearanceSettingsPage
 import com.tavro.ui.settings.pages.CatalogRegionsSettingsPage
 import com.tavro.ui.settings.pages.HelpAndFeedbackSettingsPage
+import com.tavro.ui.settings.pages.IntegrationsSettingsPage
 import com.tavro.ui.settings.pages.LayoutSettingsPage
 import com.tavro.ui.settings.pages.PlaybackSettingsPage
 import com.tavro.ui.settings.pages.PluginsSettingsPage
@@ -56,7 +60,9 @@ typealias SettingsPageSlot = @Composable (onBack: () -> Unit) -> Unit
 /**
  * Optional per-destination overrides. Null = landed default where one is
  * safe, placeholder where identity/state binding is required (Account,
- * TvCompanion) or the page has not landed (Integrations, Gifts).
+ * TvCompanion) or the page has not landed (Gifts). Integrations defaults
+ * to presence-only empty state, so a caller with real key/token presence
+ * must override [SettingsPageSlots.integrations].
  * Storage defaults to its landed page with view-model-initial state, so a
  * caller with real telemetry must override [SettingsPageSlots.storage];
  * Plugins likewise defaults to empty presence/state, so a caller with
@@ -202,7 +208,8 @@ fun SettingsPageAssembly(
             slots.typography?.invoke(onBack)
                 ?: TypographySettingsPage(onBack = onBack, modifier = modifier)
         SettingsDestination.Integrations ->
-            slots.integrations?.invoke(onBack) ?: SettingsSlotPlaceholder(destination, onBack, modifier)
+            slots.integrations?.invoke(onBack)
+                ?: IntegrationsSettingsPage(onBack = onBack, modifier = modifier)
         SettingsDestination.Plugins ->
             slots.plugins?.invoke(onBack)
                 ?: PluginsSettingsPage(

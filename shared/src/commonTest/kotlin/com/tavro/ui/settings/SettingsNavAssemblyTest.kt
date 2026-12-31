@@ -1,6 +1,6 @@
 // Expert CP round23 settings wiring (sascio). Compile UNVERIFIED; CI gate.
-// Pins the settings destination census at head d8ccd1a + round26 DB
-// (RepoPlugins sub-page landed): routes, landed vs
+// Pins the settings destination census at head e285e93 + round27 DF
+// (Integrations page landed, presence-only): routes, landed vs
 // slot-only pages, kids visibility, root sections and search filtering.
 package com.tavro.ui.settings
 
@@ -31,7 +31,6 @@ class SettingsNavAssemblyTest {
         val unlanded = SettingsDestination.entries.filter { !it.landed }.toSet()
         assertEquals(
             setOf(
-                SettingsDestination.Integrations,
                 SettingsDestination.Gifts,
             ),
             unlanded,
@@ -48,6 +47,10 @@ class SettingsNavAssemblyTest {
         assertTrue(SettingsDestination.RepoPlugins.landed)
         assertTrue(SettingsDestination.RepoPlugins.hiddenForKids)
         assertFalse(SettingsDestination.RepoPlugins.rootRow)
+        // Integrations: landed presence-only page, still kids-hidden root row.
+        assertTrue(SettingsDestination.Integrations.landed)
+        assertTrue(SettingsDestination.Integrations.hiddenForKids)
+        assertTrue(SettingsDestination.Integrations.rootRow)
     }
 
     @Test
