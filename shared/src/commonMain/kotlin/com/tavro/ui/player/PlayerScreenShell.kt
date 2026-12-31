@@ -31,6 +31,27 @@
 // compiling) — the screen caller MUST wire all four, otherwise the
 // visible cluster buttons are dead. onTryAnotherSource /
 // playPauseFocusRequester forward BM's optional seams untouched.
+// Expert BU round18 (sascio): remaining landed HUD layers now compose
+// in the shell in app z-order — Layer 5 gradients + Layer 6 top bar
+// (app L818-862), Layer 8 bottom controls (app L934-997, direct
+// PlayerBottomControls; the app wrapper's high-frequency progress-flow
+// leaf collection stays caller work, positions come from uiState),
+// Layer 9.5 unlock circle (app L999-1010), Layer 10 pinch/quality
+// badge (app L864-871/L1012-1020) and Layer 12 resume snackbar (app
+// L1143-1156); derivations in PlayerShellLayerLogic. The [controls]
+// slot now only carries gestures, sheets and the side-panel (gesture
+// HUD state is not in PlayerUiState — not invented). All new callbacks
+// are defaulted (nullable where the landed child hides its affordance
+// on null) ONLY for source compatibility — the screen caller MUST wire
+// them, otherwise visible top/bottom buttons are dead; onBack,
+// onToggleEpisodeSelector, scrub and panel-open callbacks especially.
+// Caller-owned state forwarded as params: showRemainingTime (app local
+// state), showUnlockButton (gesture-raised in app), isPipSupported
+// (platform). Top-bar audio/subtitles and bottom audio/subtitles are
+// distinct params because :app opens different panels from each
+// (AUDIO_SUBTITLES vs AUDIO). Window-inset/cutout padding and the
+// overlay-lift animation stay out until window wiring lands, matching
+// the existing shell overlays.
 // Cast/TV sheets, window/immersive/brightness/PiP platform effects
 // and R.string labels stay platform/app work (K7 child batches/K8).
 // No LocalContext/getInstance/media3/android imports. Stateless: caller
@@ -69,6 +90,47 @@ fun PlayerScreenShell(
     onSeekRelative: (deltaMs: Long) -> Unit = {},
     onTryAnotherSource: (() -> Unit)? = null,
     playPauseFocusRequester: FocusRequester? = null,
+    // Top-bar callbacks (app L841-861): defaulted for source
+    // compatibility only — caller must wire (see header). Nullable
+    // where the landed child hides its affordance on null.
+    onBack: () -> Unit = {},
+    onToggleLock: (() -> Unit)? = null,
+    onServerClick: () -> Unit = {},
+    onToggleEpisodeSelector: () -> Unit = {},
+    onTopAudioSubtitlesClick: () -> Unit = {},
+    onCastClick: (() -> Unit)? = null,
+    onOverflowClick: () -> Unit = {},
+    isPipSupported: Boolean = false,
+    onEnterPip: (() -> Unit)? = null,
+    // Bottom-controls callbacks (app L960-996), same rule. The bottom
+    // next-episode button reuses [onNextEpisode] above (app wires both
+    // to playNextEpisode); cast reuses [onCastClick] (app opens the
+    // same cast sheet from top bar and bottom dock).
+    showRemainingTime: Boolean = true,
+    onToggleRemainingTime: () -> Unit = {},
+    onScrubStart: (positionMs: Long) -> Unit = {},
+    onScrubProgress: (positionMs: Long) -> Unit = {},
+    onScrubEnd: (positionMs: Long) -> Unit = {},
+    onOpenEpisodes: (() -> Unit)? = null,
+    onOpenSources: (() -> Unit)? = null,
+    onSelectServer: ((ServerSourceOption) -> Unit)? = null,
+    onOpenSpeed: () -> Unit = {},
+    onOpenAudioSubtitles: () -> Unit = {},
+    onOpenQuality: (() -> Unit)? = null,
+    onOpenAudio: (() -> Unit)? = null,
+    onOpenSubtitles: (() -> Unit)? = null,
+    onOpenExternalPlayer: (() -> Unit)? = null,
+    onCycleAspectRatio: (() -> Unit)? = null,
+    onSelectAspectRatio: ((AspectRatioMode) -> Unit)? = null,
+    onSelectVideoDecoderMode: ((VideoDecoderMode) -> Unit)? = null,
+    onSelectSpeed: ((Float) -> Unit)? = null,
+    onLockScreen: (() -> Unit)? = null,
+    onOpenSettings: () -> Unit = {},
+    // Unlock / HUD-toast / resume callbacks (app L999-1020/L1143-1152).
+    showUnlockButton: Boolean = false,
+    onUnlocked: () -> Unit = {},
+    onDismissHudToast: () -> Unit = {},
+    onStartOver: () -> Unit = {},
     controls: @Composable BoxScope.(PlayerUiState) -> Unit = {},
 ) {
     // Screen-layer derivations, verbatim app L530-532 / L818.
@@ -87,15 +149,68 @@ fun PlayerScreenShell(
         isScreenLocked = uiState.isScreenLocked,
         isEpisodeOverlayActive = isEpisodeOverlayActive,
     )
+    // Layer derivations, verbatim app L864-888 / L996.
+    val activeHudToast = playerActiveHudToast(
+        isEpisodeOverlayActive = isEpisodeOverlayActive,
+        isFastForwarding2x = uiState.isFastForwarding2x,
+        hasFailoverNotice = uiState.failoverNotice != null,
+        pinchAspectToast = uiState.pinchAspectToast,
+        qualityIndicatorToast = uiState.qualityIndicatorToast,
+    )
+    val isSkipOverlayVisible =
+        (uiState.showSkipIntro || uiState.showSkipOutro) &&
+            !uiState.isScreenLocked && !uiState.isLiveStream &&
+            !isEpisodeOverlayActive
+    val hideRightQuickPills = playerHideRightQuickPills(
+        isSkipOverlayVisible = isSkipOverlayVisible,
+        showUpNextCard = uiState.showUpNextCard,
+        isLiveStream = uiState.isLiveStream,
+    )
 
     Box(modifier = modifier.fillMaxSize()) {
         // Surface first: actual attaches during apply, overlays compose
         // above it (HeroTrailerPlayer attach-before-load precedent).
         PlayerSurface(player, Modifier.fillMaxSize())
 
+        // Layer 5: top & bottom soft gradients (app L819-826).
+        PlayerTopGradient(
+            visible = showHud,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+        PlayerBottomGradient(
+            visible = showHud,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+
+        // Layer 6: top bar (app L829-862). onServerClick is not wired
+        // in :app either (child default); forwarded for the caller.
+        PlayerTopBar(
+            visible = showHud,
+            isScrubbing = uiState.isScrubbing,
+            title = uiState.mediaTitle,
+            subtitle = uiState.episodeTitle,
+            isTvSeries = isMultiEpisode,
+            isLiveStream = uiState.isLiveStream,
+            seasonNumber = uiState.seasonNumber,
+            episodeNumber = uiState.episodeNumber,
+            isEpisodeSelectorOpen = uiState.isEpisodeSelectorOpen,
+            isOfflinePlayback = uiState.isOfflinePlayback,
+            selectedServer = uiState.selectedServer,
+            isScreenLocked = uiState.isScreenLocked,
+            onToggleLock = onToggleLock,
+            onServerClick = onServerClick,
+            onToggleEpisodeSelector = onToggleEpisodeSelector,
+            onAudioSubtitlesClick = onTopAudioSubtitlesClick,
+            onCastClick = onCastClick ?: {},
+            onOverflowClick = onOverflowClick,
+            isPipSupported = isPipSupported,
+            onEnterPip = onEnterPip,
+            onBack = onBack,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+
         // Layer 7/7.5: center cluster + standalone buffering spinner
-        // (+ P2P badge slots), below the [controls] children that
-        // carry app Layer 8 bottom controls.
+        // (+ P2P badge slots), below the Layer 8 bottom controls.
         PlayerCenterAssembly(
             uiState = uiState,
             showHud = showHud,
@@ -109,7 +224,90 @@ fun PlayerScreenShell(
             playPauseFocusRequester = playPauseFocusRequester,
         )
 
+        // Layer 8: bottom controls (app L934-997). Positions come from
+        // uiState; the app wrapper's progress-flow leaf collection is
+        // caller work (see header). selectedQuality is non-null in
+        // state, nullable in the child — forwarded as-is.
+        PlayerBottomControls(
+            visible = showHud,
+            isScrubbing = uiState.isScrubbing,
+            currentPositionMs = uiState.currentPositionMs,
+            durationMs = uiState.durationMs,
+            bufferedPositionMs = uiState.bufferedPositionMs,
+            scrubPositionMs = uiState.scrubPositionMs,
+            playbackSpeed = uiState.playbackSpeed,
+            isTvSeries = isMultiEpisode,
+            isLiveStream = uiState.isLiveStream,
+            hasNextEpisode = uiState.hasNextEpisode,
+            mediaTitle = uiState.mediaTitle,
+            episodeTitle = uiState.episodeTitle,
+            seasonNumber = uiState.seasonNumber,
+            episodeNumber = uiState.episodeNumber,
+            serverName = uiState.selectedServer?.serverName,
+            logoUrl = uiState.logoUrl,
+            genres = uiState.genres,
+            rating = uiState.rating,
+            contentRating = uiState.contentRating,
+            showRemainingTime = showRemainingTime,
+            aspectRatioMode = uiState.aspectRatioMode,
+            videoDecoderMode = uiState.videoDecoderMode,
+            activeVideoDecoderName = uiState.activeVideoDecoderName,
+            selectedServer = uiState.selectedServer,
+            selectedQuality = uiState.selectedQuality,
+            availableServers = uiState.availableServers,
+            activeSidePanel = uiState.activeSidePanel,
+            isEpisodeSelectorOpen = uiState.isEpisodeSelectorOpen,
+            sleepTimerRemainingSeconds = uiState.sleepTimerRemainingSeconds,
+            onToggleRemainingTime = onToggleRemainingTime,
+            onScrubStart = onScrubStart,
+            onScrubProgress = onScrubProgress,
+            onScrubEnd = onScrubEnd,
+            onOpenEpisodes = onOpenEpisodes,
+            onOpenSources = onOpenSources,
+            onSelectServer = onSelectServer,
+            onOpenSpeed = onOpenSpeed,
+            onOpenAudioSubtitles = onOpenAudioSubtitles,
+            onOpenQuality = onOpenQuality,
+            onOpenAudio = onOpenAudio,
+            onOpenSubtitles = onOpenSubtitles,
+            onOpenExternalPlayer = onOpenExternalPlayer,
+            onEnterPip = onEnterPip,
+            onOpenCast = onCastClick,
+            onCycleAspectRatio = onCycleAspectRatio,
+            onSelectAspectRatio = onSelectAspectRatio,
+            onSelectVideoDecoderMode = onSelectVideoDecoderMode,
+            onSelectSpeed = onSelectSpeed,
+            onLockScreen = onLockScreen,
+            onOpenSettings = onOpenSettings,
+            onNextEpisode = onNextEpisode,
+            subtitlesActive = playerSubtitlesActive(
+                selectedSubtitleId = uiState.selectedSubtitle.id,
+                selectedSubtitleLabel = uiState.selectedSubtitle.label,
+            ),
+            hideRightQuickPills = hideRightQuickPills,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+
+        // Remaining [controls] children: gestures, sheets, side-panel.
         controls(uiState)
+
+        // Layer 9.5: unlock circle (app L999-1010); cutout inset stays
+        // with window wiring, start padding kept.
+        PlayerUnlockCircle(
+            visible = uiState.isScreenLocked && showUnlockButton,
+            onUnlocked = onUnlocked,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = Dimens.spacing24),
+        )
+
+        // Layer 10: pinch aspect / quality HUD badge (app L1012-1020).
+        PinchAspectBadge(
+            label = activeHudToast,
+            controlsVisible = showHud,
+            onDismissed = onDismissHudToast,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
 
         FailoverPill(
             notice = if (uiState.isFastForwarding2x || isEpisodeOverlayActive) {
@@ -124,9 +322,7 @@ fun PlayerScreenShell(
 
         val isOutro = uiState.showSkipOutro
         SkipIntroOverlay(
-            visible = (uiState.showSkipIntro || uiState.showSkipOutro) &&
-                !uiState.isScreenLocked && !uiState.isLiveStream &&
-                !isEpisodeOverlayActive,
+            visible = isSkipOverlayVisible,
             isOutro = isOutro,
             skipLabel = if (isOutro) "Skip Outro" else uiState.skipIntroLabel,
             onSkip = { if (isOutro) onSkipOutro() else onSkipIntro() },
@@ -148,6 +344,20 @@ fun PlayerScreenShell(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = Dimens.spacing24, bottom = Dimens.spacing24),
+        )
+
+        // Layer 12: resume notice snackbar (app L1143-1156); inset and
+        // overlay-lift stay with window wiring (see header).
+        ResumeNoticeSnackbar(
+            resumeNotice = if (isEpisodeOverlayActive) {
+                null
+            } else {
+                uiState.resumeNotice
+            },
+            onStartOver = onStartOver,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = Dimens.spacing24, bottom = Dimens.spacing24),
         )
     }
 }
