@@ -40,7 +40,7 @@ import java.util.TreeMap
  *    [onResolvedUrl]) — the sequential engine itself is a later lane;
  *    bind conscious no-ops only if pinning is truly not wanted.
  *
- * NOT in this batch (later lanes, census in REPORT): sequential/*,
+ * NOT in this batch (later lanes, census in REPORT): sequential package,
  * SeekableExtractorsFactory, cache manager, AudioDsp, Cast,
  * YoutubeChunked. No quality/height cap is applied anywhere here.
  * Unwired: AndroidTavroPlayer still builds its plain factory; the

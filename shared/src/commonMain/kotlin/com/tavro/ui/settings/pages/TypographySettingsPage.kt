@@ -1028,6 +1028,7 @@ private fun SavedCustomFontRow(
 }
 
 /** Exact preset preview mapping formerly on the core model; UI-side only. */
+@Composable
 private fun AppFontPreset.previewFontFamily(): FontFamily = when (this) {
     AppFontPreset.CINEMA_MIX -> JetBrainsSansFontFamily
     AppFontPreset.INTER_CLASSIC -> InterFontFamily
