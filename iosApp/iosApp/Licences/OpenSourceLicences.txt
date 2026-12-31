@@ -57,3 +57,12 @@ Bundled MPVKit components (28 XCFramework targets, all static-linked;
 Per-component licence texts: see COMPONENT-LICENCES.txt in this folder.
 That file must be completed from upstream MPVKit manifests and verified
 before any distribution; until then this notice is not ship-complete.
+
+Bundled fonts (synced into the app via Compose resources):
+- Inter — SIL Open Font License 1.1; full text in Inter-OFL.txt.
+- Oswald — SIL Open Font License 1.1; full text in Oswald-OFL.txt.
+- JetBrains Sans font files are also synced into the app, but no
+  licence text for them exists in the repository yet; that text must
+  be added to this folder (from the upstream JetBrains Sans release)
+  before any distribution. Until then this notice is not
+  ship-complete for fonts either.

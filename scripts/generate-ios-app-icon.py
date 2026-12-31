@@ -18,6 +18,17 @@ icon over generating one.
 
 Usage:
     python3 scripts/generate-ios-app-icon.py [source.png] [output.png]
+    python3 scripts/generate-ios-app-icon.py --check [icon.png]
+
+--check validates an existing icon without regenerating it: exactly
+1024x1024, no alpha channel / fully opaque, and not blank (the mark
+must actually be present). Expert R round 4: previously only the
+source size was checked, never opacity or that the mark survived, so
+a transparent or blank icon could pass into the .app (Expert N gap 6;
+scripts/verify-ipa-gate.py now checks the icon inside the built IPA
+the same way). Generation also self-checks its output and writes
+atomically, so a failed run never leaves a half-written icon that the
+build script would then prefer over regenerating.
 
 Requires Pillow. The IPA build script falls back to macOS
 `sips` (plain upscale) when Pillow is unavailable, so CI never blocks on
@@ -41,10 +52,37 @@ SIZE = 1024
 SUPERSAMPLE = 4096
 
 
+def check(icon_path: Path) -> None:
+    """Fail unless icon_path is a 1024x1024, opaque, non-blank PNG."""
+    if not icon_path.is_file():
+        raise SystemExit(f"icon not found: {icon_path}")
+    with Image.open(icon_path) as icon:
+        if icon.format != "PNG":
+            raise SystemExit(f"icon is not PNG: {icon.format}")
+        if icon.size != (SIZE, SIZE):
+            raise SystemExit(f"icon must be {SIZE}x{SIZE}, got {icon.size}")
+        if "A" in icon.getbands() or "transparency" in icon.info:
+            alpha = icon.convert("RGBA").getchannel("A")
+            if alpha.getextrema()[0] != 255:
+                raise SystemExit("icon has transparency; iOS app icons must be opaque")
+        # Non-blank: some pixels near brand red, corners near black.
+        rgb = icon.convert("RGB")
+        red_max = rgb.getchannel("R").getextrema()[1]
+        corners = [rgb.getpixel(p) for p in
+                   ((0, 0), (SIZE - 1, 0), (0, SIZE - 1), (SIZE - 1, SIZE - 1))]
+        if red_max < 200:
+            raise SystemExit(f"icon looks blank: max red channel {red_max}, mark missing")
+        if any(max(c) > 32 for c in corners):
+            raise SystemExit(f"icon corners must be near-black background, got {corners}")
+    print(f"icon OK: {icon_path} ({SIZE}x{SIZE}, opaque, mark present)")
+
+
 def generate(source: Path, output: Path) -> None:
     src = Image.open(source).convert("RGB")
     if src.width != src.height:
         raise SystemExit(f"source icon is not square: {src.size}")
+    if src.width < 512:
+        raise SystemExit(f"source icon too small to derive 1024px from: {src.size}")
     # Red channel = coverage of the mark (background is pure black).
     mask = src.getchannel("R").resize(
         (SUPERSAMPLE, SUPERSAMPLE), Image.LANCZOS
@@ -62,11 +100,17 @@ def generate(source: Path, output: Path) -> None:
         mask,
     )
     output.parent.mkdir(parents=True, exist_ok=True)
-    icon.save(output, format="PNG")
+    tmp = output.with_suffix(".png.tmp")
+    icon.save(tmp, format="PNG")
+    check(tmp)
+    tmp.replace(output)
     print(f"wrote {output} ({SIZE}x{SIZE}, opaque, from {source})")
 
 
 if __name__ == "__main__":
-    source = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_SOURCE
-    output = Path(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_OUTPUT
-    generate(source, output)
+    if len(sys.argv) > 1 and sys.argv[1] == "--check":
+        check(Path(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_OUTPUT)
+    else:
+        source = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_SOURCE
+        output = Path(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_OUTPUT
+        generate(source, output)

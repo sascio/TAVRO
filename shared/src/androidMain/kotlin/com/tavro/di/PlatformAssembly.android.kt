@@ -10,10 +10,6 @@ package com.tavro.di
 import android.content.Context
 import com.tavro.core.CorePaths
 import com.tavro.core.KeystoreSecretStore
-import com.tavro.core.TavroCore
-import com.tavro.core.TavroStoreNames
-import com.tavro.core.createCustomAvatarStore
-import com.tavro.core.createNamedKeyValueStore
 import com.tavro.core.registerTavroAndroidContext
 import java.util.UUID
 
@@ -23,27 +19,17 @@ import java.util.UUID
  * core.loadPrefsAndProfiles() before UI reads state. A second container
  * over the same named stores would split StateFlow state.
  *
- * One secrets instance is shared by AppContainer.secrets and
- * CoreStores.secrets; preferences/profiles use the distinct named
- * stores. The other six TavroCore slots keep loud TODO defaults.
+ * Android-only parts stay here: Context registration (the named-store
+ * actual fails loud without it) and Keystore secrets with legacy
+ * migration OFF. Shared wiring (distinct named stores, one secrets
+ * instance, avatar cycle, loud-TODO slots) is [assembleAppContainer].
  */
 fun createAndroidAppContainer(paths: CorePaths, context: Context): AppContainer {
     registerTavroAndroidContext(context)
     val secrets = KeystoreSecretStore(context.applicationContext, legacy = null)
-    var coreRef: TavroCore? = null
-    val avatars = createCustomAvatarStore(
-        paths,
-        createNamedKeyValueStore(paths, TavroStoreNames.CUSTOM_AVATARS),
-    ) { inUseAvatarFileNames(coreRef) }
-    val core = TavroCoreImpl(
-        CoreStores(
-            settings = createNamedKeyValueStore(paths, TavroStoreNames.SETTINGS),
-            profilesStore = createNamedKeyValueStore(paths, TavroStoreNames.PROFILES),
-            secrets = secrets,
-            avatars = avatars,
-            newId = { UUID.randomUUID().toString() },
-        ),
+    return assembleAppContainer(
+        paths = paths,
+        secrets = secrets,
+        newId = { UUID.randomUUID().toString() },
     )
-    coreRef = core
-    return AppContainer(coreFactory = { core }, secretStoreFactory = { secrets })
 }

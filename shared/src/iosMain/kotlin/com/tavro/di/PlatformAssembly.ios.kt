@@ -8,10 +8,6 @@ package com.tavro.di
 
 import com.tavro.core.CorePaths
 import com.tavro.core.KeychainSecretStore
-import com.tavro.core.TavroCore
-import com.tavro.core.TavroStoreNames
-import com.tavro.core.createCustomAvatarStore
-import com.tavro.core.createNamedKeyValueStore
 import platform.Foundation.NSUUID
 
 /**
@@ -20,27 +16,14 @@ import platform.Foundation.NSUUID
  * core.loadPrefsAndProfiles() before UI reads state. A second container
  * over the same named stores would split StateFlow state.
  *
- * One secrets instance is shared by AppContainer.secrets and
- * CoreStores.secrets; preferences/profiles use the distinct named
- * stores. The other six TavroCore slots keep loud TODO defaults.
- * NSUUID().UUIDString spelling follows earlier staging; CI verifies.
+ * iOS-only parts stay here: Keychain secrets and NSUUID ids
+ * (NSUUID().UUIDString spelling follows earlier staging; CI verifies).
+ * Shared wiring (distinct named stores, one secrets instance, avatar
+ * cycle, loud-TODO slots) is [assembleAppContainer].
  */
-fun createIosAppContainer(paths: CorePaths): AppContainer {
-    val secrets = KeychainSecretStore()
-    var coreRef: TavroCore? = null
-    val avatars = createCustomAvatarStore(
-        paths,
-        createNamedKeyValueStore(paths, TavroStoreNames.CUSTOM_AVATARS),
-    ) { inUseAvatarFileNames(coreRef) }
-    val core = TavroCoreImpl(
-        CoreStores(
-            settings = createNamedKeyValueStore(paths, TavroStoreNames.SETTINGS),
-            profilesStore = createNamedKeyValueStore(paths, TavroStoreNames.PROFILES),
-            secrets = secrets,
-            avatars = avatars,
-            newId = { NSUUID().UUIDString },
-        ),
+fun createIosAppContainer(paths: CorePaths): AppContainer =
+    assembleAppContainer(
+        paths = paths,
+        secrets = KeychainSecretStore(),
+        newId = { NSUUID().UUIDString },
     )
-    coreRef = core
-    return AppContainer(coreFactory = { core }, secretStoreFactory = { secrets })
-}
