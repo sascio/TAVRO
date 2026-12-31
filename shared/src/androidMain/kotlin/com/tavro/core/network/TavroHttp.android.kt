@@ -25,17 +25,22 @@ fun createAndroidTavroHttp(profile: TavroHttpProfile, okHttpClient: OkHttpClient
     )
 
 /**
- * Default Android client in :shared: plain OkHttp engine, NO DohDns.
- * DohDns (DoH/pool/cache/interceptors) still lives in :core android
- * sources and has not moved to :shared, so this actual deliberately
- * does not bind it. Until DohDns moves (or the wiring slice injects
- * its client via [createAndroidTavroHttp] / [asTavroHttp]), callers
- * using the default get system DNS and no disk cache — a documented
- * divergence from :core, where the default was DohDns-configured.
- * Nothing in :shared calls this yet (unwired port, sascio).
+ * Default Android client: the standard DohDns-configured OkHttpClient,
+ * exactly what AniSkipClient/SubDlClient built for themselves before
+ * Wave 1 (Expert CQ, sascio: DohDns now in :shared androidMain, so
+ * this actual reaches parity with :core, closing the plain-OkHttp
+ * divergence Expert CM documented). Clients that deliberately used a
+ * different transport (e.g. FeedbackHubClient's plain client, no
+ * DoH/telemetry) inject their own via [createAndroidTavroHttp]
+ * instead of silently gaining DohDns. Telemetry note: the bound
+ * client carries bandwidth/vault telemetry only if the wiring slice
+ * has called DohDns.bindTelemetry first (see DohDns KDoc); nothing
+ * binds it yet and nothing in :shared calls this yet (unwired).
  */
 actual fun createTavroHttpClient(profile: TavroHttpProfile): HttpClient =
-    HttpClient(OkHttp).configured(profile)
+    HttpClient(OkHttp) {
+        engine { preconfigured = DohDns.createOkHttpClient() }
+    }.configured(profile)
 
 /**
  * Wrap an existing OkHttpClient as a [TavroHttp] without changing what
@@ -85,3 +90,30 @@ fun OkHttpClient.asTavroHttp(
         return wrapper
     }
 }
+
+// DohDns.metadataClient changes identity once initHttpCache() installs
+// the disk-cache/ForceCache derived client, and the pre-migration code
+// read the getter per call so it always picked the cached variant.
+// Resolving per call here preserves that; asTavroHttp's identity cache
+// keeps it cheap.
+
+/** TmdbBridge / ProviderRepository transport: DohDns.metadataClient under the seam. */
+fun metadataTavroHttp(): TavroHttp =
+    DohDns.metadataClient.asTavroHttp(TavroHttpProfiles.tmdbMetadata)
+
+/** TmdbMediaExtrasClient transport: same metadata client, its 8s/10s profile. */
+fun tmdbExtrasTavroHttp(): TavroHttp =
+    DohDns.metadataClient.asTavroHttp(TavroHttpProfiles.tmdbExtras)
+
+/**
+ * AniListClient transport (Wave 7): the same DohDns.metadataClient
+ * TavroApp always injected into AniList, under the metadata profile.
+ * TavroApp calls this once at startup, exactly where it used to pass
+ * DohDns.metadataClient itself, so the captured underlying client is
+ * the same one AniList always used; asTavroHttp's identity cache keeps
+ * the wrapper stable for that client. The per-attempt 10s cap
+ * AniList sets on every request sits below both profile timeouts, so
+ * attempt behaviour matches the pre-migration client.
+ */
+fun aniListTavroHttp(): TavroHttp =
+    DohDns.metadataClient.asTavroHttp(TavroHttpProfiles.metadata)
