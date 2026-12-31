@@ -143,7 +143,7 @@ android {
             // isolated forks in parallel (same setting as :core) so the
             // full Robolectric suite finishes inside the 90-minute bound
             // instead of timing out serially near the Search tests.
-            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(2)
+            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(2, 3)
             // Bound a hanging test class instead of stalling CI for hours
             // (PR40: :app:testDebugUnitTest hung 3 attempts at head 7d3a425).
             // "started" events name the last-started class in the CI log.
