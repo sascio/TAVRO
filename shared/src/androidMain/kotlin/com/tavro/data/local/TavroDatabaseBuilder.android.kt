@@ -11,7 +11,6 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.tavro.core.TavroStorageIdentity
-import com.tavro.core.requireContext
 
 /**
  * Builder for the shipped database file, install-over exact:
@@ -41,7 +40,30 @@ fun tavroDatabaseBuilder(context: Context): RoomDatabase.Builder<TavroDatabase> 
     )
 }
 
-/** In-memory builder actual (fix-forward, sascio): Android Room has no
- * reified overload; context from the registered app context. */
+/**
+ * In-memory builder actual (Expert EK fix, sascio): context-free factory
+ * overload, no registered-context dependency. The previous actual called
+ * `Room.inMemoryDatabaseBuilder(requireContext(), TavroDatabase::class.java)`,
+ * and androidUnitTest never registers a context (no Robolectric in
+ * :shared), so every commonTest Room round-trip died at
+ * `error("registerTavroAndroidContext...")` — IllegalStateException x8 at
+ * head a527239. Room 2.8.5 also exposes
+ * `inMemoryDatabaseBuilder(factory)` (the common KMP overload): the
+ * factory hands Room the KSP-generated constructor directly, and with
+ * BundledSQLiteDriver set by buildTavroDatabase no Context is consulted
+ * to open an in-memory database. This removes the hidden
+ * register-before-use ordering from a test-only path, matching the file
+ * builder above, which takes its Context explicitly.
+ *
+ * This does NOT make the round-trips runnable in androidUnitTest: the
+ * bundled driver's native lib (libsqliteJni.so) ships as Android-ABI
+ * slices in the AAR, which a host JVM cannot load (Robolectric does not
+ * change that — it shadows framework classes, not app .so files). The
+ * three Room test classes are therefore excluded from the Android host
+ * unit-test task in shared/build.gradle.kts and run on JVM + iOS
+ * simulator, where the same generated DAOs, driver and SQLite execute;
+ * Android runtime proof belongs to an instrumented test, where this
+ * actual now works without any registration step.
+ */
 actual fun inMemoryTavroDatabaseBuilder(): RoomDatabase.Builder<TavroDatabase> =
-    Room.inMemoryDatabaseBuilder(requireContext(), TavroDatabase::class.java)
+    Room.inMemoryDatabaseBuilder<TavroDatabase> { TavroDatabaseConstructor.initialize() }

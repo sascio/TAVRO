@@ -104,36 +104,37 @@ fun buildTavroDatabase(builder: RoomDatabase.Builder<TavroDatabase>): TavroDatab
 
 /**
  * Platform in-memory builder, expect/actual because Room 2.8 splits
- * this API by target: the reified `Room.inMemoryDatabaseBuilder<T>()`
- * exists only on iOS/JVM, while Android exposes only
- * `Room.inMemoryDatabaseBuilder(context, klass)` — calling the reified
- * form from commonMain is exactly the :115 compile error on
- * :shared:compileDebugKotlinAndroid (no value for 'context'/'klass').
- * There is no common overload to call, so the builder itself is the
- * platform seam, same shape as the tavroDatabaseBuilder siblings:
- * platform supplies the builder, [buildTavroDatabase] applies the
- * shared configuration once.
+ * this API by target: the no-arg reified
+ * `Room.inMemoryDatabaseBuilder<T>()` exists only on iOS/JVM, while
+ * Android's reified forms take a Context (or a factory, below) —
+ * calling the no-arg form from commonMain is exactly the :115 compile
+ * error on :shared:compileDebugKotlinAndroid (no value for
+ * 'context'/'klass'). So the builder itself is the platform seam,
+ * same shape as the tavroDatabaseBuilder siblings: platform supplies
+ * the builder, [buildTavroDatabase] applies the shared configuration
+ * once.
  *
- * Actuals belong in the existing sibling files (lead drops these in
- * with this change; without them the expect has no actual and every
- * target stays red):
- * - TavroDatabaseBuilder.ios.kt / .jvm.kt:
- *   `actual fun inMemoryTavroDatabaseBuilder(): RoomDatabase.Builder<TavroDatabase> =
- *        Room.inMemoryDatabaseBuilder<TavroDatabase>()`
- * - TavroDatabaseBuilder.android.kt:
- *   `actual fun inMemoryTavroDatabaseBuilder(): RoomDatabase.Builder<TavroDatabase> =
- *        Room.inMemoryDatabaseBuilder(requireContext(), TavroDatabase::class.java)`
- *   with `import com.tavro.core.requireContext`. Android is the one
- *   target whose builder demands a Context even though
- *   BundledSQLiteDriver does the opening; the registered-context
- *   accessor is used only here, test-only, because the expect
- *   signature cannot carry a Context the other targets do not have.
- *   The file builder above keeps its explicit-Context rule. Note
- *   androidUnitTest never registers a context (no Robolectric in
- *   :shared), so the commonTest round-trips compile on Android but
- *   fail loud at runtime there until the lead picks Robolectric,
- *   instrumented, or an Android-test exclusion — a runtime decision,
- *   not something to paper over with a fake Context.
+ * Actuals live in the existing sibling files:
+ * - TavroDatabaseBuilder.ios.kt / .jvm.kt: reified
+ *   `Room.inMemoryDatabaseBuilder<TavroDatabase>()`.
+ * - TavroDatabaseBuilder.android.kt: the context-free factory overload
+ *   `Room.inMemoryDatabaseBuilder<TavroDatabase> {
+ *   TavroDatabaseConstructor.initialize() }` (Expert EK fix, sascio).
+ *   The first Android actual used the registered-context accessor;
+ *   androidUnitTest registers nothing, so all 8 commonTest Room
+ *   round-trips threw IllegalStateException at head a527239. The
+ *   factory overload needs no Context because BundledSQLiteDriver does
+ *   the opening. The file builder keeps its explicit-Context rule.
+ *
+ * Where the round-trips run: JVM and iOS simulator execute them; the
+ * Android host unit-test task excludes the three Room test classes
+ * (shared/build.gradle.kts, with the reason recorded there) because
+ * the bundled driver's native lib is Android-ABI only and cannot load
+ * on a host JVM — Robolectric included. That is a host limitation, not
+ * a coverage decision: the same generated DAOs/driver/SQLite run on
+ * the other targets, the classes still compile for Android, and
+ * Android runtime proof is an instrumented-test job, for which the
+ * factory actual needs no registration step.
  */
 expect fun inMemoryTavroDatabaseBuilder(): RoomDatabase.Builder<TavroDatabase>
 

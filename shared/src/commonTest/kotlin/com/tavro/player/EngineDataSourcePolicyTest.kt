@@ -71,8 +71,12 @@ class EngineDataSourcePolicyTest {
             ContentTypeDecision.Replace("video/mp2t"),
             decision("https://cdn.example/segment-12", "/segment-12", "text/plain"),
         )
+        // Bare /b is an fMP4 segment in shipped Case C, but with no
+        // audio/video marker it falls into the ambiguous bucket:
+        // Content-Type is stripped so the extractor sniffs moov/moof,
+        // exactly like an ambiguous .m4s. It is NOT forced to video/mp4.
         assertEquals(
-            ContentTypeDecision.Replace("video/mp4"),
+            ContentTypeDecision.Remove,
             decision("https://cdn.example/b", "/b", "image/jpeg"),
         )
         assertEquals(

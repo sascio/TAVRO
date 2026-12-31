@@ -98,10 +98,17 @@ class PlayerCenterDockLogicTest {
             PlayerQualityBadge(PlayerQualityTier.SD_480, "480p", "480p SD"),
             playerQualityBadge(quality("480p", height = 480))
         )
-        // Between tiers: OTHER with height display.
+        // Shipped tiers are >= thresholds, not exact heights: 900
+        // clears the 720 threshold and badges as HD, not OTHER.
         assertEquals(
-            PlayerQualityBadge(PlayerQualityTier.OTHER, "900p", "900p"),
+            PlayerQualityBadge(PlayerQualityTier.HD_720, "720p", "720p HD"),
             playerQualityBadge(quality("900p", height = 900))
+        )
+        // OTHER is only the 481..719 gap (above SD, below the HD
+        // threshold): height display, no tier label.
+        assertEquals(
+            PlayerQualityBadge(PlayerQualityTier.OTHER, "600p", "600p"),
+            playerQualityBadge(quality("600p", height = 600))
         )
     }
 

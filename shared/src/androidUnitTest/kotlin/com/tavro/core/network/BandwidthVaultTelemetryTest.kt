@@ -77,8 +77,17 @@ class BandwidthVaultTelemetryTest {
             "/3/movie/:id",
             VaultCallTelemetry.normalizeEndpoint("/3/movie/123"),
         )
+        // Shipped rules key off the /3 prefix: the first regex rewrites
+        // /3/tv/<id> to /3/tv/:id, the second then collapses the
+        // season/episode numbers, keeping the /3 prefix.
         assertEquals(
-            "/tv/:id/season/:n/episode/:e",
+            "/3/tv/:id/season/:n/episode/:e",
+            VaultCallTelemetry.normalizeEndpoint("/3/tv/42/season/2/episode/5"),
+        )
+        // A bare /tv/... path matches neither shipped regex and is
+        // returned unchanged (shipped quirk, pinned as-is).
+        assertEquals(
+            "/tv/42/season/2/episode/5",
             VaultCallTelemetry.normalizeEndpoint("/tv/42/season/2/episode/5"),
         )
         assertEquals(

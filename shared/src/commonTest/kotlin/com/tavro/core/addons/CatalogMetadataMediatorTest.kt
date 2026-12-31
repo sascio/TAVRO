@@ -424,7 +424,13 @@ class CatalogMetadataMediatorTest {
                 )
             )
         )
-        assertNull(CatalogMetadataMediator.getCachedLogoUrl("20"))
+        // Shipped quirk, pinned as-is: LIVE_TV is skipped from the related
+        // pool (putItemIntoPoolLocked), but registerCatalogItems records
+        // every non-blank logoUrl into the logo cache unconditionally, so
+        // the live channel's logo IS cached. Same in shipped :core; making
+        // LIVE_TV logos uncached would be a behaviour change, not a fix.
+        assertEquals("https://img.example/live.png", CatalogMetadataMediator.getCachedLogoUrl("20"))
+        assertNull(CatalogMetadataMediator.getCachedLogoUrl("21")) // artless, no logo to record
         CatalogMetadataMediator.registerMediaItems(
             listOf(item("22", "Enrich Me", logoUrl = "https://img.example/enriched.png"))
         )

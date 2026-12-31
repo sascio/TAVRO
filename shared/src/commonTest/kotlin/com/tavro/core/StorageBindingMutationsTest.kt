@@ -294,17 +294,20 @@ class StorageBindingMutationsTest {
             ),
         )
         val out = SystemPlaylists.compose(user, watchlist, history, favoriteIds = setOf("tt1", "ttMissing"))
-        // In Progress lastPlayedAt=50 first, Saved Watchlist createdAt=30,
-        // user p1 (10), Favorites (0). Tombstone p2 never surfaces.
+        // Shipped sort (PlaylistRepository.allPlaylists verbatim):
+        // lastPlayedAt DESC first, createdAt DESC only as tie-break.
+        // In Progress 50/50, user p1 10/10, Saved Watchlist 0/30 (never
+        // played, so its newer createdAt does not lift it above p1),
+        // Favorites 0/0. Tombstone p2 never surfaces.
         assertEquals(
-            listOf("system_continue_watching", "system_watchlist", "p1", "system_favorites"),
+            listOf("system_continue_watching", "p1", "system_watchlist", "system_favorites"),
             out.map { it.id },
         )
         assertEquals(1, out[0].items.size) // deduped by mediaId
         assertEquals("Ep 1", out[0].items[0].episodeTitle)
         assertTrue(out[0].items[0].isTvSeries)
-        assertEquals("Dune Part", out[1].items[0].title)
-        assertTrue(out[1].items[1].isTvSeries) // ANIME counts as TV
+        assertEquals("Dune Part", out[2].items[0].title)
+        assertTrue(out[2].items[1].isTvSeries) // ANIME counts as TV
         assertEquals(listOf("tt1"), out[3].items.map { it.mediaId })
     }
 

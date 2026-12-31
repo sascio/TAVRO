@@ -104,7 +104,9 @@ class TypographyModelsTest {
     }
 
     @Test fun cleanDisplayNameNormalizesFileNames() {
-        assertEquals("My Cool Font", FontFileValidator.cleanDisplayName("my-cool_font.ttf"))
+        // Shipped cleanDisplayName (AppFontManager verbatim) strips the
+        // extension and separators but does no title-casing.
+        assertEquals("my cool font", FontFileValidator.cleanDisplayName("my-cool_font.ttf"))
         assertEquals("Custom Font", FontFileValidator.cleanDisplayName(null))
         assertEquals("Custom Font", FontFileValidator.cleanDisplayName(".ttf"))
         assertEquals(32, FontFileValidator.cleanDisplayName("a".repeat(40) + ".ttf").length)

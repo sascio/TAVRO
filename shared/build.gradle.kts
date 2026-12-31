@@ -464,6 +464,33 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // Expert EK fix (sascio, head a527239): the three commonTest Room
+    // round-trip classes cannot execute on the Android host unit-test
+    // task. Two stacked host limitations, neither a code defect:
+    // (1) androidUnitTest has no Context and registers none, which is
+    //     what threw IllegalStateException x8 via the old
+    //     requireContext() in-memory actual (now context-free factory
+    //     overload, TavroDatabaseBuilder.android.kt);
+    // (2) even with a Context (Robolectric included), BundledSQLiteDriver
+    //     loads libsqliteJni.so, which the sqlite-bundled AAR ships only
+    //     as Android-ABI slices — a host JVM cannot load them
+    //     (UnsatisfiedLinkError: no sqliteJni in java.library.path).
+    // The same generated DAOs, driver and SQLite execute on jvmTest and
+    // the iOS simulator tests, and the classes still compile for
+    // Android; Android runtime proof belongs to an instrumented test.
+    // Excluding exactly these three classes here — not skipping them in
+    // commonTest — keeps every other target running them unchanged.
+    testOptions {
+        // Expert EL (sascio): mirror :core unit-test config; android.util.Log
+        // stub throws unless default values returned. Test-only.
+        unitTests.isReturnDefaultValues = true
+        unitTests.all {
+            it.filter.excludeTestsMatching("com.tavro.data.local.LibraryStorageRoomActualsTest")
+            it.filter.excludeTestsMatching("com.tavro.data.local.LibrarySyncRoomActualsTest")
+            it.filter.excludeTestsMatching("com.tavro.data.local.TavroDatabaseBuilderTest")
+        }
+    }
 }
 
 // Room KMP (Expert AQ, sascio): schema export pinned to shared/schemas

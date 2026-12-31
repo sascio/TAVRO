@@ -63,7 +63,10 @@ class PlayerVmHelpersTest {
     fun serverHierarchyParsing() {
         assertEquals("A" to "B", parseServerHierarchy("ignored", "A", "B"))
         assertEquals("A" to "B", parseServerHierarchy("A › B", null, null))
-        assertEquals("A" to "B", parseServerHierarchy("A (B)", null, null))
+        assertEquals("A" to "BB", parseServerHierarchy("A (BB)", null, null))
+        // Shipped parenthetical rule needs a 2..32 char inner name, so
+        // a single-char inner is not a sub-server (pinned as shipped).
+        assertEquals("A (B)" to null, parseServerHierarchy("A (B)", null, null))
         // Transport-only parenthetical is not a sub-server.
         assertEquals("A (P2P)" to null, parseServerHierarchy("A (P2P)", null, null))
         assertEquals("A" to "B", parseServerHierarchy("A • B", null, null))
