@@ -14,7 +14,7 @@ import kotlin.test.assertTrue
 class SequentialStreamPolicyTest {
 
     private fun clusterBytes(timestampMs: Int): ByteArray = byteArrayOf(
-        0x1F, 0x43, 0xB6, 0x75, 0x88.toByte(), 0xE7.toByte(), 0x82.toByte(),
+        0x1F, 0x43, 0xB6.toByte(), 0x75, 0x88.toByte(), 0xE7.toByte(), 0x82.toByte(),
         (timestampMs shr 8).toByte(), timestampMs.toByte()
     )
 
@@ -31,7 +31,7 @@ class SequentialStreamPolicyTest {
     fun scanner_skipsCrc32BeforeTimestamp() {
         val index = MatroskaClusterIndex()
         val bytes = byteArrayOf(
-            0x1F, 0x43, 0xB6, 0x75, 0x8E.toByte(),
+            0x1F, 0x43, 0xB6.toByte(), 0x75, 0x8E.toByte(),
             0xBF.toByte(), 0x84.toByte(), 0x12, 0x34, 0x56, 0x78,
             0xE7.toByte(), 0x82.toByte(), 0x07, 0xD0.toByte()
         )
@@ -45,7 +45,7 @@ class SequentialStreamPolicyTest {
     fun scanner_skipsMultipleElementsCrc32PrevSizePosition() {
         val index = MatroskaClusterIndex()
         val bytes = byteArrayOf(
-            0x1F, 0x43, 0xB6, 0x75, 0x95.toByte(),
+            0x1F, 0x43, 0xB6.toByte(), 0x75, 0x95.toByte(),
             0xBF.toByte(), 0x84.toByte(), 0x01, 0x02, 0x03, 0x04,
             0xAB.toByte(), 0x82.toByte(), 0x05, 0x06,
             0xA7.toByte(), 0x81.toByte(), 0x07,
@@ -96,13 +96,13 @@ class SequentialStreamPolicyTest {
         val index = MatroskaClusterIndex()
         val scanner = EbmlClusterStreamScanner(index)
         val simpleBlock = byteArrayOf(
-            0x1F, 0x43, 0xB6, 0x75, 0x88.toByte(), 0xA3.toByte(),
+            0x1F, 0x43, 0xB6.toByte(), 0x75, 0x88.toByte(), 0xA3.toByte(),
             0xE7.toByte(), 0x82.toByte(), 0x03, 0xE8.toByte()
         )
         scanner.onBytesReceived(simpleBlock, 0, simpleBlock.size, 0L)
         assertEquals(0, index.size)
 
-        val padded = mutableListOf<Byte>(0x1F, 0x43, 0xB6, 0x75, 0x88.toByte())
+        val padded = mutableListOf<Byte>(0x1F, 0x43, 0xB6.toByte(), 0x75, 0x88.toByte())
         repeat(66) { padded.add(0x00) }
         padded.addAll(listOf(0xE7.toByte(), 0x82.toByte(), 0x03, 0xE8.toByte()))
         val bytes = padded.toByteArray()
