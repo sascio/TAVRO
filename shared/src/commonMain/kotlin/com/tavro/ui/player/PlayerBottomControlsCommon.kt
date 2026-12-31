@@ -789,7 +789,3 @@ fun PlayerBottomControls(
         }
     }
 }
-
-/**
- * Screen Unlock Circle (48dp Video-Overlay Glass circle).
- */
