@@ -139,6 +139,11 @@ android {
             // Isolate each class to prevent AppOpsManager initialization failures
             // in UI tests after another class has used the same worker.
             it.forkEvery = 1
+            // forkEvery=1 isolates each class in its own JVM; run those
+            // isolated forks in parallel (same setting as :core) so the
+            // full Robolectric suite finishes inside the 90-minute bound
+            // instead of timing out serially near the Search tests.
+            it.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(2)
             // Bound a hanging test class instead of stalling CI for hours
             // (PR40: :app:testDebugUnitTest hung 3 attempts at head 7d3a425).
             // "started" events name the last-started class in the CI log.
