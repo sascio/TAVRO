@@ -450,7 +450,7 @@ private fun DockBareIcon(
         ) {
             if (iconRes != null) {
                 Icon(
-                    painter = painterResource(id = iconRes),
+                    painter = painterResource(iconRes),
                     contentDescription = contentDescription,
                     tint = Color.White,
                     modifier = Modifier.size(PlayerTokens.IconDock)

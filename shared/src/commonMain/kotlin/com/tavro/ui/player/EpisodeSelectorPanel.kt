@@ -849,7 +849,7 @@ private fun EpisodeSelectorSeasonContent(
     selectedSeasonInPanel: Int,
     isOpen: Boolean,
     isLandscape: Boolean,
-    screenHeightDp: Int,
+    screenHeightDp: Float,
     horizontalEdgePad: Dp,
     episodes: List<EpisodeItem>,
     playbackMap: Map<Pair<Int, Int>, PlaybackHistoryEntity>,
@@ -878,7 +878,7 @@ private fun EpisodeSelectorSeasonContent(
     val thumbWidth = remember(thumbHeight) {
         thumbHeight * (16f / 9f)
     }
-    val showLandscapeSynopsis = screenHeightDp >= 390
+    val showLandscapeSynopsis = screenHeightDp >= 390f
 
     if (isLoading && seasonEpisodes.isEmpty()) {
         if (isLandscape) {

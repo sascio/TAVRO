@@ -2062,7 +2062,7 @@ private fun EpisodeImdbBadge(
             )
     ) {
         Image(
-            painter = painterResource(id = Res.drawable.ic_imdb_logo_badge),
+            painter = painterResource(Res.drawable.ic_imdb_logo_badge),
             contentDescription = "IMDb",
             modifier = Modifier.height(if (compact) 8.dp else 9.5.dp),
             contentScale = ContentScale.Fit

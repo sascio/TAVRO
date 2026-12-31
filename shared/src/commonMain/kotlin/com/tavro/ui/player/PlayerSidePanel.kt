@@ -2102,6 +2102,24 @@ private fun DrawerSelectionRow(
 }
 
 /**
+ * Display label for the Tier-3 numeric badge header. The landed
+ * [DialogueBoostLevel] (com.tavro.player.PlayerModels) carries only
+ * `gainDb`, no `label` — the :app enum's label did not survive the
+ * port, which is the unresolved-'label' compile error at the badge
+ * Text below. Kept file-local and name-only (matching the Tier-1
+ * two-line names) rather than adding a property to the player model
+ * from a UI fix; dB figures stay in the tier rows where they already
+ * live.
+ */
+private val DialogueBoostLevel.label: String
+    get() = when (this) {
+        DialogueBoostLevel.OFF -> "Off"
+        DialogueBoostLevel.LOW -> "Low"
+        DialogueBoostLevel.MEDIUM -> "Medium"
+        DialogueBoostLevel.HIGH -> "High"
+    }
+
+/**
  * Responsive 3-Tier Segmented Control for Dialogue Clarity Boost (Section 3.5).
  */
 @Composable

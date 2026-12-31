@@ -8,6 +8,9 @@ package com.tavro.ui.settings.pages
 // onDeleteCustomFontFile, and customFontLoadFailed signals the platform
 // load-fallback check. No platform context, repository or font manager is
 // bound in commonMain. Compile UNVERIFIED (lead push + CI gate).
+// DU fix-forward (sascio, head 8e76417): painterResource(id=) -> CMP
+// painterResource(Res.drawable...) as landed in MediaCardCommon; the
+// badge png reaches commonMain via shared/build.gradle.kts binary overlay.
 
 import tavro.generated.resources.Res
 import tavro.generated.resources.ic_imdb_logo_badge
@@ -627,7 +630,7 @@ private fun TypographyLiveStageCard(state: TypographyPreferencesState) {
                             modifier = Modifier.fillMaxHeight()
                         ) {
                             Image(
-                                painter = painterResource(id = Res.drawable.ic_imdb_logo_badge),
+                                painter = painterResource(Res.drawable.ic_imdb_logo_badge),
                                 contentDescription = "IMDb",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier

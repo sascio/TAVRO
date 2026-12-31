@@ -31,3 +31,7 @@ fun tavroDatabaseBuilder(paths: CorePaths): RoomDatabase.Builder<TavroDatabase> 
     dbFile.parentFile?.mkdirs()
     return Room.databaseBuilder<TavroDatabase>(name = dbFile.absolutePath)
 }
+
+/** In-memory builder actual (fix-forward, sascio): reified Room builder. */
+actual fun inMemoryTavroDatabaseBuilder(): RoomDatabase.Builder<TavroDatabase> =
+    Room.inMemoryDatabaseBuilder<TavroDatabase>()

@@ -6,6 +6,8 @@
 // opaque row ids), WalkthroughCoordinator (actions.onRepositoryInstalled).
 // Debrid crosses only as the hasActiveDebrid presence boolean; no key,
 // identity or secret binding. Compile UNVERIFIED; CI at pushed head is gate.
+// DU fix-forward (sascio, head 8e76417): orphan context.startActivity/
+// catch fragment after openAddonConfigure deleted; error toast seam kept.
 package com.tavro.ui.settings.pages
 
 import androidx.compose.animation.*
@@ -1407,10 +1409,6 @@ private fun PluginsAddonsTab(
                                         try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
                                         actions.openAddonConfigure(addon.id) { error ->
                                             onShowToast("Could not open configuration: $error")
-                                        }
-                                            context.startActivity(intent)
-                                        } catch (e: Exception) {
-                                            onShowToast("Could not open configuration: ${e.message}")
                                         }
                                     },
                                 contentAlignment = Alignment.Center

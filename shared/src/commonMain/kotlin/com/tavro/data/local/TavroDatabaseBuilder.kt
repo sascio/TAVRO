@@ -21,7 +21,6 @@
 // rewire, by the commonTest DAO round-trips.
 package com.tavro.data.local
 
-import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
@@ -104,6 +103,41 @@ fun buildTavroDatabase(builder: RoomDatabase.Builder<TavroDatabase>): TavroDatab
         .build()
 
 /**
+ * Platform in-memory builder, expect/actual because Room 2.8 splits
+ * this API by target: the reified `Room.inMemoryDatabaseBuilder<T>()`
+ * exists only on iOS/JVM, while Android exposes only
+ * `Room.inMemoryDatabaseBuilder(context, klass)` — calling the reified
+ * form from commonMain is exactly the :115 compile error on
+ * :shared:compileDebugKotlinAndroid (no value for 'context'/'klass').
+ * There is no common overload to call, so the builder itself is the
+ * platform seam, same shape as the tavroDatabaseBuilder siblings:
+ * platform supplies the builder, [buildTavroDatabase] applies the
+ * shared configuration once.
+ *
+ * Actuals belong in the existing sibling files (lead drops these in
+ * with this change; without them the expect has no actual and every
+ * target stays red):
+ * - TavroDatabaseBuilder.ios.kt / .jvm.kt:
+ *   `actual fun inMemoryTavroDatabaseBuilder(): RoomDatabase.Builder<TavroDatabase> =
+ *        Room.inMemoryDatabaseBuilder<TavroDatabase>()`
+ * - TavroDatabaseBuilder.android.kt:
+ *   `actual fun inMemoryTavroDatabaseBuilder(): RoomDatabase.Builder<TavroDatabase> =
+ *        Room.inMemoryDatabaseBuilder(requireContext(), TavroDatabase::class.java)`
+ *   with `import com.tavro.core.requireContext`. Android is the one
+ *   target whose builder demands a Context even though
+ *   BundledSQLiteDriver does the opening; the registered-context
+ *   accessor is used only here, test-only, because the expect
+ *   signature cannot carry a Context the other targets do not have.
+ *   The file builder above keeps its explicit-Context rule. Note
+ *   androidUnitTest never registers a context (no Robolectric in
+ *   :shared), so the commonTest round-trips compile on Android but
+ *   fail loud at runtime there until the lead picks Robolectric,
+ *   instrumented, or an Android-test exclusion — a runtime decision,
+ *   not something to paper over with a fake Context.
+ */
+expect fun inMemoryTavroDatabaseBuilder(): RoomDatabase.Builder<TavroDatabase>
+
+/**
  * In-memory database with the identical driver/query-context/migration
  * configuration, for tests only. This is the pre-rewire runtime proof
  * AU asked for: DAO insert/observe/soft-delete/dismiss round-trips run
@@ -112,4 +146,4 @@ fun buildTavroDatabase(builder: RoomDatabase.Builder<TavroDatabase>): TavroDatab
  * in production wiring — rows vanish with the process.
  */
 fun inMemoryTavroDatabase(): TavroDatabase =
-    buildTavroDatabase(Room.inMemoryDatabaseBuilder<TavroDatabase>())
+    buildTavroDatabase(inMemoryTavroDatabaseBuilder())

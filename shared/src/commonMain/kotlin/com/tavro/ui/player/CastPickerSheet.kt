@@ -848,9 +848,9 @@ private fun CastPickerDlnaSection(
                             coroutineScope.launch {
                                 onSendingChange(true)
                                 val res = actions.onCastToDlna(
-                                    device = device,
-                                    streamUrl = streamSource.url,
-                                    title = mediaTitle
+                                    device,
+                                    streamSource.url,
+                                    mediaTitle
                                 )
                                 onSendingChange(false)
                                 res.fold(

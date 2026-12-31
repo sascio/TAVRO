@@ -11,6 +11,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.tavro.core.TavroStorageIdentity
+import com.tavro.core.requireContext
 
 /**
  * Builder for the shipped database file, install-over exact:
@@ -39,3 +40,8 @@ fun tavroDatabaseBuilder(context: Context): RoomDatabase.Builder<TavroDatabase> 
         name = dbFile.absolutePath,
     )
 }
+
+/** In-memory builder actual (fix-forward, sascio): Android Room has no
+ * reified overload; context from the registered app context. */
+actual fun inMemoryTavroDatabaseBuilder(): RoomDatabase.Builder<TavroDatabase> =
+    Room.inMemoryDatabaseBuilder(requireContext(), TavroDatabase::class.java)

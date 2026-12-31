@@ -127,7 +127,7 @@ fun SimklGradientWordmark(
     modifier: Modifier = Modifier
 ) {
     Image(
-        painter = painterResource(id = Res.drawable.ic_simkl_wordmark),
+        painter = painterResource(Res.drawable.ic_simkl_wordmark),
         contentDescription = "Simkl",
         contentScale = ContentScale.Fit,
         colorFilter = ColorFilter.tint(TavroColors.TextWhite96),

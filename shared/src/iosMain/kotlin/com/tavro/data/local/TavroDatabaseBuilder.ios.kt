@@ -32,3 +32,7 @@ fun tavroDatabaseBuilder(paths: CorePaths): RoomDatabase.Builder<TavroDatabase> 
     Room.databaseBuilder<TavroDatabase>(
         name = "${paths.filesDir}/${TavroStorageIdentity.DATABASE_NAME}",
     )
+
+/** In-memory builder actual (fix-forward, sascio): reified Room builder. */
+actual fun inMemoryTavroDatabaseBuilder(): RoomDatabase.Builder<TavroDatabase> =
+    Room.inMemoryDatabaseBuilder<TavroDatabase>()
