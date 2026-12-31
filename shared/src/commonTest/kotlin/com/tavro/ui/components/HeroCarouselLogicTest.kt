@@ -83,7 +83,7 @@ class HeroCarouselLogicTest {
         assertEquals(0f, melt.first().second.alpha)
         assertEquals(1f, melt.last().first)
         assertEquals(1f, melt.last().second.alpha)
-        assertTrue(melt.zipWithNext().all { (a, b) -> a.first < b.first })
+        assertTrue(melt.toList().zipWithNext().all { (a, b) -> a.first < b.first })
         val hud = calculateHudScrimColorStops(Color.Black)
         assertEquals(7, hud.size)
         assertEquals(0.40f, hud.last().second.alpha, 0.001f)
