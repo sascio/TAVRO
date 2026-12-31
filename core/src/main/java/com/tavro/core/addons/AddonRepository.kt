@@ -219,23 +219,12 @@ class AddonRepository private constructor(private val context: Context) {
     }
 
     companion object {
-        const val DEFAULT_CATALOG_MANIFEST_URL = "https://catalog.nuvio.tv/manifest.json"
-        const val DEFAULT_OPENSUBTITLES_MANIFEST_URL = "https://opensubtitles-v3.strem.io/manifest.json"
+        // Pure URL rules live in commonMain AddonManifestUrls (expert AA);
+        // these delegates keep every existing caller untouched.
+        const val DEFAULT_CATALOG_MANIFEST_URL = AddonManifestUrls.DEFAULT_CATALOG_MANIFEST_URL
+        const val DEFAULT_OPENSUBTITLES_MANIFEST_URL = AddonManifestUrls.DEFAULT_OPENSUBTITLES_MANIFEST_URL
 
-        fun normalizeAddonUrl(url: String): String {
-            var clean = url.trim()
-            if (clean.startsWith("stremio://", ignoreCase = true)) {
-                clean = "https://" + clean.substring("stremio://".length)
-            } else if (!clean.startsWith("http://", ignoreCase = true) && !clean.startsWith("https://", ignoreCase = true)) {
-                clean = "https://$clean"
-            }
-            val query = clean.substringAfter("?", "")
-            var path = clean.substringBefore("?").trimEnd('/')
-            if (!path.endsWith("/manifest.json") && path != "manifest.json") {
-                path = "$path/manifest.json"
-            }
-            return if (query.isNotBlank()) "$path?$query" else path
-        }
+        fun normalizeAddonUrl(url: String): String = AddonManifestUrls.normalizeAddonUrl(url)
 
         @Volatile
         private var instance: AddonRepository? = null
