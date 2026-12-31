@@ -5,6 +5,7 @@
 // PR77 exclusion: exclude this whole file at combine.
 package com.tavro.ui.search
 
+import com.tavro.ui.platform.platformFormat
 import com.tavro.ui.theme.platformIsLowEndDevice
 
 import com.tavro.ui.theme.platformSupportsLiquidGlass
@@ -676,7 +677,7 @@ fun TrendingRankedRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val rankStr = String.format("%02d", rank)
+    val rankStr = platformFormat("%02d", rank)
     val rankAlpha = when (rank) {
         1 -> 0.92f
         2 -> 0.68f
@@ -791,7 +792,7 @@ fun BestMatchResultRow(
         item.quality?.takeIf { it.isNotBlank() }
     ).joinToString(" · ")
 
-    val ratingNum = item.rating?.toFloatOrNull()?.let { String.format("%.1f", it) }
+    val ratingNum = item.rating?.toFloatOrNull()?.let { platformFormat("%.1f", it) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -950,7 +951,7 @@ fun CompactResultRow(
         item.quality?.takeIf { it.isNotBlank() }
     ).joinToString(" · ")
 
-    val ratingNum = item.rating?.toFloatOrNull()?.let { String.format("%.1f", it) }
+    val ratingNum = item.rating?.toFloatOrNull()?.let { platformFormat("%.1f", it) }
 
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
