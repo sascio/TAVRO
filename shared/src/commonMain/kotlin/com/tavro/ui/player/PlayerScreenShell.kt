@@ -52,8 +52,25 @@
 // (AUDIO_SUBTITLES vs AUDIO). Window-inset/cutout padding and the
 // overlay-lift animation stay out until window wiring lands, matching
 // the existing shell overlays.
-// Cast/TV sheets, window/immersive/brightness/PiP platform effects
-// and R.string labels stay platform/app work (K7 child batches/K8).
+// Expert BY round19 (sascio): the [controls] slot's remaining children
+// now have named homes at their app z-positions. Gesture HUD renders
+// from caller-resolved PlayerGestureHudState (verbatim mirror of the
+// app overlay registers; pointerInput/AudioManager/brightness/haptics
+// stay platform) directly above the surface — app Layer 2 position
+// (L640-675), below gradients/top bar, so the 2x pill sits under the
+// top bar exactly as in :app; isHolding2x/controlsVisible come from
+// uiState (app L643-644). Episode selector (app Layer 10.5, L1022),
+// side-panel (Layer 11, L1043) and cast/TV sheets (Layer 14, L1251)
+// are caller-resolved slots: their composables are not landed in
+// common yet (side-panel/sheets carry R.drawable/LocalConfiguration/
+// cast-platform deps), so the shell fixes only their z-position and
+// hands them uiState — no state or callbacks invented for them. All
+// new params defaulted (empty HUD state renders nothing except the
+// app-faithful 2x pill while isFastForwarding2x), placed before
+// [controls] so trailing-lambda call sites keep compiling; [controls]
+// itself is retained for source compatibility as a generic slot at
+// its existing position. Window/immersive/brightness/PiP platform
+// effects and R.string labels stay platform/app work (K8).
 // No LocalContext/getInstance/media3/android imports. Stateless: caller
 // collects PlayerScreenController.uiState and passes the value in, so no
 // delegated properties and no delegate-operator import trap.
@@ -131,6 +148,16 @@ fun PlayerScreenShell(
     onUnlocked: () -> Unit = {},
     onDismissHudToast: () -> Unit = {},
     onStartOver: () -> Unit = {},
+    // Gesture HUD snapshot (app overlay registers, caller-resolved)
+    // and caller-resolved slots at app z-positions (see BY header):
+    // episode selector Layer 10.5, side-panel Layer 11, sheets
+    // Layer 14. Defaulted empty for source compatibility only — the
+    // screen caller MUST supply side-panel/sheets content, otherwise
+    // panel-open callbacks above open nothing.
+    gestureHudState: PlayerGestureHudState = PlayerGestureHudState(),
+    episodeSelector: @Composable BoxScope.(PlayerUiState) -> Unit = {},
+    sidePanel: @Composable BoxScope.(PlayerUiState) -> Unit = {},
+    sheets: @Composable BoxScope.(PlayerUiState) -> Unit = {},
     controls: @Composable BoxScope.(PlayerUiState) -> Unit = {},
 ) {
     // Screen-layer derivations, verbatim app L530-532 / L818.
@@ -171,6 +198,16 @@ fun PlayerScreenShell(
         // Surface first: actual attaches during apply, overlays compose
         // above it (HeroTrailerPlayer attach-before-load precedent).
         PlayerSurface(player, Modifier.fillMaxSize())
+
+        // Layer 2 HUD children (app L666-795 inside the gesture
+        // overlay): ripple halves, brightness/volume capsule, 2x
+        // pill. The pointerInput matrix stays platform (BY header).
+        PlayerGestureHudAssembly(
+            state = gestureHudState,
+            isHolding2x = uiState.isFastForwarding2x,
+            controlsVisible = uiState.controlsVisible,
+            modifier = Modifier.fillMaxSize(),
+        )
 
         // Layer 5: top & bottom soft gradients (app L819-826).
         PlayerTopGradient(
@@ -288,7 +325,8 @@ fun PlayerScreenShell(
             modifier = Modifier.align(Alignment.BottomCenter),
         )
 
-        // Remaining [controls] children: gestures, sheets, side-panel.
+        // Generic [controls] slot, retained for source compatibility;
+        // gestures/sheets/side-panel now have named homes (BY header).
         controls(uiState)
 
         // Layer 9.5: unlock circle (app L999-1010); cutout inset stays
@@ -308,6 +346,11 @@ fun PlayerScreenShell(
             onDismissed = onDismissHudToast,
             modifier = Modifier.align(Alignment.TopCenter),
         )
+
+        // Layer 10.5 episode selector + Layer 11 side-panel
+        // (caller-resolved slots, app L1022/L1043 z-position).
+        episodeSelector(uiState)
+        sidePanel(uiState)
 
         FailoverPill(
             notice = if (uiState.isFastForwarding2x || isEpisodeOverlayActive) {
@@ -359,5 +402,9 @@ fun PlayerScreenShell(
                 .align(Alignment.BottomStart)
                 .padding(start = Dimens.spacing24, bottom = Dimens.spacing24),
         )
+
+        // Layer 14 cast/TV sheets (caller-resolved slot, app L1251
+        // z-position, topmost).
+        sheets(uiState)
     }
 }
