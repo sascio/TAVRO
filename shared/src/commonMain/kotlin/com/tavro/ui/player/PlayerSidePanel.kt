@@ -199,7 +199,13 @@ fun PlayerSidePanel(
     onInteraction: () -> Unit = {},
     modifier: Modifier = Modifier,
     resolveQualityTitle: (VideoQualityOption) -> Pair<DrawableResource, String> =
-        { Res.drawable.ic_quality_fhd to it.label }
+        { Res.drawable.ic_quality_fhd to it.label },
+    // Expert CG round21 (sascio): caller-resolved sources-sheet seams,
+    // threaded to SourcesListContent (PlayerSheets.kt). Null filter =
+    // compile-bridge only, pills inert; screen caller MUST supply the
+    // :app matchesCategory adapter. See PlayerSheets header.
+    matchesStreamCategory: ((ServerSourceOption, StreamCategoryFilter) -> Boolean)? = null,
+    badgeSeams: PlayerSheetsBadgeSeams = PlayerSheetsBadgeSeams()
 ) {
     if (activePanel == PlayerSidePanelType.NONE) return
 
@@ -425,7 +431,9 @@ fun PlayerSidePanel(
                                     onSelectServer = { server ->
                                         onSelectServer(server)
                                         onDismiss()
-                                    }
+                                    },
+                                    matchesStreamCategory = matchesStreamCategory,
+                                    badgeSeams = badgeSeams
                                 )
                             }
                             PlayerSidePanelType.SPEED -> {
