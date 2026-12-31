@@ -1,14 +1,20 @@
-// Room KMP build slice (Expert AQ, sascio). Compile UNVERIFIED in staging;
+// Room KMP build slice (Expert AQ, sascio) + DAO accessors (Expert AU,
+// sascio). Compile UNVERIFIED in staging;
 // exact-head CI is the gate.
 //
-// The shared @Database declaration only: entities in :app AppDatabase
-// order, version 8, schema export on. This proves the Room Gradle plugin,
-// per-target KSP generation and the schemaDirectory pin compile on every
-// :shared target (android/iosArm64/iosSimulatorArm64/jvm) before any DAO,
-// builder or migration lands.
+// The shared @Database declaration: entities in :app AppDatabase order,
+// version 8, schema export on, plus the four DAO accessors in :app
+// AppDatabase order (watchlist/playbackHistory/topTen/
+// downloadAuthContext) over the commonMain DAO interfaces ported
+// verbatim from :app (sole change: `now` explicit, no clock default).
+// This proves the Room Gradle plugin, per-target KSP generation (DAO
+// impls included) and the schemaDirectory pin compile on every :shared
+// target (android/iosArm64/iosSimulatorArm64/jvm) before any builder or
+// migration lands. Adding accessors does not change the schema: same
+// entities/version, exported 8.json must still diff empty.
 //
 // Deliberately NOT here (next slices, in order):
-// - DAO interfaces/accessors and the M LibraryStoragePorts actuals.
+// - The M LibraryStoragePorts actuals over these DAOs.
 // - Platform builders (Android Context path / iOS documents path / JVM
 //   file), BundledSQLiteDriver setDriver, query coroutine context.
 // - MIGRATION_7_8 and fallbackToDestructiveMigrationFrom(1..6), which must
@@ -41,7 +47,12 @@ import androidx.room.RoomDatabaseConstructor
     exportSchema = true,
 )
 @ConstructedBy(TavroDatabaseConstructor::class)
-abstract class TavroDatabase : RoomDatabase()
+abstract class TavroDatabase : RoomDatabase() {
+    abstract fun watchlistDao(): WatchlistDao
+    abstract fun playbackHistoryDao(): PlaybackHistoryDao
+    abstract fun topTenDao(): TopTenDao
+    abstract fun downloadAuthContextDao(): DownloadAuthContextDao
+}
 
 // The Room compiler generates the actual implementation per target; a
 // missing ksp<Target> line compiles here and crashes on that platform at
