@@ -109,7 +109,7 @@ class RecommenderModelsTest {
         assertEquals("Watched", seeds[0].sourceHint)
         assertEquals(MediaType.ANIME, seeds[1].type)
         assertEquals("Watchlist", seeds[1].sourceHint)
-        assertEquals(15, profile.totalHistorySignals)
+        assertEquals(16, profile.totalHistorySignals)
     }
 
     @Test

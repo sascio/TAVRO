@@ -132,7 +132,7 @@ class AudioSubtitlePolicyTest {
         assertEquals("pt-br", ExternalSubtitlePolicy.iso6392ToBcp47("pob"))
         assertEquals("es-419", ExternalSubtitlePolicy.iso6392ToBcp47("spl"))
         // Unknown 3-letter code truncates to 2 (app verbatim).
-        assertEquals("xx", ExternalSubtitlePolicy.iso6392ToBcp47("xyz"))
+        assertEquals("xy", ExternalSubtitlePolicy.iso6392ToBcp47("xyz"))
         assertEquals("Hindi", ExternalSubtitlePolicy.bcp47ToLanguageName("hin"))
         assertEquals("Spanish (Latin America)", ExternalSubtitlePolicy.bcp47ToLanguageName("spl"))
         assertEquals("eng", ExternalSubtitlePolicy.pickRawLanguage(listOf("", null, " ")))
