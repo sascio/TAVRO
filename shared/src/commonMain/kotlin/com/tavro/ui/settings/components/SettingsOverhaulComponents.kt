@@ -71,7 +71,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -105,6 +104,7 @@ import com.tavro.ui.theme.platformIsLowEndDevice
 import com.tavro.ui.theme.platformSupportsLiquidGlass
 import com.tavro.ui.theme.rememberActiveScreenLiquidBackdropController
 import com.tavro.ui.theme.tavroGlassCard
+import com.tavro.ui.theme.rememberWindowDimensions
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
