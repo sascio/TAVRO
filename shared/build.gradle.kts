@@ -347,6 +347,11 @@ kotlin {
             // tavro_database until the rewire slice.
             implementation(libs.room.runtime)
             implementation(libs.sqlite.bundled)
+            // TavroHttp port (Expert CM, sascio): common Ktor API behind
+            // the TavroHttp seam, same catalog pin :core ships (ktor
+            // 3.0.3, no bump). Engines per platform below; iOS Darwin
+            // already present. Unwired: no caller in :shared yet.
+            implementation(libs.ktor.client.core)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -355,6 +360,9 @@ kotlin {
             // TavroDatabaseBuilderTest. Catalog pin already exists
             // (coroutines 1.10.2); test-only, no production surface.
             implementation(libs.kotlinx.coroutines.test)
+            // TavroHttpTest MockEngine seam tests (Expert CM, sascio);
+            // catalog pin already exists, test-only.
+            implementation(libs.ktor.client.mock)
         }
         androidMain.dependencies {
             implementation(project(":security"))
@@ -364,6 +372,12 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.coil.shared.network.okhttp)
+            // TavroHttp Android actual (Expert CM, sascio): Ktor OkHttp
+            // engine + OkHttpClient type for the injected-client seam
+            // (createAndroidTavroHttp/asTavroHttp). Plain by default;
+            // DohDns not in :shared yet, nothing binds it here.
+            implementation(libs.ktor.client.okhttp)
+            implementation(libs.okhttp)
             // Android player slice 1 (sascio): Media3 engine, androidMain
             // only. Catalog media3 1.5.0 already exists (same version :app
             // ships; jellyfin ffmpeg pin untouched). No media3-ui (raw
@@ -388,6 +402,10 @@ kotlin {
         }
         jvmMain.dependencies {
             implementation(libs.coil.shared.network.okhttp)
+            // TavroHttp JVM actual (Expert CM, sascio): OkHttp engine
+            // so the common expect resolves on jvm; plain client.
+            implementation(libs.ktor.client.okhttp)
+            implementation(libs.okhttp)
         }
     }
 }

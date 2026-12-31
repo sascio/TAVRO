@@ -996,7 +996,7 @@ fun SearchingFooter(count: Int) {
                     0.60f
                 } else {
                     val offset = (waveProgress - (idx * 0.166f)).let { if (it < 0f) it + 1f else it }
-                    (0.30f + 0.70f * (0.5f + 0.5f * kotlin.math.sin(offset * 2 * Math.PI.toFloat()))).coerceIn(0.3f, 1f)
+                    (0.30f + 0.70f * (0.5f + 0.5f * kotlin.math.sin(offset * 2 * kotlin.math.PI.toFloat()))).coerceIn(0.3f, 1f)
                 }
                 Box(
                     modifier = Modifier
