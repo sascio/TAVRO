@@ -1,10 +1,13 @@
 // Expert CP round23 settings wiring (sascio): head 176cfa2, PR77 68c7dd0 census.
+// Round25 CX: Plugins defaults to the landed presence/state page; a caller
+// owning real plugin/addon state MUST still override slots.plugins (the
+// default renders empty lists, no debrid presence, no-op actions).
 // Round24 CT: Storage defaults to the landed caller-resolved page; a caller
 // owning real storage state MUST still override slots.storage.
 // Settings root + page dispatch assembly with caller-resolved page slots.
 // Identity/secret binding is deliberately absent: Account and TvCompanion
-// render only through caller slots, unlanded pages (Integrations, Plugins,
-// Gifts-held) likewise, and every other landed page (Storage included)
+// render only through caller slots, unlanded pages (Integrations,
+// Gifts-held) likewise, and every other landed page (Plugins/Storage incl.)
 // defaults to its landed composable with onBack (+ cross-navigation) wired. Callers that own
 // real state MUST override the slot for that page, otherwise the landed
 // page's default no-op callbacks apply. Unwired, compile UNVERIFIED.
@@ -27,6 +30,7 @@ import com.tavro.ui.settings.pages.CatalogRegionsSettingsPage
 import com.tavro.ui.settings.pages.HelpAndFeedbackSettingsPage
 import com.tavro.ui.settings.pages.LayoutSettingsPage
 import com.tavro.ui.settings.pages.PlaybackSettingsPage
+import com.tavro.ui.settings.pages.PluginsSettingsPage
 import com.tavro.ui.settings.pages.StorageSettingsPage
 import com.tavro.ui.settings.pages.TypographySettingsPage
 import com.tavro.ui.settings.pages.UpdateSettingsPage
@@ -47,9 +51,11 @@ typealias SettingsPageSlot = @Composable (onBack: () -> Unit) -> Unit
 /**
  * Optional per-destination overrides. Null = landed default where one is
  * safe, placeholder where identity/state binding is required (Account,
- * TvCompanion) or the page has not landed (Integrations, Plugins, Gifts).
+ * TvCompanion) or the page has not landed (Integrations, Gifts).
  * Storage defaults to its landed page with view-model-initial state, so a
- * caller with real telemetry must override [SettingsPageSlots.storage].
+ * caller with real telemetry must override [SettingsPageSlots.storage];
+ * Plugins likewise defaults to empty presence/state, so a caller with
+ * real plugin/addon state must override [SettingsPageSlots.plugins].
  */
 data class SettingsPageSlots(
     val account: SettingsPageSlot? = null,
@@ -189,7 +195,8 @@ fun SettingsPageAssembly(
         SettingsDestination.Integrations ->
             slots.integrations?.invoke(onBack) ?: SettingsSlotPlaceholder(destination, onBack, modifier)
         SettingsDestination.Plugins ->
-            slots.plugins?.invoke(onBack) ?: SettingsSlotPlaceholder(destination, onBack, modifier)
+            slots.plugins?.invoke(onBack)
+                ?: PluginsSettingsPage(onBack = onBack, modifier = modifier)
         SettingsDestination.TvCompanion ->
             slots.tvCompanion?.invoke(onBack) ?: SettingsSlotPlaceholder(destination, onBack, modifier)
         SettingsDestination.Gifts ->

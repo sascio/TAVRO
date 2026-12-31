@@ -9,10 +9,14 @@
 //    header ka dead-button trap band): center/top/bottom/unlock/HUD/
 //    resume sab [PlayerScreenActions] se, koi default nahi bundle me.
 //    Sirf onServerClick omit hai — :app top bar me bhi wired nahi
-//    (shell header), invent nahi kiya. Generic controls slot khaali
-//    rehta hai: gesture pointerInput matrix platform work hai (BY
-//    header), caller use alag overlay karega; gestureHudState snapshot
-//    caller feed karta hai.
+//    (shell header), invent nahi kiya. Expert CW round25: gesture
+//    matrix common PlayerGestureMatrixAssembly hai, shell ke Layer-2
+//    gestureMatrix slot me wire hota hai (controls slot Layer 8 ke
+//    upar hai, wahan matrix buttons ke touches swallow karta — shell
+//    CW header). Brightness/volume/clock seams aur gesture actions
+//    REQUIRED params hain; gestureHudState snapshot caller hoist
+//    karke onGestureHudStateChange se wapas leta hai. Generic
+//    controls slot compat ke liye khaali rehta hai.
 //  - Panel-open callbacks ek hi openSidePanel funnel se derive hote
 //    hain, app lines verbatim (PlayerPanelOpenTargets): top
 //    audio/subtitles = AUDIO_SUBTITLES (L844) lekin bottom
@@ -83,7 +87,11 @@
 //       handoffContext = { buildHandoffContext() },
 //       onPlaybackHandedOffToTv = { pause() },
 //       tvCompanionSheet = { handoff, preselected, onDismiss -> ... },
-//       gestureHudState = gestureHudSnapshot,
+//       gestureHudState = gestureHud,
+//       onGestureHudStateChange = { gestureHud = it },
+//       gestureFillScale = fillScale,
+//       gestureSeams = PlayerGesturePlatformSeams(...),   // sab required
+//       gestureActions = PlayerGestureActions(...),       // app L649-657
 //       showRemainingTime = showRemainingTime,
 //       onToggleRemainingTime = { showRemainingTime = !showRemainingTime },
 //       showUnlockButton = showUnlockButton,
@@ -410,10 +418,10 @@ fun PlayerSidePanelAssembly(
 }
 
 /**
- * Poora screen caller: shell + teeno named slots (episodeSelector,
- * sidePanel, sheets) ek hi state/actions/bundle se. Dekho file header
- * wiring example aur caller-side bache kaam (gesture matrix, back
- * handler, focus/PiP effects, handoff context) ke liye.
+ * Poora screen caller: shell + named slots (gestureMatrix,
+ * episodeSelector, sidePanel, sheets) ek hi state/actions/bundle
+ * se. Dekho file header wiring example aur caller-side bache kaam
+ * (back handler, focus/PiP effects, handoff context) ke liye.
  */
 @Composable
 fun PlayerScreenCallerAssembly(
@@ -431,6 +439,10 @@ fun PlayerScreenCallerAssembly(
         onDismiss: () -> Unit,
     ) -> Unit,
     gestureHudState: PlayerGestureHudState,
+    onGestureHudStateChange: (PlayerGestureHudState) -> Unit,
+    gestureFillScale: Float,
+    gestureSeams: PlayerGesturePlatformSeams,
+    gestureActions: PlayerGestureActions,
     showRemainingTime: Boolean,
     onToggleRemainingTime: () -> Unit,
     showUnlockButton: Boolean,
@@ -525,6 +537,15 @@ fun PlayerScreenCallerAssembly(
             actions.dismissResumeNotice()
         },
         gestureHudState = gestureHudState,
+        gestureMatrix = { state ->
+            PlayerGestureMatrixAssembly(
+                uiState = state,
+                fillScale = gestureFillScale,
+                seams = gestureSeams,
+                actions = gestureActions,
+                onHudStateChange = onGestureHudStateChange,
+            )
+        },
         episodeSelector = { state ->
             PlayerEpisodeSelectorAssembly(uiState = state, actions = actions)
         },

@@ -71,6 +71,15 @@
 // itself is retained for source compatibility as a generic slot at
 // its existing position. Window/immersive/brightness/PiP platform
 // effects and R.string labels stay platform/app work (K8).
+// Expert CW round25 (sascio): dedicated [gestureMatrix] slot Layer 2
+// position par (surface ke baad, HUD assembly se pehle — app L640-675
+// matrix wahi hai, HUD children uske andar the). Generic [controls]
+// slot Layer 8 ke upar hai; fillMaxSize gesture matrix wahan lagane
+// se top/bottom/center buttons ke touches swallow hote, isliye matrix
+// controls slot me NAHI jata. Defaulted empty sirf source compat ke
+// liye — screen caller MUST supply kare (CallerAssembly patch karta
+// hai), warna tap/pinch/drag/hold kuch kaam nahi karega. Matrix kuch
+// render nahi karta; HUD snapshot gestureHudState se hi aata hai.
 // No LocalContext/getInstance/media3/android imports. Stateless: caller
 // collects PlayerScreenController.uiState and passes the value in, so no
 // delegated properties and no delegate-operator import trap.
@@ -155,6 +164,7 @@ fun PlayerScreenShell(
     // screen caller MUST supply side-panel/sheets content, otherwise
     // panel-open callbacks above open nothing.
     gestureHudState: PlayerGestureHudState = PlayerGestureHudState(),
+    gestureMatrix: @Composable BoxScope.(PlayerUiState) -> Unit = {},
     episodeSelector: @Composable BoxScope.(PlayerUiState) -> Unit = {},
     sidePanel: @Composable BoxScope.(PlayerUiState) -> Unit = {},
     sheets: @Composable BoxScope.(PlayerUiState) -> Unit = {},
@@ -198,6 +208,10 @@ fun PlayerScreenShell(
         // Surface first: actual attaches during apply, overlays compose
         // above it (HeroTrailerPlayer attach-before-load precedent).
         PlayerSurface(player, Modifier.fillMaxSize())
+
+        // Layer 2 gesture matrix (app L640-675, CW header): pointer
+        // only, controls ke neeche taaki buttons touches pehle lein.
+        gestureMatrix(uiState)
 
         // Layer 2 HUD children (app L666-795 inside the gesture
         // overlay): ripple halves, brightness/volume capsule, 2x
@@ -326,7 +340,7 @@ fun PlayerScreenShell(
         )
 
         // Generic [controls] slot, retained for source compatibility;
-        // gestures/sheets/side-panel now have named homes (BY header).
+        // gestures (CW Layer 2 slot)/sheets/side-panel named homes me.
         controls(uiState)
 
         // Layer 9.5: unlock circle (app L999-1010); cutout inset stays
