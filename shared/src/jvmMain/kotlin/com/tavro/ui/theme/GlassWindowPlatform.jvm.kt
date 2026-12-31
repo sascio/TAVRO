@@ -8,6 +8,7 @@ package com.tavro.ui.theme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 
@@ -37,3 +38,31 @@ actual fun Modifier.liquidGlassBackdrop(
     rippleCenterNormalized: Offset,
     rippleProgress: Float
 ): Modifier = this
+
+/** Expert BJ round15 (sascio): no AGSL RuntimeShader here; unreachable because
+ *  platformSupportsAgslLiquidGlass() is false, LiquidGlassBackdropLayer takes its
+ *  original Haze/background fallback. */
+internal actual fun liquidGlassAgslBackdropModifier(
+    controller: LiquidBackdropController,
+    shape: Shape,
+    cornerRadiusPx: Float,
+    paddingPx: Float,
+    refractionHeightPx: Float,
+    refractionAmountPx: Float,
+    preBlurPx: Float,
+    chromaticAberration: Float,
+    depthEffect: Float,
+    lensCenter: Offset,
+    lensVelocity: Float,
+    pressEnergy: Float,
+    lightState: LiquidLightState,
+    surfaceTint: Color,
+    highlightAlpha: Float,
+    strokeWidthPx: Float,
+    strokeBlurPx: Float,
+    backgroundFill: Color,
+    isHeaderBar: Boolean,
+    rippleCenter: Offset,
+    rippleProgress: Float,
+    prismStrength: Float
+): Modifier = Modifier

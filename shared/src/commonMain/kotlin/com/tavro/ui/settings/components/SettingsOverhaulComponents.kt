@@ -1,20 +1,12 @@
-// Expert Z round6 settings/profile UI (sascio). Compile UNVERIFIED; CI at pushed head is gate.
-// EXTRACTION from app SettingsOverhaulComponents.kt (1480L) verbatim ranges:
-// SettingsTokens (114-166), settingsPressable (228-254), OpenSettingsSectionHeader/
-// OpenSettingsRow/OpenSettingsToggleRow/CustomGlassToggle/MonochromeSegmentedPillRow
-// (475-880), CustomGlassStepper/SettingsPillButton/SettingsResetPill/SettingsMetadataChip
-// (1215-1480). Destination absent at e428e5c (H/V census: settings pages blocked on these
-// symbols), unwired, no banned imports, no new expect, held items untouched.
-// HELD (merge later, do not overwrite): settingsGlass (168-226, LocalContext/isLowEndHardware
-// + Build.VERSION gate), SettingsScaffold (256-473, HeaderGlassActionButton/
-// TavroStickyHeaderBar/isLowEndHardware absent), PopoverOption+FrostedGlassDropdown
-// (881-1214, rememberWindowSafeGlassOverlayHost/RegisterInWindowGlassOverlay/Dialog/
-// BackHandler/ApplyWindowBlurEffect/originPopoverReveal/adaptiveGlassPressable absent).
-// Deps landed commonMain, member-checked: TavroColors 21/21, Dimens 13/13, TavroRadii 4/4,
-// Motion, TavroMotionTokens 2/2, AppTypography 4/4, AppGlassTypography 2/2, pressable +
-// rememberGpuToggleProgress + LocalAmoledMode/LocalReduceMotion (theme/Motion.kt),
-// tvFocusable (ui/components/TvFocus.kt, shape param match), ShapeM, tabularNumbers,
-// haze HazeState (commonMain deps, A-batch precedent). Unused imports of held parts dropped.
+// Expert BJ round15 UI (sascio): head 4c43ae4 extraction kept verbatim; held parts now
+// inserted verbatim from PR77 SettingsOverhaulComponents.kt (settingsGlass 167-234,
+// SettingsScaffold 251-478, PopoverOption/FrostedGlassDropdown 882-1218) because their
+// blockers landed since Expert Z: TavroStickyHeaderBar (this batch), GlassOverlayHost
+// overlay/register/isolate, ApplyWindowBlurEffect, originPopoverReveal,
+// adaptiveGlassPressable, liquidBackdropSource, platformIsLowEndDevice/
+// platformSupportsLiquidGlass expects. Deltas: GlassStyle rebind com.tavro.core,
+// BackHandler -> PlatformBackHandler (landed expect). File now complete vs PR77.
+// PR77 combine: exclude whole SettingsOverhaulComponents.kt. Compile UNVERIFIED; CI gate.
 package com.tavro.ui.settings.components
 
 import androidx.compose.animation.animateColorAsState
@@ -70,6 +62,55 @@ import com.tavro.ui.theme.pressable
 import com.tavro.ui.theme.rememberGpuToggleProgress
 import com.tavro.ui.theme.tabularNumbers
 import dev.chrisbanes.haze.HazeState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.tavro.core.GlassStyle
+import com.tavro.ui.components.HeaderGlassActionButton
+import com.tavro.ui.components.IsolateSeparateWindowOverlayLocals
+import com.tavro.ui.components.PlatformBackHandler
+import com.tavro.ui.components.RegisterInWindowGlassOverlay
+import com.tavro.ui.components.TavroStickyHeaderBar
+import com.tavro.ui.components.rememberWindowSafeGlassOverlayHost
+import com.tavro.ui.theme.ApplyWindowBlurEffect
+import com.tavro.ui.theme.GlassSurfaceRole
+import com.tavro.ui.theme.LiquidGlassVariant
+import com.tavro.ui.theme.LocalGlassStyle
+import com.tavro.ui.theme.LocalUiBlurEnabled
+import com.tavro.ui.theme.ShapeL
+import com.tavro.ui.theme.TavroGlassTokens
+import com.tavro.ui.theme.TavroLiquidGlassTokens
+import com.tavro.ui.theme.adaptiveGlassPressable
+import com.tavro.ui.theme.adaptiveHorizontalSafePadding
+import com.tavro.ui.theme.glassElevationShadow
+import com.tavro.ui.theme.liquidBackdropSource
+import com.tavro.ui.theme.liquidButtonIconMotion
+import com.tavro.ui.theme.liquidGlassButtonEdgeOverlay
+import com.tavro.ui.theme.originPopoverReveal
+import com.tavro.ui.theme.platformIsLowEndDevice
+import com.tavro.ui.theme.platformSupportsLiquidGlass
+import com.tavro.ui.theme.rememberActiveScreenLiquidBackdropController
+import com.tavro.ui.theme.tavroGlassCard
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Global Design Tokens for the Tavro Settings Overhaul.
@@ -131,6 +172,71 @@ object SettingsTokens {
  */
 
 /**
+ * Universal frosted glass modifier with Haze blur, AMOLED true black, and low-end fallback.
+ * Reserves Haze blur exclusively for elevated overlays/bars/popovers and avoids double-painting
+ * opaque backgrounds on top of [hazeEffect].
+ */
+fun Modifier.settingsGlass(
+    shape: Shape = RoundedCornerShape(SettingsTokens.RadiusControl),
+    hazeState: HazeState? = null,
+    blurRadius: Dp = TavroGlassTokens.AppleFrostBlurRadius,
+    customBorderColor: Color = SettingsTokens.HairlineBorder,
+    borderWidth: Dp = SettingsTokens.HairlineWidth,
+    customFill: Color? = null
+): Modifier = composed {
+    val isAmoled = LocalAmoledMode.current
+    val isLiquidGlass = LocalGlassStyle.current == GlassStyle.LIQUID
+    val uiBlurEnabled = LocalUiBlurEnabled.current
+    val isLowEnd = platformIsLowEndDevice()
+
+    val canBlur = uiBlurEnabled && !isLowEnd && !isAmoled && hazeState != null && platformSupportsLiquidGlass()
+    val fallback = customFill ?: if (isLowEnd) TavroGlassTokens.fallbackFill(isAmoled) else {
+        if (isAmoled) SettingsTokens.GlassFillAmoled else SettingsTokens.GlassFillLcd
+    }
+
+    this
+        .clip(shape)
+        .then(
+            if (canBlur) {
+                Modifier.hazeEffect(state = hazeState) {
+                    backgroundColor = TavroGlassTokens.backdropBaseColor(isAmoled)
+                    this.blurRadius = if (isLiquidGlass) {
+                        TavroLiquidGlassTokens.CrystalBlurRadius
+                    } else {
+                        blurRadius
+                    }
+                    tints = if (isLiquidGlass) {
+                        TavroLiquidGlassTokens.crystalHazeTints(
+                            isAmoled = isAmoled,
+                            variant = LiquidGlassVariant.DARK_CRYSTAL
+                        )
+                    } else {
+                        TavroGlassTokens.appleDarkTints(
+                            material = TavroGlassTokens.AppleHazeMaterial.THIN,
+                            isAmoled = isAmoled,
+                            customFill = customFill
+                        )
+                    }
+                    noiseFactor = if (isLiquidGlass) 0f else TavroGlassTokens.AppleFrostNoiseFactor
+                    fallbackTint = HazeTint(TavroGlassTokens.fallbackFill(isAmoled))
+                }
+            } else {
+                Modifier.background(fallback, shape)
+            }
+        )
+        .then(
+            when {
+                isLiquidGlass && canBlur && borderWidth > 0.dp -> Modifier.liquidGlassButtonEdgeOverlay(
+                    shape = shape,
+                    isAmoled = isAmoled
+                )
+                borderWidth > 0.dp -> Modifier.border(borderWidth, customBorderColor, shape)
+                else -> Modifier
+            }
+        )
+}
+
+/**
  * Tactile physics press scale modifier for interactive rows, buttons, and settings surfaces.
  * Delegates to canonical [Modifier.pressable] in `ui/theme/Motion.kt`.
  */
@@ -158,6 +264,230 @@ fun Modifier.settingsPressable(
  * - 40x40dp glass back button inside a 48x48dp touch target
  * - Large 32sp Medium headline with tight tracking
  */
+
+/**
+ * Architectural Settings Page Scaffold with:
+ * - Dynamic AMOLED True Black (#000000) vs LCD Dark (#09090D) Canvas transition
+ * - Subtle ambient radial washes behind scrolling content in LCD mode (disabled in AMOLED)
+ * - Pinned frosted glass top bar with crossfading title on scroll
+ * - 40x40dp glass back button inside a 48x48dp touch target
+ * - Large 32sp Medium headline with tight tracking
+ */
+@Composable
+fun SettingsScaffold(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    hazeState: HazeState = rememberHazeState(),
+    overlay: @Composable (BoxScope.(HazeState) -> Unit)? = null,
+    content: @Composable ColumnScope.(HazeState) -> Unit
+) {
+    val isAmoled = LocalAmoledMode.current
+    val uiBlurEnabled = LocalUiBlurEnabled.current
+    val reduceMotion = LocalReduceMotion.current
+    val scrollState = rememberScrollState()
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val isLowEnd = platformIsLowEndDevice()
+
+    // Smooth canvas background transition
+    val animatedBgColor by animateColorAsState(
+        targetValue = if (isAmoled) SettingsTokens.AmoledBackground else SettingsTokens.LcdBackground,
+        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationEnter, easing = Motion.EaseOutQuint),
+        label = "scaffoldBg"
+    )
+
+    // Collapsing header threshold in px (~80dp)
+    val collapseThresholdPx = with(density) { 80.dp.roundToPx() }
+    val isScrolledPastHeadline by remember(collapseThresholdPx) {
+        derivedStateOf { scrollState.value > collapseThresholdPx }
+    }
+    val settingsBackdropController = rememberActiveScreenLiquidBackdropController()
+    val settingsAmbientHazeState = rememberHazeState()
+
+    val navBarBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val statusBarTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(animatedBgColor)
+    ) {
+        // Outer source captures BOTH ambient gradient and scrolling content for sticky header + modal overlays.
+        // Inner sibling Box captures ONLY the ambient gradient into settingsAmbientHazeState so in-page glass cards never self-nest.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = hazeState)
+                .liquidBackdropSource(settingsBackdropController, active = settingsBackdropController != null)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (!isAmoled) Modifier.hazeSource(state = settingsAmbientHazeState) else Modifier)
+                    .background(animatedBgColor)
+                    .then(
+                        if (!isAmoled) {
+                            Modifier.drawWithCache {
+                                val maxDim = maxOf(size.width, size.height)
+                                val topBrush = Brush.radialGradient(
+                                    0.00f to SettingsTokens.HazeIndigoBlob.copy(alpha = 0.14f),
+                                    0.45f to SettingsTokens.HazeIndigoBlob.copy(alpha = 0.07f),
+                                    0.80f to Color.Transparent,
+                                    center = Offset(size.width * 0.88f, size.height * 0.12f),
+                                    radius = maxDim * 0.80f
+                                )
+                                val midBrush = Brush.radialGradient(
+                                    0.00f to SettingsTokens.HazeTealBlob.copy(alpha = 0.12f),
+                                    0.45f to SettingsTokens.HazeVioletBlob.copy(alpha = 0.06f),
+                                    0.80f to Color.Transparent,
+                                    center = Offset(size.width * 0.12f, size.height * 0.52f),
+                                    radius = maxDim * 0.72f
+                                )
+                                onDrawBehind {
+                                    drawRect(brush = topBrush)
+                                    drawRect(brush = midBrush)
+                                }
+                            }
+                        } else Modifier
+                    )
+            )
+            // Main Scrolling Content
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing20, baseEnd = Dimens.spacing20, includeRailClearance = false)
+                    .padding(
+                        top = statusBarTopInset + Dimens.spacing8,
+                        bottom = navBarBottomInset + Dimens.spacing32
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = Dimens.maxContentWidth)
+                        .fillMaxWidth()
+                ) {
+                    // Expanded Header Area: Glass Back Button matching pinned Sticky Header action style
+                    HeaderGlassActionButton(
+                        onClickLabel = "Navigate back",
+                        onClick = {
+                            try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+                            onBack()
+                        },
+                        floatingOverArtwork = false,
+                        hazeState = settingsAmbientHazeState,
+                        isAmoled = isAmoled,
+                        reduceMotion = reduceMotion
+                    ) { pressProgress ->
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Back",
+                            tint = SettingsTokens.TextWhite96,
+                            modifier = Modifier
+                                .size(Dimens.iconM)
+                                .liquidButtonIconMotion(
+                                    pressProgress = pressProgress,
+                                    nudgeX = (-2).dp,
+                                    scaleBoost = 0.16f,
+                                    reduceMotion = reduceMotion
+                                )
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(Dimens.spacing16))
+
+                    // Large 32sp Medium Headline
+                    Text(
+                        text = title,
+                        style = TextStyle(
+                            fontFamily = AppFontFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 32.sp,
+                            lineHeight = 36.sp,
+                            letterSpacing = (-0.8).sp,
+                            color = SettingsTokens.TextWhite96
+                        ),
+                        modifier = Modifier.semantics { heading() }
+                    )
+
+                    Spacer(modifier = Modifier.height(Dimens.spacing24))
+
+                    // Screen Specific Body Content
+                    content(settingsAmbientHazeState)
+                }
+            }
+        }
+
+        // Pinned Compact Top Bar matching Home Header Frosted/Liquid tokens & appear/disappear motion physics
+        TavroStickyHeaderBar(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .then(
+                    if (isScrolledPastHeadline) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { /* Absorb header touches when visible */ }
+                    } else {
+                        Modifier
+                    }
+                ),
+            visible = isScrolledPastHeadline,
+            glassFraction = { 1f },
+            hazeState = hazeState,
+            liquidBackdropController = settingsBackdropController,
+            horizontalBasePadding = Dimens.spacing20,
+            includeRailClearance = false,
+            maxContentWidth = Dimens.maxContentWidth
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                HeaderGlassActionButton(
+                    onClickLabel = "Navigate back",
+                    onClick = {
+                        try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+                        onBack()
+                    },
+                    floatingOverArtwork = false,
+                    hazeState = hazeState,
+                    isAmoled = isAmoled,
+                    reduceMotion = reduceMotion
+                ) { pressProgress ->
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = "Back",
+                        tint = SettingsTokens.TextWhite96,
+                        modifier = Modifier
+                            .size(Dimens.iconM)
+                            .liquidButtonIconMotion(
+                                pressProgress = pressProgress,
+                                nudgeX = (-2).dp,
+                                scaleBoost = 0.16f,
+                                reduceMotion = reduceMotion
+                            )
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(Dimens.spacing12))
+
+                Text(
+                    text = title,
+                    style = AppTypography.titleSmall.copy(color = SettingsTokens.TextWhite96),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Overlay slot (in-window sheets and dialogs)
+        overlay?.invoke(this, hazeState)
+    }
+}
 
 /**
  * Clean sentence-case section header with a 0.5dp hairline divider below.
@@ -573,6 +903,340 @@ fun <T> MonochromeSegmentedPillRow(
 /**
  * Custom Frosted Glass Stepper (`− 10s +` and `− 18sp +`) with 48dp touch targets and tabular numerals.
  */
+/**
+ * Option item model for the Frosted Glass Floating Popover Menu.
+ */
+data class PopoverOption<T>(
+    val value: T,
+    val title: String,
+    val description: String? = null,
+    val colorSwatch: Color? = null
+)
+
+/**
+ * Frosted Glass Dropdown Trigger Pill with origin-aware Floating Popover Menu (`TransformOrigin(1f, 0f)`).
+ */
+@Composable
+fun <T> FrostedGlassDropdown(
+    options: List<PopoverOption<T>>,
+    selected: T,
+    onSelected: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
+    popoverWidth: Dp = 240.dp
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var dialogVisible by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val reduceMotion = LocalReduceMotion.current
+    val isAmoled = LocalAmoledMode.current
+    val uiBlurEnabled = LocalUiBlurEnabled.current
+    val scope = rememberCoroutineScope()
+
+    val currentOption = remember(options, selected) {
+        options.firstOrNull { it.value == selected }
+    }
+
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = if (reduceMotion) snap() else TavroMotionTokens.SpringSnappy,
+        label = "chevronRot"
+    )
+
+    val triggerBorderColor by animateColorAsState(
+        targetValue = if (expanded) SettingsTokens.HairlineBorderBright else SettingsTokens.HairlineBorder,
+        animationSpec = if (reduceMotion) snap() else tween(Motion.DurationPopoverEnter, easing = Motion.EaseOutQuint),
+        label = "triggerBorder"
+    )
+
+    val dismissPopover: () -> Unit = {
+        if (reduceMotion) {
+            dialogVisible = false
+            expanded = false
+        } else {
+            scope.launch {
+                dialogVisible = false
+                delay(Motion.DurationPopoverExit.toLong())
+                expanded = false
+            }
+        }
+    }
+
+    // Trigger Pill (48dp touch target around 36dp visual pill)
+    Box(
+        modifier = modifier
+            .defaultMinSize(minHeight = Dimens.minTouchTarget)
+            .adaptiveGlassPressable(
+                liquidSwellScale = 1.04f,
+                frostedScaleDown = TavroMotionTokens.PressScaleLarge,
+                onClickLabel = "Change selection",
+                onClick = {
+                    try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+                    if (expanded) {
+                        dismissPopover()
+                    } else {
+                        dialogVisible = reduceMotion
+                        expanded = true
+                    }
+                }
+            ),
+        contentAlignment = Alignment.CenterEnd
+    ) {
+        Box(
+            modifier = Modifier
+                .height(Dimens.chipHeight)
+                .clip(ShapeM)
+                .background(if (isAmoled) SettingsTokens.GlassFillAmoled else SettingsTokens.GlassFillLcd, ShapeM)
+                .border(SettingsTokens.HairlineWidth, triggerBorderColor, ShapeM)
+                .padding(start = Dimens.spacing12, end = Dimens.spacing12),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (currentOption?.colorSwatch != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(Dimens.spacing12 - Dimens.spacing2)
+                            .clip(RoundedCornerShape(TavroRadii.xs))
+                            .background(currentOption.colorSwatch)
+                            .border(SettingsTokens.HairlineWidth, Color.White.copy(alpha = 0.35f), RoundedCornerShape(TavroRadii.xs))
+                    )
+                    Spacer(modifier = Modifier.width(Dimens.spacing8))
+                }
+
+                Text(
+                    text = currentOption?.title ?: selected.toString(),
+                    style = AppTypography.labelMedium.copy(color = SettingsTokens.TextWhite96),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+
+                Spacer(modifier = Modifier.width(Dimens.spacing8))
+
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.75f),
+                    modifier = Modifier
+                        .size(Dimens.iconS)
+                        .graphicsLayer { rotationZ = chevronRotation }
+                )
+            }
+        }
+    }
+
+    // Origin-Aware Floating Popover Menu (renders in-window over real Haze when overlay host is present)
+    val overlayHost = rememberWindowSafeGlassOverlayHost()
+    val popoverKey = remember { Any() }
+
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            dialogVisible = true
+        }
+    }
+
+    val scrimAlpha by animateFloatAsState(
+        targetValue = if (expanded && dialogVisible) 0.34f else 0f,
+        animationSpec = if (reduceMotion) snap() else tween(
+            if (dialogVisible) Motion.DurationPopoverEnter else Motion.DurationPopoverExit,
+            easing = Motion.EaseOutQuint
+        ),
+        label = "dropdownScrimAlpha"
+    )
+
+    val renderPopoverContent: @Composable (HazeState?) -> Unit = { hostHazeState ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrimAlpha))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = dismissPopover
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            val popoverWindowDims = rememberWindowDimensions()
+            Box(
+                modifier = Modifier
+                    .adaptiveHorizontalSafePadding(baseStart = Dimens.spacing20, baseEnd = Dimens.spacing20, includeRailClearance = false)
+                    .widthIn(min = 200.dp, max = popoverWidth.coerceAtLeast(240.dp))
+                    .heightIn(max = popoverWindowDims.dialogMaxHeight(verticalMargin = Dimens.spacing32).coerceAtMost(390.dp))
+                    .originPopoverReveal(
+                        visible = dialogVisible,
+                        pivotFractionX = 1f,
+                        pivotFractionY = 0f
+                    )
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .glassElevationShadow(
+                        cornerRadius = TavroRadii.l,
+                        elevationAlpha = if (LocalGlassStyle.current == GlassStyle.LIQUID) 0.34f else 0.22f,
+                        ambientBlur = 18.dp,
+                        ambientDrop = 8.dp
+                    )
+                    .tavroGlassCard(
+                        shape = ShapeL,
+                        hazeState = hostHazeState ?: hazeState,
+                        isAmoled = isAmoled,
+                        blurRadius = TavroGlassTokens.AppleFrostBlurRadius,
+                        useSpecularBrush = true,
+                        cornerRadius = TavroRadii.l,
+                        useLiveRefraction = hostHazeState != null,
+                        surfaceRole = GlassSurfaceRole.COMPACT_PILL
+                    )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = Dimens.spacing8)
+                ) {
+                    options.forEachIndexed { index, option ->
+                        FrostedGlassDropdownOptionRow(
+                            option = option,
+                            isSelected = option.value == selected,
+                            onSelect = {
+                                try { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) } catch (_: Exception) {}
+                                onSelected(option.value)
+                                dismissPopover()
+                            },
+                        )
+
+                        if (index < options.lastIndex) {
+                            HorizontalDivider(
+                                thickness = SettingsTokens.HairlineWidth,
+                                color = SettingsTokens.HairlineDividerSubtle
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (overlayHost != null) {
+        if (expanded) {
+            PlatformBackHandler { dismissPopover() }
+        }
+        RegisterInWindowGlassOverlay(
+            host = overlayHost,
+            key = popoverKey,
+            visible = expanded
+        ) { hostHaze ->
+            renderPopoverContent(hostHaze)
+        }
+    } else if (expanded) {
+        Dialog(
+            onDismissRequest = dismissPopover,
+            properties = DialogProperties(
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true,
+                usePlatformDefaultWidth = false
+            )
+        ) {
+            IsolateSeparateWindowOverlayLocals {
+                ApplyWindowBlurEffect(
+                    enabled = uiBlurEnabled,
+                    blurRadiusPx = 76,
+                    dismissing = !dialogVisible
+                )
+                renderPopoverContent(null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> FrostedGlassDropdownOptionRow(
+    option: PopoverOption<T>,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = Dimens.minTouchTarget)
+            .settingsPressable(onClick = onSelect)
+            .padding(vertical = Dimens.spacing12, horizontal = Dimens.spacing16)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = Dimens.spacing12)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacing8)
+                ) {
+                    if (option.colorSwatch != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(Dimens.spacing12 - Dimens.spacing2)
+                                .clip(RoundedCornerShape(TavroRadii.xs))
+                                .background(option.colorSwatch)
+                                .border(SettingsTokens.HairlineWidth, Color.White.copy(alpha = 0.35f), RoundedCornerShape(TavroRadii.xs))
+                        )
+                    }
+
+                    Text(
+                        text = option.title,
+                        style = AppTypography.bodyMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                            color = SettingsTokens.TextWhite96
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+
+                if (!option.description.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(Dimens.spacing4))
+                    Text(
+                        text = option.description,
+                        style = AppGlassTypography.caption,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier.size(Dimens.spacing20),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isSelected) {
+                    Box(
+                        modifier = Modifier
+                            .size(Dimens.spacing20)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Check,
+                            contentDescription = "Selected",
+                            tint = SettingsTokens.TextDark,
+                            modifier = Modifier.size(Dimens.iconXS)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun CustomGlassStepper(
     value: Int,

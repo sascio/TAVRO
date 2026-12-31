@@ -1296,3 +1296,52 @@ actual fun Modifier.liquidGlassBackdrop(
         )
 }
 
+/** Expert BJ round15 (sascio): AGSL actual for LiquidGlassBackdropLayer; delegates to the
+ *  already-landed LiquidGlassApi33 engine above, verbatim parameter pass-through. */
+internal actual fun liquidGlassAgslBackdropModifier(
+    controller: LiquidBackdropController,
+    shape: Shape,
+    cornerRadiusPx: Float,
+    paddingPx: Float,
+    refractionHeightPx: Float,
+    refractionAmountPx: Float,
+    preBlurPx: Float,
+    chromaticAberration: Float,
+    depthEffect: Float,
+    lensCenter: Offset,
+    lensVelocity: Float,
+    pressEnergy: Float,
+    lightState: LiquidLightState,
+    surfaceTint: Color,
+    highlightAlpha: Float,
+    strokeWidthPx: Float,
+    strokeBlurPx: Float,
+    backgroundFill: Color,
+    isHeaderBar: Boolean,
+    rippleCenter: Offset,
+    rippleProgress: Float,
+    prismStrength: Float
+): Modifier = LiquidGlassApi33.createBackdropModifier(
+    controller = controller,
+    shape = shape,
+    cornerRadiusPx = cornerRadiusPx,
+    paddingPx = paddingPx,
+    refractionHeightPx = refractionHeightPx,
+    refractionAmountPx = refractionAmountPx,
+    preBlurPx = preBlurPx,
+    chromaticAberration = chromaticAberration,
+    depthEffect = depthEffect,
+    lensCenter = lensCenter,
+    lensVelocity = lensVelocity,
+    pressEnergy = pressEnergy,
+    lightState = lightState,
+    surfaceTint = surfaceTint,
+    highlightAlpha = highlightAlpha,
+    strokeWidthPx = strokeWidthPx,
+    strokeBlurPx = strokeBlurPx,
+    backgroundFill = backgroundFill,
+    isHeaderBar = isHeaderBar,
+    rippleCenter = rippleCenter,
+    rippleProgress = rippleProgress,
+    prismStrength = prismStrength
+)

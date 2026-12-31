@@ -1,10 +1,11 @@
-// Expert W round6 navigation/home (sascio): EXTRACTION of PR77 TopHeaderBar.kt
-// lines 476-561 (HeaderGlassActionButton) verbatim. HELD: TavroHeaderBackdrop +
-// TavroStickyHeaderBar (LiquidGlassBackdropLayer absent/held + PixelArtBannerBackdrop
-// gifts lane absent) and TopHeaderBar composable (PluginRegistry/LocalContext/
-// AppLaunchCoordinator). Future whole-file landing must merge held parts, not
-// overwrite. Unblocks LibraryGlassBackButton/OverflowButton (Expert H held).
-// Compile UNVERIFIED (lead push + CI gate). Exclude PR77 copy at combine.
+// Expert BJ round15 UI (sascio): head 4c43ae4 HeaderGlassActionButton extraction kept
+// verbatim; TavroHeaderBackdrop + TavroStickyHeaderBar inserted verbatim from PR77
+// TopHeaderBar.kt:103-338 now that LiquidGlassBackdropLayer lands in this batch.
+// Seams: GlassStyle rebind com.tavro.core; PixelArtBannerBackdrop (gifts lane held)
+// -> caller-resolved pixelBannerContent default {} (wrapper keeps layout/alpha).
+// HELD still: TopHeaderBar composable (PluginRegistry/context/AppLaunchCoordinator).
+// PR77 combine: exclude TavroHeaderBackdrop/TavroStickyHeaderBar/HeaderGlassActionButton
+// from TopHeaderBar.kt. Compile UNVERIFIED; lead push + CI gate.
 package com.tavro.ui.components
 
 import androidx.compose.foundation.layout.Box
@@ -33,6 +34,281 @@ import com.tavro.ui.theme.animateLiquidPressProgress
 import com.tavro.ui.theme.glassElevationShadow
 import com.tavro.ui.theme.rememberLiquidPressState
 import dev.chrisbanes.haze.HazeState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import com.tavro.core.GlassStyle
+import com.tavro.ui.theme.LiquidBackdropController
+import com.tavro.ui.theme.LiquidGlassBackdropLayer
+import com.tavro.ui.theme.LiquidGlassPreset
+import com.tavro.ui.theme.LocalGlassStyle
+import com.tavro.ui.theme.LocalUiBlurEnabled
+import com.tavro.ui.theme.TavroHeaderHazeTokens
+import com.tavro.ui.theme.adaptiveHorizontalSafePadding
+import com.tavro.ui.theme.animateHeaderVisibilityProgress
+import com.tavro.ui.theme.headerBottomEdgeIllumination
+import com.tavro.ui.theme.headerMotionGraphics
+import com.tavro.ui.theme.headerScrollRevealTransform
+import com.tavro.ui.theme.platformIsLowEndDevice
+import com.tavro.ui.theme.platformSupportsLiquidGlass
+import com.tavro.ui.theme.rememberWindowDimensions
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+
+/**
+ * Shared Top Header Bar surface implementing Tavro's canonical Home Header design tokens:
+ * - Supports both **Frosted Glass** ([TavroHeaderHazeTokens]: 36dp diffusion blur, smoked cool-grey tint, bottom-only edge glow & hairline)
+ *   and **Liquid Glass** ([LiquidGlassPreset.HEADER_BAR]: optical AGSL backdrop bending along the bottom meniscus, smoked cool-grey rim).
+ * - Drives continuous scroll activation & distinct Frosted vs Liquid appear/disappear transforms.
+ */
+@Composable
+fun BoxScope.TavroHeaderBackdrop(
+    glassFraction: () -> Float,
+    hazeState: HazeState?,
+    liquidBackdropController: LiquidBackdropController? = null,
+    showArtworkScrim: Boolean = false,
+    pixelBannerKey: String? = null,
+    modifier: Modifier = Modifier,
+    pixelBannerContent: @Composable BoxScope.(String) -> Unit = {}
+) {
+    val isAmoled = LocalAmoledMode.current
+    val uiBlurEnabled = LocalUiBlurEnabled.current
+    val reduceMotion = LocalReduceMotion.current
+    val glassStyle = LocalGlassStyle.current
+    val isLiquidGlass = glassStyle == GlassStyle.LIQUID
+    val isLowEnd = remember { platformIsLowEndDevice() }
+    val fallbackColor = TavroHeaderHazeTokens.fallbackColor(isAmoled)
+
+    val canUseHeaderLiquidGpu = isLiquidGlass &&
+        uiBlurEnabled &&
+        !isLowEnd &&
+        platformSupportsLiquidGlass() &&
+        liquidBackdropController != null
+    val isUsingHaze = uiBlurEnabled && !isLowEnd && hazeState != null && platformSupportsLiquidGlass()
+
+    val isBarGlassActive by remember(glassFraction) {
+        derivedStateOf { glassFraction().coerceIn(0f, 1f) > TavroHeaderTokens.GlassActivationThreshold }
+    }
+
+    if (showArtworkScrim) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .drawBehind {
+                    val currentFraction = glassFraction().coerceIn(0f, 1f)
+                    val topScrimAlpha = (1f - currentFraction).coerceIn(0f, 1f) * TavroHeaderTokens.ArtworkScrimMaxAlpha
+                    if (topScrimAlpha > 0.002f) {
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.Black.copy(alpha = topScrimAlpha),
+                                TavroHeaderTokens.ArtworkScrimMidStop to Color.Black.copy(
+                                    alpha = topScrimAlpha * TavroHeaderTokens.ArtworkScrimMidAlphaFactor
+                                ),
+                                1.0f to Color.Transparent
+                            )
+                        )
+                    }
+                }
+        )
+    }
+
+    if (isBarGlassActive) {
+        Box(
+            modifier = modifier
+                .matchParentSize()
+                .clipToBounds()
+                .headerScrollRevealTransform(
+                    fractionProvider = glassFraction,
+                    glassStyle = glassStyle,
+                    reduceMotion = reduceMotion
+                )
+        ) {
+            if (canUseHeaderLiquidGpu) {
+                LiquidGlassBackdropLayer(
+                    shape = RectangleShape,
+                    cornerRadius = 1.dp,
+                    hazeState = hazeState,
+                    preset = LiquidGlassPreset.HEADER_BAR,
+                    backdropControllerOverride = liquidBackdropController,
+                    modifier = Modifier.matchParentSize()
+                )
+            } else {
+                // Extend 1px past top/left (clipped cleanly by outer clipToBounds) so Haze 1.7.2 never sees
+                // effect.positionOnScreen == Offset.Zero and skips the area draw loop.
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .layout { measurable, constraints ->
+                            val w = if (constraints.hasBoundedWidth) constraints.maxWidth + 2 else constraints.minWidth + 2
+                            val h = if (constraints.hasBoundedHeight) constraints.maxHeight + 2 else constraints.minHeight + 2
+                            val placeable = measurable.measure(
+                                androidx.compose.ui.unit.Constraints.fixed(w.coerceAtLeast(2), h.coerceAtLeast(2))
+                            )
+                            layout(constraints.maxWidth, constraints.maxHeight) {
+                                placeable.place(-1, -1)
+                            }
+                        }
+                        .clip(RectangleShape)
+                        .then(
+                            if (isUsingHaze) {
+                                Modifier.hazeEffect(state = hazeState!!) {
+                                    backgroundColor = TavroGlassTokens.backdropBaseColor(isAmoled)
+                                    blurRadius = TavroHeaderHazeTokens.BlurRadius
+                                    tints = TavroHeaderHazeTokens.tints(isAmoled)
+                                    noiseFactor = TavroHeaderHazeTokens.NoiseFactor
+                                    fallbackTint = HazeTint(fallbackColor)
+                                }
+                            } else {
+                                Modifier.background(fallbackColor)
+                            }
+                        )
+                )
+            }
+            if (!pixelBannerKey.isNullOrBlank()) {
+                // Caller-resolved seam (Expert BJ): gifts lane held, caller binds
+                // PixelArtBannerBackdrop bannerKey + 0.56f/0.36f/0.78f alphas + hairline here;
+                // layout + alpha preserved by this wrapper.
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer { alpha = 0.46f }
+                ) {
+                    pixelBannerContent(pixelBannerKey)
+                }
+            }
+            if (!canUseHeaderLiquidGpu) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .headerBottomEdgeIllumination(
+                            glowColor = TavroHeaderHazeTokens.BottomGlowColor,
+                            glowAlpha = TavroHeaderHazeTokens.BottomGlowAlpha,
+                            glowHeight = TavroHeaderHazeTokens.BottomGlowHeight,
+                            rimBrush = TavroHeaderHazeTokens.bottomRimBrush(isAmoled),
+                            rimWidth = TavroHeaderHazeTokens.BottomRimWidth
+                        )
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Canonical Sticky Screen Header Container matching Home Header geometry, status bar inset,
+ * optional toggle appear/disappear physics (Frosted matte vs Liquid meniscus), and adaptive bottom-edge lighting.
+ */
+@Composable
+fun TavroStickyHeaderBar(
+    modifier: Modifier = Modifier,
+    visible: Boolean = true,
+    glassFraction: () -> Float = { 1f },
+    hazeState: HazeState? = null,
+    liquidBackdropController: LiquidBackdropController? = null,
+    showArtworkScrim: Boolean = false,
+    pixelBannerKey: String? = null,
+    horizontalBasePadding: Dp? = null,
+    includeRailClearance: Boolean = true,
+    maxContentWidth: Dp = Dp.Unspecified,
+    extraBottomContent: (@Composable () -> Unit)? = null,
+    pixelBannerContent: @Composable BoxScope.(String) -> Unit = {},
+    content: @Composable BoxScope.(isFloatingOverArtwork: Boolean) -> Unit
+) {
+    val windowDimensions = rememberWindowDimensions()
+    val reduceMotion = LocalReduceMotion.current
+    val glassStyle = LocalGlassStyle.current
+
+    val visibilityProgress = animateHeaderVisibilityProgress(
+        visible = visible,
+        glassStyle = glassStyle,
+        reduceMotion = reduceMotion
+    )
+
+    if (!visible && visibilityProgress <= TavroHeaderTokens.GlassActivationThreshold) return
+
+    val resolvedHorizontalMargin = horizontalBasePadding ?: windowDimensions.horizontalMargin
+    val isFloatingOverArtwork by remember(glassFraction) {
+        derivedStateOf { glassFraction().coerceIn(0f, 1f) < TavroHeaderTokens.FloatingButtonsThreshold }
+    }
+    val resolvedBarHeight = TavroHeaderTokens.barHeight(windowDimensions.isCompactHeight)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .headerMotionGraphics(
+                progress = visibilityProgress,
+                isAppearing = visible,
+                glassStyle = glassStyle,
+                reduceMotion = reduceMotion
+            )
+    ) {
+        TavroHeaderBackdrop(
+            glassFraction = glassFraction,
+            hazeState = hazeState,
+            liquidBackdropController = liquidBackdropController,
+            showArtworkScrim = showArtworkScrim,
+            pixelBannerKey = pixelBannerKey,
+            pixelBannerContent = pixelBannerContent
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(
+                    WindowInsets.statusBars.union(
+                        WindowInsets.displayCutout.only(WindowInsetsSides.Top)
+                    )
+                )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(resolvedBarHeight)
+                    .adaptiveHorizontalSafePadding(
+                        baseStart = resolvedHorizontalMargin,
+                        baseEnd = resolvedHorizontalMargin,
+                        includeRailClearance = includeRailClearance
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = if (maxContentWidth != Dp.Unspecified) {
+                        Modifier
+                            .widthIn(max = maxContentWidth)
+                            .fillMaxWidth()
+                    } else {
+                        Modifier.fillMaxWidth()
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    content(isFloatingOverArtwork)
+                }
+            }
+
+            if (extraBottomContent != null) {
+                extraBottomContent()
+            }
+        }
+    }
+}
 
 @Composable
 fun HeaderGlassActionButton(
