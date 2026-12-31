@@ -197,10 +197,10 @@ class SyncReconciliationPolicyTest {
     fun rejectedRowsReconcileThrottledAndAckOnlyIfRemoteHasRow() {
         val p = SyncReconciliationPolicy
         assertEquals(
-            p.PushAckAction.MARK_CLEAN_EXACT, p.decidePushAck(true),
+            PushAckAction.MARK_CLEAN_EXACT, p.decidePushAck(true),
         )
         assertEquals(
-            p.PushAckAction.KEEP_DIRTY_RECONCILE, p.decidePushAck(false),
+            PushAckAction.KEEP_DIRTY_RECONCILE, p.decidePushAck(false),
         )
         assertFalse(p.shouldReconcileRejected(false, 10_000_000, 0))
         assertTrue(p.shouldReconcileRejected(true, 300_000, 0))
@@ -208,11 +208,11 @@ class SyncReconciliationPolicyTest {
         assertFalse(p.shouldReconcileRejected(true, 600_000, 300_001))
         assertTrue(p.shouldReconcileRejected(true, 600_001, 300_001))
         assertEquals(
-            p.RejectedRowAction.MARK_CLEAN_EXACT,
+            RejectedRowAction.MARK_CLEAN_EXACT,
             p.decideRejectedAfterReconcile(true),
         )
         assertEquals(
-            p.RejectedRowAction.KEEP_DIRTY,
+            RejectedRowAction.KEEP_DIRTY,
             p.decideRejectedAfterReconcile(false),
         )
     }
@@ -221,11 +221,11 @@ class SyncReconciliationPolicyTest {
     fun trackerWatchlistTombstoneNeedsRemoteBeyondSkewGuard() {
         val p = SyncReconciliationPolicy
         assertEquals(
-            p.WatchlistTrackerPullAction.INSERT_LOCAL,
+            WatchlistTrackerPullAction.INSERT_LOCAL,
             p.decideWatchlistTrackerPull(null, null),
         )
         assertEquals(
-            p.WatchlistTrackerPullAction.KEEP_LOCAL,
+            WatchlistTrackerPullAction.KEEP_LOCAL,
             p.decideWatchlistTrackerPull(watchlist(), 9_999_999),
         )
         val tomb = watchlist(isDeleted = true, clientUpdatedAtMs = 10_000)
@@ -236,7 +236,7 @@ class SyncReconciliationPolicyTest {
             p.decideWatchlistTrackerPull(tomb, 15_000),
         )
         assertEquals(
-            p.WatchlistTrackerPullAction.RESURRECT_REMOTE_NEWER,
+            WatchlistTrackerPullAction.RESURRECT_REMOTE_NEWER,
             p.decideWatchlistTrackerPull(tomb, 15_001),
         )
         assertEquals(
@@ -261,10 +261,10 @@ class SyncReconciliationPolicyTest {
             .SKIP_LOCAL_DELETED_OR_DISMISSED
         val skipNewer = p.PlaybackTrackerPullAction
             .SKIP_LOCAL_NEWER_OR_COMPLETED
-        assertEquals(p.PlaybackTrackerPullAction.APPLY_REMOTE, decide(emptyList()))
+        assertEquals(PlaybackTrackerPullAction.APPLY_REMOTE, decide(emptyList()))
         assertEquals(skipDeleted, decide(listOf(playback()), synthetic = true))
         assertEquals(
-            p.PlaybackTrackerPullAction.APPLY_REMOTE,
+            PlaybackTrackerPullAction.APPLY_REMOTE,
             decide(emptyList(), synthetic = true),
         )
         // Tombstone within skew guard blocks; clearly older does not.
@@ -273,7 +273,7 @@ class SyncReconciliationPolicyTest {
             decide(listOf(playback(isDeleted = true, clientUpdatedAtMs = 16_000, lastWatched = 16_000))),
         )
         assertEquals(
-            p.PlaybackTrackerPullAction.APPLY_REMOTE,
+            PlaybackTrackerPullAction.APPLY_REMOTE,
             decide(listOf(playback(isDeleted = true, clientUpdatedAtMs = 14_999, lastWatched = 14_999))),
         )
         assertEquals(
@@ -288,7 +288,7 @@ class SyncReconciliationPolicyTest {
         )
         // Completed remote may override dismissal/completion guards.
         assertEquals(
-            p.PlaybackTrackerPullAction.APPLY_REMOTE,
+            PlaybackTrackerPullAction.APPLY_REMOTE,
             decide(listOf(playback(isDismissed = true, lastWatched = 1_000)), remoteCompleted = true),
         )
         // Real local progress at/after remote event wins; <=1s does not.
@@ -297,7 +297,7 @@ class SyncReconciliationPolicyTest {
             decide(listOf(playback(positionMs = 5_000, lastWatched = 20_000))),
         )
         assertEquals(
-            p.PlaybackTrackerPullAction.APPLY_REMOTE,
+            PlaybackTrackerPullAction.APPLY_REMOTE,
             decide(listOf(playback(positionMs = 1_000, lastWatched = 20_000))),
         )
     }
@@ -326,39 +326,39 @@ class SyncReconciliationPolicyTest {
         assertFalse(p.needsArtworkBackfill("p", "b"))
         // Tombstone never repaired, even with source artwork.
         assertEquals(
-            p.BackfillAction.SKIP_TOMBSTONE,
+            BackfillAction.SKIP_TOMBSTONE,
             p.decideWatchlistBackfill(
                 watchlist(posterUrl = null, isDeleted = true),
                 "np", "nb", 9.0, 2021,
             ),
         )
         assertEquals(
-            p.BackfillAction.SKIP_TOMBSTONE,
+            BackfillAction.SKIP_TOMBSTONE,
             p.decidePlaybackBackfill(
                 playback(posterUrl = null, isDeleted = true), "np", "nb",
             ),
         )
         // Complete row: nothing to fill.
         assertEquals(
-            p.BackfillAction.SKIP_NOTHING_MISSING,
+            BackfillAction.SKIP_NOTHING_MISSING,
             p.decideWatchlistBackfill(watchlist(), "np", "nb", 9.0, 2021),
         )
         // Missing poster, source has only rating: no fillable gap.
         assertEquals(
-            p.BackfillAction.SKIP_NO_SOURCE_VALUE,
+            BackfillAction.SKIP_NO_SOURCE_VALUE,
             p.decideWatchlistBackfill(
                 watchlist(posterUrl = null), null, null, 9.0, null,
             ),
         )
         // Missing rating only, source rating fills it.
         assertEquals(
-            p.BackfillAction.BACKFILL,
+            BackfillAction.BACKFILL,
             p.decideWatchlistBackfill(
                 watchlist(rating = null), null, null, 9.0, null,
             ),
         )
         assertEquals(
-            p.BackfillAction.BACKFILL,
+            BackfillAction.BACKFILL,
             p.decidePlaybackBackfill(
                 playback(backdropUrl = ""), null, "nb",
             ),
