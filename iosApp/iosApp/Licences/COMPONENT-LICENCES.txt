@@ -1,0 +1,43 @@
+Per-component licences — ENUMERATION SKELETON, NOT SHIP-COMPLETE
+
+Rule: fill the licence column ONLY from the upstream MPVKit manifest /
+each component's own licence file at the pinned version. Do not fill
+from memory. The IPA gate must fail while any row says UNVERIFIED
+(see staged scripts/verify-ipa-gate.py --strict-licences).
+
+Component          Pinned   Licence (verify upstream)   Copyright notice (copy verbatim)
+Libmpv             1.1.1    UNVERIFIED
+Libavcodec         1.1.1    UNVERIFIED
+Libavdevice        1.1.1    UNVERIFIED
+Libavfilter        1.1.1    UNVERIFIED
+Libavformat        1.1.1    UNVERIFIED
+Libavutil          1.1.1    UNVERIFIED
+Libswresample      1.1.1    UNVERIFIED
+Libswscale         1.1.1    UNVERIFIED
+Libuchardet        0.0.8    UNVERIFIED
+Libbluray          1.4.0    UNVERIFIED
+Libssl             3.3.5    UNVERIFIED
+Libcrypto          3.3.5    UNVERIFIED
+Libass             0.17.5   UNVERIFIED
+Libfreetype        0.17.5   UNVERIFIED
+Libfribidi         0.17.5   UNVERIFIED
+Libharfbuzz        0.17.5   UNVERIFIED
+Libunibreak        0.17.5   UNVERIFIED
+MoltenVK           1.4.2    UNVERIFIED
+Libshaderc_combined 2025.5.0 UNVERIFIED
+lcms2              2.17.0   UNVERIFIED
+Libplacebo         7.387.0  UNVERIFIED
+Libdovi            3.3.2    UNVERIFIED
+gmp                3.8.11   UNVERIFIED
+nettle             3.8.11   UNVERIFIED
+hogweed            3.8.11   UNVERIFIED
+gnutls             3.8.11   UNVERIFIED
+Libdav1d           1.5.3    UNVERIFIED
+Libuavs3d          1.2.1-fix UNVERIFIED
+
+Also required before distribution (not MPVKit):
+- Fonts bundled via compose resources (app/src/main/res/font/*.ttf synced
+  in shared/build.gradle.kts): Inter + Oswald OFL texts exist at
+  licenses/fonts/ in repo but are NOT in the iOS Licences bundle — copy in.
+- Kotlin / Compose Multiplatform / kotlinx / Coil / Ktor / Haze:
+  Apache-2.0 (verify per NOTICE.md) notice + licence text in bundle.

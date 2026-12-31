@@ -2,15 +2,74 @@ import Combine
 import SwiftUI
 import TavroShared
 
-/// Placeholder screen + TEMPORARY hero-trailer proof surface.
-/// Naming: sascio. Compile/device UNVERIFIED (staged 2026-12-30, no push).
+/// TAVRO CMP entry host (sascio) — compile/device UNVERIFIED until the
+/// exact-head iOS CI + device proof pass. Thinnest entry slice: SwiftUI
+/// hosts the Compose tab shell
+/// (TavroIosEntry.shared.mainViewController() -> TavroApp) full-screen.
+/// The previous placeholder + hero-trailer proof is preserved below as
+/// HeroProofView (body verbatim, renamed only), reachable via the
+/// top-trailing toggle, so the Swift-to-player device proof (empty
+/// HeroProofConfig URL) and the licences sheet are NOT deleted by the
+/// entry swap. Remove the toggle + HeroProofView only after sascio
+/// confirms the hero proof on device or decides to retire it, and move
+/// the licences sheet into CMP first.
+/// No DI install here: entry install is HELD (duplicate tavro_settings
+/// delegate on Android; Keychain entitlement/device check on iOS).
+struct ContentView: View {
+    @State private var showHeroProof = false
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            // Host stays mounted under the proof overlay: an if/else
+            // swap would deallocate the Compose controller and lose
+            // TavroApp tab state on every toggle round-trip. The proof
+            // view is created only while shown, so its adapter load /
+            // onDisappear pause+re-mute lifecycle is unchanged.
+            TavroComposeHost()
+                .ignoresSafeArea()
+                .allowsHitTesting(!showHeroProof)
+                .accessibilityHidden(showHeroProof)
+            if showHeroProof {
+                HeroProofView()
+            }
+            Button(showHeroProof ? "CMP entry" : "Hero proof") {
+                showHeroProof.toggle()
+            }
+            .font(.footnote)
+            .foregroundStyle(.white.opacity(0.7))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color.black.opacity(0.35), in: Capsule())
+            .padding(12)
+        }
+    }
+}
+
+/// UIViewControllerRepresentable around the Kotlin CMP host. The
+/// controller is created exactly once in makeUIViewController; update
+/// is a no-op so SwiftUI re-renders never recreate the Compose scene
+/// (tab state lives in TavroApp remember).
+private struct TavroComposeHost: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController {
+        TavroIosEntry.shared.mainViewController()
+    }
+
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
+        // Intentionally empty: Compose owns its state/insets.
+    }
+}
+
+/// Placeholder screen + TEMPORARY hero-trailer proof surface, kept
+/// reachable behind the ContentView toggle after the CMP entry swap.
+/// Naming: sascio. Compile/device UNVERIFIED until device proof.
 ///
 /// Base is the step5 ContentView (placeholder + licences sheet, kept
 /// intact below). The proof block adds ONE HERO_DETAILS surface through
 /// the existing PlayerSurfaceHost + PlayerEngineAdapter -> Kotlin
 /// IosHeroPlayerBridge path: muted autoplay, tap-to-mute, first-frame /
-/// state readout for the device report. This is not UI work: when the
-/// CMP entry lands, the whole placeholder (proof included) goes away.
+/// state readout for the device report. This is not UI work: once
+/// sascio confirms/retires the proof, the whole placeholder (proof
+/// included) goes away and the licences sheet moves into CMP first.
 ///
 /// Lifecycle (audit findings 4, 5, 7, 8): onAppear loads once (adapter
 /// defers to rendering-gate-on and resumes instead of reloading on
@@ -34,7 +93,7 @@ private enum HeroProofConfig {
     }
 }
 
-struct ContentView: View {
+struct HeroProofView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showLicences = false
     // @StateObject, not @State: the adapter owns coordinator wiring,
