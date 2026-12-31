@@ -50,6 +50,10 @@ media3 = "1.5.0"
 # Room 3 (androidx.room3 coordinates) is a breaking rename, left for a
 # later decision.
 room = "2.8.5"
+# AndroidX SQLite paired with Room 2.8.5 for the :shared KMP slice
+# (Expert AQ): sqlite-bundled is the BundledSQLiteDriver artifact.
+# 2.7.1 belongs to the Room 3 line above, not this pin (sascio).
+sqlite = "2.6.2"
 ksp = "2.2.21-2.0.5"
 haze = "1.7.2"
 # :shared (CMP 1.9.3) pins the last haze built against CMP 1.9.3:
@@ -130,6 +134,7 @@ media3-ffmpeg-decoder = { group = "org.jellyfin.media3", name = "media3-ffmpeg-d
 room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+sqlite-bundled = { group = "androidx.sqlite", name = "sqlite-bundled", version.ref = "sqlite" }
 
 # YouTube Player
 youtube-player = { group = "com.pierfrancescosoffritti.androidyoutubeplayer", name = "core", version.ref = "youtubePlayer" }
@@ -164,4 +169,5 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+room = { id = "androidx.room", version.ref = "room" }
 compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }

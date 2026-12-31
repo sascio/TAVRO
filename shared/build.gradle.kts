@@ -31,6 +31,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 
@@ -333,6 +335,18 @@ kotlin {
             // :app stays on coil=3.5.0): compose in common,
             // network fetcher per platform (OkHttp has no iOS variant).
             implementation(libs.coil.shared.compose)
+            // Room KMP build slice (Expert AQ, sascio): same Room 2.8.5
+            // :app ships, now in commonMain so the shared entities carry
+            // their annotations and KSP generates TavroDatabase per
+            // target. sqlite-bundled = BundledSQLiteDriver, chosen over
+            // NativeSQLiteDriver (would need -lsqlite3 on the static
+            // TavroShared framework link line next to MPVKit) and over
+            // AndroidSQLiteDriver (per-device SQLite divergence).
+            // Nothing opens a database yet: no builder, no driver set,
+            // no DAO accessor; :app AppDatabase stays sole owner of
+            // tavro_database until the rewire slice.
+            implementation(libs.room.runtime)
+            implementation(libs.sqlite.bundled)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
@@ -429,3 +443,20 @@ android {
     }
 }
 
+// Room KMP (Expert AQ, sascio): schema export pinned to shared/schemas
+// (seed 8.json is a byte copy of :app's exported v8 schema; the first
+// build's generated file must diff empty against it, identity hash
+// included, or the mismatch is investigated, never re-pinned silently).
+// KSP runs per declared target only (android/iosArm64/
+// iosSimulatorArm64/jvm); no kspCommonMainMetadata, the generated
+// TavroDatabaseConstructor actuals belong to each platform compilation.
+room {
+    schemaDirectory("$projectDir/schemas")
+}
+
+dependencies {
+    add("kspAndroid", libs.room.compiler)
+    add("kspIosArm64", libs.room.compiler)
+    add("kspIosSimulatorArm64", libs.room.compiler)
+    add("kspJvm", libs.room.compiler)
+}
