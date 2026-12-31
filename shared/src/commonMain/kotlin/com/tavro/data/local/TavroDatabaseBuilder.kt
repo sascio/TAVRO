@@ -115,8 +115,16 @@ fun buildTavroDatabase(builder: RoomDatabase.Builder<TavroDatabase>): TavroDatab
  * once.
  *
  * Actuals live in the existing sibling files:
- * - TavroDatabaseBuilder.ios.kt / .jvm.kt: reified
- *   `Room.inMemoryDatabaseBuilder<TavroDatabase>()`.
+ * - TavroDatabaseBuilder.ios.kt / .jvm.kt: the same context-free
+ *   factory overload as Android (Expert GP fix, sascio):
+ *   `Room.inMemoryDatabaseBuilder<TavroDatabase> {
+ *   TavroDatabaseConstructor.initialize() }`. These actuals originally
+ *   used the reified no-factory form, leaving instantiation of the
+ *   generated TavroDatabase_Impl to Room's reflection/constructor
+ *   lookup — the only step in the commonTest Room round-trip path
+ *   that differed from the (green, Android-excluded) Android actual,
+ *   and a lookup Kotlin/Native cannot do reflectively at all. All
+ *   three actuals now pass the KSP-generated constructor directly.
  * - TavroDatabaseBuilder.android.kt: the context-free factory overload
  *   `Room.inMemoryDatabaseBuilder<TavroDatabase> {
  *   TavroDatabaseConstructor.initialize() }` (Expert EK fix, sascio).

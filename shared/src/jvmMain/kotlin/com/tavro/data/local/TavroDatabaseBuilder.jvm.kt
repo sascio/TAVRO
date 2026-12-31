@@ -29,9 +29,25 @@ import java.io.File
 fun tavroDatabaseBuilder(paths: CorePaths): RoomDatabase.Builder<TavroDatabase> {
     val dbFile = File(paths.filesDir, TavroStorageIdentity.DATABASE_NAME)
     dbFile.parentFile?.mkdirs()
-    return Room.databaseBuilder<TavroDatabase>(name = dbFile.absolutePath)
+    // Expert GP fix: explicit factory, same as the Android actual
+    // (EK) — no reflection lookup for the generated TavroDatabase_Impl.
+    return Room.databaseBuilder<TavroDatabase>(
+        name = dbFile.absolutePath,
+        factory = { TavroDatabaseConstructor.initialize() },
+    )
 }
 
-/** In-memory builder actual (fix-forward, sascio): reified Room builder. */
+/**
+ * In-memory builder actual (Expert GP fix, sascio): explicit factory
+ * overload, identical in shape to the Android actual (EK). The previous
+ * reified no-factory form left instantiation of the generated
+ * TavroDatabase_Impl to Room's reflection lookup
+ * (Class.forName("...TavroDatabase_Impl")) — the one target-specific
+ * step in the whole commonTest Room round-trip path that Android
+ * (explicit factory) never exercised and JVM/iOS always did. Passing
+ * the KSP-generated constructor directly removes that lookup entirely;
+ * driver, query context, migration and fallback are still applied
+ * once in commonMain (buildTavroDatabase), unchanged.
+ */
 actual fun inMemoryTavroDatabaseBuilder(): RoomDatabase.Builder<TavroDatabase> =
-    Room.inMemoryDatabaseBuilder<TavroDatabase>()
+    Room.inMemoryDatabaseBuilder<TavroDatabase> { TavroDatabaseConstructor.initialize() }
