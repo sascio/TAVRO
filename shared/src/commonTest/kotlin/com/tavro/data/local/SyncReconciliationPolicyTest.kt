@@ -231,7 +231,7 @@ class SyncReconciliationPolicyTest {
         val tomb = watchlist(isDeleted = true, clientUpdatedAtMs = 10_000)
         // At guard boundary (stamp + 5000) tombstone still wins.
         assertEquals(
-            p.WatchlistTrackerPullAction
+            WatchlistTrackerPullAction
                 .SKIP_LOCAL_TOMBSTONE_AND_REMOVE_REMOTE,
             p.decideWatchlistTrackerPull(tomb, 15_000),
         )
@@ -240,7 +240,7 @@ class SyncReconciliationPolicyTest {
             p.decideWatchlistTrackerPull(tomb, 15_001),
         )
         assertEquals(
-            p.WatchlistTrackerPullAction
+            WatchlistTrackerPullAction
                 .SKIP_LOCAL_TOMBSTONE_AND_REMOVE_REMOTE,
             p.decideWatchlistTrackerPull(tomb, null),
         )
@@ -257,9 +257,9 @@ class SyncReconciliationPolicyTest {
         ) = p.decidePlaybackTrackerPull(
             rows, remoteTs, remoteCompleted, synthetic,
         )
-        val skipDeleted = p.PlaybackTrackerPullAction
+        val skipDeleted = PlaybackTrackerPullAction
             .SKIP_LOCAL_DELETED_OR_DISMISSED
-        val skipNewer = p.PlaybackTrackerPullAction
+        val skipNewer = PlaybackTrackerPullAction
             .SKIP_LOCAL_NEWER_OR_COMPLETED
         assertEquals(PlaybackTrackerPullAction.APPLY_REMOTE, decide(emptyList()))
         assertEquals(skipDeleted, decide(listOf(playback()), synthetic = true))
