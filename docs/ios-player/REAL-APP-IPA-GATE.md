@@ -81,3 +81,19 @@ Do not land the replacement until every gate above it is green:
 toggle, entry-proof shell, licences only in placeholder, empty
 store versions). It passing is necessary, never sufficient: licence
 strict gates + device proof + sascio's release decision still apply.
+
+## CI wiring (expert GY round 58, head a652b47 audit)
+
+Until now neither gate script ran in CI: the `iOS IPA gate` job only
+echoed, and because it `needs` the IPA job, an IPA failure left it
+**skipped** — a skipped required check counts as passing in branch
+protection, so the gate could read green over a red IPA. Staged fix
+(`.github/workflows/ios-ipa.yml`, needs the browser/workflows route):
+preflight (default mode) before the MPVKit fetch, `verify-ipa-gate.py`
+(non-strict) on the built IPA before upload, gate job `if: always()`
+asserting both need results, path filters extended to the two gate
+scripts + `store.json`, DerivedData cache keyed by configuration.
+Strict modes (`--strict-real-app`, `--strict-licences`,
+`collect-licence-evidence.py --strict`) stay release-only and fail by
+design; wiring them into PR CI or weakening them is explicitly not
+the fix. Distribution remains NO-GO (LGPL/licence decision separate).

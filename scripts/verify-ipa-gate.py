@@ -9,6 +9,9 @@ present in bundle and opaque, Info.plist version/build vs
 Version.xcconfig + store.json entry.
 Usage: verify-ipa-gate.py TAVRO-x.y.z-iOS-unsigned.ipa [--strict-licences]
 Exit 1 on any failure. Workflow wiring is a separate browser-route change.
+Expert GY round 58: embedded-framework regex was double-escaped
+(\\.framework matched a literal backslash), so an embedded
+.framework passed the static gate; fixed to a single-escaped dot.
 
 Expert R round 4 additions over the Expert N version (gaps 4-7):
 - Icon: parse the bundled PNG's IHDR -- must be square, >= 180px (the
@@ -99,7 +102,7 @@ def main() -> int:
                 if any(f.startswith(prefix) for f in bundled) and \
                         base + f"Licences/{licence_file}" not in names:
                     fails.append(f"bundled {prefix} fonts ship without {licence_file}")
-        embedded = [n for n in names if re.match(re.escape(base) + r"Frameworks/[^/]+\\.framework/", n)]
+        embedded = [n for n in names if re.match(re.escape(base) + r"Frameworks/[^/]+\.framework/", n)]
         if embedded:
             fails.append(f"embedded frameworks present (static gate): {sorted(set(embedded))[:3]}")
         icons = [n for n in names
