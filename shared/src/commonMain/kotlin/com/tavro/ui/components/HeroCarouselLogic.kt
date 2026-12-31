@@ -84,8 +84,6 @@ data class HeroPageLayer(
     val offset: Float,
 )
 
-private fun heroPageOffset(
-
 internal fun resolveHeroTargetPage(
     startPage: Int,
     pageCount: Int,
