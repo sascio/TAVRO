@@ -159,7 +159,7 @@ fun SeasonSheet(
         }
     }
 
-    BackHandler { dismissWithAnim() }
+    PlatformBackHandler { dismissWithAnim() }
 
     val listState = rememberLazyListState()
 
