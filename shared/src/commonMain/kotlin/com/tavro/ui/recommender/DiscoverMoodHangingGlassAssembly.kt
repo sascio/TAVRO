@@ -501,7 +501,7 @@ fun DiscoverHangingGlassCard(
     val shape = RoundedCornerShape(12.dp)
     val highlight = seasonHighlight(season)
     val accent = discoverAccentArgbOrNull(row.accentHex)
-        ?.let { Color(it.toULong()) }
+        ?.let { Color(it) }
 
     Box(
         modifier = modifier
