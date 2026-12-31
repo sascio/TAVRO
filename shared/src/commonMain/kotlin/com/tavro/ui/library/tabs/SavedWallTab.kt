@@ -716,7 +716,7 @@ private fun SavedPosterItem(
             ) {
                 SavedOfflineBadge(offline = offline)
             }
-            AnimatedVisibility(
+            androidx.compose.animation.AnimatedVisibility(
                 visible = isSelectionMode,
                 enter = if (reduceMotion) {
                     fadeIn(snap())
