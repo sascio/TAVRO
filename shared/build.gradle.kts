@@ -345,6 +345,23 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.datastore.preferences)
             implementation(libs.coil.shared.network.okhttp)
+            // Android player slice 1 (sascio): Media3 engine, androidMain
+            // only. Catalog media3 1.5.0 already exists (same version :app
+            // ships; jellyfin ffmpeg pin untouched). No media3-ui (raw
+            // TextureView for Haze capture), no ffmpeg decoder (MAIN
+            // slice decision), no datasource-okhttp (DefaultHttpDataSource
+            // covers headers). HLS/DASH ride along: catalog hero streams
+            // can be HLS and DefaultMediaSourceFactory picks their
+            // factories up from the classpath.
+            implementation(libs.media3.exoplayer)
+            implementation(libs.media3.exoplayer.hls)
+            implementation(libs.media3.exoplayer.dash)
+        }
+        // Pure phase/error mapping tests for the Android player slice;
+        // no Robolectric. getByName: first androidUnitTest use in
+        // :shared, avoids relying on a generated DSL accessor.
+        getByName("androidUnitTest").dependencies {
+            implementation(kotlin("test"))
         }
         iosMain.dependencies {
             implementation(libs.coil.shared.network.ktor3)

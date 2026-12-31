@@ -10,12 +10,20 @@ The full LGPL v3.0 licence text (LGPL-3.0.txt) and the GNU GPL v3.0
 terms it incorporates (GPL-3.0.txt) are included with this app.
 Corresponding source for the LGPL components is available from the
 upstream projects at the pinned versions below (MPVKit 1.1.1,
-mpv v0.42.0, FFmpeg n9.1). The MPVKit frameworks ship as separate
-dynamic frameworks in this app bundle and can be replaced and the
-app re-signed (sideload) to relink against a modified version.
+mpv v0.42.0, FFmpeg n9.1).
 
-Bundled MPVKit components (28 XCFrameworks; MoltenVK is statically
-linked, the other 27 ship as dynamic frameworks):
+Linking shape (corrected 2026-12-31, Expert N audit): MPVKit 1.1.1
+ships every target as a static archive wrapped in a .framework bundle.
+All 28 targets are absorbed into the app executable at link time;
+no MPVKit framework is embedded in this app bundle, and there is no
+framework file inside the IPA to replace. Do NOT claim dynamic
+relinking for this build. LGPL relink obligations for static linking
+(object files / relink materials, or a switch to dynamic frameworks)
+must be settled by sascio before distribution — see
+docs/ios-player/LICENCE-NOTICES.md.
+
+Bundled MPVKit components (28 XCFramework targets, all static-linked;
+27 linked as -framework, MoltenVK as -lMoltenVK):
 
 - Libmpv 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
 - Libavcodec 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
@@ -46,7 +54,6 @@ linked, the other 27 ship as dynamic frameworks):
 - Libdav1d 1.5.3 — https://github.com/mpvkit/libdav1d-build/releases/download/1.5.3
 - Libuavs3d 1.2.1-fix — https://github.com/mpvkit/libuavs3d-build/releases/download/1.2.1-fix
 
-Note: individual component licences (MIT/BSD/LGPL/ISC etc.) must be
-enumerated from upstream MPVKit manifests before distribution; this
-file is the bundle staging draft, not yet the complete ship notice.
-
+Per-component licence texts: see COMPONENT-LICENCES.txt in this folder.
+That file must be completed from upstream MPVKit manifests and verified
+before any distribution; until then this notice is not ship-complete.
