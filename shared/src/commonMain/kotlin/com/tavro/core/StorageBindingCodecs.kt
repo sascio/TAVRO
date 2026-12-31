@@ -61,10 +61,19 @@ object PlaylistsJsonCodec {
 
     fun encode(playlists: List<Playlist>): String = json.encodeToString(playlists)
 
-    fun decodeOrEmpty(raw: String?): List<Playlist> {
+    fun decodeOrEmpty(raw: String?): List<Playlist> =
+        decodeOrNull(raw) ?: emptyList()
+
+    /** Strict twin of [decodeOrEmpty] for the file-owning layer
+     *  (JsonFileStores): null/blank is a legitimate empty file
+     *  (emptyList), non-blank content that fails to parse is null so
+     *  the caller can preserve the corrupt bytes before any overwrite
+     *  instead of silently resetting them (Expert M risk 3). Same Json
+     *  config, so strict and lenient can never disagree on validity. */
+    fun decodeOrNull(raw: String?): List<Playlist>? {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching { json.decodeFromString<List<Playlist>>(raw) }
-            .getOrElse { emptyList() }
+            .getOrNull()
     }
 }
 
@@ -90,10 +99,19 @@ object DownloadMetadataJsonCodec {
 
     fun encode(items: List<DownloadItem>): String = json.encodeToString(items)
 
-    fun decodeOrEmpty(raw: String?): List<DownloadItem> {
+    fun decodeOrEmpty(raw: String?): List<DownloadItem> =
+        decodeOrNull(raw) ?: emptyList()
+
+    /** Strict twin of [decodeOrEmpty], same contract as
+     *  [PlaylistsJsonCodec.decodeOrNull]: blank = emptyList, corrupt
+     *  non-blank = null for corrupt-preservation before overwrite.
+     *  A persisted legacy "DONE" state therefore reports corrupt
+     *  here exactly as it fails decode today — preserved, not
+     *  rescued by string preprocessing. */
+    fun decodeOrNull(raw: String?): List<DownloadItem>? {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching { json.decodeFromString<List<DownloadItem>>(raw) }
-            .getOrElse { emptyList() }
+            .getOrNull()
     }
 }
 

@@ -9,7 +9,6 @@ package com.tavro.ui.home
 import com.tavro.core.model.CatalogRow
 import com.tavro.core.model.MediaItem
 
- * Deduplicates content cards sequentially from Top 10 all the way through the bottom catalog row
 /**
  * Deduplicates content cards sequentially from Top 10 all the way through the bottom catalog row
  * using canonical IDs and canonical type/title/year keys while dropping empty rows.

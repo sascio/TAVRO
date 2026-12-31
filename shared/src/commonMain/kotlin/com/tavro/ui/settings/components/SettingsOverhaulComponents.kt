@@ -128,7 +128,7 @@ object SettingsTokens {
  * Universal frosted glass modifier with Haze blur, AMOLED true black, and low-end fallback.
  * Reserves Haze blur exclusively for elevated overlays/bars/popovers and avoids double-painting
  * opaque backgrounds on top of [hazeEffect].
-
+ */
 
 /**
  * Tactile physics press scale modifier for interactive rows, buttons, and settings surfaces.
@@ -157,7 +157,7 @@ fun Modifier.settingsPressable(
  * - Pinned frosted glass top bar with crossfading title on scroll
  * - 40x40dp glass back button inside a 48x48dp touch target
  * - Large 32sp Medium headline with tight tracking
-
+ */
 
 /**
  * Clean sentence-case section header with a 0.5dp hairline divider below.
