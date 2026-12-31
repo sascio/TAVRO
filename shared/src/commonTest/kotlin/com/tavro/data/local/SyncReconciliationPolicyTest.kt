@@ -5,6 +5,11 @@
 // tombstone guards, backfill no-echo. Pure values only, no database.
 package com.tavro.data.local
 
+import com.tavro.data.local.SyncReconciliationPolicy.PushAckAction
+import com.tavro.data.local.SyncReconciliationPolicy.RejectedRowAction
+import com.tavro.data.local.SyncReconciliationPolicy.WatchlistTrackerPullAction
+import com.tavro.data.local.SyncReconciliationPolicy.PlaybackTrackerPullAction
+import com.tavro.data.local.SyncReconciliationPolicy.BackfillAction
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
