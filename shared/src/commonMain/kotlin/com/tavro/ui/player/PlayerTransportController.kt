@@ -19,6 +19,13 @@
 // Delegate-free plain class: no Compose, no delegated properties, so the
 // import-pruning delegate-operator trap from round5 V cannot occur here.
 // Unwired. Compile UNVERIFIED; CI is the gate.
+//
+// Expert AK round9 (sascio) K7 wiring edit — ONLY delta vs head 4f37eff:
+// optional [sharedUiState] constructor param (AG round8 seam note). When
+// PlayerScreenController passes its single MutableStateFlow, transport and
+// PlayerLoadController write the SAME PlayerUiState; null keeps the exact
+// AC behaviour (own flow from initialState), so existing callers/tests are
+// source-compatible. No other line changed.
 package com.tavro.ui.player
 
 import com.tavro.player.DialogueBoostLevel
@@ -33,8 +40,9 @@ import kotlinx.coroutines.flow.update
 class PlayerTransportController(
     private val player: TavroPlayer,
     initialState: PlayerUiState = PlayerUiState(),
+    sharedUiState: MutableStateFlow<PlayerUiState>? = null,
 ) {
-    private val _uiState = MutableStateFlow(initialState)
+    private val _uiState = sharedUiState ?: MutableStateFlow(initialState)
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
     private var speedBeforeFastForward: Float? = null
