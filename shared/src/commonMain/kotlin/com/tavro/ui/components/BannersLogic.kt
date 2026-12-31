@@ -104,10 +104,13 @@ internal fun formatUpdateFileSize(sizeBytes: Long): String {
         value /= 1024.0
         unitIndex += 1
     }
+    // Pure one-decimal form: Double.toString() trailing ".0" is not
+    // guaranteed identical on Kotlin/Native, and the test pin is "1.0 GB".
     val rounded = if (value >= 10 || unitIndex == 0) {
         value.toInt().toString()
     } else {
-        ((value * 10).toInt() / 10.0).toString()
+        val tenths = (value * 10).toInt()
+        "${tenths / 10}.${tenths % 10}"
     }
     return "$rounded ${units[unitIndex]}"
 }
