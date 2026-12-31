@@ -3,7 +3,8 @@
 
 Checks an unsigned .ipa + store.json consistency without macOS tools:
 Licences bundle (incl. no shipped TODO / false dynamic-relink claim,
-font OFL texts), no embedded .framework (MPVKit is static), icon
+font OFL texts, COMPONENT-LICENCES), no embedded .framework
+(MPVKit is static), icon
 present in bundle and opaque, Info.plist version/build vs
 Version.xcconfig + store.json entry.
 Usage: verify-ipa-gate.py TAVRO-x.y.z-iOS-unsigned.ipa [--strict-licences]
@@ -61,7 +62,8 @@ def main() -> int:
             return 1
         base = f"Payload/{app}/"
         info = plistlib.loads(z.read(base + "Info.plist"))
-        for f in ("OpenSourceLicences.txt", "LGPL-3.0.txt", "GPL-3.0.txt",
+        for f in ("OpenSourceLicences.txt", "COMPONENT-LICENCES.txt",
+                  "LGPL-3.0.txt", "GPL-3.0.txt",
                   "Inter-OFL.txt", "Oswald-OFL.txt"):
             if base + f"Licences/{f}" not in names:
                 fails.append(f"Licences/{f} missing")
@@ -72,11 +74,31 @@ def main() -> int:
         if "ship as dynamic frameworks" in notice or "can be replaced" in notice:
             fails.append("licence notice claims dynamic relinking; build is static")
         if strict:
+            # Distribution gate: everything the build gate lets through
+            # as known-owed must be present and verified here.
             comp = base + "Licences/COMPONENT-LICENCES.txt"
-            if comp not in names or b"UNVERIFIED" in z.read(comp):
+            comp_text = z.read(comp).decode("utf-8", "replace") if comp in names else ""
+            if comp not in names or "UNVERIFIED" in comp_text:
                 fails.append("per-component licences incomplete (UNVERIFIED rows)")
-            if "JetBrains Sans" in notice and "must\n  be added" in notice:
-                fails.append("JetBrains Sans licence text still missing from bundle")
+            for owed in ("Apache-2.0.txt", "JetBrainsSans-OFL.txt"):
+                if base + f"Licences/{owed}" not in names:
+                    fails.append(f"Licences/{owed} missing (distribution blocker)")
+            if "not ship-complete" in notice:
+                fails.append("licence notice declares itself not ship-complete")
+            # Every pinned MPVKit target needs exactly one enumeration row.
+            properties = (root / "shared/mpvkit-lgpl.properties").read_text()
+            for target in re.findall(r"^([A-Za-z][A-Za-z0-9_-]*)=", properties, re.M):
+                rows = len(re.findall(rf"^{re.escape(target)}\b", comp_text, re.M))
+                if rows != 1:
+                    fails.append(f"COMPONENT-LICENCES.txt has {rows} rows for {target}")
+            # A bundled font family needs its licence text in Licences/.
+            font_licence = {"inter": "Inter-OFL.txt", "oswald": "Oswald-OFL.txt",
+                            "jetbrains_sans": "JetBrainsSans-OFL.txt"}
+            bundled = {n.rsplit("/", 1)[-1] for n in names if n.endswith(".ttf")}
+            for prefix, licence_file in font_licence.items():
+                if any(f.startswith(prefix) for f in bundled) and \
+                        base + f"Licences/{licence_file}" not in names:
+                    fails.append(f"bundled {prefix} fonts ship without {licence_file}")
         embedded = [n for n in names if re.match(re.escape(base) + r"Frameworks/[^/]+\\.framework/", n)]
         if embedded:
             fails.append(f"embedded frameworks present (static gate): {sorted(set(embedded))[:3]}")

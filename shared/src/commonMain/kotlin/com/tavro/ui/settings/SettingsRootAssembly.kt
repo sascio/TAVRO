@@ -1,4 +1,7 @@
 // Expert CP round23 settings wiring (sascio): head 176cfa2, PR77 68c7dd0 census.
+// Round26 DB: RepoPlugins defaults to the landed empty-state page (bare
+// repositoryId); a caller owning a real repository MUST override
+// slots.repoPlugins (and slots.plugins, to pass the opaque id through).
 // Round25 CX: Plugins defaults to the landed presence/state page; a caller
 // owning real plugin/addon state MUST still override slots.plugins (the
 // default renders empty lists, no debrid presence, no-op actions).
@@ -22,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.tavro.ui.settings.components.OpenSettingsRow
+import com.tavro.ui.settings.models.SettingsPage
 import com.tavro.ui.settings.components.OpenSettingsSectionHeader
 import com.tavro.ui.settings.components.SettingsScaffold
 import com.tavro.ui.settings.pages.AboutSettingsPage
@@ -31,6 +35,7 @@ import com.tavro.ui.settings.pages.HelpAndFeedbackSettingsPage
 import com.tavro.ui.settings.pages.LayoutSettingsPage
 import com.tavro.ui.settings.pages.PlaybackSettingsPage
 import com.tavro.ui.settings.pages.PluginsSettingsPage
+import com.tavro.ui.settings.pages.RepoPluginsScreen
 import com.tavro.ui.settings.pages.StorageSettingsPage
 import com.tavro.ui.settings.pages.TypographySettingsPage
 import com.tavro.ui.settings.pages.UpdateSettingsPage
@@ -66,6 +71,7 @@ data class SettingsPageSlots(
     val typography: SettingsPageSlot? = null,
     val integrations: SettingsPageSlot? = null,
     val plugins: SettingsPageSlot? = null,
+    val repoPlugins: SettingsPageSlot? = null,
     val tvCompanion: SettingsPageSlot? = null,
     val gifts: SettingsPageSlot? = null,
     val storage: SettingsPageSlot? = null,
@@ -78,12 +84,15 @@ data class SettingsPageSlots(
 private fun SettingsDestination.title(): String = when (this) {
     SettingsDestination.CatalogRegions -> stringResource(Res.string.settings_catalog_regions_title)
     SettingsDestination.Typography -> stringResource(Res.string.settings_typography_title)
+    // No SettingsPage entry of its own; placeholder/header reuse Plugins.
+    SettingsDestination.RepoPlugins -> stringResource(SettingsPage.Plugins.titleRes)
     else -> stringResource(page!!.titleRes)
 }
 
 @Composable
 private fun SettingsDestination.subtitle(): String? = when (this) {
     SettingsDestination.CatalogRegions -> null
+    SettingsDestination.RepoPlugins -> null
     SettingsDestination.Typography -> stringResource(Res.string.settings_typography_row_subtitle)
     else -> stringResource(page!!.subtitleRes)
 }
@@ -196,7 +205,16 @@ fun SettingsPageAssembly(
             slots.integrations?.invoke(onBack) ?: SettingsSlotPlaceholder(destination, onBack, modifier)
         SettingsDestination.Plugins ->
             slots.plugins?.invoke(onBack)
-                ?: PluginsSettingsPage(onBack = onBack, modifier = modifier)
+                ?: PluginsSettingsPage(
+                    onBack = onBack,
+                    // Default assembly has no repository state, so the opaque
+                    // id is dropped; real callers override both slots.
+                    onNavigateToRepo = { onNavigate(SettingsDestination.RepoPlugins) },
+                    modifier = modifier,
+                )
+        SettingsDestination.RepoPlugins ->
+            slots.repoPlugins?.invoke(onBack)
+                ?: RepoPluginsScreen(repositoryId = "", onBack = onBack, modifier = modifier)
         SettingsDestination.TvCompanion ->
             slots.tvCompanion?.invoke(onBack) ?: SettingsSlotPlaceholder(destination, onBack, modifier)
         SettingsDestination.Gifts ->

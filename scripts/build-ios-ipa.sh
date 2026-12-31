@@ -155,7 +155,11 @@ fi
 
 # LGPL bundle gate: MPVKit (LGPL v3.0) notices + licence texts must ship
 # inside the app bundle; an IPA without them must not be produced.
-for licence_file in OpenSourceLicences.txt LGPL-3.0.txt GPL-3.0.txt; do
+# COMPONENT-LICENCES + the Inter/Oswald OFL texts ship in the same folder
+# (fonts are synced into the app), so they are gated here too; Apache-2.0
+# and JetBrains Sans texts are still owed and stay a --strict-licences
+# distribution blocker in scripts/verify-ipa-gate.py, not a build break.
+for licence_file in OpenSourceLicences.txt COMPONENT-LICENCES.txt LGPL-3.0.txt GPL-3.0.txt Inter-OFL.txt Oswald-OFL.txt; do
     if [[ ! -s "${app_path}/Licences/${licence_file}" ]]; then
         echo "Licence bundle missing from built app: Licences/${licence_file}" >&2
         exit 1

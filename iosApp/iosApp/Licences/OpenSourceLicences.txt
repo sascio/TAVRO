@@ -61,8 +61,18 @@ before any distribution; until then this notice is not ship-complete.
 Bundled fonts (synced into the app via Compose resources):
 - Inter — SIL Open Font License 1.1; full text in Inter-OFL.txt.
 - Oswald — SIL Open Font License 1.1; full text in Oswald-OFL.txt.
-- JetBrains Sans font files are also synced into the app, but no
-  licence text for them exists in the repository yet; that text must
-  be added to this folder (from the upstream JetBrains Sans release)
-  before any distribution. Until then this notice is not
-  ship-complete for fonts either.
+- JetBrains Sans font files are also synced into the app. Their name
+  table carries only "Copyright \u00a9 2020 by Philipp Nurullin. All
+  rights reserved." and no licence record, and no licence text for
+  them exists in the repository yet; that text must be added to this
+  folder (from the upstream JetBrains Sans release — not assumed from
+  JetBrains Mono) before any distribution. Until then this notice is
+  not ship-complete for fonts either.
+
+Bundled libraries (Kotlin, Compose Multiplatform, kotlinx, Ktor,
+Coil, Haze, Room, AndroidX SQLite — pinned versions and
+per-component rows in COMPONENT-LICENCES.txt): their licence texts,
+including the Apache License 2.0 full text, are not yet in this
+folder. Licences/Apache-2.0.txt must be added from the canonical
+upstream text before any distribution; until then this notice is
+not ship-complete for libraries either.

@@ -93,8 +93,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import com.tavro.player.TavroPlayer
+import dev.chrisbanes.haze.hazeSource
 import com.tavro.ui.theme.Dimens
 
 @Composable
@@ -169,6 +172,15 @@ fun PlayerScreenShell(
     sidePanel: @Composable BoxScope.(PlayerUiState) -> Unit = {},
     sheets: @Composable BoxScope.(PlayerUiState) -> Unit = {},
     controls: @Composable BoxScope.(PlayerUiState) -> Unit = {},
+    // Expert DA round26: host-owned joins jo pehle kahin apply nahi
+    // hote the — pinch/ZOOM surface scale (app L622-627, PiP me host
+    // 1f bhejta hai), PiP par gesture matrix+HUD gate (app L640
+    // !isInPip; HUD app me overlay ke andar tha), haze source capture
+    // (app L564-567, host keepHazeSource + LocalPlayerHazeState deta
+    // hai). Defaulted sirf source compat — host MUST supply.
+    surfaceScale: Float = 1f,
+    isInPip: Boolean = false,
+    keepHazeSource: Boolean = false,
 ) {
     // Screen-layer derivations, verbatim app L530-532 / L818.
     val isMultiEpisode = playerIsMultiEpisode(
@@ -207,21 +219,49 @@ fun PlayerScreenShell(
     Box(modifier = modifier.fillMaxSize()) {
         // Surface first: actual attaches during apply, overlays compose
         // above it (HeroTrailerPlayer attach-before-load precedent).
-        PlayerSurface(player, Modifier.fillMaxSize())
+        // DA: haze source wrapper + clip/scale app L564-567/L619-627
+        // verbatim (backdrop/dim layers abhi shell me nahi, host
+        // header census dekho).
+        val hazeState = LocalPlayerHazeState.current
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (keepHazeSource && hazeState != null) {
+                        Modifier.hazeSource(state = hazeState)
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+            PlayerSurface(
+                player,
+                Modifier
+                    .fillMaxSize()
+                    .clipToBounds()
+                    .graphicsLayer {
+                        scaleX = surfaceScale
+                        scaleY = surfaceScale
+                    },
+            )
+        }
 
         // Layer 2 gesture matrix (app L640-675, CW header): pointer
         // only, controls ke neeche taaki buttons touches pehle lein.
-        gestureMatrix(uiState)
+        // DA: PiP me matrix+HUD band (app L640).
+        if (!isInPip) gestureMatrix(uiState)
 
         // Layer 2 HUD children (app L666-795 inside the gesture
         // overlay): ripple halves, brightness/volume capsule, 2x
         // pill. The pointerInput matrix stays platform (BY header).
-        PlayerGestureHudAssembly(
-            state = gestureHudState,
-            isHolding2x = uiState.isFastForwarding2x,
-            controlsVisible = uiState.controlsVisible,
-            modifier = Modifier.fillMaxSize(),
-        )
+        if (!isInPip) {
+            PlayerGestureHudAssembly(
+                state = gestureHudState,
+                isHolding2x = uiState.isFastForwarding2x,
+                controlsVisible = uiState.controlsVisible,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         // Layer 5: top & bottom soft gradients (app L819-826).
         PlayerTopGradient(

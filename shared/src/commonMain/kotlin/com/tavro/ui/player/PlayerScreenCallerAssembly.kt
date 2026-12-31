@@ -152,7 +152,7 @@ object PlayerPanelOpenTargets {
  * no-op callbacks yahan dobara nahi diye gaye. Naam app ViewModel
  * binds ke hisaab se hain (file header me line refs).
  */
-class PlayerScreenActions(
+data class PlayerScreenActions(
     // Transport / center cluster (app L900-905).
     val onPreviousEpisode: () -> Unit,
     val onNextEpisode: () -> Unit,
@@ -450,6 +450,11 @@ fun PlayerScreenCallerAssembly(
     onEnterPip: () -> Unit,
     modifier: Modifier = Modifier,
     playPauseFocusRequester: FocusRequester? = null,
+    // Expert DA round26: host-owned surface scale / PiP gate / haze
+    // source, shell tak forward (app L615-640/L564-567/L640).
+    surfaceScale: Float = 1f,
+    isInPip: Boolean = false,
+    keepHazeSource: Boolean = false,
 ) {
     PlayerScreenShell(
         player = player,
@@ -461,6 +466,9 @@ fun PlayerScreenCallerAssembly(
         onCancelUpNext = actions.onCancelUpNext,
         onDismissFailoverNotice = actions.onDismissFailoverNotice,
         modifier = modifier,
+        surfaceScale = surfaceScale,
+        isInPip = isInPip,
+        keepHazeSource = keepHazeSource,
         onPreviousEpisode = actions.onPreviousEpisode,
         onNextEpisode = actions.onNextEpisode,
         onTogglePlayPause = actions.onTogglePlayPause,

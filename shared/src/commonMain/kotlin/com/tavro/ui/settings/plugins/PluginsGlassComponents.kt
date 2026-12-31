@@ -89,7 +89,6 @@ import com.tavro.ui.theme.Motion
 import com.tavro.ui.theme.ShapeM
 import com.tavro.ui.theme.adaptiveHorizontalSafePadding
 import com.tavro.ui.theme.tavroGlassCard
-import com.tavro.ui.theme.isLowEndHardware
 import com.tavro.ui.theme.pressable
 import com.tavro.ui.theme.rememberGpuToggleProgress
 import com.tavro.ui.theme.rememberWindowDimensions

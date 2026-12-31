@@ -1,6 +1,6 @@
 // Expert CP round23 settings wiring (sascio). Compile UNVERIFIED; CI gate.
-// Pins the settings destination census at head 1a1092e + round25 CX
-// (Plugins landed): routes, landed vs
+// Pins the settings destination census at head d8ccd1a + round26 DB
+// (RepoPlugins sub-page landed): routes, landed vs
 // slot-only pages, kids visibility, root sections and search filtering.
 package com.tavro.ui.settings
 
@@ -41,6 +41,13 @@ class SettingsNavAssemblyTest {
         assertNull(SettingsDestination.Typography.page)
         assertEquals("settings/catalog_regions", SettingsDestination.CatalogRegions.route)
         assertEquals("settings/typography", SettingsDestination.Typography.route)
+        // RepoPlugins: landed sub-page, no SettingsPage, bare route (the
+        // manifest URL is never encoded into navigation).
+        assertNull(SettingsDestination.RepoPlugins.page)
+        assertEquals("settings/plugins/repo", SettingsDestination.RepoPlugins.route)
+        assertTrue(SettingsDestination.RepoPlugins.landed)
+        assertTrue(SettingsDestination.RepoPlugins.hiddenForKids)
+        assertFalse(SettingsDestination.RepoPlugins.rootRow)
     }
 
     @Test
@@ -66,6 +73,8 @@ class SettingsNavAssemblyTest {
         assertFalse(SettingsDestination.LayoutHome in adultRows)
         assertFalse(SettingsDestination.CatalogRegions in adultRows)
         assertFalse(SettingsDestination.Typography in adultRows)
+        assertFalse(SettingsDestination.RepoPlugins in adultRows)
+        assertFalse(SettingsDestination.RepoPlugins in kidsRows)
     }
 
     @Test

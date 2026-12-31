@@ -1,6 +1,8 @@
 // Expert CP round23 settings wiring (sascio): head 176cfa2, PR77 68c7dd0 census.
 // Round24 CT: Storage page landed (caller-resolved seam), landed flag flipped.
 // Round25 CX: Plugins page landed (presence/state seam), landed flag flipped.
+// Round26 DB: RepoPlugins sub-page landed (opaque repositoryId seam; route
+// carries no encoded manifest URL), rootRow=false, kids-hidden like Plugins.
 // Pure navigation model for the settings root. No identity, profile, secret,
 // GiftModels/StreamModels, entry or DI binding: callers pass only isKids and
 // resolve every page through slots (see SettingsRootAssembly.kt).
@@ -20,7 +22,7 @@ import com.tavro.ui.settings.models.SettingsSearchEntry
  * title/subtitle in the root assembly.
  *
  * [landed] means a page composable exists in shared commonMain at head
- * 1a1092e + round25 CX Plugins. Unlanded destinations (Integrations, Gifts)
+ * d8ccd1a + round26 DB RepoPlugins. Unlanded destinations (Integrations, Gifts)
  * render only through a caller-supplied slot; Gifts additionally stays held
  * (GiftModels) and must never be bound here.
  */
@@ -44,6 +46,9 @@ enum class SettingsDestination(
     Typography("settings/typography", null, SettingsCategory.General, landed = true, rootRow = false),
     Integrations(SettingsPage.Integrations.route, SettingsPage.Integrations, SettingsCategory.Ecosystem, landed = false, hiddenForKids = true),
     Plugins(SettingsPage.Plugins.route, SettingsPage.Plugins, SettingsCategory.Ecosystem, landed = true, hiddenForKids = true),
+    // Sub-page of Plugins, reached via onNavigateToRepo(opaqueId); the route
+    // is a bare constant -- the manifest URL is never encoded into navigation.
+    RepoPlugins("settings/plugins/repo", null, SettingsCategory.Ecosystem, landed = true, hiddenForKids = true, rootRow = false),
     TvCompanion(SettingsPage.TvCompanion.route, SettingsPage.TvCompanion, SettingsCategory.Ecosystem, landed = true, hiddenForKids = true),
     Gifts(SettingsPage.Gifts.route, SettingsPage.Gifts, SettingsCategory.Ecosystem, landed = false),
     Storage(SettingsPage.Storage.route, SettingsPage.Storage, SettingsCategory.Advanced, landed = true),

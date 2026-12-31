@@ -170,7 +170,7 @@ class PlayerGesturePlatformSeams(
 )
 
 /** Gesture actions, sab REQUIRED — app PlayerScreen L649-657 binds. */
-class PlayerGestureActions(
+data class PlayerGestureActions(
     val onHold2xStart: () -> Unit,
     val onHold2xEnd: () -> Unit,
     val onSingleTap: () -> Unit,
