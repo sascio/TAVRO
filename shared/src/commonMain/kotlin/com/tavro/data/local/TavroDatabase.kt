@@ -1,5 +1,6 @@
 // Room KMP build slice (Expert AQ, sascio) + DAO accessors (Expert AU,
-// sascio). Compile UNVERIFIED in staging;
+// sascio) + builders/driver/migration (Expert AY, sascio, in
+// TavroDatabaseBuilder*.kt). Compile UNVERIFIED in staging;
 // exact-head CI is the gate.
 //
 // The shared @Database declaration: entities in :app AppDatabase order,
@@ -9,20 +10,24 @@
 // verbatim from :app (sole change: `now` explicit, no clock default).
 // This proves the Room Gradle plugin, per-target KSP generation (DAO
 // impls included) and the schemaDirectory pin compile on every :shared
-// target (android/iosArm64/iosSimulatorArm64/jvm) before any builder or
-// migration lands. Adding accessors does not change the schema: same
-// entities/version, exported 8.json must still diff empty.
+// target (android/iosArm64/iosSimulatorArm64/jvm). Adding accessors
+// does not change the schema: same entities/version, exported 8.json
+// must still diff empty.
+//
+// Builders/driver/migration now exist beside this file
+// (TavroDatabaseBuilder.kt + .android/.ios/.jvm siblings, Expert AY):
+// platform file paths, BundledSQLiteDriver setDriver, Dispatchers.IO
+// query context, MIGRATION_7_8 and fallbackToDestructiveMigrationFrom
+// (1..6) reproducing TavroRoomSchemaPin verbatim in driver form, plus
+// an in-memory builder exercised only by commonTest DAO round-trips.
 //
 // Deliberately NOT here (next slices, in order):
 // - The M LibraryStoragePorts actuals over these DAOs.
-// - Platform builders (Android Context path / iOS documents path / JVM
-//   file), BundledSQLiteDriver setDriver, query coroutine context.
-// - MIGRATION_7_8 and fallbackToDestructiveMigrationFrom(1..6), which must
-//   reproduce TavroRoomSchemaPin statements verbatim in driver form.
 // - Any wiring: DI binding (S6a), entry install and secret migration stay
-//   held; nothing opens, creates or migrates tavro_database, and :app
-//   AppDatabase remains its sole owner until the rewire slice deletes it
-//   in the same change that binds this class.
+//   held; nothing in production opens, creates or migrates
+//   tavro_database, and :app AppDatabase remains its sole owner until
+//   the rewire slice deletes it in the same change that binds this
+//   class.
 //
 // Name is TavroDatabase, not AppDatabase: :app already owns
 // com.tavro.data.local.AppDatabase, and the rewire must not need a rename

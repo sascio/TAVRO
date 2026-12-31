@@ -350,6 +350,11 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+            // Room builders slice (Expert AY, sascio): runTest for the
+            // in-memory BundledSQLiteDriver DAO round-trips in
+            // TavroDatabaseBuilderTest. Catalog pin already exists
+            // (coroutines 1.10.2); test-only, no production surface.
+            implementation(libs.kotlinx.coroutines.test)
         }
         androidMain.dependencies {
             implementation(project(":security"))
