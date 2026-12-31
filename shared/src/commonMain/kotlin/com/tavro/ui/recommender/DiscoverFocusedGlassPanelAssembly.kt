@@ -360,7 +360,7 @@ fun DiscoverFocusedGlassPanel(
     val shape = RoundedCornerShape(22.dp)
     val highlight = focusedSeasonHighlight(season)
     val accent = discoverAccentArgbOrNull(row.accentHex)
-        ?.let { Color(it.toULong()) }
+        ?.let { Color(it) }
 
     val hideDesc = stringResource(
         Res.string.recommender_hide_title_desc, row.pick.identity.title,
