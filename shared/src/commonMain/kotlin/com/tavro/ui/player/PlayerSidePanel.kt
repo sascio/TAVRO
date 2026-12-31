@@ -15,6 +15,7 @@
 // Compile UNVERIFIED; CI is the gate.
 package com.tavro.ui.player
 
+import com.tavro.player.DialogueBoostLevel
 import com.tavro.ui.components.PlatformBackHandler
 import com.tavro.ui.theme.rememberWindowDimensions
 import org.jetbrains.compose.resources.DrawableResource

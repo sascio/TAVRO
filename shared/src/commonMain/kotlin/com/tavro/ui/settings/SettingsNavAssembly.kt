@@ -1,4 +1,5 @@
 // Expert CP round23 settings wiring (sascio): head 176cfa2, PR77 68c7dd0 census.
+// Round24 CT: Storage page landed (caller-resolved seam), landed flag flipped.
 // Pure navigation model for the settings root. No identity, profile, secret,
 // GiftModels/StreamModels, entry or DI binding: callers pass only isKids and
 // resolve every page through slots (see SettingsRootAssembly.kt).
@@ -18,7 +19,7 @@ import com.tavro.ui.settings.models.SettingsSearchEntry
  * title/subtitle in the root assembly.
  *
  * [landed] means a page composable exists in shared commonMain at head
- * 176cfa2. Unlanded destinations (Integrations, Plugins, Storage, Gifts)
+ * 24f593e + round24 CT Storage. Unlanded destinations (Integrations, Plugins, Gifts)
  * render only through a caller-supplied slot; Gifts additionally stays held
  * (GiftModels) and must never be bound here.
  */
@@ -44,7 +45,7 @@ enum class SettingsDestination(
     Plugins(SettingsPage.Plugins.route, SettingsPage.Plugins, SettingsCategory.Ecosystem, landed = false, hiddenForKids = true),
     TvCompanion(SettingsPage.TvCompanion.route, SettingsPage.TvCompanion, SettingsCategory.Ecosystem, landed = true, hiddenForKids = true),
     Gifts(SettingsPage.Gifts.route, SettingsPage.Gifts, SettingsCategory.Ecosystem, landed = false),
-    Storage(SettingsPage.Storage.route, SettingsPage.Storage, SettingsCategory.Advanced, landed = false),
+    Storage(SettingsPage.Storage.route, SettingsPage.Storage, SettingsCategory.Advanced, landed = true),
     HelpFeedback(SettingsPage.HelpFeedback.route, SettingsPage.HelpFeedback, SettingsCategory.About, landed = true),
     Updates(SettingsPage.Updates.route, SettingsPage.Updates, SettingsCategory.About, landed = true),
     About(SettingsPage.About.route, SettingsPage.About, SettingsCategory.About, landed = true);

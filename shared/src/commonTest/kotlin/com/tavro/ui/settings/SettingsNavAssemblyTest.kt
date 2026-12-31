@@ -1,5 +1,6 @@
 // Expert CP round23 settings wiring (sascio). Compile UNVERIFIED; CI gate.
-// Pins the settings destination census at head 176cfa2: routes, landed vs
+// Pins the settings destination census at head 24f593e + round24 CT
+// (Storage landed): routes, landed vs
 // slot-only pages, kids visibility, root sections and search filtering.
 package com.tavro.ui.settings
 
@@ -33,7 +34,6 @@ class SettingsNavAssemblyTest {
                 SettingsDestination.Integrations,
                 SettingsDestination.Plugins,
                 SettingsDestination.Gifts,
-                SettingsDestination.Storage,
             ),
             unlanded,
         )

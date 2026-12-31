@@ -1,9 +1,11 @@
 // Expert CP round23 settings wiring (sascio): head 176cfa2, PR77 68c7dd0 census.
+// Round24 CT: Storage defaults to the landed caller-resolved page; a caller
+// owning real storage state MUST still override slots.storage.
 // Settings root + page dispatch assembly with caller-resolved page slots.
 // Identity/secret binding is deliberately absent: Account and TvCompanion
 // render only through caller slots, unlanded pages (Integrations, Plugins,
-// Storage, Gifts-held) likewise, and every other landed page defaults to its
-// landed composable with onBack (+ cross-navigation) wired. Callers that own
+// Gifts-held) likewise, and every other landed page (Storage included)
+// defaults to its landed composable with onBack (+ cross-navigation) wired. Callers that own
 // real state MUST override the slot for that page, otherwise the landed
 // page's default no-op callbacks apply. Unwired, compile UNVERIFIED.
 package com.tavro.ui.settings
@@ -25,6 +27,7 @@ import com.tavro.ui.settings.pages.CatalogRegionsSettingsPage
 import com.tavro.ui.settings.pages.HelpAndFeedbackSettingsPage
 import com.tavro.ui.settings.pages.LayoutSettingsPage
 import com.tavro.ui.settings.pages.PlaybackSettingsPage
+import com.tavro.ui.settings.pages.StorageSettingsPage
 import com.tavro.ui.settings.pages.TypographySettingsPage
 import com.tavro.ui.settings.pages.UpdateSettingsPage
 import com.tavro.ui.settings.search.SettingsSearchBar
@@ -44,8 +47,9 @@ typealias SettingsPageSlot = @Composable (onBack: () -> Unit) -> Unit
 /**
  * Optional per-destination overrides. Null = landed default where one is
  * safe, placeholder where identity/state binding is required (Account,
- * TvCompanion) or the page has not landed (Integrations, Plugins, Storage,
- * Gifts).
+ * TvCompanion) or the page has not landed (Integrations, Plugins, Gifts).
+ * Storage defaults to its landed page with view-model-initial state, so a
+ * caller with real telemetry must override [SettingsPageSlots.storage].
  */
 data class SettingsPageSlots(
     val account: SettingsPageSlot? = null,
@@ -191,7 +195,8 @@ fun SettingsPageAssembly(
         SettingsDestination.Gifts ->
             slots.gifts?.invoke(onBack) ?: SettingsSlotPlaceholder(destination, onBack, modifier)
         SettingsDestination.Storage ->
-            slots.storage?.invoke(onBack) ?: SettingsSlotPlaceholder(destination, onBack, modifier)
+            slots.storage?.invoke(onBack)
+                ?: StorageSettingsPage(onBack = onBack, modifier = modifier)
         SettingsDestination.HelpFeedback ->
             slots.helpFeedback?.invoke(onBack)
                 ?: HelpAndFeedbackSettingsPage(onBack = onBack, modifier = modifier)
