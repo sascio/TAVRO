@@ -33,16 +33,6 @@ on:
           - Release
           - Debug
         default: Release
-  pull_request:
-    paths:
-      - "iosApp/**"
-      - "shared/**"
-      - "scripts/build-ios-ipa.sh"
-      - "gradle/**"
-      - "gradle.properties"
-      - "settings.gradle.kts"
-      - "docs/ios-ipa-workflow.yml"
-      - ".github/workflows/ios-ipa.yml"
   push:
     branches: [main, spike/ios-kmp-shared, kmp/shared-integration]
     paths:
@@ -58,16 +48,20 @@ permissions:
   contents: read
 
 concurrency:
-  group: tavro-ios-ipa-${{ github.event.pull_request.number || github.ref }}
+  group: tavro-ios-ipa-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   ipa:
     name: Unsigned IPA
     runs-on: macos-latest
-    # Measured at head 465b9ba: the Release build step ran 1h28m and the
-    # job was canceled by the 90m timeout inside the optimized Kotlin/Native compile/link, before IPA packaging. 180m gives a    cold-cache Release link time to finish.
-    timeout-minutes: 180
+    # The Release build was canceled by both the 90m and 180m job
+    # timeouts inside the optimized Kotlin/Native compile/link, before
+    # IPA packaging. A canceled job does not save its caches, so every
+    # retry started cold. 360m plus per-step timeouts (140m prebuild
+    # checkpoint, 170m IPA build) keep the job itself from being
+    # canceled, so the konan cache can be saved between checkpoints.
+    timeout-minutes: 360
     env:
       IOS_CONFIGURATION: ${{ github.event_name == 'workflow_dispatch' && inputs.configuration || 'Release' }}
 
@@ -98,12 +92,14 @@ jobs:
           xcode_version="$(printf '%s\n' "${version_output}" | sed -nE 's/^Xcode[[:space:]]+//p' | head -n 1 | tr ' ' '-')"
           echo "xcode_version=${xcode_version}" >> "${GITHUB_OUTPUT}"
 
-      - name: Cache Kotlin/Native toolchain
+      - name: Restore Kotlin/Native toolchain and compiler cache
         id: konan_cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.konan
-          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}-${{ github.run_id }}
+          restore-keys: |
+            konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}-
 
       - name: Cache DerivedData
         id: derived_cache
@@ -138,8 +134,36 @@ jobs:
       - name: Fetch MPVKit (LGPL)
         run: ./gradlew :shared:fetchMpvKit --stacktrace
 
+      - name: Prebuild Release Kotlin framework (checkpoint)
+        id: prebuild
+        if: env.IOS_CONFIGURATION == 'Release'
+        timeout-minutes: 140
+        continue-on-error: true
+        run: ./gradlew :shared:linkReleaseFrameworkIosArm64 --stacktrace
+
+      - name: Report Kotlin/Native cache size
+        if: always()
+        run: |
+          du -sh ~/.konan
+          find ~/.konan/cache -type f | wc -l
+
+      - name: Save Kotlin/Native cache after prebuild
+        if: always()
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}-${{ github.run_id }}-prebuild
+
       - name: Build unsigned IPA
+        timeout-minutes: 170
         run: bash scripts/build-ios-ipa.sh
+
+      - name: Save Kotlin/Native cache after IPA build
+        if: always() && steps.prebuild.outcome != 'success'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}-${{ github.run_id }}-final
 
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -184,7 +208,9 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.konan
-          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}-${{ github.run_id }}
+          restore-keys: |
+            konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}-
 
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew
