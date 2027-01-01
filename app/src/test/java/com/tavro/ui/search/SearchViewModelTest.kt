@@ -310,7 +310,11 @@ class SearchViewModelTest {
         assertEquals(1, rankedAlts.size)
     }
 
-    @Test
+    // Diagnostic (Expert E): ye test CI me STARTED hokar 90m task timeout
+    // tak kabhi complete nahi hua. JUnit timeout hang ko 60s me fail me
+    // badal dega aur stack trace dega ki DataStore edit/first kahan atka.
+    // Mechanism confirm hote hi ye annotation hataya ja sakta hai.
+    @Test(timeout = 60_000)
     fun recentSearchesDeduplicateCaseInsensitivelyAndRespectCap() = runBlocking {
         prefsRepo.clearRecentSearches()
         prefsRepo.addRecentSearch("Dune")
