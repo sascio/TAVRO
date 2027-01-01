@@ -211,7 +211,7 @@ internal class MpvBridge(
             handle?.let { mpv_wakeup(it) }
         }
         val pumpJobToJoin = job
-        if (pumpJobToJoin != null && NSThread.currentThread() == pumpThread) {
+        if (pumpJobToJoin != null && NSThread.currentThread == pumpThread) {
             // Called from a pump callback: joining ourselves would deadlock.
             // Finish teardown once this callback unwinds and pump exits.
             CoroutineScope(Dispatchers.Default).launch {
@@ -237,7 +237,7 @@ internal class MpvBridge(
     private fun startPump() {
         val h = handle ?: return
         pumpJob = CoroutineScope(Dispatchers.Default).launch {
-            pumpThread = NSThread.currentThread()
+            pumpThread = NSThread.currentThread
             while (!destroyed) {
                 val event: CPointer<mpv_event> = mpv_wait_event(h, 0.25) ?: continue
                 if (destroyed) break

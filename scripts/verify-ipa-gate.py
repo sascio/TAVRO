@@ -142,7 +142,8 @@ def main() -> int:
     linked |= set(re.findall(r'"-l([A-Za-z][A-Za-z0-9_-]*)"', pbxproj))
     # Apple system frameworks / system libs legitimately in OTHER_LDFLAGS;
     # everything else linked must be a pinned MPVKit target.
-    system = {"AVFoundation", "AudioToolbox", "CoreAudio", "CoreFoundation",
+    system = {"AVFAudio", "AVFoundation", "AudioToolbox", "CoreAudio",
+              "CoreFoundation",
               "CoreGraphics", "CoreMedia", "CoreText", "CoreVideo", "IOSurface",
               "Metal", "OpenGLES", "QuartzCore", "VideoToolbox",
               "bz2", "expat", "iconv", "resolv", "xml2", "z"}

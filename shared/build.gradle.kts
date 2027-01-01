@@ -51,6 +51,13 @@ val mpvKitDir = layout.buildDirectory.dir("mpvkit")
 val fetchMpvKit = tasks.register("fetchMpvKit") {
     description = "Fetch pinned MPVKit LGPL XCFrameworks for the iOS player engine."
 
+    // Bina inputs/outputs ke ye task har gradlew invocation par root delete
+    // karke 28 XCFramework dobara download karta hai. Declared outputs se
+    // successful fetch up-to-date rahega; properties badle to dobara fetch
+    // hoga. Failed fetch up-to-date mark nahi hota.
+    inputs.file(project.file("mpvkit-lgpl.properties"))
+    outputs.dir(mpvKitDir)
+
     doLast {
       try {
         val manifestFile = project.file("mpvkit-lgpl.properties")

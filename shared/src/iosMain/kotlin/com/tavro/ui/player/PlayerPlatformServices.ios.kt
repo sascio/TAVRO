@@ -25,6 +25,7 @@ import platform.AVFAudio.AVAudioSession
 import platform.Foundation.NSDate
 import platform.Foundation.NSNumber
 import platform.Foundation.timeIntervalSince1970
+import platform.Foundation.valueForKey
 import platform.UIKit.UIApplication
 import platform.UIKit.UIScreen
 

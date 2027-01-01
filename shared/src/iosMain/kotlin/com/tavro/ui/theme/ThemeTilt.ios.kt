@@ -21,7 +21,7 @@ actual fun rememberPlatformTilt(): TiltState {
     var tilt by remember { mutableStateOf(TiltState()) }
     DisposableEffect(Unit) {
         val manager = CMMotionManager()
-        if (manager.isDeviceMotionAvailable()) {
+        if (manager.isDeviceMotionAvailable) {
             manager.deviceMotionUpdateInterval = 1.0 / 30.0
             manager.startDeviceMotionUpdatesToQueue(NSOperationQueue.mainQueue) { motion, _ ->
                 val g = motion?.gravity ?: return@startDeviceMotionUpdatesToQueue
