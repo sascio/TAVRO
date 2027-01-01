@@ -23,6 +23,7 @@ import com.tavro.ui.platform.PlatformOrientation
 import com.tavro.ui.platform.PlatformServices
 import platform.AVFAudio.AVAudioSession
 import platform.Foundation.NSDate
+import platform.Foundation.NSNumber
 import platform.Foundation.timeIntervalSince1970
 import platform.UIKit.UIApplication
 import platform.UIKit.UIScreen
@@ -71,7 +72,10 @@ actual object PlayerPlatformServices {
     actual fun maxVolume(): Int = VOLUME_STEPS
 
     actual fun readVolume(): Int = PlayerBrightnessPolicy.volumeStepsFromFraction(
-        AVAudioSession.sharedInstance().outputVolume,
+        // outputVolume property binding unresolved hai is toolchain me;
+        // KVC se wahi value NSNumber me milti hai.
+        (AVAudioSession.sharedInstance().valueForKey("outputVolume") as? NSNumber)
+            ?.floatValue ?: 0f,
         VOLUME_STEPS,
     )
 
