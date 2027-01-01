@@ -65,9 +65,9 @@ jobs:
   ipa:
     name: Unsigned IPA
     runs-on: macos-latest
-    # Shell skeleton is small; 90 minutes is generous headroom, not a target.
-    # Raise only from measured timings in the job summary, never preemptively.
-    timeout-minutes: 90
+    # Measured at head 465b9ba: the Release build step ran 1h28m and the
+    # job was canceled by the 90m timeout inside the optimized Kotlin/Native compile/link, before IPA packaging. 180m gives a    cold-cache Release link time to finish.
+    timeout-minutes: 180
     env:
       IOS_CONFIGURATION: ${{ github.event_name == 'workflow_dispatch' && inputs.configuration || 'Release' }}
 
