@@ -1,5 +1,6 @@
 package com.tavro.ui.details.downloads
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
@@ -13,10 +14,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -25,6 +28,19 @@ class DownloadEditorialTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    @Before
+    fun warmUpAppOpsManagerOnTestThread() {
+        // CI flake (head 90baecc): a leaked DefaultDispatcher coroutine was
+        // the first to touch android.app.AppOpsManager, its <clinit> failed
+        // inside Robolectric's ShadowWrangler, and the poisoned class then
+        // failed every later test in this class via ShadowAppOpsManager
+        // .reset() in finallyAfterTest (NoClassDefFoundError cascade).
+        // Initialize it deterministically on the sandbox test thread before
+        // any composition/background work can race the first touch.
+        RuntimeEnvironment.getApplication()
+            .getSystemService(Context.APP_OPS_SERVICE)
+    }
 
     private val torrentHighSeed = StreamItem(
         name = "Movie.2024.2160p",

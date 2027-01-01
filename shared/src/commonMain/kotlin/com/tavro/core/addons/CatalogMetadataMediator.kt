@@ -1,6 +1,10 @@
 // CI round21 (sascio): :core main CatalogMetadataMediator @cadcc6e ported to
 // commonMain with caller-resolved seams, unwired, no secret bind.
 // Compile UNVERIFIED; exact-head CI is the gate.
+// fix-90b-ui (sascio, head 90baecc): Dispatchers.IO in commonMain is the
+// kotlinx.coroutines.IO extension property; without that import it resolves
+// to the internal common member and does not compile (same shape as
+// TavroDatabaseBuilder).
 //
 // Deltas vs the shipped original (behaviour otherwise identical):
 // - java.net.URLEncoder.encode(x,"UTF-8").replace("+","%20") ->
@@ -33,6 +37,7 @@ import com.tavro.core.platform.TavroLock
 import com.tavro.core.platform.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull

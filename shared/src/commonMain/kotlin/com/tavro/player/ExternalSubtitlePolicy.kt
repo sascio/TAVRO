@@ -102,7 +102,8 @@ object ExternalSubtitlePolicy {
         val tracks = mutableListOf<SubtitleTrack>()
         val langCounts = mutableMapOf<String, Int>()
         for ((url, language) in candidates) {
-            val count = langCounts.getOrDefault(language.lowercase(), 0)
+            // commonMain: Map.getOrDefault is JVM-only; index + elvis is exact here (non-null Int values).
+            val count = langCounts[language.lowercase()] ?: 0
             if (count < 2) {
                 langCounts[language.lowercase()] = count + 1
                 val label = if (count == 0) language else "$language (Alt)"
@@ -124,7 +125,7 @@ object ExternalSubtitlePolicy {
             val baseLang = track.language
                 .replace(Regex("""\s*\(Alt\)""", RegexOption.IGNORE_CASE), "").trim()
             val key = baseLang.lowercase()
-            val count = langCounts.getOrDefault(key, 0)
+            val count = langCounts[key] ?: 0
             if (count < 2) {
                 langCounts[key] = count + 1
                 val label = if (count == 0) baseLang else "$baseLang (Alt)"

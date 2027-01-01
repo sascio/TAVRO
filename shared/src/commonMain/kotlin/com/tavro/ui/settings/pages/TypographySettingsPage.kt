@@ -11,6 +11,10 @@ package com.tavro.ui.settings.pages
 // DU fix-forward (sascio, head 8e76417): painterResource(id=) -> CMP
 // painterResource(Res.drawable...) as landed in MediaCardCommon; the
 // badge png reaches commonMain via shared/build.gradle.kts binary overlay.
+// fix-90b-ui (sascio, head 90baecc): PlatformTextStyle is not available in
+// the common source set, so both platformStyle args were dropped;
+// includeFontPadding is false by default on Android since Compose 1.6 and
+// has no iOS/JVM equivalent, so rendering is unchanged.
 
 import tavro.generated.resources.Res
 import tavro.generated.resources.ic_imdb_logo_badge
@@ -67,7 +71,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -608,8 +611,7 @@ private fun TypographyLiveStageCard(state: TypographyPreferencesState) {
                                 fontSize = 10.sp,
                                 lineHeight = 12.sp,
                                 letterSpacing = (-0.01).em,
-                                color = Color.White.copy(alpha = 0.94f),
-                                platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                color = Color.White.copy(alpha = 0.94f)
                             ),
                             minLines = 2,
                             maxLines = 2,
@@ -647,8 +649,7 @@ private fun TypographyLiveStageCard(state: TypographyPreferencesState) {
                                     fontSize = 9.5.sp,
                                     lineHeight = 9.5.sp,
                                     color = Color.White.copy(alpha = 0.94f),
-                                    fontFeatureSettings = "tnum",
-                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                    fontFeatureSettings = "tnum"
                                 )
                             )
                         }

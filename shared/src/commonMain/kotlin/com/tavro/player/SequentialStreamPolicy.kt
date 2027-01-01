@@ -87,10 +87,30 @@ class MatroskaClusterIndex {
         if (size == 0) 0L else byteOffsets[size - 1]
     }
 
+    /**
+     * commonMain stand-in for the JVM-only `LongArray.binarySearch`:
+     * index of [element] in [fromIndex, toIndex), else
+     * `-(insertion point) - 1`, exactly the JVM contract callers decode.
+     */
+    private fun binarySearchLong(array: LongArray, element: Long, fromIndex: Int, toIndex: Int): Int {
+        var low = fromIndex
+        var high = toIndex - 1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            val midVal = array[mid]
+            when {
+                midVal < element -> low = mid + 1
+                midVal > element -> high = mid - 1
+                else -> return mid
+            }
+        }
+        return -(low + 1)
+    }
+
     /** Closest indexed Cluster at or before [targetTimeUs]. */
     fun findFloorCluster(targetTimeUs: Long): SequentialSeekPoint? = lock.withLock {
         if (size == 0) return null
-        val idx = timesUs.binarySearch(targetTimeUs, 0, size)
+        val idx = binarySearchLong(timesUs, targetTimeUs, 0, size)
         val resolvedIdx = if (idx >= 0) idx else (-idx - 2).coerceAtLeast(0)
         SequentialSeekPoint(timesUs[resolvedIdx], byteOffsets[resolvedIdx])
     }

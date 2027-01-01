@@ -188,8 +188,28 @@ object SeekableExtractorPolicy {
 
     /** Floor index into a non-empty ascending [timesUs] (app binarySearch dance). */
     fun indexedSeekPointIndex(timesUs: LongArray, timeUs: Long): Int {
-        val raw = timesUs.binarySearch(timeUs)
+        val raw = binarySearchLong(timesUs, timeUs, 0, timesUs.size)
         return (if (raw >= 0) raw else -raw - 2).coerceIn(0, timesUs.size - 1)
+    }
+
+    /**
+     * commonMain stand-in for the JVM-only `LongArray.binarySearch`:
+     * index of [element] in [fromIndex, toIndex), else
+     * `-(insertion point) - 1`, exactly the JVM contract callers decode.
+     */
+    private fun binarySearchLong(array: LongArray, element: Long, fromIndex: Int, toIndex: Int): Int {
+        var low = fromIndex
+        var high = toIndex - 1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            val midVal = array[mid]
+            when {
+                midVal < element -> low = mid + 1
+                midVal > element -> high = mid - 1
+                else -> return mid
+            }
+        }
+        return -(low + 1)
     }
 
     /** MKV seek times clamp to the index duration; TS times do not (app quirk). */
