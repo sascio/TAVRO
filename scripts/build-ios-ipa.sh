@@ -236,6 +236,16 @@ check_load_commands() {
                 echo "${label} references build-machine path: ${dependency}" >&2
                 return 1 ;;
             /System/Library/*|/usr/lib/*) ;;
+            @rpath/*.debug.dylib)
+                # Xcode Debug builds split the app into a stub executable
+                # plus <name>.debug.dylib inside the bundle; the stub's
+                # @rpath reference to it is expected in Debug only. The
+                # dylib itself is checked below like the executable.
+                if [[ "${configuration}" != "Debug" ]]; then
+                    echo "${label} references unexpected dependency: ${dependency}" >&2
+                    return 1
+                fi
+                ;;
             *)
                 echo "${label} references unexpected dependency: ${dependency}" >&2
                 return 1 ;;
@@ -243,6 +253,14 @@ check_load_commands() {
     done < <(otool -L "${binary_path}" | awk '/^\t/{print $1}')
 }
 check_load_commands "${app_path}/${executable}" "App executable"
+for debug_dylib in "${app_path}"/*.debug.dylib; do
+    [[ -f "${debug_dylib}" ]] || continue
+    if [[ "${configuration}" != "Debug" ]]; then
+        echo "Unexpected debug dylib in ${configuration} build: ${debug_dylib}" >&2
+        exit 1
+    fi
+    check_load_commands "${debug_dylib}" "Debug dylib"
+done
 
 # Rpaths: otool -L never prints LC_RPATH, so audit it directly. Only
 # bundle-relative / system rpaths may remain, never a build-machine path
