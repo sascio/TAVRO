@@ -270,7 +270,7 @@ while IFS= read -r rpath; do
         *shared/build/*|/Users/*|/home/*)
             echo "App executable rpath references build-machine path: ${rpath}" >&2
             exit 1 ;;
-        @executable_path/*|@loader_path/*|/System/Library/*|/usr/lib/*) ;;
+        @executable_path|@executable_path/*|@loader_path|@loader_path/*|/System/Library/*|/usr/lib/*) ;;
         *)
             echo "App executable references unexpected rpath: ${rpath}" >&2
             exit 1 ;;
