@@ -10,10 +10,47 @@
 // so TavroApp must stay DI-free until those gates pass.
 package com.tavro.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.window.ComposeUIViewController
+import com.tavro.core.model.StreamSource
+import com.tavro.player.IosTavroPlayerFactory
+import com.tavro.ui.player.PlayerEntryHost
+import com.tavro.ui.player.ServerSourceOption
 import platform.UIKit.UIViewController
 
-fun MainViewController(): UIViewController = ComposeUIViewController { TavroApp() }
+/**
+ * Owner-supplied proof stream for the player caller slice. Empty =
+ * no player overlay (mirrors HeroProofConfig discipline; no URL is
+ * invented here). Set one clear stream URL for device proof, remove
+ * before any release build.
+ */
+private object PlayerProofConfig {
+    const val streamUrl: String = ""
+}
+
+fun MainViewController(): UIViewController = ComposeUIViewController {
+    var showPlayer by remember { mutableStateOf(PlayerProofConfig.streamUrl.isNotEmpty()) }
+    TavroApp(
+        playerOverlay = if (showPlayer) {
+            {
+                PlayerEntryHost(
+                    factory = remember { IosTavroPlayerFactory() },
+                    server = ServerSourceOption(
+                        id = "proof",
+                        serverName = "Proof",
+                        streamSource = StreamSource(url = PlayerProofConfig.streamUrl),
+                    ),
+                    onBack = { showPlayer = false },
+                )
+            }
+        } else {
+            null
+        },
+    )
+}
 
 /** Swift-facing entry facade; the only entry symbol Swift should call. */
 object TavroIosEntry {

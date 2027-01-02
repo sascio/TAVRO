@@ -15,7 +15,9 @@ import com.tavro.ui.library.libraryShellSlot
 import com.tavro.ui.navigation.NavTab
 
 @Composable
-fun TavroApp() {
+fun TavroApp(
+    playerOverlay: (@Composable () -> Unit)? = null,
+) {
     var selectedTab by remember { mutableStateOf(NavTab.HOME) }
     var librarySection by remember { mutableStateOf(LibrarySection.DOWNLOADS) }
     TavroAppShell(
@@ -26,6 +28,7 @@ fun TavroApp() {
                 selectedSection = librarySection,
                 onSectionSelected = { librarySection = it },
             ),
+            overlay = playerOverlay,
         ),
     )
 }
