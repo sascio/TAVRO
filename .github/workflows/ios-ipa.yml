@@ -141,6 +141,33 @@ jobs:
         continue-on-error: true
         run: ./gradlew :shared:linkReleaseFrameworkIosArm64 --stacktrace
 
+# A step timeout kills the Gradle client shell, not necessarily the
+      # daemon or the Kotlin/Native compiler it spawned. The orphan keeps
+      # the Gradle journal cache lock (~/.gradle/caches/journal-1), so the
+      # IPA build step then fails immediately on the lock instead of
+      # resuming the link warm. Stop the stale processes before the cache
+      # save (so nothing writes ~/.konan during the snapshot) and clear
+      # any leftover lock files. Only runs when the checkpoint did not
+      # finish cleanly; a successful prebuild keeps its warm daemon.
+      - name: Stop stale Gradle daemon after prebuild checkpoint
+        if: always() && env.IOS_CONFIGURATION == 'Release' && steps.prebuild.outcome != 'success'
+        run: |
+          set +e
+          ./gradlew --stop >/dev/null 2>&1 &
+          stop_pid=$!
+          for _ in $(seq 1 15); do
+            kill -0 "${stop_pid}" 2>/dev/null || break
+            sleep 1
+          done
+          kill -9 "${stop_pid}" 2>/dev/null
+          pkill -TERM -f 'GradleDaemon|KotlinCompileDaemon|K2Native|konanc' 2>/dev/null
+          sleep 5
+          pkill -KILL -f 'GradleDaemon|KotlinCompileDaemon|K2Native|konanc' 2>/dev/null
+          sleep 2
+          find "${HOME}/.gradle/caches" -maxdepth 3 -name '*.lock' -delete 2>/dev/null
+          find .gradle -name '*.lock' -delete 2>/dev/null
+          echo "Stale Gradle/Kotlin processes stopped; lock files cleared."
+          exit 0
       - name: Report Kotlin/Native cache size
         if: always()
         run: |
