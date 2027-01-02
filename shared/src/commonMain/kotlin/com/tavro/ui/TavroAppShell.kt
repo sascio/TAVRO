@@ -191,6 +191,42 @@ fun TavroAppShell(
                                     )
                                 }
                             }
+                            // Detached profile orb (Android parity:
+                            // click -> PROFILE, not a 5th pill).
+                            val profileSelected = selectedTab == NavTab.PROFILE
+                            Column(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(
+                                        if (profileSelected) SurfaceHigh else SurfaceLow,
+                                    )
+                                    .clickable { onTabSelected(NavTab.PROFILE) }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Icon(
+                                    imageVector = if (profileSelected) {
+                                        NavTab.PROFILE.selectedIcon
+                                    } else {
+                                        NavTab.PROFILE.unselectedIcon
+                                    },
+                                    contentDescription =
+                                        stringResource(NavTab.PROFILE.labelRes),
+                                    tint = if (profileSelected) {
+                                        TextPrimary
+                                    } else {
+                                        TextSecondary
+                                    },
+                                )
+                                Text(
+                                    text = stringResource(NavTab.PROFILE.labelRes),
+                                    color = if (profileSelected) {
+                                        TextPrimary
+                                    } else {
+                                        TextSecondary
+                                    },
+                                )
+                            }
                         }
                     }
                 }

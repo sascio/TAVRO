@@ -21,6 +21,7 @@ import com.tavro.ui.home.homeShellSlot
 import com.tavro.ui.library.LibrarySection
 import com.tavro.ui.library.libraryShellSlot
 import com.tavro.ui.navigation.NavTab
+import com.tavro.ui.profile.profileShellSlot
 import com.tavro.ui.recommender.DiscoverStage
 import com.tavro.ui.recommender.discoverShellSlot
 import com.tavro.ui.search.SearchScreenLabels
@@ -34,9 +35,12 @@ fun TavroApp(
     var librarySection by remember { mutableStateOf(LibrarySection.DOWNLOADS) }
     var searchQuery by remember { mutableStateOf("") }
     var discoverStage by remember { mutableStateOf(DiscoverStage.COMPOSER) }
+    var showLicences by remember { mutableStateOf(false) }
     TavroAppShell(
         selectedTab = selectedTab,
         onTabSelected = { selectedTab = it },
+        showLicences = showLicences,
+        onDismissLicences = { showLicences = false },
         slots = TavroAppShellSlots(
             home = homeShellSlot(),
             search = searchShellSlot(
@@ -73,6 +77,12 @@ fun TavroApp(
             library = libraryShellSlot(
                 selectedSection = librarySection,
                 onSectionSelected = { librarySection = it },
+            ),
+            profile = profileShellSlot(
+                isKids = false,
+                onExitProfile = { selectedTab = NavTab.HOME },
+                licencesLabel = "Open-source licences",
+                onOpenLicences = { showLicences = true },
             ),
             overlay = playerOverlay,
         ),
