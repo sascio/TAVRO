@@ -5,6 +5,7 @@ import android.util.Log
 import com.tavro.core.model.MediaDetail
 import com.tavro.core.model.MediaItem
 import com.tavro.core.network.DohDns
+import com.tavro.core.network.asTavroHttp
 import com.tavro.core.sync.simkl.SimklClient
 import com.tavro.core.sync.simkl.SimklHistoryEpisode
 import com.tavro.core.sync.simkl.SimklHistoryPayload
@@ -385,10 +386,10 @@ class MediaSyncManager private constructor(
             hydratedCache[cacheKey]?.takeIf { !it.posterUrl.isNullOrBlank() }?.let { return@withPermit it }
             try {
                 if (resolvedTmdbStr == null && !resolvedImdbStr.isNullOrBlank()) {
-                    resolvedTmdbStr = TmdbBridge.findTmdbIdByImdb(httpClient, resolvedImdbStr!!, isTv)
+                    resolvedTmdbStr = TmdbBridge.findTmdbIdByImdb(httpClient.asTavroHttp(), resolvedImdbStr!!, isTv)
                 }
                 if (resolvedTmdbStr == null && title.isNotBlank()) {
-                    resolvedTmdbStr = TmdbBridge.searchTmdbId(httpClient, title, year, isTv)
+                    resolvedTmdbStr = TmdbBridge.searchTmdbId(httpClient.asTavroHttp(), title, year, isTv)
                 }
 
                 val lookupId = resolvedTmdbStr ?: resolvedImdbStr

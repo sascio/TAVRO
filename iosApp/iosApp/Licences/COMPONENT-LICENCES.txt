@@ -1,0 +1,70 @@
+Per-component licences — ENUMERATION SKELETON, NOT SHIP-COMPLETE
+
+Rule: fill the licence column ONLY from the upstream MPVKit manifest /
+each component's own licence file at the pinned version, and copy the
+copyright notice verbatim from that file. Do not fill from memory.
+The IPA gate must fail while any row says UNVERIFIED
+(scripts/verify-ipa-gate.py --strict-licences; inventory:
+scripts/collect-licence-evidence.py).
+
+MPVKit targets (28, all static-linked; pinned in
+shared/mpvkit-lgpl.properties with sha256; source = pinned release):
+Component            Pinned    Licence     Pinned upstream release
+Libmpv               1.1.1     UNVERIFIED  https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+Libavcodec           1.1.1     UNVERIFIED  https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+Libavdevice          1.1.1     UNVERIFIED  https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+Libavfilter          1.1.1     UNVERIFIED  https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+Libavformat          1.1.1     UNVERIFIED  https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+Libavutil            1.1.1     UNVERIFIED  https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+Libswresample        1.1.1     UNVERIFIED  https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+Libswscale           1.1.1     UNVERIFIED  https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+Libuchardet          0.0.8     UNVERIFIED  https://github.com/mpvkit/libuchardet-build/releases/download/0.0.8
+Libbluray            1.4.0     UNVERIFIED  https://github.com/mpvkit/libbluray-build/releases/download/1.4.0
+Libssl               3.3.5     UNVERIFIED  https://github.com/mpvkit/openssl-build/releases/download/3.3.5
+Libcrypto            3.3.5     UNVERIFIED  https://github.com/mpvkit/openssl-build/releases/download/3.3.5
+Libass               0.17.5    UNVERIFIED  https://github.com/mpvkit/libass-build/releases/download/0.17.5
+Libfreetype          0.17.5    UNVERIFIED  https://github.com/mpvkit/libass-build/releases/download/0.17.5
+Libfribidi           0.17.5    UNVERIFIED  https://github.com/mpvkit/libass-build/releases/download/0.17.5
+Libharfbuzz          0.17.5    UNVERIFIED  https://github.com/mpvkit/libass-build/releases/download/0.17.5
+Libunibreak          0.17.5    UNVERIFIED  https://github.com/mpvkit/libass-build/releases/download/0.17.5
+MoltenVK             1.4.2     UNVERIFIED  https://github.com/mpvkit/moltenvk-build/releases/download/1.4.2
+Libshaderc_combined  2025.5.0  UNVERIFIED  https://github.com/mpvkit/libshaderc-build/releases/download/2025.5.0
+lcms2                2.17.0    UNVERIFIED  https://github.com/mpvkit/lcms2-build/releases/download/2.17.0
+Libplacebo           7.387.0   UNVERIFIED  https://github.com/mpvkit/libplacebo-build/releases/download/7.387.0
+Libdovi              3.3.2     UNVERIFIED  https://github.com/mpvkit/libdovi-build/releases/download/3.3.2
+gmp                  3.8.11    UNVERIFIED  https://github.com/mpvkit/gnutls-build/releases/download/3.8.11
+nettle               3.8.11    UNVERIFIED  https://github.com/mpvkit/gnutls-build/releases/download/3.8.11
+hogweed              3.8.11    UNVERIFIED  https://github.com/mpvkit/gnutls-build/releases/download/3.8.11
+gnutls               3.8.11    UNVERIFIED  https://github.com/mpvkit/gnutls-build/releases/download/3.8.11
+Libdav1d             1.5.3     UNVERIFIED  https://github.com/mpvkit/libdav1d-build/releases/download/1.5.3
+Libuavs3d            1.2.1-fix UNVERIFIED  https://github.com/mpvkit/libuavs3d-build/releases/download/1.2.1-fix
+
+Also required before distribution (not MPVKit). Versions are the
+gradle/libs.versions.toml pins that reach the iOS binary via :shared
+commonMain/iosMain; licence + copyright notice still to verify from
+each upstream artifact (NOTICE.md is a non-exhaustive summary, not
+the verification):
+Kotlin stdlib        2.2.21    UNVERIFIED
+Compose Multiplatform 1.9.3    UNVERIFIED  (runtime/foundation/material3/ui/resources/material-icons-extended)
+kotlinx-coroutines   1.10.2    UNVERIFIED
+kotlinx-serialization-json 1.9.0 UNVERIFIED
+Ktor client (core+darwin) 3.0.3 UNVERIFIED
+Coil 3 (compose+network-ktor3) 3.3.0 UNVERIFIED
+Haze                 1.7.1     UNVERIFIED
+Room runtime         2.8.5     UNVERIFIED
+AndroidX SQLite (sqlite-bundled) 2.6.2 UNVERIFIED  (bundles SQLite itself; both need rows)
+Apache-2.0 full text: OWED — no copy exists in the repository; add
+Licences/Apache-2.0.txt from the canonical upstream text before
+distribution. Do not transcribe it from memory.
+
+Fonts bundled via Compose resources (app/src/main/res/font/*.ttf synced
+in shared/build.gradle.kts):
+Inter                —         SIL OFL 1.1; full text in Inter-OFL.txt (bundled)
+Oswald               —         SIL OFL 1.1; full text in Oswald-OFL.txt (bundled)
+JetBrains Sans       —         UNVERIFIED  The bundled TTFs carry only
+  "Copyright \u00a9 2020 by Philipp Nurullin. All rights reserved." in
+  their name table — no licence record (name IDs 13/14 absent), unlike
+  Inter/Oswald. Do NOT assume the JetBrains Mono OFL text covers
+  JetBrains Sans; obtain the licence from the upstream JetBrains Sans
+  release and add it as Licences/JetBrainsSans-OFL.txt, or stop
+  bundling the font. Until then distribution is blocked on fonts too.

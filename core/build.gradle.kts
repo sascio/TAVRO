@@ -2,7 +2,7 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.serialization)
 }
 
@@ -32,6 +32,92 @@ fun credentialValue(name: String, default: String = ""): String =
     System.getenv(name)?.takeIf { it.isNotBlank() }
         ?: localProperties.getProperty(name)?.takeIf { it.isNotBlank() }
         ?: default
+
+// ---------------------------------------------------------------------------
+// Kotlin Multiplatform conversion, Phase 0 (behaviour-preserving).
+//
+// :core itself is the shared module — there is no copied :shared twin.
+// Every existing file still lives where it always lived: androidMain points
+// at src/main/java and androidUnitTest at src/test/java, so this step moves
+// nothing and changes no Android behaviour. Files graduate to commonMain in
+// small batches as their imports become platform-clean; the source-set
+// pointers below shrink as they do. iOS targets exist from day one so common
+// code is compile-checked for iOS, but nothing Android-only is exposed to
+// them. BuildConfig credentials and the release guard below stay Android-
+// target concerns exactly as before.
+// ---------------------------------------------------------------------------
+kotlin {
+    androidTarget {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+            freeCompilerArgs.add("-Xskip-metadata-version-check")
+        }
+    }
+
+    iosArm64()
+    iosSimulatorArm64()
+
+    sourceSets {
+        commonMain.dependencies {
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
+            // Networking Wave 1: common Ktor API behind the TavroHttp seam.
+            // Android runs the OkHttp engine over the existing preconfigured
+            // clients (DohDns/pool/cache/interceptors unchanged); iOS runs
+            // Darwin/NSURLSession (system DNS only, accepted feature loss).
+            implementation(libs.ktor.client.core)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.ktor.client.mock)
+            implementation(libs.kotlinx.coroutines.test)
+        }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
+        }
+        androidMain {
+            // Remaining Android files stay in src/main/java for now; new
+            // Android-only code (expect/actual implementations) goes in
+            // src/androidMain. Phase 1 batch 1 moved the first pure files
+            // (addon models/parser/transport URLs, JsUnpacker, hero trailer
+            // audio state, plugin/match models) to commonMain.
+            kotlin.srcDirs("src/main/java", "src/androidMain/kotlin")
+            dependencies {
+                api(files("libs/quickjs-kt.jar"))
+                compileOnly(files("libs/lib-nuvio-engine-android-0.1.6.aar"))
+                implementation(libs.okhttp)
+                implementation(libs.ktor.client.okhttp)
+                implementation(libs.jsoup)
+                // Kept from integration pending a green compile: the tip
+                // dropped these as unused (zero source imports found), but
+                // removal is deferred until after this lands green rather
+                // than bundled into the combine push.
+                implementation(libs.okhttp.logging)
+                implementation(libs.jackson.module.kotlin)
+                implementation(libs.material)
+                implementation(libs.chicory.runtime)
+                // Annotation-only (@Immutable). Catalog version is pinned
+                // to the one Compose BOM 2024.11.00 resolves; platform()
+                // notation is not supported inside source-set dependencies.
+                compileOnly(libs.androidx.compose.runtime)
+                // @VisibleForTesting: declare explicitly instead of relying
+                // on it arriving transitively via Material.
+                implementation(libs.androidx.annotation)
+            }
+        }
+        androidUnitTest {
+            // Remaining JVM tests stay in src/test/java; moved tests live
+            // in commonTest and run here too via the commonTest dependency.
+            kotlin.srcDirs("src/test/java")
+            dependencies {
+                implementation(files("libs/lib-nuvio-engine-android-0.1.6.aar"))
+                implementation(libs.junit)
+            }
+        }
+    }
+}
 
 android {
     namespace = "com.tavro.core"
@@ -84,9 +170,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-        freeCompilerArgs = listOf("-Xskip-metadata-version-check")
+    // libquickjs.so must keep shipping in the APK. Pin the jniLibs location
+    // explicitly: with the multiplatform plugin the default Android source
+    // set layout shifts, and a silently dropped .so would still assemble
+    // green while breaking the JS plugin runtime on device.
+    sourceSets {
+        getByName("main") {
+            jniLibs.srcDirs("src/main/jniLibs")
+        }
     }
 
     testOptions {
@@ -97,22 +188,10 @@ android {
     }
 }
 
-dependencies {
-    api(files("libs/quickjs-kt.jar"))
-    compileOnly(files("libs/lib-nuvio-engine-android-0.1.6.aar"))
-    testImplementation(files("libs/lib-nuvio-engine-android-0.1.6.aar"))
-    implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.okhttp)
-    implementation(libs.okhttp.logging)
-    implementation(libs.jsoup)
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin:2.16.1")
-    implementation("com.google.android.material:material:1.12.0")
-    implementation("com.dylibso.chicory:runtime:1.0.0")
-    compileOnly(platform(libs.androidx.compose.bom))
-    compileOnly("androidx.compose.runtime:runtime")
-    testImplementation("junit:junit:4.13.2")
-}
+// Dependencies live in the kotlin source sets above. Jackson, Material,
+// Chicory and the OkHttp logging interceptor are kept in androidMain for
+// now (zero source imports/usages found); drop them in a follow-up once
+// this combine is green, not in the combine push itself.
 
 // ---------------------------------------------------------------------------
 // Production-release integrity: a release APK must never bake blank OAuth or

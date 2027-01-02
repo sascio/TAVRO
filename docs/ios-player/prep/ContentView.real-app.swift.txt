@@ -1,0 +1,44 @@
+// PREPARED REPLACEMENT — DO NOT LAND YET (sascio, expert DG round 27).
+//
+// This is the placeholder-free ContentView for the real-app IPA gate
+// (docs/ios-player/REAL-APP-IPA-GATE.md). Land it as
+// iosApp/iosApp/ContentView.swift ONLY after all of these hold:
+//   1. sascio device-confirmed or explicitly retired the hero proof
+//      (HeroProofView + toggle are deleted by this swap);
+//   2. licences are reachable inside CMP, including the MPVKit
+//      LGPL/GPL + COMPONENT-LICENCES + font OFL texts (the Swift
+//      LicenceView below the old placeholder is deleted too);
+//   3. TavroApp is the real nav/home composition, not the
+//      entry-proof tab shell;
+//   4. entry install / DI / secret gates were decided separately —
+//      this file binds none of them (no DI install here, ever:
+//      that decision does not belong in the Swift host).
+// Compile/device UNVERIFIED until exact-head iOS CI + device proof.
+// Same change must decide PlayerHost/PlayerEngineAdapter.swift +
+// PlayerSurfaceHost.swift (unused from Swift after this swap unless
+// the real player surface hosts through them).
+
+import SwiftUI
+import TavroShared
+
+/// TAVRO CMP entry host (sascio): SwiftUI hosts the Compose app
+/// (TavroIosEntry.shared.mainViewController() -> TavroApp)
+/// full-screen. Compose owns its state and insets; the controller is
+/// created exactly once so SwiftUI re-renders never recreate the
+/// scene or lose navigation state.
+struct ContentView: View {
+    var body: some View {
+        TavroComposeHost()
+            .ignoresSafeArea()
+    }
+}
+
+private struct TavroComposeHost: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> UIViewController {
+        TavroIosEntry.shared.mainViewController()
+    }
+
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {
+        // Intentionally empty: Compose owns its state/insets.
+    }
+}

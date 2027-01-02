@@ -137,6 +137,11 @@ enum class EpisodeLayoutStyle(
 class PreferencesRepository private constructor(
     private val context: Context,
     private val tokenCipher: TokenCipher,
+    // Test seam: unit tests may inject an isolated DataStore (fresh temp
+    // file) so they never share the singleton tavro_settings file with
+    // ViewModel collectors or parallel test forks. Production always uses
+    // the context delegate below; behavior is unchanged.
+    private val dataStore: DataStore<Preferences> = context.preferencesDataStore,
 ) {
 
     private object PreferencesKeys {
@@ -294,7 +299,7 @@ class PreferencesRepository private constructor(
         val LAST_CACHE_RECLAIMED_BYTES = longPreferencesKey("last_cache_reclaimed_bytes")
         val CONTENT_REGION_PRESETS = stringPreferencesKey("content_region_presets")
     }
-    val dohProvider: Flow<String> = context.preferencesDataStore.data
+    val dohProvider: Flow<String> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -304,12 +309,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setDohProvider(provider: String) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.DOH_PROVIDER] = provider
         }
     }
 
-    val p2pStreamsEnabled: Flow<Boolean> = context.preferencesDataStore.data
+    val p2pStreamsEnabled: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -319,12 +324,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setP2pStreamsEnabled(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.P2P_STREAMS_ENABLED] = enabled
         }
     }
 
-    val autoCacheCleanupEnabled: Flow<Boolean> = context.preferencesDataStore.data
+    val autoCacheCleanupEnabled: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -334,12 +339,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setAutoCacheCleanupEnabled(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.AUTO_CACHE_CLEANUP_ENABLED] = enabled
         }
     }
 
-    val maxCacheLimitMb: Flow<Int> = context.preferencesDataStore.data
+    val maxCacheLimitMb: Flow<Int> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -350,12 +355,12 @@ class PreferencesRepository private constructor(
 
     suspend fun setMaxCacheLimitMb(limitMb: Int) {
         val clamped = limitMb.coerceIn(250, 2048)
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.MAX_CACHE_LIMIT_MB] = clamped
         }
     }
 
-    val cacheRetentionDays: Flow<Int> = context.preferencesDataStore.data
+    val cacheRetentionDays: Flow<Int> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -366,12 +371,12 @@ class PreferencesRepository private constructor(
 
     suspend fun setCacheRetentionDays(days: Int) {
         val clamped = days.coerceIn(1, 90)
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.CACHE_RETENTION_DAYS] = clamped
         }
     }
 
-    val autoClearP2pOnExit: Flow<Boolean> = context.preferencesDataStore.data
+    val autoClearP2pOnExit: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -381,12 +386,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setAutoClearP2pOnExit(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.AUTO_CLEAR_P2P_ON_EXIT] = enabled
         }
     }
 
-    val lastCacheCleanupTimestamp: Flow<Long> = context.preferencesDataStore.data
+    val lastCacheCleanupTimestamp: Flow<Long> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -395,7 +400,7 @@ class PreferencesRepository private constructor(
         }
         .distinctUntilChanged()
 
-    val lastCacheReclaimedBytes: Flow<Long> = context.preferencesDataStore.data
+    val lastCacheReclaimedBytes: Flow<Long> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -405,7 +410,7 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun recordCacheCleanupResult(timestampMs: Long, reclaimedBytes: Long) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.LAST_CACHE_CLEANUP_TIMESTAMP] = timestampMs
             if (reclaimedBytes >= 0L) {
                 preferences[PreferencesKeys.LAST_CACHE_RECLAIMED_BYTES] = reclaimedBytes
@@ -413,7 +418,7 @@ class PreferencesRepository private constructor(
         }
     }
 
-    val defaultQuality: Flow<String> = context.preferencesDataStore.data
+    val defaultQuality: Flow<String> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -421,7 +426,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.DEFAULT_QUALITY] ?: "Auto"
         }
 
-    val autoPlayNextEpisode: Flow<Boolean> = context.preferencesDataStore.data
+    val autoPlayNextEpisode: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -429,7 +434,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.AUTO_PLAY_NEXT_EPISODE] ?: true
         }
 
-    val seekIntervalSeconds: Flow<Int> = context.preferencesDataStore.data
+    val seekIntervalSeconds: Flow<Int> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -437,7 +442,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.SEEK_INTERVAL_SECONDS] ?: 10
         }
 
-    val playerAspectRatio: Flow<String> = context.preferencesDataStore.data
+    val playerAspectRatio: Flow<String> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -445,7 +450,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.PLAYER_ASPECT_RATIO] ?: "FIT"
         }
 
-    val subtitleSizeSp: Flow<Int> = context.preferencesDataStore.data
+    val subtitleSizeSp: Flow<Int> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -453,7 +458,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.SUBTITLE_SIZE_SP] ?: 18
         }
 
-    val subtitleBackgroundEnabled: Flow<Boolean> = context.preferencesDataStore.data
+    val subtitleBackgroundEnabled: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -461,7 +466,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] ?: true
         }
 
-    val wifiOnlyDownloads: Flow<Boolean> = context.preferencesDataStore.data
+    val wifiOnlyDownloads: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -469,7 +474,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.WIFI_ONLY_DOWNLOADS] ?: false
         }
 
-    val customDownloadDir: Flow<String?> = context.preferencesDataStore.data
+    val customDownloadDir: Flow<String?> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -477,7 +482,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.CUSTOM_DOWNLOAD_DIR]
         }
 
-    val firstDownloadAlertDismissed: Flow<Boolean> = context.preferencesDataStore.data
+    val firstDownloadAlertDismissed: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -485,7 +490,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.FIRST_DOWNLOAD_ALERT_DISMISSED] ?: false
         }
 
-    val repositoryUrls: Flow<Set<String>> = context.preferencesDataStore.data
+    val repositoryUrls: Flow<Set<String>> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -493,7 +498,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.REPOSITORY_URLS] ?: emptySet()
         }
 
-    val activeProvider: Flow<String> = context.preferencesDataStore.data
+    val activeProvider: Flow<String> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -501,7 +506,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.ACTIVE_PROVIDER] ?: ""
         }
 
-    val disabledPlugins: Flow<Set<String>> = context.preferencesDataStore.data
+    val disabledPlugins: Flow<Set<String>> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -509,7 +514,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.DISABLED_PLUGINS] ?: emptySet()
         }
 
-    val extraContentEnabled: Flow<Boolean> = context.preferencesDataStore.data
+    val extraContentEnabled: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -517,7 +522,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.EXTRA_CONTENT_ENABLED] ?: false
         }
 
-    val contentRegionPresets: Flow<List<ContentRegionPreset>> = context.preferencesDataStore.data
+    val contentRegionPresets: Flow<List<ContentRegionPreset>> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -541,7 +546,7 @@ class PreferencesRepository private constructor(
         val normalized = presets.distinct()
             .take(ContentRegionPreset.MAX_SELECTED_REGIONS)
             .ifEmpty { listOf(ContentRegionPreset.GLOBAL) }
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.CONTENT_REGION_PRESET] = normalized.first().id
             preferences[PreferencesKeys.CONTENT_REGION_PRESETS] = ContentRegionPreset.encodeList(normalized)
         }
@@ -552,7 +557,7 @@ class PreferencesRepository private constructor(
         )
     }
 
-    val cardScaleMode: Flow<CardScaleMode> = context.preferencesDataStore.data
+    val cardScaleMode: Flow<CardScaleMode> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -560,7 +565,7 @@ class PreferencesRepository private constructor(
             CardScaleMode.fromId(preferences[PreferencesKeys.CARD_SCALE_MODE])
         }
 
-    val subtitleColor: Flow<String> = context.preferencesDataStore.data
+    val subtitleColor: Flow<String> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -568,7 +573,7 @@ class PreferencesRepository private constructor(
             preferences[PreferencesKeys.SUBTITLE_COLOR] ?: "WHITE"
         }
 
-    val subtitleOutline: Flow<Boolean> = context.preferencesDataStore.data
+    val subtitleOutline: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -577,7 +582,7 @@ class PreferencesRepository private constructor(
         }
 
     val captionStyleConfig: Flow<com.tavro.ui.player.subtitles.CaptionStyleConfig> =
-        context.preferencesDataStore.data
+        dataStore.data
             .catch { exception ->
                 if (exception is IOException) emit(emptyPreferences()) else throw exception
             }
@@ -628,7 +633,7 @@ class PreferencesRepository private constructor(
             }
             .distinctUntilChanged()
 
-    val recentSearches: Flow<List<String>> = context.preferencesDataStore.data
+    val recentSearches: Flow<List<String>> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -639,19 +644,19 @@ class PreferencesRepository private constructor(
         }
 
     suspend fun setCardScaleMode(mode: CardScaleMode) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.CARD_SCALE_MODE] = mode.id
         }
     }
 
     suspend fun setSubtitleColor(colorName: String) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_COLOR] = colorName.trim().uppercase()
         }
     }
 
     suspend fun setSubtitleOutline(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_OUTLINE] = enabled
             val currentEdge = preferences[PreferencesKeys.SUBTITLE_EDGE_STYLE]
                 ?.let { com.tavro.ui.player.subtitles.CaptionEdgeStyle.fromId(it) }
@@ -668,19 +673,19 @@ class PreferencesRepository private constructor(
     }
 
     suspend fun setCaptionFontStyle(style: com.tavro.ui.player.subtitles.CaptionFontStyle) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_FONT_STYLE] = style.id
         }
     }
 
     suspend fun setCaptionBold(bold: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_BOLD] = bold
         }
     }
 
     suspend fun setCaptionEdgeStyle(style: com.tavro.ui.player.subtitles.CaptionEdgeStyle) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_EDGE_STYLE] = style.id
             preferences[PreferencesKeys.SUBTITLE_OUTLINE] =
                 style != com.tavro.ui.player.subtitles.CaptionEdgeStyle.NONE
@@ -688,7 +693,7 @@ class PreferencesRepository private constructor(
     }
 
     suspend fun setCaptionBackgroundStyle(style: com.tavro.ui.player.subtitles.CaptionBackgroundStyle) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_BG_STYLE] = style.id
             preferences[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] =
                 style != com.tavro.ui.player.subtitles.CaptionBackgroundStyle.NONE
@@ -697,25 +702,25 @@ class PreferencesRepository private constructor(
 
     suspend fun setCaptionBackgroundOpacity(opacityPercent: Int) {
         val clamped = opacityPercent.coerceIn(0, 100)
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_BG_OPACITY] = clamped
         }
     }
 
     suspend fun setCaptionAnimationStyle(style: com.tavro.ui.player.subtitles.CaptionAnimationStyle) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_ANIMATION_STYLE] = style.id
         }
     }
 
     suspend fun setCaptionVerticalPosition(position: com.tavro.ui.player.subtitles.CaptionVerticalPosition) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_VERTICAL_POSITION] = position.id
         }
     }
 
     suspend fun setCaptionHorizontalAlign(align: com.tavro.ui.player.subtitles.CaptionHorizontalAlign) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_HORIZONTAL_ALIGN] = align.id
         }
     }
@@ -725,13 +730,13 @@ class PreferencesRepository private constructor(
             0,
             com.tavro.ui.player.subtitles.CaptionStyleConfig.MAX_VERTICAL_OFFSET_PERCENT
         )
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_VERTICAL_OFFSET_PCT] = clamped
         }
     }
 
     suspend fun applyCaptionPreset(preset: com.tavro.ui.player.subtitles.SubtitlePreset) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_SIZE_SP] = preset.sizeSp
             preferences[PreferencesKeys.SUBTITLE_COLOR] = preset.color
             preferences[PreferencesKeys.SUBTITLE_FONT_STYLE] = preset.fontStyle.id
@@ -747,7 +752,7 @@ class PreferencesRepository private constructor(
 
     suspend fun resetCaptionStyleDefaults() {
         val def = com.tavro.ui.player.subtitles.CaptionStyleConfig()
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_SIZE_SP] = def.fontSizeSp
             preferences[PreferencesKeys.SUBTITLE_COLOR] = def.color
             preferences[PreferencesKeys.SUBTITLE_FONT_STYLE] = def.fontStyle.id
@@ -767,7 +772,7 @@ class PreferencesRepository private constructor(
     suspend fun addRecentSearch(query: String) {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val raw = preferences[PreferencesKeys.RECENT_SEARCHES] ?: ""
             val current = raw.split("\u001F").filter { it.isNotBlank() && !it.equals(trimmed, ignoreCase = true) }
             val updated = listOf(trimmed) + current.take(9)
@@ -776,7 +781,7 @@ class PreferencesRepository private constructor(
     }
 
     suspend fun removeRecentSearch(query: String) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val raw = preferences[PreferencesKeys.RECENT_SEARCHES] ?: ""
             val current = raw.split("\u001F").filter { it.isNotBlank() && !it.equals(query.trim(), ignoreCase = true) }
             preferences[PreferencesKeys.RECENT_SEARCHES] = current.joinToString("\u001F")
@@ -784,13 +789,13 @@ class PreferencesRepository private constructor(
     }
 
     suspend fun clearRecentSearches() {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.RECENT_SEARCHES] = ""
         }
     }
 
     suspend fun restoreRecentSearches(items: List<String>) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.RECENT_SEARCHES] = items.joinToString("\u001F")
         }
     }
@@ -799,7 +804,7 @@ class PreferencesRepository private constructor(
      * Profile-aware recent searches stream.
      * Falls back to default recent searches if profile-specific recents do not exist yet.
      */
-    fun recentSearchesForProfile(profileId: String): Flow<List<String>> = context.preferencesDataStore.data
+    fun recentSearchesForProfile(profileId: String): Flow<List<String>> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -826,7 +831,7 @@ class PreferencesRepository private constructor(
     suspend fun addRecentSearchForProfile(profileId: String, query: String) {
         val trimmed = query.trim()
         if (trimmed.isBlank()) return
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val profileKey = stringPreferencesKey("recent_searches_csv_$profileId")
             val raw = preferences[profileKey] ?: legacyRecentSearchesForUnclaimedProfiles(preferences)
             val current = raw.split("\u001F").filter { it.isNotBlank() && !it.equals(trimmed, ignoreCase = true) }
@@ -838,7 +843,7 @@ class PreferencesRepository private constructor(
     }
 
     suspend fun removeRecentSearchForProfile(profileId: String, query: String) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val profileKey = stringPreferencesKey("recent_searches_csv_$profileId")
             val raw = preferences[profileKey] ?: legacyRecentSearchesForUnclaimedProfiles(preferences)
             val current = raw.split("\u001F").filter { it.isNotBlank() && !it.equals(query.trim(), ignoreCase = true) }
@@ -847,39 +852,39 @@ class PreferencesRepository private constructor(
     }
 
     suspend fun clearRecentSearchesForProfile(profileId: String) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val profileKey = stringPreferencesKey("recent_searches_csv_$profileId")
             preferences[profileKey] = ""
         }
     }
 
     suspend fun restoreRecentSearchesForProfile(profileId: String, items: List<String>) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val profileKey = stringPreferencesKey("recent_searches_csv_$profileId")
             preferences[profileKey] = items.joinToString("\u001F")
         }
     }
 
     suspend fun setDefaultQuality(quality: String) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.DEFAULT_QUALITY] = quality
         }
     }
 
     suspend fun setAutoPlayNextEpisode(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.AUTO_PLAY_NEXT_EPISODE] = enabled
         }
     }
 
     suspend fun setSeekIntervalSeconds(seconds: Int) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SEEK_INTERVAL_SECONDS] = seconds
         }
     }
 
     suspend fun setPlayerAspectRatio(modeName: String) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.PLAYER_ASPECT_RATIO] = modeName
         }
     }
@@ -889,13 +894,13 @@ class PreferencesRepository private constructor(
             com.tavro.ui.player.subtitles.CaptionStyleConfig.MIN_FONT_SIZE_SP,
             com.tavro.ui.player.subtitles.CaptionStyleConfig.MAX_FONT_SIZE_SP
         )
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_SIZE_SP] = clamped
         }
     }
 
     suspend fun setSubtitleBackgroundEnabled(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUBTITLE_BACKGROUND_ENABLED] = enabled
             val currentBg = preferences[PreferencesKeys.SUBTITLE_BG_STYLE]
                 ?.let { com.tavro.ui.player.subtitles.CaptionBackgroundStyle.fromId(it) }
@@ -912,13 +917,13 @@ class PreferencesRepository private constructor(
     }
 
     suspend fun setWifiOnlyDownloads(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.WIFI_ONLY_DOWNLOADS] = enabled
         }
     }
 
     suspend fun setCustomDownloadDir(path: String?) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             if (path.isNullOrBlank()) {
                 preferences.remove(PreferencesKeys.CUSTOM_DOWNLOAD_DIR)
             } else {
@@ -928,39 +933,39 @@ class PreferencesRepository private constructor(
     }
 
     suspend fun setFirstDownloadAlertDismissed(dismissed: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.FIRST_DOWNLOAD_ALERT_DISMISSED] = dismissed
         }
     }
 
     suspend fun addRepositoryUrl(url: String) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val current = preferences[PreferencesKeys.REPOSITORY_URLS] ?: emptySet()
             preferences[PreferencesKeys.REPOSITORY_URLS] = current + url
         }
     }
 
     suspend fun removeRepositoryUrl(url: String) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val current = preferences[PreferencesKeys.REPOSITORY_URLS] ?: emptySet()
             preferences[PreferencesKeys.REPOSITORY_URLS] = current - url
         }
     }
 
     suspend fun setRepositoryUrls(urls: Set<String>) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.REPOSITORY_URLS] = urls
         }
     }
 
     suspend fun setActiveProvider(provider: String) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.ACTIVE_PROVIDER] = provider
         }
     }
 
     suspend fun setPluginDisabled(pluginName: String, disabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val current = (preferences[PreferencesKeys.DISABLED_PLUGINS] ?: emptySet()).toMutableSet()
             if (disabled) {
                 current.add(pluginName)
@@ -973,19 +978,19 @@ class PreferencesRepository private constructor(
     }
 
     suspend fun setExtraContentEnabled(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.EXTRA_CONTENT_ENABLED] = enabled
         }
     }
 
     // Trakt Preferences
-    val traktAccessToken: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.TRAKT_ACCESS_TOKEN] ?: "" }.distinctUntilChanged()
-    val traktRefreshToken: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.TRAKT_REFRESH_TOKEN] ?: "" }.distinctUntilChanged()
-    val traktUsername: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.TRAKT_USERNAME] ?: "" }.distinctUntilChanged()
-    val traktScrobbleEnabled: Flow<Boolean> = context.preferencesDataStore.data.map { it[PreferencesKeys.TRAKT_SCROBBLE_ENABLED] ?: true }.distinctUntilChanged()
+    val traktAccessToken: Flow<String> = dataStore.data.map { it[PreferencesKeys.TRAKT_ACCESS_TOKEN] ?: "" }.distinctUntilChanged()
+    val traktRefreshToken: Flow<String> = dataStore.data.map { it[PreferencesKeys.TRAKT_REFRESH_TOKEN] ?: "" }.distinctUntilChanged()
+    val traktUsername: Flow<String> = dataStore.data.map { it[PreferencesKeys.TRAKT_USERNAME] ?: "" }.distinctUntilChanged()
+    val traktScrobbleEnabled: Flow<Boolean> = dataStore.data.map { it[PreferencesKeys.TRAKT_SCROBBLE_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setTraktAuth(accessToken: String, refreshToken: String, username: String) {
-        context.preferencesDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[PreferencesKeys.TRAKT_ACCESS_TOKEN] = accessToken
             prefs[PreferencesKeys.TRAKT_REFRESH_TOKEN] = refreshToken
             prefs[PreferencesKeys.TRAKT_USERNAME] = username
@@ -993,7 +998,7 @@ class PreferencesRepository private constructor(
     }
 
     suspend fun clearTraktAuth() {
-        context.preferencesDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs.remove(PreferencesKeys.TRAKT_ACCESS_TOKEN)
             prefs.remove(PreferencesKeys.TRAKT_REFRESH_TOKEN)
             prefs.remove(PreferencesKeys.TRAKT_USERNAME)
@@ -1002,179 +1007,179 @@ class PreferencesRepository private constructor(
     }
 
     suspend fun setTraktScrobbleEnabled(enabled: Boolean) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.TRAKT_SCROBBLE_ENABLED] = enabled }
+        dataStore.edit { it[PreferencesKeys.TRAKT_SCROBBLE_ENABLED] = enabled }
     }
 
 
-    val traktCodeVerifier: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.TRAKT_CODE_VERIFIER] ?: "" }.distinctUntilChanged()
+    val traktCodeVerifier: Flow<String> = dataStore.data.map { it[PreferencesKeys.TRAKT_CODE_VERIFIER] ?: "" }.distinctUntilChanged()
 
     suspend fun setTraktCodeVerifier(verifier: String) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.TRAKT_CODE_VERIFIER] = verifier }
+        dataStore.edit { it[PreferencesKeys.TRAKT_CODE_VERIFIER] = verifier }
     }
 
     suspend fun clearTraktCodeVerifier() {
-        context.preferencesDataStore.edit { it.remove(PreferencesKeys.TRAKT_CODE_VERIFIER) }
+        dataStore.edit { it.remove(PreferencesKeys.TRAKT_CODE_VERIFIER) }
     }
 
     // Simkl Preferences
-    val simklAccessToken: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.SIMKL_ACCESS_TOKEN] ?: "" }.distinctUntilChanged()
-    val simklScrobbleEnabled: Flow<Boolean> = context.preferencesDataStore.data.map { it[PreferencesKeys.SIMKL_SCROBBLE_ENABLED] ?: true }.distinctUntilChanged()
+    val simklAccessToken: Flow<String> = dataStore.data.map { it[PreferencesKeys.SIMKL_ACCESS_TOKEN] ?: "" }.distinctUntilChanged()
+    val simklScrobbleEnabled: Flow<Boolean> = dataStore.data.map { it[PreferencesKeys.SIMKL_SCROBBLE_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setSimklAuth(token: String) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.SIMKL_ACCESS_TOKEN] = token }
+        dataStore.edit { it[PreferencesKeys.SIMKL_ACCESS_TOKEN] = token }
     }
 
     suspend fun clearSimklAuth() {
-        context.preferencesDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs.remove(PreferencesKeys.SIMKL_ACCESS_TOKEN)
             prefs[PreferencesKeys.SIMKL_LAST_SYNC_TIMESTAMP] = 0L
         }
     }
 
     suspend fun setSimklScrobbleEnabled(enabled: Boolean) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.SIMKL_SCROBBLE_ENABLED] = enabled }
+        dataStore.edit { it[PreferencesKeys.SIMKL_SCROBBLE_ENABLED] = enabled }
     }
 
-    val simklCodeVerifier: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.SIMKL_CODE_VERIFIER] ?: "" }.distinctUntilChanged()
+    val simklCodeVerifier: Flow<String> = dataStore.data.map { it[PreferencesKeys.SIMKL_CODE_VERIFIER] ?: "" }.distinctUntilChanged()
 
     suspend fun setSimklCodeVerifier(verifier: String) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.SIMKL_CODE_VERIFIER] = verifier }
+        dataStore.edit { it[PreferencesKeys.SIMKL_CODE_VERIFIER] = verifier }
     }
 
     suspend fun clearSimklCodeVerifier() {
-        context.preferencesDataStore.edit { it.remove(PreferencesKeys.SIMKL_CODE_VERIFIER) }
+        dataStore.edit { it.remove(PreferencesKeys.SIMKL_CODE_VERIFIER) }
     }
 
     // Media Sync Customization Preferences (Trakt & Simkl)
-    val traktSyncWatchlist: Flow<Boolean> = context.preferencesDataStore.data.map {
+    val traktSyncWatchlist: Flow<Boolean> = dataStore.data.map {
         it[PreferencesKeys.TRAKT_SYNC_WATCHLIST] ?: true
     }.distinctUntilChanged()
 
     suspend fun setTraktSyncWatchlist(enabled: Boolean) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.TRAKT_SYNC_WATCHLIST] = enabled }
+        dataStore.edit { it[PreferencesKeys.TRAKT_SYNC_WATCHLIST] = enabled }
     }
 
-    val traktSyncPlayback: Flow<Boolean> = context.preferencesDataStore.data.map {
+    val traktSyncPlayback: Flow<Boolean> = dataStore.data.map {
         it[PreferencesKeys.TRAKT_SYNC_PLAYBACK] ?: true
     }.distinctUntilChanged()
 
     suspend fun setTraktSyncPlayback(enabled: Boolean) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.TRAKT_SYNC_PLAYBACK] = enabled }
+        dataStore.edit { it[PreferencesKeys.TRAKT_SYNC_PLAYBACK] = enabled }
     }
 
-    val traktSyncHistory: Flow<Boolean> = context.preferencesDataStore.data.map {
+    val traktSyncHistory: Flow<Boolean> = dataStore.data.map {
         it[PreferencesKeys.TRAKT_SYNC_HISTORY] ?: true
     }.distinctUntilChanged()
 
     suspend fun setTraktSyncHistory(enabled: Boolean) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.TRAKT_SYNC_HISTORY] = enabled }
+        dataStore.edit { it[PreferencesKeys.TRAKT_SYNC_HISTORY] = enabled }
     }
 
-    val traktSyncLists: Flow<Boolean> = context.preferencesDataStore.data.map {
+    val traktSyncLists: Flow<Boolean> = dataStore.data.map {
         it[PreferencesKeys.TRAKT_SYNC_LISTS] ?: true
     }.distinctUntilChanged()
 
     suspend fun setTraktSyncLists(enabled: Boolean) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.TRAKT_SYNC_LISTS] = enabled }
+        dataStore.edit { it[PreferencesKeys.TRAKT_SYNC_LISTS] = enabled }
     }
 
-    val simklSyncWatchlist: Flow<Boolean> = context.preferencesDataStore.data.map {
+    val simklSyncWatchlist: Flow<Boolean> = dataStore.data.map {
         it[PreferencesKeys.SIMKL_SYNC_WATCHLIST] ?: true
     }.distinctUntilChanged()
 
     suspend fun setSimklSyncWatchlist(enabled: Boolean) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.SIMKL_SYNC_WATCHLIST] = enabled }
+        dataStore.edit { it[PreferencesKeys.SIMKL_SYNC_WATCHLIST] = enabled }
     }
 
-    val simklSyncHistory: Flow<Boolean> = context.preferencesDataStore.data.map {
+    val simklSyncHistory: Flow<Boolean> = dataStore.data.map {
         it[PreferencesKeys.SIMKL_SYNC_HISTORY] ?: true
     }.distinctUntilChanged()
 
     suspend fun setSimklSyncHistory(enabled: Boolean) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.SIMKL_SYNC_HISTORY] = enabled }
+        dataStore.edit { it[PreferencesKeys.SIMKL_SYNC_HISTORY] = enabled }
     }
 
-    val lastMediaSyncTimestamp: Flow<Long> = context.preferencesDataStore.data.map {
+    val lastMediaSyncTimestamp: Flow<Long> = dataStore.data.map {
         it[PreferencesKeys.LAST_MEDIA_SYNC_TIMESTAMP] ?: 0L
     }.distinctUntilChanged()
 
     suspend fun setLastMediaSyncTimestamp(timestamp: Long) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.LAST_MEDIA_SYNC_TIMESTAMP] = timestamp }
+        dataStore.edit { it[PreferencesKeys.LAST_MEDIA_SYNC_TIMESTAMP] = timestamp }
     }
 
-    val traktLastSyncTimestamp: Flow<Long> = context.preferencesDataStore.data.map {
+    val traktLastSyncTimestamp: Flow<Long> = dataStore.data.map {
         it[PreferencesKeys.TRAKT_LAST_SYNC_TIMESTAMP] ?: 0L
     }.distinctUntilChanged()
 
     suspend fun setTraktLastSyncTimestamp(timestamp: Long) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.TRAKT_LAST_SYNC_TIMESTAMP] = timestamp }
+        dataStore.edit { it[PreferencesKeys.TRAKT_LAST_SYNC_TIMESTAMP] = timestamp }
     }
 
-    val simklLastSyncTimestamp: Flow<Long> = context.preferencesDataStore.data.map {
+    val simklLastSyncTimestamp: Flow<Long> = dataStore.data.map {
         it[PreferencesKeys.SIMKL_LAST_SYNC_TIMESTAMP] ?: 0L
     }.distinctUntilChanged()
 
     suspend fun setSimklLastSyncTimestamp(timestamp: Long) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.SIMKL_LAST_SYNC_TIMESTAMP] = timestamp }
+        dataStore.edit { it[PreferencesKeys.SIMKL_LAST_SYNC_TIMESTAMP] = timestamp }
     }
 
     // Debrid Preferences
-    val realDebridApiKey: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.REAL_DEBRID_API_KEY] ?: "" }.distinctUntilChanged()
-    val allDebridApiKey: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.ALL_DEBRID_API_KEY] ?: "" }.distinctUntilChanged()
-    val torBoxApiKey: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.TORBOX_API_KEY] ?: "" }.distinctUntilChanged()
-    val activeDebridProvider: Flow<String> = context.preferencesDataStore.data.map { it[PreferencesKeys.ACTIVE_DEBRID_PROVIDER] ?: "NONE" }.distinctUntilChanged()
-    val debridEnabled: Flow<Boolean> = context.preferencesDataStore.data.map { it[PreferencesKeys.DEBRID_ENABLED] ?: false }.distinctUntilChanged()
+    val realDebridApiKey: Flow<String> = dataStore.data.map { it[PreferencesKeys.REAL_DEBRID_API_KEY] ?: "" }.distinctUntilChanged()
+    val allDebridApiKey: Flow<String> = dataStore.data.map { it[PreferencesKeys.ALL_DEBRID_API_KEY] ?: "" }.distinctUntilChanged()
+    val torBoxApiKey: Flow<String> = dataStore.data.map { it[PreferencesKeys.TORBOX_API_KEY] ?: "" }.distinctUntilChanged()
+    val activeDebridProvider: Flow<String> = dataStore.data.map { it[PreferencesKeys.ACTIVE_DEBRID_PROVIDER] ?: "NONE" }.distinctUntilChanged()
+    val debridEnabled: Flow<Boolean> = dataStore.data.map { it[PreferencesKeys.DEBRID_ENABLED] ?: false }.distinctUntilChanged()
 
     suspend fun setRealDebridApiKey(key: String) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.REAL_DEBRID_API_KEY] = key }
+        dataStore.edit { it[PreferencesKeys.REAL_DEBRID_API_KEY] = key }
     }
 
     suspend fun setAllDebridApiKey(key: String) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.ALL_DEBRID_API_KEY] = key }
+        dataStore.edit { it[PreferencesKeys.ALL_DEBRID_API_KEY] = key }
     }
 
     suspend fun setTorBoxApiKey(key: String) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.TORBOX_API_KEY] = key }
+        dataStore.edit { it[PreferencesKeys.TORBOX_API_KEY] = key }
     }
 
     suspend fun setActiveDebridProvider(provider: String) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.ACTIVE_DEBRID_PROVIDER] = provider }
+        dataStore.edit { it[PreferencesKeys.ACTIVE_DEBRID_PROVIDER] = provider }
     }
 
     suspend fun setDebridEnabled(enabled: Boolean) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.DEBRID_ENABLED] = enabled }
+        dataStore.edit { it[PreferencesKeys.DEBRID_ENABLED] = enabled }
     }
 
 
     // Player Automations Preferences
-    val autoSkipIntro: Flow<Boolean> = context.preferencesDataStore.data.map { it[PreferencesKeys.AUTO_SKIP_INTRO] ?: false }.distinctUntilChanged()
-    val skipIntroDurationSeconds: Flow<Int> = context.preferencesDataStore.data.map { it[PreferencesKeys.SKIP_INTRO_DURATION_SECONDS] ?: 85 }.distinctUntilChanged()
-    val skipOutroDurationSeconds: Flow<Int> = context.preferencesDataStore.data.map { it[PreferencesKeys.SKIP_OUTRO_DURATION_SECONDS] ?: 90 }.distinctUntilChanged()
-    val countdownNextEpisodeSeconds: Flow<Int> = context.preferencesDataStore.data.map { it[PreferencesKeys.COUNTDOWN_NEXT_EPISODE_SECONDS] ?: 10 }.distinctUntilChanged()
-    val externalSubtitlesEnabled: Flow<Boolean> = context.preferencesDataStore.data.map { it[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED] ?: true }.distinctUntilChanged()
+    val autoSkipIntro: Flow<Boolean> = dataStore.data.map { it[PreferencesKeys.AUTO_SKIP_INTRO] ?: false }.distinctUntilChanged()
+    val skipIntroDurationSeconds: Flow<Int> = dataStore.data.map { it[PreferencesKeys.SKIP_INTRO_DURATION_SECONDS] ?: 85 }.distinctUntilChanged()
+    val skipOutroDurationSeconds: Flow<Int> = dataStore.data.map { it[PreferencesKeys.SKIP_OUTRO_DURATION_SECONDS] ?: 90 }.distinctUntilChanged()
+    val countdownNextEpisodeSeconds: Flow<Int> = dataStore.data.map { it[PreferencesKeys.COUNTDOWN_NEXT_EPISODE_SECONDS] ?: 10 }.distinctUntilChanged()
+    val externalSubtitlesEnabled: Flow<Boolean> = dataStore.data.map { it[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun setAutoSkipIntro(enabled: Boolean) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.AUTO_SKIP_INTRO] = enabled }
+        dataStore.edit { it[PreferencesKeys.AUTO_SKIP_INTRO] = enabled }
     }
 
     suspend fun setSkipIntroDurationSeconds(seconds: Int) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.SKIP_INTRO_DURATION_SECONDS] = seconds }
+        dataStore.edit { it[PreferencesKeys.SKIP_INTRO_DURATION_SECONDS] = seconds }
     }
 
     suspend fun setSkipOutroDurationSeconds(seconds: Int) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.SKIP_OUTRO_DURATION_SECONDS] = seconds }
+        dataStore.edit { it[PreferencesKeys.SKIP_OUTRO_DURATION_SECONDS] = seconds }
     }
 
     suspend fun setCountdownNextEpisodeSeconds(seconds: Int) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.COUNTDOWN_NEXT_EPISODE_SECONDS] = seconds }
+        dataStore.edit { it[PreferencesKeys.COUNTDOWN_NEXT_EPISODE_SECONDS] = seconds }
     }
 
     suspend fun setExternalSubtitlesEnabled(enabled: Boolean) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED] = enabled }
+        dataStore.edit { it[PreferencesKeys.EXTERNAL_SUBTITLES_ENABLED] = enabled }
     }
 
     /** Preferred audio language code ("" = automatic/system default). */
-    val preferredAudioLanguage: Flow<String> = context.preferencesDataStore.data
+    val preferredAudioLanguage: Flow<String> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1182,11 +1187,11 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setPreferredAudioLanguage(code: String) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] = code.trim() }
+        dataStore.edit { it[PreferencesKeys.PREFERRED_AUDIO_LANGUAGE] = code.trim() }
     }
 
     /** Preferred subtitle language code ("" = automatic per subtitle mode). */
-    val preferredSubtitleLanguage: Flow<String> = context.preferencesDataStore.data
+    val preferredSubtitleLanguage: Flow<String> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1194,14 +1199,14 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setPreferredSubtitleLanguage(code: String) {
-        context.preferencesDataStore.edit { it[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE] = code.trim() }
+        dataStore.edit { it[PreferencesKeys.PREFERRED_SUBTITLE_LANGUAGE] = code.trim() }
     }
 
     /**
      * Subtitle selection mode: OFF | PREFERRED_LANGUAGE | ORIGINAL_LANGUAGE |
      * FIRST_AVAILABLE ("" treated as OFF for backward compatibility).
      */
-    val subtitleMode: Flow<String> = context.preferencesDataStore.data
+    val subtitleMode: Flow<String> = dataStore.data
         // FIRST_AVAILABLE preserves the pre-existing provider-subs default
         // (English/first sidecar was auto-enabled); OFF is one tap away.
         .map { it[PreferencesKeys.SUBTITLE_MODE] ?: "FIRST_AVAILABLE" }
@@ -1210,12 +1215,12 @@ class PreferencesRepository private constructor(
     suspend fun setSubtitleMode(mode: String) {
         val normalized = mode.trim().uppercase(java.util.Locale.US)
         val valid = normalized in setOf("OFF", "PREFERRED_LANGUAGE", "ORIGINAL_LANGUAGE", "FIRST_AVAILABLE")
-        context.preferencesDataStore.edit {
+        dataStore.edit {
             it[PreferencesKeys.SUBTITLE_MODE] = if (valid) normalized else "OFF"
         }
     }
 
-    val navbarStyle: Flow<NavbarStyle> = context.preferencesDataStore.data
+    val navbarStyle: Flow<NavbarStyle> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1225,12 +1230,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setNavbarStyle(style: NavbarStyle) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.NAVBAR_STYLE] = style.id
         }
     }
 
-    val top10Style: Flow<Top10Style> = context.preferencesDataStore.data
+    val top10Style: Flow<Top10Style> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1240,12 +1245,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setTop10Style(style: Top10Style) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.TOP_10_STYLE] = style.id
         }
     }
 
-    val sectionLabelStyle: Flow<SectionLabelStyle> = context.preferencesDataStore.data
+    val sectionLabelStyle: Flow<SectionLabelStyle> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1255,12 +1260,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSectionLabelStyle(style: SectionLabelStyle) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SECTION_LABEL_STYLE] = style.id
         }
     }
 
-    val longPressStyle: Flow<LongPressSheetStyle> = context.preferencesDataStore.data
+    val longPressStyle: Flow<LongPressSheetStyle> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1270,12 +1275,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setLongPressStyle(style: LongPressSheetStyle) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.LONG_PRESS_STYLE] = style.id
         }
     }
 
-    val mediaReactions: Flow<Map<String, String>> = context.preferencesDataStore.data
+    val mediaReactions: Flow<Map<String, String>> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1293,7 +1298,7 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setMediaReaction(mediaId: String, reaction: String?) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val raw = preferences[PreferencesKeys.MEDIA_REACTIONS] ?: ""
             val current = if (raw.isBlank()) {
                 mutableMapOf()
@@ -1313,7 +1318,7 @@ class PreferencesRepository private constructor(
         com.tavro.data.sync.supabase.SupabaseSyncManager.getInstance(context).scheduleSync()
     }
 
-    val reduceMotion: Flow<Boolean> = context.preferencesDataStore.data
+    val reduceMotion: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1323,13 +1328,13 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setReduceMotion(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.REDUCE_MOTION] = enabled
         }
     }
 
     /** Separate device-local opt-ins so Home and Details can be controlled independently. */
-    val homeTrailerPreview: Flow<com.tavro.core.trailer.TrailerPreviewSettings> = context.preferencesDataStore.data
+    val homeTrailerPreview: Flow<com.tavro.core.trailer.TrailerPreviewSettings> = dataStore.data
         .catch { exception -> if (exception is IOException) emit(emptyPreferences()) else throw exception }
         .map { com.tavro.core.trailer.TrailerPreviewSettings(
             enabled = it[PreferencesKeys.HOME_TRAILER_ENABLED] ?: false,
@@ -1337,7 +1342,7 @@ class PreferencesRepository private constructor(
             delaySeconds = it[PreferencesKeys.HOME_TRAILER_DELAY] ?: 0
         ).normalized() }.distinctUntilChanged()
 
-    val detailsTrailerPreview: Flow<com.tavro.core.trailer.TrailerPreviewSettings> = context.preferencesDataStore.data
+    val detailsTrailerPreview: Flow<com.tavro.core.trailer.TrailerPreviewSettings> = dataStore.data
         .catch { exception -> if (exception is IOException) emit(emptyPreferences()) else throw exception }
         .map { com.tavro.core.trailer.TrailerPreviewSettings(
             // Details hero trailer autoplay is on by default; the
@@ -1348,7 +1353,7 @@ class PreferencesRepository private constructor(
         ).normalized() }.distinctUntilChanged()
 
     suspend fun setHomeTrailerPreview(settings: com.tavro.core.trailer.TrailerPreviewSettings) {
-        context.preferencesDataStore.edit {
+        dataStore.edit {
             it[PreferencesKeys.HOME_TRAILER_ENABLED] = settings.enabled
             it[PreferencesKeys.HOME_TRAILER_SOUND] = settings.startWithSound
             it[PreferencesKeys.HOME_TRAILER_DELAY] = settings.normalized().delaySeconds
@@ -1356,14 +1361,14 @@ class PreferencesRepository private constructor(
     }
 
     suspend fun setDetailsTrailerPreview(settings: com.tavro.core.trailer.TrailerPreviewSettings) {
-        context.preferencesDataStore.edit {
+        dataStore.edit {
             it[PreferencesKeys.DETAILS_TRAILER_ENABLED] = settings.enabled
             it[PreferencesKeys.DETAILS_TRAILER_SOUND] = settings.startWithSound
             it[PreferencesKeys.DETAILS_TRAILER_DELAY] = settings.normalized().delaySeconds
         }
     }
 
-    val hapticFeedbackEnabled: Flow<Boolean> = context.preferencesDataStore.data
+    val hapticFeedbackEnabled: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1373,12 +1378,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setHapticFeedbackEnabled(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.HAPTIC_FEEDBACK_ENABLED] = enabled
         }
     }
 
-    val crashReportingEnabled: Flow<Boolean> = context.preferencesDataStore.data
+    val crashReportingEnabled: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1387,12 +1392,12 @@ class PreferencesRepository private constructor(
         }
 
     suspend fun setCrashReportingEnabled(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.CRASH_REPORTING_ENABLED] = enabled
         }
     }
 
-    val hiddenDefaultAvatarIds: Flow<Set<String>> = context.preferencesDataStore.data
+    val hiddenDefaultAvatarIds: Flow<Set<String>> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1404,7 +1409,7 @@ class PreferencesRepository private constructor(
     suspend fun setDefaultAvatarHidden(avatarId: String, hidden: Boolean) {
         val clean = avatarId.trim()
         if (clean.isBlank()) return
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val current = preferences[PreferencesKeys.HIDDEN_DEFAULT_AVATAR_IDS] ?: emptySet()
             preferences[PreferencesKeys.HIDDEN_DEFAULT_AVATAR_IDS] = if (hidden) current + clean else current - clean
         }
@@ -1412,13 +1417,13 @@ class PreferencesRepository private constructor(
     }
 
     suspend fun resetHiddenDefaultAvatars() {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences.remove(PreferencesKeys.HIDDEN_DEFAULT_AVATAR_IDS)
         }
         com.tavro.data.sync.supabase.SupabaseSyncManager.getInstance(context).scheduleSync()
     }
 
-    val uiBlurEnabled: Flow<Boolean> = context.preferencesDataStore.data
+    val uiBlurEnabled: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1431,13 +1436,13 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setUiBlurEnabled(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.UI_BLUR_ENABLED] = enabled
             preferences[PreferencesKeys.LIQUID_GLASS_DEFAULT_V170_MIGRATED] = true
         }
     }
 
-    val glassStyle: Flow<GlassStyle> = context.preferencesDataStore.data
+    val glassStyle: Flow<GlassStyle> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1450,7 +1455,7 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setGlassStyle(style: GlassStyle) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.GLASS_STYLE] = style.id
             preferences[PreferencesKeys.LIQUID_GLASS_DEFAULT_V170_MIGRATED] = true
         }
@@ -1460,7 +1465,7 @@ class PreferencesRepository private constructor(
     var cachedMediaDetailsLayoutStyle: MediaDetailsLayoutStyle = MediaDetailsLayoutStyle.MONOGRAPH
         private set
 
-    val mediaDetailsLayoutStyle: Flow<MediaDetailsLayoutStyle> = context.preferencesDataStore.data
+    val mediaDetailsLayoutStyle: Flow<MediaDetailsLayoutStyle> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1473,7 +1478,7 @@ class PreferencesRepository private constructor(
 
     suspend fun setMediaDetailsLayoutStyle(style: MediaDetailsLayoutStyle) {
         cachedMediaDetailsLayoutStyle = style
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.MEDIA_DETAILS_LAYOUT_STYLE] = style.id
         }
     }
@@ -1482,7 +1487,7 @@ class PreferencesRepository private constructor(
     var cachedEpisodeLayoutStyle: EpisodeLayoutStyle = EpisodeLayoutStyle.HORIZONTAL
         private set
 
-    val episodeLayoutStyle: Flow<EpisodeLayoutStyle> = context.preferencesDataStore.data
+    val episodeLayoutStyle: Flow<EpisodeLayoutStyle> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1494,7 +1499,7 @@ class PreferencesRepository private constructor(
 
     suspend fun setEpisodeLayoutStyle(style: EpisodeLayoutStyle) {
         cachedEpisodeLayoutStyle = style
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.EPISODE_LAYOUT_STYLE] = style.id
         }
     }
@@ -1506,7 +1511,7 @@ class PreferencesRepository private constructor(
      */
     suspend fun ensureLiquidGlassDefaultV170(): Boolean {
         var didMigrate = false
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             if (preferences[PreferencesKeys.LIQUID_GLASS_DEFAULT_V170_MIGRATED] != true) {
                 preferences[PreferencesKeys.GLASS_STYLE] = GlassStyle.LIQUID.id
                 preferences[PreferencesKeys.UI_BLUR_ENABLED] = true
@@ -1517,7 +1522,7 @@ class PreferencesRepository private constructor(
         return didMigrate
     }
 
-    val firstRunCompleted: Flow<Boolean> = context.preferencesDataStore.data
+    val firstRunCompleted: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1527,12 +1532,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setFirstRunCompleted(completed: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.FIRST_RUN_COMPLETED] = completed
         }
     }
 
-    val favoriteMediaIds: Flow<Set<String>> = context.preferencesDataStore.data
+    val favoriteMediaIds: Flow<Set<String>> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1543,7 +1548,7 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun toggleFavorite(mediaId: String) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val raw = preferences[PreferencesKeys.FAVORITE_MEDIA_IDS] ?: ""
             val current = if (raw.isBlank()) emptySet() else raw.split(",").filter { it.isNotBlank() }.toSet()
             val updated = if (mediaId in current) current - mediaId else current + mediaId
@@ -1553,7 +1558,7 @@ class PreferencesRepository private constructor(
     }
 
     suspend fun setFavorite(mediaId: String, isFavorite: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val raw = preferences[PreferencesKeys.FAVORITE_MEDIA_IDS] ?: ""
             val current = if (raw.isBlank()) emptySet() else raw.split(",").filter { it.isNotBlank() }.toSet()
             val updated = if (isFavorite) current + mediaId else current - mediaId
@@ -1564,7 +1569,7 @@ class PreferencesRepository private constructor(
 
     suspend fun setFavoritesBatch(mediaIds: Collection<String>, isFavorite: Boolean) {
         if (mediaIds.isEmpty()) return
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val raw = preferences[PreferencesKeys.FAVORITE_MEDIA_IDS] ?: ""
             val current = if (raw.isBlank()) emptySet() else raw.split(",").filter { it.isNotBlank() }.toSet()
             val updated = if (isFavorite) current + mediaIds else current - mediaIds
@@ -1573,7 +1578,7 @@ class PreferencesRepository private constructor(
         com.tavro.data.sync.supabase.SupabaseSyncManager.getInstance(context).scheduleSync()
     }
 
-    val playbackBufferSizeMb: Flow<Int> = context.preferencesDataStore.data
+    val playbackBufferSizeMb: Flow<Int> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1583,12 +1588,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setPlaybackBufferSizeMb(sizeMb: Int) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.PLAYBACK_BUFFER_SIZE_MB] = sizeMb
         }
     }
 
-    val hardwareAccelerationEnabled: Flow<Boolean> = context.preferencesDataStore.data
+    val hardwareAccelerationEnabled: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1598,13 +1603,13 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setHardwareAccelerationEnabled(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED] = enabled
             preferences[PreferencesKeys.PLAYER_DECODER_MODE] = if (enabled) "AUTO" else "SOFTWARE"
         }
     }
 
-    val playerDecoderMode: Flow<String> = context.preferencesDataStore.data
+    val playerDecoderMode: Flow<String> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1617,13 +1622,13 @@ class PreferencesRepository private constructor(
 
     suspend fun setPlayerDecoderMode(mode: String) {
         val normalized = com.tavro.ui.player.VideoDecoderMode.fromPreference(mode).prefValue
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.PLAYER_DECODER_MODE] = normalized
             preferences[PreferencesKeys.HARDWARE_ACCELERATION_ENABLED] = normalized != "SOFTWARE"
         }
     }
 
-    val audioDecoderMode: Flow<String> = context.preferencesDataStore.data
+    val audioDecoderMode: Flow<String> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1636,14 +1641,14 @@ class PreferencesRepository private constructor(
 
     suspend fun setAudioDecoderMode(mode: String) {
         val normalized = com.tavro.ui.player.AudioDecoderMode.fromPreference(mode).prefValue
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.AUDIO_DECODER_MODE] = normalized
         }
     }
 
 
 
-    val libraryLastTab: Flow<Int> = context.preferencesDataStore.data
+    val libraryLastTab: Flow<Int> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1653,12 +1658,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setLibraryLastTab(tabIndex: Int) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.LIBRARY_LAST_TAB] = tabIndex.coerceIn(0, 2)
         }
     }
 
-    val libraryOfflineOnly: Flow<Boolean> = context.preferencesDataStore.data
+    val libraryOfflineOnly: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1668,12 +1673,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setLibraryOfflineOnly(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.LIBRARY_OFFLINE_ONLY] = enabled
         }
     }
 
-    val amoledMode: Flow<Boolean> = context.preferencesDataStore.data
+    val amoledMode: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1683,12 +1688,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setAmoledMode(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.AMOLED_MODE] = enabled
         }
     }
 
-    val appLanguageTag: Flow<String> = context.preferencesDataStore.data
+    val appLanguageTag: Flow<String> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1701,7 +1706,7 @@ class PreferencesRepository private constructor(
 
     suspend fun setAppLanguageTag(tag: String) {
         val clean = AppLanguage.fromTag(tag).tag
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.APP_LANGUAGE_TAG] = clean
         }
         AppLocaleManager.saveTagSync(context, clean)
@@ -1711,7 +1716,7 @@ class PreferencesRepository private constructor(
         )
     }
 
-    val typographyState: Flow<TypographyPreferencesState> = context.preferencesDataStore.data
+    val typographyState: Flow<TypographyPreferencesState> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1730,7 +1735,7 @@ class PreferencesRepository private constructor(
 
     suspend fun setTypographyState(state: TypographyPreferencesState) {
         AppFontManager.saveSyncState(context, state)
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.APP_FONT_ID] = state.selectedFontId
             preferences[PreferencesKeys.USE_CONDENSED_METADATA] = state.useCondensedMetadata
             preferences[PreferencesKeys.APP_TEXT_SCALE] = state.textScale.id
@@ -1741,7 +1746,7 @@ class PreferencesRepository private constructor(
         AppFontManager.applyTypography(context, state)
     }
 
-    val smartFailoverEnabled: Flow<Boolean> = context.preferencesDataStore.data
+    val smartFailoverEnabled: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1751,12 +1756,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSmartFailoverEnabled(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SMART_FAILOVER_ENABLED] = enabled
         }
     }
 
-    val audioPassthroughEnabled: Flow<Boolean> = context.preferencesDataStore.data
+    val audioPassthroughEnabled: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1766,12 +1771,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setAudioPassthroughEnabled(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.AUDIO_PASSTHROUGH_ENABLED] = enabled
         }
     }
 
-    val autoCheckUpdates: Flow<Boolean> = context.preferencesDataStore.data
+    val autoCheckUpdates: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1781,12 +1786,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setAutoCheckUpdates(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.AUTO_CHECK_UPDATES] = enabled
         }
     }
 
-    val includePrereleases: Flow<Boolean> = context.preferencesDataStore.data
+    val includePrereleases: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1796,12 +1801,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setIncludePrereleases(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.INCLUDE_PRERELEASES] = enabled
         }
     }
 
-    val skippedUpdateVersion: Flow<String> = context.preferencesDataStore.data
+    val skippedUpdateVersion: Flow<String> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1811,12 +1816,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSkippedUpdateVersion(version: String) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SKIPPED_UPDATE_VERSION] = version
         }
     }
 
-    val lastUpdateCheckTimestamp: Flow<Long> = context.preferencesDataStore.data
+    val lastUpdateCheckTimestamp: Flow<Long> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1826,12 +1831,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setLastUpdateCheckTimestamp(timestampMs: Long) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.LAST_UPDATE_CHECK_TIMESTAMP] = timestampMs
         }
     }
 
-    val lastAppVersion: Flow<String> = context.preferencesDataStore.data
+    val lastAppVersion: Flow<String> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1841,12 +1846,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setLastAppVersion(version: String) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.LAST_APP_VERSION] = version
         }
     }
 
-    val lastAppVersionCode: Flow<Int> = context.preferencesDataStore.data
+    val lastAppVersionCode: Flow<Int> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1856,12 +1861,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setLastAppVersionCode(versionCode: Int) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.LAST_APP_VERSION_CODE] = versionCode
         }
     }
 
-    val walkthroughCompletedVersion: Flow<String> = context.preferencesDataStore.data
+    val walkthroughCompletedVersion: Flow<String> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1871,7 +1876,7 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setWalkthroughCompletedVersion(version: String) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.WALKTHROUGH_COMPLETED_VERSION] = version
         }
     }
@@ -1886,7 +1891,7 @@ class PreferencesRepository private constructor(
     }
 
     internal suspend fun migrateLegacySupabaseSession() {
-        val preferences = context.preferencesDataStore.data.first()
+        val preferences = dataStore.data.first()
         val storedToken = preferences[PreferencesKeys.SUPABASE_ACCESS_TOKEN] ?: return
         if (!TokenBlob.isLegacyPlaintext(storedToken)) return
         val storedRefresh = preferences[PreferencesKeys.SUPABASE_REFRESH_TOKEN] ?: return
@@ -1909,7 +1914,7 @@ class PreferencesRepository private constructor(
         setSupabaseSession(session)
     }
 
-    val supabaseSession: Flow<SupabaseSession?> = context.preferencesDataStore.data
+    val supabaseSession: Flow<SupabaseSession?> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1942,7 +1947,7 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSupabaseSession(session: SupabaseSession?) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             if (session != null) {
                 // Tokens are encrypted before they reach disk. If either value
                 // cannot be encrypted, NOTHING is written for this session
@@ -1982,7 +1987,7 @@ class PreferencesRepository private constructor(
         clearSupabaseSyncCache()
     }
 
-    val supabaseLastPullTimestamp: Flow<Long> = context.preferencesDataStore.data
+    val supabaseLastPullTimestamp: Flow<Long> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -1992,61 +1997,61 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSupabaseLastPullTimestamp(timestamp: Long) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUPABASE_LAST_PULL_TIMESTAMP] = timestamp
         }
     }
 
-    val supabaseHashProfiles: Flow<String?> = context.preferencesDataStore.data
+    val supabaseHashProfiles: Flow<String?> = dataStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
         .map { it[PreferencesKeys.SUPABASE_HASH_PROFILES] }
         .distinctUntilChanged()
 
     suspend fun setSupabaseHashProfiles(hash: String?) {
-        context.preferencesDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             if (hash != null) prefs[PreferencesKeys.SUPABASE_HASH_PROFILES] = hash
             else prefs.remove(PreferencesKeys.SUPABASE_HASH_PROFILES)
         }
     }
 
-    val supabaseHashSettings: Flow<String?> = context.preferencesDataStore.data
+    val supabaseHashSettings: Flow<String?> = dataStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
         .map { it[PreferencesKeys.SUPABASE_HASH_SETTINGS] }
         .distinctUntilChanged()
 
     suspend fun setSupabaseHashSettings(hash: String?) {
-        context.preferencesDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             if (hash != null) prefs[PreferencesKeys.SUPABASE_HASH_SETTINGS] = hash
             else prefs.remove(PreferencesKeys.SUPABASE_HASH_SETTINGS)
         }
     }
 
-    val supabaseHashAddons: Flow<String?> = context.preferencesDataStore.data
+    val supabaseHashAddons: Flow<String?> = dataStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
         .map { it[PreferencesKeys.SUPABASE_HASH_ADDONS] }
         .distinctUntilChanged()
 
     suspend fun setSupabaseHashAddons(hash: String?) {
-        context.preferencesDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             if (hash != null) prefs[PreferencesKeys.SUPABASE_HASH_ADDONS] = hash
             else prefs.remove(PreferencesKeys.SUPABASE_HASH_ADDONS)
         }
     }
 
-    val supabaseHashPlaylists: Flow<String?> = context.preferencesDataStore.data
+    val supabaseHashPlaylists: Flow<String?> = dataStore.data
         .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
         .map { it[PreferencesKeys.SUPABASE_HASH_PLAYLISTS] }
         .distinctUntilChanged()
 
     suspend fun setSupabaseHashPlaylists(hash: String?) {
-        context.preferencesDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             if (hash != null) prefs[PreferencesKeys.SUPABASE_HASH_PLAYLISTS] = hash
             else prefs.remove(PreferencesKeys.SUPABASE_HASH_PLAYLISTS)
         }
     }
 
     suspend fun clearSupabaseSyncCache() {
-        context.preferencesDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs.remove(PreferencesKeys.SUPABASE_LAST_PULL_TIMESTAMP)
             prefs.remove(PreferencesKeys.SUPABASE_HASH_PROFILES)
             prefs.remove(PreferencesKeys.SUPABASE_HASH_SETTINGS)
@@ -2055,7 +2060,7 @@ class PreferencesRepository private constructor(
         }
     }
 
-    val supabaseLastSyncTimestamp: Flow<Long> = context.preferencesDataStore.data
+    val supabaseLastSyncTimestamp: Flow<Long> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -2065,12 +2070,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSupabaseLastSyncTimestamp(timestamp: Long) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUPABASE_LAST_SYNC_TIMESTAMP] = timestamp
         }
     }
 
-    val supabaseCloudSyncEnabled: Flow<Boolean> = context.preferencesDataStore.data
+    val supabaseCloudSyncEnabled: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -2080,12 +2085,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSupabaseCloudSyncEnabled(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUPABASE_CLOUD_SYNC_ENABLED] = enabled
         }
     }
 
-    val supabaseLastSyncedUserId: Flow<String?> = context.preferencesDataStore.data
+    val supabaseLastSyncedUserId: Flow<String?> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -2095,12 +2100,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSupabaseLastSyncedUserId(userId: String?) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             if (userId != null) preferences[PreferencesKeys.SUPABASE_LAST_SYNCED_USER_ID] = userId else preferences.remove(PreferencesKeys.SUPABASE_LAST_SYNCED_USER_ID)
         }
     }
 
-    val supabasePlaybackWatermark: Flow<String?> = context.preferencesDataStore.data
+    val supabasePlaybackWatermark: Flow<String?> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -2110,12 +2115,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSupabasePlaybackWatermark(watermark: String?) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             if (watermark != null) preferences[PreferencesKeys.SUPABASE_PLAYBACK_WATERMARK] = watermark else preferences.remove(PreferencesKeys.SUPABASE_PLAYBACK_WATERMARK)
         }
     }
 
-    val supabaseWatchlistWatermark: Flow<String?> = context.preferencesDataStore.data
+    val supabaseWatchlistWatermark: Flow<String?> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -2125,12 +2130,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSupabaseWatchlistWatermark(watermark: String?) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             if (watermark != null) preferences[PreferencesKeys.SUPABASE_WATCHLIST_WATERMARK] = watermark else preferences.remove(PreferencesKeys.SUPABASE_WATCHLIST_WATERMARK)
         }
     }
 
-    val supabasePlaylistsWatermark: Flow<String?> = context.preferencesDataStore.data
+    val supabasePlaylistsWatermark: Flow<String?> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -2140,12 +2145,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSupabasePlaylistsWatermark(watermark: String?) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             if (watermark != null) preferences[PreferencesKeys.SUPABASE_PLAYLISTS_WATERMARK] = watermark else preferences.remove(PreferencesKeys.SUPABASE_PLAYLISTS_WATERMARK)
         }
     }
 
-    val supabaseSyncPlayback: Flow<Boolean> = context.preferencesDataStore.data
+    val supabaseSyncPlayback: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -2155,12 +2160,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSupabaseSyncPlayback(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUPABASE_SYNC_PLAYBACK] = enabled
         }
     }
 
-    val supabaseSyncWatchlist: Flow<Boolean> = context.preferencesDataStore.data
+    val supabaseSyncWatchlist: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -2170,12 +2175,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSupabaseSyncWatchlist(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUPABASE_SYNC_WATCHLIST] = enabled
         }
     }
 
-    val supabaseSyncPlaylists: Flow<Boolean> = context.preferencesDataStore.data
+    val supabaseSyncPlaylists: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -2185,12 +2190,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSupabaseSyncPlaylists(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUPABASE_SYNC_PLAYLISTS] = enabled
         }
     }
 
-    val supabaseSyncSettings: Flow<Boolean> = context.preferencesDataStore.data
+    val supabaseSyncSettings: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -2200,12 +2205,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSupabaseSyncSettings(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUPABASE_SYNC_SETTINGS] = enabled
         }
     }
 
-    val supabaseAddonsWatermark: Flow<String?> = context.preferencesDataStore.data
+    val supabaseAddonsWatermark: Flow<String?> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -2215,12 +2220,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSupabaseAddonsWatermark(watermark: String?) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             if (watermark != null) preferences[PreferencesKeys.SUPABASE_ADDONS_WATERMARK] = watermark else preferences.remove(PreferencesKeys.SUPABASE_ADDONS_WATERMARK)
         }
     }
 
-    val supabaseSyncAddons: Flow<Boolean> = context.preferencesDataStore.data
+    val supabaseSyncAddons: Flow<Boolean> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -2230,12 +2235,12 @@ class PreferencesRepository private constructor(
         .distinctUntilChanged()
 
     suspend fun setSupabaseSyncAddons(enabled: Boolean) {
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             preferences[PreferencesKeys.SUPABASE_SYNC_ADDONS] = enabled
         }
     }
 
-    val supabasePendingDeletedAddonUrls: Flow<Set<String>> = context.preferencesDataStore.data
+    val supabasePendingDeletedAddonUrls: Flow<Set<String>> = dataStore.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
@@ -2249,7 +2254,7 @@ class PreferencesRepository private constructor(
         if (trimmed.isBlank()) return
         val norm = com.tavro.core.addons.AddonRepository.normalizeAddonUrl(trimmed)
         val entry = if (!addonType.isNullOrBlank()) "$addonType|$trimmed" else trimmed
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val current = preferences[PreferencesKeys.SUPABASE_PENDING_DELETED_ADDON_URLS] ?: emptySet()
             val filtered = current.filterNot { existing ->
                 val rawUrl = existing.substringAfter('|', existing).trim()
@@ -2263,7 +2268,7 @@ class PreferencesRepository private constructor(
         val trimmed = url.trim()
         if (trimmed.isBlank()) return
         val norm = com.tavro.core.addons.AddonRepository.normalizeAddonUrl(trimmed)
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val current = preferences[PreferencesKeys.SUPABASE_PENDING_DELETED_ADDON_URLS] ?: emptySet()
             val filtered = current.filterNot { existing ->
                 val rawUrl = existing.substringAfter('|', existing).trim()
@@ -2275,14 +2280,14 @@ class PreferencesRepository private constructor(
 
     suspend fun clearPendingDeletedAddonUrls(urls: Set<String>) {
         if (urls.isEmpty()) return
-        context.preferencesDataStore.edit { preferences ->
+        dataStore.edit { preferences ->
             val current = preferences[PreferencesKeys.SUPABASE_PENDING_DELETED_ADDON_URLS] ?: emptySet()
             preferences[PreferencesKeys.SUPABASE_PENDING_DELETED_ADDON_URLS] = current - urls
         }
     }
 
     suspend fun getAllSyncableSettings(): Map<String, String> {
-        val prefs = context.preferencesDataStore.data.first()
+        val prefs = dataStore.data.first()
         val result = mutableMapOf<String, String>()
         prefs[PreferencesKeys.CARD_SCALE_MODE]?.let { result["card_scale_mode"] = it }
         prefs[PreferencesKeys.NAVBAR_STYLE]?.let { result["navbar_style"] = it }
@@ -2360,7 +2365,7 @@ class PreferencesRepository private constructor(
         settings: Map<String, String>,
         isInitialRestore: Boolean = false
     ) {
-        context.preferencesDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             settings["card_scale_mode"]?.let { prefs[PreferencesKeys.CARD_SCALE_MODE] = it }
             settings["navbar_style"]?.let { prefs[PreferencesKeys.NAVBAR_STYLE] = it }
             settings["top_10_style"]?.let { prefs[PreferencesKeys.TOP_10_STYLE] = it }
@@ -2535,7 +2540,7 @@ class PreferencesRepository private constructor(
     }
 
     suspend fun getSavedPlayerBrightness(): Pair<Float, Long> {
-        val prefs = context.preferencesDataStore.data
+        val prefs = dataStore.data
             .catch { exception ->
                 if (exception is IOException) emit(emptyPreferences()) else throw exception
             }
@@ -2547,14 +2552,14 @@ class PreferencesRepository private constructor(
 
     suspend fun setSavedPlayerBrightness(brightness: Float, updatedAtMs: Long = System.currentTimeMillis()) {
         val clamped = brightness.coerceIn(0.01f, 1.0f)
-        context.preferencesDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs[PreferencesKeys.PLAYER_BRIGHTNESS_OVERRIDE] = clamped
             prefs[PreferencesKeys.PLAYER_BRIGHTNESS_UPDATED_AT_MS] = updatedAtMs
         }
     }
 
     suspend fun clearSavedPlayerBrightness() {
-        context.preferencesDataStore.edit { prefs ->
+        dataStore.edit { prefs ->
             prefs.remove(PreferencesKeys.PLAYER_BRIGHTNESS_OVERRIDE)
             prefs.remove(PreferencesKeys.PLAYER_BRIGHTNESS_UPDATED_AT_MS)
         }
@@ -2622,6 +2627,21 @@ class PreferencesRepository private constructor(
          */
         internal fun createForTesting(context: Context, tokenCipher: TokenCipher): PreferencesRepository =
             PreferencesRepository(context.applicationContext, tokenCipher)
+
+        /**
+         * Test-only factory with an isolated [DataStore] (e.g. a fresh temp
+         * file per test). Recent-search tests hung in CI when they shared
+         * the singleton tavro_settings store with a SearchViewModel
+         * Eagerly collector on the paused Robolectric Main looper while
+         * runBlocking blocked the test thread; an isolated store removes
+         * that coupling (and any cross-fork same-file contention).
+         */
+        internal fun createForTesting(
+            context: Context,
+            tokenCipher: TokenCipher,
+            dataStore: DataStore<Preferences>,
+        ): PreferencesRepository =
+            PreferencesRepository(context.applicationContext, tokenCipher, dataStore)
 
         fun getMaxSupportedBufferSizeMb(context: Context): Int {
             val actMan = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager

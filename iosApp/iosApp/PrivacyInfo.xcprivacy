@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  DRAFT privacy manifest. Sideloading does not need this file; it exists so
+  the declarations are prepared and reviewed long before any App Store
+  submission, instead of being invented under upload pressure.
+
+  Before any submission this MUST be re-audited against the finished app:
+  - NSPrivacyCollectedDataTypes is empty because the shell itself collects
+    nothing and has no analytics/ads/tracking SDK. The real app talks to
+    user/plugin-supplied sources and optional account services; which of
+    that counts as "collected data" in Apple's sense is a submission-time
+    audit with the finished feature set, not a guess made here.
+  - Every embedded framework/SDK (Kotlin runtime, player engine frameworks,
+    image/networking libraries) needs its own manifest or its required-
+    reason API use declared; a manifest in the app target does not cover a
+    dynamic framework that lacks one.
+  - Required-reason entries below cover only the two categories the shell +
+    shared Kotlin layer are expected to touch (own-app preferences and
+    cache files inside the app container). Candidates deliberately NOT
+    declared yet, to add only when code actually uses them: system boot
+    time (elapsed-time measurement), disk space (cache/download space
+    checks; downloads are parked for the MVP), active keyboards (no custom
+    keyboard). Over-declaring unused categories is as wrong as missing one.
+-->
+<plist version="1.0">
+<dict>
+	<key>NSPrivacyTracking</key>
+	<false/>
+	<key>NSPrivacyTrackingDomains</key>
+	<array/>
+	<key>NSPrivacyCollectedDataTypes</key>
+	<array/>
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<!-- Own-app preferences only (settings/profile state). No app
+		     group sharing, so CA92.1, not 1C8F.1. -->
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>CA92.1</string>
+			</array>
+		</dict>
+		<!-- Timestamps/metadata of cache and library files inside the
+		     app container (expiry/eviction). Nothing derived leaves
+		     the device. -->
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>TAVRO</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- Only standard HTTPS/TLS encryption is used; no proprietary crypto.
+	     Declaring this up front avoids the export-compliance prompt on
+	     every future TestFlight/App Store upload. Revisit if a custom
+	     crypto or VPN feature ever lands. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.tavro.app.auth</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>tavro</string>
+			</array>
+		</dict>
+	</array>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<!-- Arbitrary loads: media/plugin sources are user- and
+	     plugin-supplied and many stream over plain HTTP (same reason the
+	     Android app allows cleartext). Tightening this to per-domain
+	     exceptions is impossible for arbitrary sources; keep the
+	     exception explicit here rather than hiding it. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>TAVRO uses your local network to reach media servers and devices on the same Wi-Fi.</string>
+	<!-- Custom profile photos: the Android app lets the user pick an
+	     image for their avatar (GetContent in onboarding/profile), so the
+	     iOS profile screen needs photo-library access with the same
+	     purpose. Read-only picking; no add-to-library key because TAVRO
+	     never saves images into Photos. -->
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>TAVRO uses your photo library so you can choose a custom profile photo.</string>
+	<!-- Background audio for MAIN playback continuing when the app is
+	     backgrounded or the screen locks (Android: foreground media
+	     playback service). Hero trailers never play in the background:
+	     the shell pauses them on scene background. PiP is parked for the
+	     iOS MVP (capability declared false in the shell; the engine's own
+	     render layer cannot feed AVPictureInPictureController), so there
+	     is no PiP wiring here. No fetch/processing modes: downloads are
+	     parked for the iOS MVP, add them with that feature. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+	</dict>
+	<!-- Launch screen: solid velvet-black (LaunchBackground =
+	     Android @color/velvet_black #0A0C0F, the Android splash
+	     background) so launch -> first frame has no colour flash. A
+	     centred logo image joins this dict (UIImageName) once a
+	     transparent logo asset can be committed; colour-only matches
+	     the current Android splash, which is also blank velvet. -->
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
+	<key>UIUserInterfaceStyle</key>
+	<string>Dark</string>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+</dict>
+</plist>

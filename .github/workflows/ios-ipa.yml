@@ -1,0 +1,259 @@
+name: TAVRO iOS IPA
+
+# Builds the iOS shell (iosApp/) with the embedded :shared Kotlin framework
+# and packages an unsigned IPA for sideloading (AltStore/SideStore re-sign
+# with the user's Apple ID). No Apple signing secrets are used or needed.
+#
+# IMPORTANT: this file lives in docs/ because the connected GitHub App has
+# no workflows permission and cannot write under .github/workflows/. It
+# does nothing here. Move it to .github/workflows/ios-ipa.yml (browser
+# session) to activate it; keep this copy in sync or delete it after the
+# move so the two cannot drift.
+#
+# Caching is baked in from day one, before the codebase grows:
+#   - Gradle user home + build cache via setup-gradle (the IPA job is the
+#     single writer; the simulator job restores read-only).
+#   - Kotlin/Native toolchain (~/.konan), keyed on runner OS/arch + exact
+#     Xcode version + version catalog hash. An Xcode bump intentionally
+#     misses: native outputs built against a different SDK are not reused.
+#   - DerivedData, exact-key only (no loose restore-keys; stale DerivedData
+#     causes stranger failures than a cold build).
+#   - kotlin.incremental.native=true in gradle.properties.
+# Path filters keep Android-only pushes off macOS runners, and the
+# concurrency group cancels superseded runs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: Production-optimized or fast validation build
+        required: true
+        type: choice
+        options:
+          - Release
+          - Debug
+        default: Release
+  push:
+    branches: [main, spike/ios-kmp-shared, kmp/shared-integration]
+    paths:
+      - "iosApp/**"
+      - "shared/**"
+      - "scripts/build-ios-ipa.sh"
+      - "gradle/**"
+      - "gradle.properties"
+      - "settings.gradle.kts"
+      - ".github/workflows/ios-ipa.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tavro-ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    name: Unsigned IPA
+    runs-on: macos-latest
+    # The Release build was canceled by both the 90m and 180m job
+    # timeouts inside the optimized Kotlin/Native compile/link, before
+    # IPA packaging. A canceled job does not save its caches, so every
+    # retry started cold. 360m plus per-step timeouts (140m prebuild
+    # checkpoint, 170m IPA build) keep the job itself from being
+    # canceled, so the konan cache can be saved between checkpoints.
+    timeout-minutes: 360
+    env:
+      IOS_CONFIGURATION: ${{ github.event_name == 'workflow_dispatch' && inputs.configuration || 'Debug' }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@d9c87d481d55275bb5441eef3fe0e46805f9ef70 # v3
+        with:
+          # Single writer for the shared Gradle cache.
+          cache-read-only: false
+
+      - name: Record Xcode version
+        id: toolchain
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          version_output="$(xcodebuild -version)"
+          xcode_version="$(printf '%s\n' "${version_output}" | sed -nE 's/^Xcode[[:space:]]+//p' | head -n 1 | tr ' ' '-')"
+          echo "xcode_version=${xcode_version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Restore Kotlin/Native toolchain and compiler cache
+        id: konan_cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}-${{ github.run_id }}
+          restore-keys: |
+            konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}-
+
+      - name: Cache DerivedData
+        id: derived_cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: build/ios-derived-release
+          # Exact key only. Swift/project changes rebuild from scratch;
+          # Kotlin-only changes reuse DerivedData and relink.
+          key: deriveddata-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('iosApp/**', 'shared/build.gradle.kts') }}
+
+      - name: Report runner and cache baseline
+        env:
+          KONAN_CACHE_HIT: ${{ steps.konan_cache.outputs.cache-hit }}
+          DERIVED_CACHE_HIT: ${{ steps.derived_cache.outputs.cache-hit }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## iOS runner and cache"
+            echo
+            echo "- Source commit: ${SOURCE_SHA}"
+            echo "- Runner: ${RUNNER_OS}/${RUNNER_ARCH}"
+            echo "- Xcode: $(xcodebuild -version | tr '\n' ' ')"
+            echo "- Kotlin/Native cache: ${KONAN_CACHE_HIT:-miss}"
+            echo "- DerivedData cache: ${DERIVED_CACHE_HIT:-miss}"
+            echo "- Free disk: $(df -h . | awk 'NR==2 {print $4}')"
+          } | tee -a "${GITHUB_STEP_SUMMARY}"
+
+      - name: Grant Execute Permission for Gradlew
+        run: chmod +x gradlew scripts/build-ios-ipa.sh
+
+      - name: Fetch MPVKit (LGPL)
+        run: ./gradlew :shared:fetchMpvKit --stacktrace
+
+      - name: Prebuild Release Kotlin framework (checkpoint)
+        id: prebuild
+        if: env.IOS_CONFIGURATION == 'Release'
+        timeout-minutes: 140
+        continue-on-error: true
+        run: ./gradlew :shared:linkReleaseFrameworkIosArm64 --stacktrace
+
+# A step timeout kills the Gradle client shell, not necessarily the
+      # daemon or the Kotlin/Native compiler it spawned. The orphan keeps
+      # the Gradle journal cache lock (~/.gradle/caches/journal-1), so the
+      # IPA build step then fails immediately on the lock instead of
+      # resuming the link warm. Stop the stale processes before the cache
+      # save (so nothing writes ~/.konan during the snapshot) and clear
+      # any leftover lock files. Only runs when the checkpoint did not
+      # finish cleanly; a successful prebuild keeps its warm daemon.
+      - name: Stop stale Gradle daemon after prebuild checkpoint
+        if: always() && env.IOS_CONFIGURATION == 'Release' && steps.prebuild.outcome != 'success'
+        run: |
+          set +e
+          ./gradlew --stop >/dev/null 2>&1 &
+          stop_pid=$!
+          for _ in $(seq 1 15); do
+            kill -0 "${stop_pid}" 2>/dev/null || break
+            sleep 1
+          done
+          kill -9 "${stop_pid}" 2>/dev/null
+          pkill -TERM -f 'GradleDaemon|KotlinCompileDaemon|K2Native|konanc' 2>/dev/null
+          sleep 5
+          pkill -KILL -f 'GradleDaemon|KotlinCompileDaemon|K2Native|konanc' 2>/dev/null
+          sleep 2
+          find "${HOME}/.gradle/caches" -maxdepth 3 -name '*.lock' -delete 2>/dev/null
+          find .gradle -name '*.lock' -delete 2>/dev/null
+          echo "Stale Gradle/Kotlin processes stopped; lock files cleared."
+          exit 0
+      - name: Report Kotlin/Native cache size
+        if: always()
+        run: |
+          du -sh ~/.konan
+          find ~/.konan/cache -type f | wc -l
+
+      - name: Save Kotlin/Native cache after prebuild
+        if: always()
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}-${{ github.run_id }}-prebuild
+
+      - name: Build unsigned IPA
+        timeout-minutes: 170
+        run: bash scripts/build-ios-ipa.sh
+
+      - name: Save Kotlin/Native cache after IPA build
+        if: always() && steps.prebuild.outcome != 'success'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}-${{ github.run_id }}-final
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: TAVRO-iOS-unsigned-IPA
+          path: build/ios-ipa/*.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+  simulator-tests:
+    name: Shared iOS simulator tests
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@d9c87d481d55275bb5441eef3fe0e46805f9ef70 # v3
+        with:
+          # Read-only: the IPA job is the single cache writer.
+          cache-read-only: true
+
+      - name: Record Xcode version
+        id: toolchain
+        run: |
+          set -euo pipefail
+          version_output="$(xcodebuild -version)"
+          xcode_version="$(printf '%s\n' "${version_output}" | sed -nE 's/^Xcode[[:space:]]+//p' | head -n 1 | tr ' ' '-')"
+          echo "xcode_version=${xcode_version}" >> "${GITHUB_OUTPUT}"
+
+      - name: Restore Kotlin/Native toolchain cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}-${{ github.run_id }}
+          restore-keys: |
+            konan-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.xcode_version }}-${{ hashFiles('gradle/libs.versions.toml') }}-
+
+      - name: Grant Execute Permission for Gradlew
+        run: chmod +x gradlew
+
+      - name: Compile shared for iOS device (arm64)
+        run: ./gradlew :shared:compileKotlinIosArm64 --stacktrace
+
+      - name: Run shared common tests on iOS simulator (arm64)
+        run: ./gradlew :shared:iosSimulatorArm64Test --stacktrace
+
+  gate:
+    name: iOS IPA gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [ipa, simulator-tests]
+
+    steps:
+      - name: All iOS jobs passed
+        run: echo "Unsigned IPA built and shared iOS tests passed."

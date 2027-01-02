@@ -70,9 +70,49 @@ class IdentityTests(unittest.TestCase):
         with open("core/src/main/java/com/tavro/core/util/TmdbBridge.kt",
                   encoding="utf-8") as fh:
             bridge = fh.read()
-        # Runtime default must be the official public TMDB API via BuildConfig.
-        self.assertIn("var BASE_URL: String = BuildConfig.TMDB_API_BASE_URL",
+        # Runtime default must be the official public TMDB API via the
+        # common TavroConfig seam (BuildConfig is Android-only and common
+        # code cannot see it). The seam itself is pinned below so this
+        # cannot silently become a blank or upstream-vault default.
+        self.assertIn("var BASE_URL: String = TavroConfig.tmdbApiBaseUrl",
                       bridge)
+        self.assertNotIn("BuildConfig.TMDB_API_BASE_URL", bridge)
+
+        config_root = "core/src/{}/kotlin/com/tavro/core/config/{}"
+        with open(config_root.format("commonMain", "TavroConfig.kt"),
+                  encoding="utf-8") as fh:
+            common_config = fh.read()
+        self.assertIn("val tmdbApiBaseUrl: String", common_config)
+
+        # Android actual delegates unchanged to the generated BuildConfig
+        # field, whose gradle default is the official TMDB API.
+        with open(config_root.format("androidMain",
+                                     "TavroConfig.android.kt"),
+                  encoding="utf-8") as fh:
+            android_config = fh.read()
+        self.assertIn(
+            "actual val tmdbApiBaseUrl: String "
+            "get() = BuildConfig.TMDB_API_BASE_URL",
+            android_config,
+        )
+        with open("core/build.gradle.kts", encoding="utf-8") as fh:
+            gradle = fh.read()
+        self.assertIn(
+            'credentialValue("TMDB_API_BASE_URL", '
+            '"https://api.themoviedb.org/3")',
+            gradle,
+        )
+
+        # iOS actual carries the same official public default (not blank,
+        # not the upstream vault) until build-time generation replaces it.
+        with open(config_root.format("iosMain", "TavroConfig.ios.kt"),
+                  encoding="utf-8") as fh:
+            ios_config = fh.read()
+        self.assertIn(
+            'actual val tmdbApiBaseUrl: String = '
+            '"https://api.themoviedb.org/3"',
+            ios_config,
+        )
         # The upstream private vault must never be the hardcoded default.
         self.assertNotIn(
             'const val BASE_URL: String = "https://euthopiar-vault',

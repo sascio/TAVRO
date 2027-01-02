@@ -2,6 +2,7 @@ package com.tavro.ui.search
 
 import android.app.Application
 import android.os.Looper
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import com.tavro.core.model.CatalogRow
 import com.tavro.core.model.MediaItem
@@ -11,7 +12,13 @@ import com.tavro.core.repository.GlobalSearchSnapshot
 import com.tavro.core.repository.ProviderRepository
 import com.tavro.data.local.PlaybackHistoryEntity
 import com.tavro.data.preferences.PreferencesRepository
+import com.tavro.data.security.TokenCipher
+import java.io.File
 import java.time.Duration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -20,6 +27,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,16 +40,57 @@ import org.robolectric.annotation.Config
 class SearchViewModelTest {
 
     private lateinit var app: Application
-    private lateinit var prefsRepo: PreferencesRepository
+
+    // Isolated DataStore scopes/files created per recent-search test;
+    // cancelled/deleted in tearDown so no file lock outlives a test.
+    private val isolatedScopes = mutableListOf<CoroutineScope>()
+    private val isolatedFiles = mutableListOf<File>()
 
     @Before
     fun setup() {
         app = ApplicationProvider.getApplicationContext()
-        prefsRepo = PreferencesRepository.getInstance(app)
     }
 
-    @Test
+    @After
+    fun tearDown() {
+        isolatedScopes.forEach { it.cancel() }
+        isolatedScopes.clear()
+        isolatedFiles.forEach { it.delete() }
+        isolatedFiles.clear()
+    }
+
+    /**
+     * Fresh PreferencesRepository on its own temp-file DataStore.
+     *
+     * The recent-search tests used to run against the singleton
+     * tavro_settings store. In CI they hung inside DataStore edit/first
+     * (60s JUnit timeout fired; stack only showed runBlocking waiting):
+     * the same store is collected Eagerly by SearchViewModel on the
+     * paused Robolectric Main looper while runBlocking blocks the test
+     * thread, and parallel forks share the same store name. An isolated
+     * store has no ViewModel collector, no other fork, and no legacy
+     * migration contention, so edit/first complete on Dispatchers.IO.
+     * Feature semantics under test are unchanged.
+     */
+    private fun isolatedPreferencesRepository(): PreferencesRepository {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val file = File.createTempFile("tavro-search-test-", ".preferences_pb")
+        // DataStore requires the file to not pre-exist as an empty file
+        // in some versions; delete so it creates it fresh.
+        file.delete()
+        isolatedScopes += scope
+        isolatedFiles += file
+        val dataStore = PreferenceDataStoreFactory.create(scope = scope) { file }
+        val identityCipher = object : TokenCipher {
+            override fun encrypt(plaintext: String): String = plaintext
+            override fun decrypt(stored: String): String = stored
+        }
+        return PreferencesRepository.createForTesting(app, identityCipher, dataStore)
+    }
+
+    @Test(timeout = 60_000)
     fun testRecentSearchesAddClearAndRestore() = runBlocking {
+        val prefsRepo = isolatedPreferencesRepository()
         prefsRepo.clearRecentSearches()
         prefsRepo.addRecentSearch("Batman")
         prefsRepo.addRecentSearch("Superman")
@@ -62,8 +111,9 @@ class SearchViewModelTest {
         assertEquals(savedBackup, restoredRecents)
     }
 
-    @Test
+    @Test(timeout = 60_000)
     fun testRecentSearchesSingleItemRemoval() = runBlocking {
+        val prefsRepo = isolatedPreferencesRepository()
         prefsRepo.clearRecentSearches()
         prefsRepo.addRecentSearch("Inception")
         prefsRepo.addRecentSearch("Interstellar")
@@ -310,8 +360,13 @@ class SearchViewModelTest {
         assertEquals(1, rankedAlts.size)
     }
 
-    @Test
+    // 60s guard kept on all recent-search tests: if a DataStore hang
+    // ever regresses it fails fast with a stack trace instead of
+    // stalling CI to the 90m Gradle task timeout. With the isolated
+    // store these tests complete in well under a second.
+    @Test(timeout = 60_000)
     fun recentSearchesDeduplicateCaseInsensitivelyAndRespectCap() = runBlocking {
+        val prefsRepo = isolatedPreferencesRepository()
         prefsRepo.clearRecentSearches()
         prefsRepo.addRecentSearch("Dune")
         prefsRepo.addRecentSearch("dune") // duplicate — case-insensitive
@@ -331,8 +386,9 @@ class SearchViewModelTest {
         prefsRepo.clearRecentSearches()
     }
 
-    @Test
+    @Test(timeout = 60_000)
     fun recentSearchesAreStoredPerProfile() = runBlocking {
+        val prefsRepo = isolatedPreferencesRepository()
         prefsRepo.clearRecentSearchesForProfile("profile_a")
         prefsRepo.clearRecentSearchesForProfile("profile_b")
         prefsRepo.addRecentSearchForProfile("profile_a", "Alpha Query")

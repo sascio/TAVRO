@@ -1,0 +1,14 @@
+// TAVRO iOS shell configuration.
+//
+// TEAM_ID stays empty in the repo: CI builds unsigned (sideload installs
+// are re-signed by AltStore/SideStore with the user's own Apple ID), and a
+// local Xcode build can set a personal team without touching the bundle id
+// the sideload source publishes. The $(TEAM_ID) suffix slot exists so a
+// local signed build can avoid clashing with an already-installed copy.
+
+#include? "Version.xcconfig"
+
+TEAM_ID=
+
+PRODUCT_NAME=TAVRO
+PRODUCT_BUNDLE_IDENTIFIER=com.tavro.app$(TEAM_ID)

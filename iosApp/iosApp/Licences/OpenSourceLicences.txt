@@ -1,0 +1,78 @@
+Open-source licences
+
+This app uses libmpv and FFmpeg, provided via MPVKit (LGPL product),
+licensed under the GNU Lesser General Public License v3.0.
+MPVKit: https://github.com/mpvkit/MPVKit
+mpv: https://mpv.io
+FFmpeg: https://ffmpeg.org
+
+The full LGPL v3.0 licence text (LGPL-3.0.txt) and the GNU GPL v3.0
+terms it incorporates (GPL-3.0.txt) are included with this app.
+Corresponding source for the LGPL components is available from the
+upstream projects at the pinned versions below (MPVKit 1.1.1,
+mpv v0.42.0, FFmpeg n9.1).
+
+Linking shape (corrected 2026-12-31, Expert N audit): MPVKit 1.1.1
+ships every target as a static archive wrapped in a .framework bundle.
+All 28 targets are absorbed into the app executable at link time;
+no MPVKit framework is embedded in this app bundle, and there is no
+framework file inside the IPA to replace. Do NOT claim dynamic
+relinking for this build. LGPL relink obligations for static linking
+(object files / relink materials, or a switch to dynamic frameworks)
+must be settled by sascio before distribution — see
+docs/ios-player/LICENCE-NOTICES.md.
+
+Bundled MPVKit components (28 XCFramework targets, all static-linked;
+27 linked as -framework, MoltenVK as -lMoltenVK):
+
+- Libmpv 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libavcodec 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libavdevice 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libavfilter 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libavformat 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libavutil 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libswresample 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libswscale 1.1.1 — https://github.com/mpvkit/MPVKit/releases/download/1.1.1
+- Libuchardet 0.0.8 — https://github.com/mpvkit/libuchardet-build/releases/download/0.0.8
+- Libbluray 1.4.0 — https://github.com/mpvkit/libbluray-build/releases/download/1.4.0
+- Libssl 3.3.5 — https://github.com/mpvkit/openssl-build/releases/download/3.3.5
+- Libcrypto 3.3.5 — https://github.com/mpvkit/openssl-build/releases/download/3.3.5
+- Libass 0.17.5 — https://github.com/mpvkit/libass-build/releases/download/0.17.5
+- Libfreetype 0.17.5 — https://github.com/mpvkit/libass-build/releases/download/0.17.5
+- Libfribidi 0.17.5 — https://github.com/mpvkit/libass-build/releases/download/0.17.5
+- Libharfbuzz 0.17.5 — https://github.com/mpvkit/libass-build/releases/download/0.17.5
+- Libunibreak 0.17.5 — https://github.com/mpvkit/libass-build/releases/download/0.17.5
+- MoltenVK 1.4.2 — https://github.com/mpvkit/moltenvk-build/releases/download/1.4.2
+- Libshaderc_combined 2025.5.0 — https://github.com/mpvkit/libshaderc-build/releases/download/2025.5.0
+- lcms2 2.17.0 — https://github.com/mpvkit/lcms2-build/releases/download/2.17.0
+- Libplacebo 7.387.0 — https://github.com/mpvkit/libplacebo-build/releases/download/7.387.0
+- Libdovi 3.3.2 — https://github.com/mpvkit/libdovi-build/releases/download/3.3.2
+- gmp 3.8.11 — https://github.com/mpvkit/gnutls-build/releases/download/3.8.11
+- nettle 3.8.11 — https://github.com/mpvkit/gnutls-build/releases/download/3.8.11
+- hogweed 3.8.11 — https://github.com/mpvkit/gnutls-build/releases/download/3.8.11
+- gnutls 3.8.11 — https://github.com/mpvkit/gnutls-build/releases/download/3.8.11
+- Libdav1d 1.5.3 — https://github.com/mpvkit/libdav1d-build/releases/download/1.5.3
+- Libuavs3d 1.2.1-fix — https://github.com/mpvkit/libuavs3d-build/releases/download/1.2.1-fix
+
+Per-component licence texts: see COMPONENT-LICENCES.txt in this folder.
+That file must be completed from upstream MPVKit manifests and verified
+before any distribution; until then this notice is not ship-complete.
+
+Bundled fonts (synced into the app via Compose resources):
+- Inter — SIL Open Font License 1.1; full text in Inter-OFL.txt.
+- Oswald — SIL Open Font License 1.1; full text in Oswald-OFL.txt.
+- JetBrains Sans font files are also synced into the app. Their name
+  table carries only "Copyright \u00a9 2020 by Philipp Nurullin. All
+  rights reserved." and no licence record, and no licence text for
+  them exists in the repository yet; that text must be added to this
+  folder (from the upstream JetBrains Sans release — not assumed from
+  JetBrains Mono) before any distribution. Until then this notice is
+  not ship-complete for fonts either.
+
+Bundled libraries (Kotlin, Compose Multiplatform, kotlinx, Ktor,
+Coil, Haze, Room, AndroidX SQLite — pinned versions and
+per-component rows in COMPONENT-LICENCES.txt): their licence texts,
+including the Apache License 2.0 full text, are not yet in this
+folder. Licences/Apache-2.0.txt must be added from the canonical
+upstream text before any distribution; until then this notice is
+not ship-complete for libraries either.

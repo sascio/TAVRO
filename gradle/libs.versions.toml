@@ -1,23 +1,79 @@
 [versions]
-agp = "8.7.3"
-kotlin = "2.0.21"
-coreKtx = "1.15.0"
-lifecycleRuntimeKtx = "2.8.7"
-activityCompose = "1.9.3"
+# Latest 8.x (checked 2026-12-29). Needs Gradle 8.13+ (wrapper is
+# 8.14.9) and JDK 17 (CI). Supports compileSdk 36, so the
+# suppressUnsupportedCompileSdk line is gone from gradle.properties.
+agp = "8.13.2"
+# PR-4 library bumps are capped at the compileSdk 36 / AGP 8.13 /
+# Kotlin 2.2 ceiling (checked 2026-12-29): core 1.19+, lifecycle 2.11+,
+# navigation 2.10+, Coil 3.6+ and Haze 2.x all require compileSdk 37
+# (and AGP 9 / newer Kotlin), so they belong to that later bundle, not
+# here. Haze stays 1.7.2: last 1.x release; 2.x is a breaking modular
+# API rewrite. Media3 is deliberately untouched (jellyfin decoder pin).
+kotlin = "2.2.21"
+coreKtx = "1.18.0"
+lifecycleRuntimeKtx = "2.10.0"
+activityCompose = "1.12.4"
 composeBom = "2024.11.00"
-navigationCompose = "2.8.4"
-coroutines = "1.9.0"
-serialization = "1.7.3"
+compose-multiplatform = "1.9.3"
+navigationCompose = "2.9.8"
+# PR-2 held this at 1.9.0 because bumps "broke CI". That bisect was
+# partly confounded by the repo1.maven.org HTTP 429 Robolectric fetch
+# failure (diagnostics comment on PR #30; mirror fix in PR-2), but
+# 1.10.2 also has one real break: its test Main dispatcher throws
+# eagerly when Dispatchers.Main is touched without setMain, which
+# WalkthroughCoordinatorTest did. Fixed in PR-3 by setMain in that
+# test plus an explicit coroutines-test test dependency.
+coroutines = "1.10.2"
+serialization = "1.9.0"
+# Ktor 3.0.3 landed as-is from the networking/storage tip (one variable:
+# do not bump Ktor in the combine push). It is the Kotlin-2.0 line consumed
+# by Kotlin 2.2.21; a later isolated Ktor 3.3 + OkHttp 5 bump is planned
+# after this lands green (ktor-client-okhttp 3.3 pulls OkHttp 5.1.0).
+ktor = "3.0.3"
+# :core androidMain source-set dependencies cannot use platform() BOM
+# notation, so the Compose runtime needs an explicit version there.
+# 1.7.5 is what composeBom 2024.11.00 resolves; keep the two in step.
+composeRuntime = "1.7.5"
+# Explicit for @VisibleForTesting in :core (was transitive via Material).
+annotation = "1.9.1"
 okhttp = "4.12.0"
 jsoup = "1.23.2"
-coil = "3.0.4"
+coil = "3.5.0"
+# :shared (Kotlin 2.2.21 / CMP 1.9.3) pins the last Coil built on
+# Kotlin 2.2 / Compose 1.8: 3.5.0 is Kotlin 2.4 / Compose 1.11 and its
+# iOS klib metadata is ahead of the shared compiler. :app keeps 3.5.0
+# above; unify when Kotlin/CMP bump (sascio).
+coil-shared = "3.3.0"
 media3 = "1.5.0"
-room = "2.6.1"
-ksp = "2.0.21-1.0.28"
+# Latest 2.x stable (checked 2026-12-29). 2.7+ is KMP-capable and its
+# processor works under KSP2, which lets ksp.useKSP2=false go away.
+# Room 3 (androidx.room3 coordinates) is a breaking rename, left for a
+# later decision.
+room = "2.8.5"
+# AndroidX SQLite paired with Room 2.8.5 for the :shared KMP slice
+# (Expert AQ): sqlite-bundled is the BundledSQLiteDriver artifact.
+# 2.7.1 belongs to the Room 3 line above, not this pin (sascio).
+sqlite = "2.6.2"
+ksp = "2.2.21-2.0.5"
 haze = "1.7.2"
+# :shared (CMP 1.9.3) pins the last haze built against CMP 1.9.3:
+# 1.7.1 = 1.7.0 (CMP 1.9.3) + LruCache only; 1.7.2 rebuilt on CMP 1.10.0.
+# :app keeps 1.7.2 above; unify when CMP bumps (sascio).
+haze-shared = "1.7.1"
 youtubePlayer = "13.1.0"
 credentials = "1.3.0"
 googleid = "1.1.1"
+datastore = "1.3.0"
+palette = "1.0.0"
+playServicesAuth = "20.7.0"
+jellyfinMedia3Ffmpeg = "1.5.0+1"
+jackson = "2.16.1"
+material = "1.12.0"
+chicory = "1.0.0"
+robolectric = "4.14.1"
+junit = "4.13.2"
+androidxTestExtJunit = "1.2.1"
+androidxTestRunner = "1.6.2"
 
 [libraries]
 androidx-browser = { group = "androidx.browser", name = "browser", version = "1.8.0" }
@@ -36,21 +92,35 @@ androidx-compose-foundation = { group = "androidx.compose.foundation", name = "f
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 androidx-navigation-compose = { group = "androidx.navigation", name = "navigation-compose", version.ref = "navigationCompose" }
+androidx-compose-runtime = { group = "androidx.compose.runtime", name = "runtime", version.ref = "composeRuntime" }
+androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
+haze-shared = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze-shared" }
 
 # Coroutines & Serialization
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }
 
 # Networking & HTML Parsing
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 okhttp-logging = { group = "com.squareup.okhttp3", name = "logging-interceptor", version.ref = "okhttp" }
 jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
+ktor-client-core = { group = "io.ktor", name = "ktor-client-core", version.ref = "ktor" }
+ktor-client-okhttp = { group = "io.ktor", name = "ktor-client-okhttp", version.ref = "ktor" }
+ktor-client-darwin = { group = "io.ktor", name = "ktor-client-darwin", version.ref = "ktor" }
+ktor-client-mock = { group = "io.ktor", name = "ktor-client-mock", version.ref = "ktor" }
+androidx-annotation = { group = "androidx.annotation", name = "annotation", version.ref = "annotation" }
 
 # Coil 3
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
+coil-network-ktor3 = { group = "io.coil-kt.coil3", name = "coil-network-ktor3", version.ref = "coil" }
+coil-shared-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil-shared" }
+coil-shared-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil-shared" }
+coil-shared-network-ktor3 = { group = "io.coil-kt.coil3", name = "coil-network-ktor3", version.ref = "coil-shared" }
 
 # Media3
 media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
@@ -58,11 +128,13 @@ media3-exoplayer-hls = { group = "androidx.media3", name = "media3-exoplayer-hls
 media3-exoplayer-dash = { group = "androidx.media3", name = "media3-exoplayer-dash", version.ref = "media3" }
 media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "media3" }
 media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
+media3-ffmpeg-decoder = { group = "org.jellyfin.media3", name = "media3-ffmpeg-decoder", version.ref = "jellyfinMedia3Ffmpeg" }
 
 # Room
 room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+sqlite-bundled = { group = "androidx.sqlite", name = "sqlite-bundled", version.ref = "sqlite" }
 
 # YouTube Player
 youtube-player = { group = "com.pierfrancescosoffritti.androidyoutubeplayer", name = "core", version.ref = "youtubePlayer" }
@@ -71,12 +143,31 @@ youtube-player = { group = "com.pierfrancescosoffritti.androidyoutubeplayer", na
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
 androidx-credentials-play-services-auth = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
 google-id = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
+play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
+
+# Storage & UI support
+androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
+androidx-palette-ktx = { group = "androidx.palette", name = "palette-ktx", version.ref = "palette" }
+material = { group = "com.google.android.material", name = "material", version.ref = "material" }
+
+# Core libraries
+jackson-module-kotlin = { group = "com.fasterxml.jackson.module", name = "jackson-module-kotlin", version.ref = "jackson" }
+chicory-runtime = { group = "com.dylibso.chicory", name = "runtime", version.ref = "chicory" }
+
+# Testing
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestExtJunit" }
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+room = { id = "androidx.room", version.ref = "room" }
+compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-multiplatform" }

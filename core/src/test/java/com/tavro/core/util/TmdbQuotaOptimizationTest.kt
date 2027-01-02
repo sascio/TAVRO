@@ -1,5 +1,7 @@
 package com.tavro.core.util
 
+import com.tavro.core.network.asTavroHttp
+
 import com.tavro.core.model.CatalogRow
 import com.tavro.core.model.ContentRegionPreset
 import com.tavro.core.model.MediaDetail
@@ -90,13 +92,13 @@ class TmdbQuotaOptimizationTest {
             }
             .build()
 
-        val first = TmdbBridge.resolveLogo(mockClient, tmdbId = "550", isTv = false, imdbId = null, apiKey = "")
+        val first = TmdbBridge.resolveLogo(mockClient.asTavroHttp(), tmdbId = "550", isTv = false, imdbId = null, apiKey = "")
         assertNull(first)
         assertEquals(1, requestUrls.size)
         // Language-aware logo selection: en preferred, ja kept for anime/JP titles (owner-authorized fixture update).
         assertTrue(requestUrls[0].contains("/3/movie/550/images?include_image_language=en,ja,null"))
 
-        val second = TmdbBridge.resolveLogo(mockClient, tmdbId = "550", isTv = false, imdbId = null, apiKey = "")
+        val second = TmdbBridge.resolveLogo(mockClient.asTavroHttp(), tmdbId = "550", isTv = false, imdbId = null, apiKey = "")
         assertNull(second)
         assertEquals("Second lookup should hit negative cache with 0 HTTP calls", 1, requestUrls.size)
         assertNull(TmdbBridge.getCachedLogo("550", isTv = false))
@@ -136,7 +138,7 @@ class TmdbQuotaOptimizationTest {
             .build()
 
         val details = TmdbBridge.fetchEnrichedDetails(
-            client = mockClient,
+            client = mockClient.asTavroHttp(),
             tmdbId = "550",
             isTv = false,
             providerName = "tmdb",
@@ -199,7 +201,7 @@ class TmdbQuotaOptimizationTest {
 
         val concurrentLogos = (1..4).map {
             async(Dispatchers.IO) {
-                TmdbBridge.resolveLogo(mockClient, tmdbId = "603", isTv = false, apiKey = "")
+                TmdbBridge.resolveLogo(mockClient.asTavroHttp(), tmdbId = "603", isTv = false, apiKey = "")
             }
         }.awaitAll()
 
@@ -208,7 +210,7 @@ class TmdbQuotaOptimizationTest {
 
         val concurrentDetails = (1..4).map {
             async(Dispatchers.IO) {
-                TmdbBridge.fetchEnrichedDetails(mockClient, tmdbId = "603", isTv = false, providerName = "tmdb", apiKey = "")
+                TmdbBridge.fetchEnrichedDetails(mockClient.asTavroHttp(), tmdbId = "603", isTv = false, providerName = "tmdb", apiKey = "")
             }
         }.awaitAll()
 
@@ -244,7 +246,7 @@ class TmdbQuotaOptimizationTest {
                 }
                 .build()
 
-            val firstRows = TmdbBridge.fetchHomeCatalog(mockClient, ContentRegionPreset.GLOBAL, apiKey = "")
+            val firstRows = TmdbBridge.fetchHomeCatalog(mockClient.asTavroHttp(), ContentRegionPreset.GLOBAL, apiKey = "")
             assertTrue(firstRows.isNotEmpty())
             assertTrue(networkCalls.get() > 0)
 
@@ -265,10 +267,10 @@ class TmdbQuotaOptimizationTest {
                 }
                 .build()
 
-            val secondRows = TmdbBridge.fetchHomeCatalog(failClient, ContentRegionPreset.GLOBAL, apiKey = "")
+            val secondRows = TmdbBridge.fetchHomeCatalog(failClient.asTavroHttp(), ContentRegionPreset.GLOBAL, apiKey = "")
             assertEquals(firstRows.size, secondRows.size)
             assertEquals(firstRows.first().title, secondRows.first().title)
-            assertEquals("tt0137523", TmdbBridge.resolveImdbId(type = "movie", tmdbId = "550", client = failClient))
+            assertEquals("tt0137523", TmdbBridge.resolveImdbId(type = "movie", tmdbId = "550", client = failClient.asTavroHttp()))
 
             TmdbBridge.clearHomeCatalogCache()
             assertFalse("Expected home_global.json to be deleted by clearHomeCatalogCache", homeDiskFile.exists())
@@ -277,7 +279,7 @@ class TmdbQuotaOptimizationTest {
             TmdbBridge.clearAllDiskCache()
             assertFalse("Expected imdb_map.json to be deleted by clearAllDiskCache", imdbMapFile.exists())
             TmdbBridge.setQuotaBackoffForTesting(System.currentTimeMillis() + 60_000L)
-            assertNull(TmdbBridge.resolveImdbId(type = "movie", tmdbId = "550", client = failClient))
+            assertNull(TmdbBridge.resolveImdbId(type = "movie", tmdbId = "550", client = failClient.asTavroHttp()))
             TmdbBridge.setQuotaBackoffForTesting(0L)
         } finally {
             tempDir.deleteRecursively()
@@ -295,7 +297,7 @@ class TmdbQuotaOptimizationTest {
             .build()
 
         val row = TmdbBridge.fetchCatalogRow(
-            client = quota1027Client,
+            client = quota1027Client.asTavroHttp(),
             title = "Trending",
             url = "${TmdbBridge.BASE_URL}/trending/all/day",
             providerName = "tmdb",
@@ -311,10 +313,10 @@ class TmdbQuotaOptimizationTest {
             }
             .build()
 
-        assertNull(TmdbBridge.fetchEnrichedDetails(failIfCalledClient, "550", false, "tmdb", apiKey = ""))
-        assertTrue(TmdbBridge.fetchTmdbSeasons(failIfCalledClient, "1399", listOf(1), apiKey = "").isEmpty())
-        assertTrue(TmdbBridge.searchMulti(failIfCalledClient, "Matrix", apiKey = "").isEmpty())
-        assertNull(TmdbBridge.resolveLogo(failIfCalledClient, "550", false, apiKey = ""))
+        assertNull(TmdbBridge.fetchEnrichedDetails(failIfCalledClient.asTavroHttp(), "550", false, "tmdb", apiKey = ""))
+        assertTrue(TmdbBridge.fetchTmdbSeasons(failIfCalledClient.asTavroHttp(), "1399", listOf(1), apiKey = "").isEmpty())
+        assertTrue(TmdbBridge.searchMulti(failIfCalledClient.asTavroHttp(), "Matrix", apiKey = "").isEmpty())
+        assertNull(TmdbBridge.resolveLogo(failIfCalledClient.asTavroHttp(), "550", false, apiKey = ""))
 
         // Verify fetchEnrichedDetails breaks on attempt 1 (1 HTTP call, no retries) for 503 Error 1027
         TmdbBridge.clearCachesForTesting()
@@ -325,7 +327,7 @@ class TmdbQuotaOptimizationTest {
                 jsonResponse(chain, 503, "Error 1027: Worker exceeded daily request limit")
             }
             .build()
-        val hardQuotaDetails = TmdbBridge.fetchEnrichedDetails(hardQuotaDetailsClient, "550", false, "tmdb", apiKey = "")
+        val hardQuotaDetails = TmdbBridge.fetchEnrichedDetails(hardQuotaDetailsClient.asTavroHttp(), "550", false, "tmdb", apiKey = "")
         assertNull(hardQuotaDetails)
         assertEquals("Expected immediate break on 503 Error 1027 without retrying", 1, hardQuotaDetailsCalls.get())
         assertTrue(TmdbBridge.isQuotaLimited())
@@ -337,7 +339,7 @@ class TmdbQuotaOptimizationTest {
                 jsonResponse(chain, 429, """{"status_message":"Too Many Requests"}""")
             }
             .build()
-        val details = TmdbBridge.fetchEnrichedDetails(rateLimitClient, "550", false, "tmdb", apiKey = "")
+        val details = TmdbBridge.fetchEnrichedDetails(rateLimitClient.asTavroHttp(), "550", false, "tmdb", apiKey = "")
         assertNull(details)
         assertTrue(TmdbBridge.isQuotaLimited())
 
@@ -400,7 +402,7 @@ class TmdbQuotaOptimizationTest {
             .build()
 
         val repo = ProviderRepository(PluginRegistry()).apply {
-            metadataClientFactory = { mockClient }
+            metadataClientFactory = { mockClient.asTavroHttp() }
         }
 
         val detail = repo.getDetails(
@@ -488,7 +490,7 @@ class TmdbQuotaOptimizationTest {
             })
         }
         val repo = ProviderRepository(registry).apply {
-            metadataClientFactory = { mockClient }
+            metadataClientFactory = { mockClient.asTavroHttp() }
         }
 
         val hero = repo.resolveHeroItem(
@@ -564,7 +566,7 @@ class TmdbQuotaOptimizationTest {
         TmdbBridge.setQuotaBackoffForTesting(System.currentTimeMillis() + 60_000L)
         assertTrue(TmdbBridge.isQuotaLimited())
 
-        val rows = TmdbBridge.fetchHomeCatalog(mockClient, ContentRegionPreset.GLOBAL, apiKey = "")
+        val rows = TmdbBridge.fetchHomeCatalog(mockClient.asTavroHttp(), ContentRegionPreset.GLOBAL, apiKey = "")
         assertEquals(1, staticCalls.get())
         assertEquals(0, vaultCalls.get())
         assertEquals(1, rows.size)
@@ -646,23 +648,23 @@ class TmdbQuotaOptimizationTest {
 
         TmdbBridge.configureStaticCatalog("https://thearcreactorguy.github.io/Euthopiar-Catalogs")
 
-        val sliced = TmdbBridge.fetchProgressiveRails(mockClient, offset = 2, limit = 2, apiKey = "")
+        val sliced = TmdbBridge.fetchProgressiveRails(mockClient.asTavroHttp(), offset = 2, limit = 2, apiKey = "")
         assertEquals(listOf("Rail 3", "Rail 4"), sliced.map { it.title })
 
-        val animeRows = TmdbBridge.fetchAnimeCatalog(mockClient, apiKey = "")
+        val animeRows = TmdbBridge.fetchAnimeCatalog(mockClient.asTavroHttp(), apiKey = "")
         assertEquals(1, animeRows.size)
         assertEquals("Trending Anime Series", animeRows[0].title)
 
-        val topMovies = TmdbBridge.fetchTrendingTopTen(MediaType.MOVIE, client = mockClient, apiKey = "")
+        val topMovies = TmdbBridge.fetchTrendingTopTen(MediaType.MOVIE, client = mockClient.asTavroHttp(), apiKey = "")
         assertEquals(listOf("550"), topMovies.map { it.id })
 
-        val topTv = TmdbBridge.fetchTrendingTopTen(MediaType.TV_SERIES, client = mockClient, apiKey = "")
+        val topTv = TmdbBridge.fetchTrendingTopTen(MediaType.TV_SERIES, client = mockClient.asTavroHttp(), apiKey = "")
         assertEquals(listOf("1399"), topTv.map { it.id })
 
-        val topAnime = TmdbBridge.fetchAnimeTopTen(client = mockClient, apiKey = "")
+        val topAnime = TmdbBridge.fetchAnimeTopTen(client = mockClient.asTavroHttp(), apiKey = "")
         assertEquals(listOf("85937"), topAnime.map { it.id })
 
-        val trendingAll = TmdbBridge.fetchTrendingAll(client = mockClient, apiKey = "")
+        val trendingAll = TmdbBridge.fetchTrendingAll(client = mockClient.asTavroHttp(), apiKey = "")
         assertEquals(listOf("603"), trendingAll.map { it.id })
 
         assertEquals(0, vaultCalls.get())
@@ -703,7 +705,7 @@ class TmdbQuotaOptimizationTest {
             .build()
 
         TmdbBridge.configureStaticCatalog("https://thearcreactorguy.github.io/Euthopiar-Catalogs")
-        val fallbackRowsOn404 = TmdbBridge.fetchHomeCatalog(notFoundClient, ContentRegionPreset.GLOBAL, apiKey = "")
+        val fallbackRowsOn404 = TmdbBridge.fetchHomeCatalog(notFoundClient.asTavroHttp(), ContentRegionPreset.GLOBAL, apiKey = "")
         assertTrue(TmdbBridge.isStaticCatalogBackedOff())
         assertTrue(vaultCalls.get() > 0)
         assertTrue(fallbackRowsOn404.isNotEmpty())
@@ -749,7 +751,7 @@ class TmdbQuotaOptimizationTest {
             .build()
 
         TmdbBridge.configureStaticCatalog("https://thearcreactorguy.github.io/Euthopiar-Catalogs")
-        val fallbackRowsOnStale = TmdbBridge.fetchHomeCatalog(staleClient, ContentRegionPreset.GLOBAL, apiKey = "")
+        val fallbackRowsOnStale = TmdbBridge.fetchHomeCatalog(staleClient.asTavroHttp(), ContentRegionPreset.GLOBAL, apiKey = "")
         assertTrue(TmdbBridge.isStaticCatalogBackedOff())
         assertTrue(vaultCalls.get() > 0)
         assertTrue(fallbackRowsOnStale.isNotEmpty())
@@ -781,7 +783,7 @@ class TmdbQuotaOptimizationTest {
                 .build()
 
             // First load runs without static CDN -> writes a 0-logo live fallback snapshot to disk
-            val fallbackRows = TmdbBridge.fetchHomeCatalog(liveClient, ContentRegionPreset.GLOBAL, apiKey = "")
+            val fallbackRows = TmdbBridge.fetchHomeCatalog(liveClient.asTavroHttp(), ContentRegionPreset.GLOBAL, apiKey = "")
             assertTrue(fallbackRows.isNotEmpty())
             assertNull(fallbackRows.first().items.first().logoUrl)
 
@@ -821,7 +823,7 @@ class TmdbQuotaOptimizationTest {
                 }
                 .build()
 
-            val upgraded = TmdbBridge.fetchHomeCatalog(cdnClient, ContentRegionPreset.GLOBAL, apiKey = "")
+            val upgraded = TmdbBridge.fetchHomeCatalog(cdnClient.asTavroHttp(), ContentRegionPreset.GLOBAL, apiKey = "")
             assertEquals("https://image.tmdb.org/t/p/w500/pf_logo.png", upgraded.first().items.first().logoUrl)
             assertEquals("https://image.tmdb.org/t/p/w500/pf_logo.png", TmdbBridge.getCachedLogo("680", isTv = false))
         } finally {
@@ -860,7 +862,7 @@ class TmdbQuotaOptimizationTest {
         val items = TmdbBridge.fetchTrendingTopTen(
             type = MediaType.MOVIE,
             preset = ContentRegionPreset.GLOBAL,
-            client = mockClient,
+            client = mockClient.asTavroHttp(),
             apiKey = ""
         )
         assertEquals(1, items.size)
@@ -888,7 +890,7 @@ class TmdbQuotaOptimizationTest {
             }
             .build()
 
-        val resolved = TmdbBridge.resolveLogo(mockClient, tmdbId = "157336", isTv = false, apiKey = "")
+        val resolved = TmdbBridge.resolveLogo(mockClient.asTavroHttp(), tmdbId = "157336", isTv = false, apiKey = "")
         assertEquals("https://image.tmdb.org/t/p/w500/raster_logo.png", resolved)
     }
 
@@ -970,17 +972,17 @@ class TmdbQuotaOptimizationTest {
                 }
                 .build()
 
-            val logo = TmdbBridge.resolveLogo(mockClient, tmdbId = "999", isTv = false, apiKey = "")
+            val logo = TmdbBridge.resolveLogo(mockClient.asTavroHttp(), tmdbId = "999", isTv = false, apiKey = "")
             assertEquals("https://image.tmdb.org/t/p/w500/logo999.png", logo)
 
-            val details = TmdbBridge.fetchEnrichedDetails(mockClient, tmdbId = "550", isTv = false, providerName = "tmdb", apiKey = "")
+            val details = TmdbBridge.fetchEnrichedDetails(mockClient.asTavroHttp(), tmdbId = "550", isTv = false, providerName = "tmdb", apiKey = "")
             assertNotNull(details)
             assertEquals("Fight Club", details?.title)
 
-            val seasons = TmdbBridge.fetchTmdbSeasons(mockClient, tmdbId = "1399", seasons = listOf(1), apiKey = "")
+            val seasons = TmdbBridge.fetchTmdbSeasons(mockClient.asTavroHttp(), tmdbId = "1399", seasons = listOf(1), apiKey = "")
             assertEquals("Winter Is Coming", seasons[1]?.get(1)?.name)
 
-            val search = TmdbBridge.searchMulti(mockClient, query = "Matrix", apiKey = "")
+            val search = TmdbBridge.searchMulti(mockClient.asTavroHttp(), query = "Matrix", apiKey = "")
             assertEquals(1, search.size)
             assertEquals("The Matrix", search.first().title)
             assertEquals(4, httpCalls.get())
@@ -1012,17 +1014,17 @@ class TmdbQuotaOptimizationTest {
                 }
                 .build()
 
-            val warmLogo = TmdbBridge.resolveLogo(failClient, tmdbId = "999", isTv = false, apiKey = "")
+            val warmLogo = TmdbBridge.resolveLogo(failClient.asTavroHttp(), tmdbId = "999", isTv = false, apiKey = "")
             assertEquals("https://image.tmdb.org/t/p/w500/logo999.png", warmLogo)
 
-            val warmDetails = TmdbBridge.fetchEnrichedDetails(failClient, tmdbId = "550", isTv = false, providerName = "tmdb", apiKey = "")
+            val warmDetails = TmdbBridge.fetchEnrichedDetails(failClient.asTavroHttp(), tmdbId = "550", isTv = false, providerName = "tmdb", apiKey = "")
             assertNotNull(warmDetails)
             assertEquals("Fight Club", warmDetails?.title)
 
-            val warmSeasons = TmdbBridge.fetchTmdbSeasons(failClient, tmdbId = "1399", seasons = listOf(1), apiKey = "")
+            val warmSeasons = TmdbBridge.fetchTmdbSeasons(failClient.asTavroHttp(), tmdbId = "1399", seasons = listOf(1), apiKey = "")
             assertEquals("Winter Is Coming", warmSeasons[1]?.get(1)?.name)
 
-            val warmSearch = TmdbBridge.searchMulti(failClient, query = "  matrix  ", apiKey = "")
+            val warmSearch = TmdbBridge.searchMulti(failClient.asTavroHttp(), query = "  matrix  ", apiKey = "")
             assertEquals(1, warmSearch.size)
             assertEquals("The Matrix", warmSearch.first().title)
 
@@ -1090,7 +1092,7 @@ class TmdbQuotaOptimizationTest {
             .build()
 
         TmdbBridge.configureStaticCatalog("https://thearcreactorguy.github.io/Euthopiar-Catalogs")
-        val rows = TmdbBridge.fetchHomeCatalog(cdnClient, ContentRegionPreset.GLOBAL, apiKey = "")
+        val rows = TmdbBridge.fetchHomeCatalog(cdnClient.asTavroHttp(), ContentRegionPreset.GLOBAL, apiKey = "")
         assertTrue(rows.isNotEmpty())
         assertEquals(1, cdnCalls.get())
 

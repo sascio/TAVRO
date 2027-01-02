@@ -14,10 +14,9 @@ import com.tavro.core.model.StreamResult
 import com.tavro.core.model.StreamSource
 import com.tavro.core.model.SubtitleTrack
 import com.tavro.core.model.UniversalPlugin
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.withContext
+import com.tavro.core.network.TavroHttp
+import com.tavro.core.network.TavroHttpRequest
+import com.tavro.core.network.TavroHttpResponse
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -30,10 +29,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody
-import okhttp3.Response
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
@@ -48,50 +43,66 @@ val DefaultScraperJson = Json {
 // 1. HTTP Networking DSL Extensions
 // ============================================================================
 
-suspend fun OkHttpClient.httpGet(
-    url: String,
-    headers: Map<String, String> = emptyMap()
-): Response = withContext(Dispatchers.IO) {
-    val reqBuilder = Request.Builder().url(url)
-    headers.forEach { (k, v) -> reqBuilder.header(k, v) }
-    newCall(reqBuilder.build()).execute()
-}
+// Networking Wave 5: the DSL transport is the TavroHttp seam, not an
+// OkHttpClient. There were no production callers of these extensions
+// (only ScraperDslTest), so the receiver/return types change cleanly:
+// responses are transport-neutral data, bodies are raw bytes the caller
+// encodes, and cancellation propagates from the seam instead of being
+// hidden behind a blocking execute() on Dispatchers.IO.
 
-suspend fun OkHttpClient.httpPost(
+suspend fun TavroHttp.httpGet(
     url: String,
-    body: RequestBody,
     headers: Map<String, String> = emptyMap()
-): Response = withContext(Dispatchers.IO) {
-    val reqBuilder = Request.Builder().url(url).post(body)
-    headers.forEach { (k, v) -> reqBuilder.header(k, v) }
-    newCall(reqBuilder.build()).execute()
-}
+): TavroHttpResponse = execute(TavroHttpRequest(method = "GET", url = url, headers = headers))
 
-suspend fun OkHttpClient.getString(
+suspend fun TavroHttp.httpPost(
+    url: String,
+    body: ByteArray,
+    contentType: String? = null,
+    headers: Map<String, String> = emptyMap()
+): TavroHttpResponse = execute(
+    TavroHttpRequest(method = "POST", url = url, headers = headers, body = body, contentType = contentType)
+)
+
+suspend fun TavroHttp.getString(
     url: String,
     headers: Map<String, String> = emptyMap()
-): String = withContext(Dispatchers.IO) {
-    httpGet(url, headers).use { resp ->
-        if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code} for $url")
-        resp.body?.string() ?: ""
+): String {
+    val resp = httpGet(url, headers)
+    if (!resp.isSuccessful) {
+        // Host only, never the full URL: scraper URLs can carry tokens in
+        // the query string and this message can reach logs. The old
+        // message embedded the whole URL — deliberate Wave 5 hardening.
+        throw IllegalStateException("HTTP ${resp.statusCode} for ${hostOf(url)}")
     }
+    // UTF-8 decode (seam bodyText); the old OkHttp body.string() honoured
+    // the response charset. JSON is UTF-8 by definition; HTML scraping
+    // of a non-UTF-8 page is the one place this could differ.
+    return resp.bodyText()
 }
 
-suspend fun OkHttpClient.getJson(
+suspend fun TavroHttp.getJson(
     url: String,
     headers: Map<String, String> = emptyMap(),
     json: Json = DefaultScraperJson
-): JsonElement = withContext(Dispatchers.IO) {
+): JsonElement {
     val text = getString(url, headers)
-    json.parseToJsonElement(text)
+    return json.parseToJsonElement(text)
 }
 
-suspend fun OkHttpClient.getHtml(
+suspend fun TavroHttp.getHtml(
     url: String,
     headers: Map<String, String> = emptyMap()
-): Document = withContext(Dispatchers.IO) {
+): Document {
     val html = getString(url, headers)
-    Jsoup.parse(html, url)
+    return Jsoup.parse(html, url)
+}
+
+/** Host only — never path/query, which may carry credentials. */
+private fun hostOf(url: String): String {
+    val afterScheme = url.substringAfter("://", url)
+    return afterScheme.substringBefore('/').substringBefore('?')
+        .substringBefore('#').ifBlank { "unknown host" }
 }
 
 // ============================================================================
@@ -318,7 +329,7 @@ fun mediaDetail(mediaItem: MediaItem, block: MediaDetailBuilder.() -> Unit): Med
 abstract class DeclarativePlugin(
     override val name: String,
     override val mainUrl: String,
-    protected val client: OkHttpClient
+    protected val client: TavroHttp
 ) : UniversalPlugin {
 
     protected suspend fun fetchString(url: String, headers: Map<String, String> = emptyMap()): String =

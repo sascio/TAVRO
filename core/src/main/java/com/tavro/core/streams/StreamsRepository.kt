@@ -295,7 +295,7 @@ object StreamsRepository {
             } else {
                 var resolvedTmdbId = if (baseId.startsWith("tt") && scrapers.isNotEmpty()) {
                     com.tavro.core.util.TmdbBridge.findTmdbIdByImdb(
-                        client = com.tavro.core.network.DohDns.metadataClient,
+                        client = com.tavro.core.network.metadataTavroHttp(),
                         imdbId = baseId,
                         isTv = isTv
                     ) ?: baseId
@@ -309,7 +309,7 @@ object StreamsRepository {
                 ) {
                     if (!title.isNullOrBlank()) {
                         val searched = com.tavro.core.util.TmdbBridge.searchTmdbId(
-                            client = com.tavro.core.network.DohDns.metadataClient,
+                            client = com.tavro.core.network.metadataTavroHttp(),
                             title = title,
                             year = year,
                             isTv = isTv
@@ -344,7 +344,7 @@ object StreamsRepository {
                     (canonicalTmdbId.all { it.isDigit() } || canonicalTmdbId.startsWith("tt"))
                 ) {
                     cachedEnriched = com.tavro.core.util.TmdbBridge.fetchEnrichedDetails(
-                        client = com.tavro.core.network.DohDns.metadataClient,
+                        client = com.tavro.core.network.metadataTavroHttp(),
                         tmdbId = canonicalTmdbId,
                         isTv = isTv,
                         providerName = "tmdb"
