@@ -63,7 +63,7 @@ jobs:
     # canceled, so the konan cache can be saved between checkpoints.
     timeout-minutes: 360
     env:
-      IOS_CONFIGURATION: ${{ github.event_name == 'workflow_dispatch' && inputs.configuration || 'Release' }}
+      IOS_CONFIGURATION: ${{ github.event_name == 'workflow_dispatch' && inputs.configuration || 'Debug' }}
 
     steps:
       - name: Checkout Repository
